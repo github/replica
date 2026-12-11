@@ -2086,7 +2086,9 @@ exit 1
       }
       const stylesheet = await fetch(new URL("/assets/renderer.css", server.url))
       assert.equal(stylesheet.status, 200)
-      assert.match(await stylesheet.text(), /\/assets\/MonaSansVF-wdth-wght-opsz\.woff2/)
+      const css = await stylesheet.text()
+      assert.match(css, /--fgColor-default:/)
+      assert.doesNotMatch(css, /\/assets\/(?:MonaSans|Hubot-Sans)/)
       assert.match(page.headers.get("content-security-policy"), /font-src 'self'/)
       for (const name of [
         "Hubot-Sans.woff2",
@@ -2094,9 +2096,7 @@ exit 1
         "MonaSansVF-wdth-wght-opsz.woff2",
       ]) {
         const font = await fetch(new URL(`/assets/${name}`, server.url))
-        assert.equal(font.status, 200)
-        assert.equal(font.headers.get("content-type"), "font/woff2")
-        assert.ok((await font.arrayBuffer()).byteLength > 0)
+        assert.notEqual(font.status, 200)
       }
 
       const { token } = JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])

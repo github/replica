@@ -269,19 +269,18 @@ it("saves publishing permission from the bottom Settings toggle without publishi
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   const sidebar = screen.getByRole("complementary", { name: "Hub" })
   const settings = within(sidebar).getByRole("region", { name: "Settings" })
-  const toggle = within(settings).getByRole("switch", {
+  const toggle = within(settings).getByRole("button", {
     name: "Always commit changes before publishing",
   })
-  await waitFor(() => expect(toggle).toBeEnabled())
-  expect(toggle).toBeChecked()
-  expect(sidebar.querySelector(".hub-sidebar__content")?.lastElementChild).toBe(settings)
+  await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled", "true"))
+  expect(toggle).toHaveAttribute("aria-pressed", "true")
   expect(screen.queryByRole("button", { name: "Publishing preferences" })).not.toBeInTheDocument()
   fireEvent.click(toggle)
-  await waitFor(() => expect(toggle).not.toBeChecked())
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"))
   expect(fixture.remember).toBe(false)
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   fireEvent.click(toggle)
-  await waitFor(() => expect(toggle).toBeChecked())
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"))
   fireEvent.click(screen.getAllByRole("button", { name: "Publish changes" })[0]!)
   await waitFor(() =>
     expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1),
@@ -340,8 +339,10 @@ it.each(["toolbar", "sidebar", "sharing"] as const)(
     await screen.findByRole("button", { name: "Publish changes" })
     fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
-    const toggle = within(sidebar).getByRole("switch")
-    await waitFor(() => expect(toggle).toBeChecked())
+    const toggle = within(sidebar).getByRole("button", {
+      name: "Always commit changes before publishing",
+    })
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"))
     fireEvent.click(toggle)
     if (entry === "sharing")
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
@@ -390,8 +391,8 @@ it("reloads the saved permission after closing and reopening Edit details during
   )
   await screen.findByRole("button", { name: "Published" })
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
-  const toggle = screen.getByRole("switch")
-  await waitFor(() => expect(toggle).toBeEnabled())
+  const toggle = screen.getByRole("button", { name: "Always commit changes before publishing" })
+  await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled", "true"))
   fireEvent.click(toggle)
   fireEvent.click(screen.getByRole("button", { name: "Close Hub" }))
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
@@ -399,7 +400,7 @@ it("reloads the saved permission after closing and reopening Edit details during
     await new Promise((resolve) => window.setTimeout(resolve, 0))
   })
   await act(() => Promise.resolve(finish()))
-  await waitFor(() => expect(toggle).toBeChecked())
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"))
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   view.unmount()
 })
@@ -424,11 +425,13 @@ it("retains the saved toggle value after a failed save and retries the read with
   await screen.findByRole("button", { name: "Published" })
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   const settings = screen.getByRole("region", { name: "Settings" })
-  const toggle = within(settings).getByRole("switch")
-  await waitFor(() => expect(toggle).toBeEnabled())
+  const toggle = within(settings).getByRole("button", {
+    name: "Always commit changes before publishing",
+  })
+  await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled", "true"))
   fireEvent.click(toggle)
   await within(settings).findByText("Settings storage is unavailable.")
-  expect(toggle).not.toBeChecked()
+  expect(toggle).toHaveAttribute("aria-pressed", "false")
   fireEvent.click(within(settings).getByRole("button", { name: "Retry settings" }))
   await waitFor(() =>
     expect(

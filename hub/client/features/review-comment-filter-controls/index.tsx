@@ -1,22 +1,12 @@
 import { FilterIcon, SearchIcon } from "@primer/octicons-react"
-import { ActionMenu } from "@primer/react-brand"
+import { ActionMenu, ActionList, TextInput } from "@primer/react"
 import { useState } from "react"
-import type { KeyboardEvent } from "react"
 
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubSwitch } from "@components/hub-switch"
 
 import type { ReviewCommentFilterControlsProps } from "./types"
-
 import "./styles.css"
-
-function selectParticipantOnKeyDown(event: KeyboardEvent<HTMLLIElement>) {
-  if (event.key !== " " && event.key !== "Enter") return
-
-  event.preventDefault()
-  event.stopPropagation()
-  event.currentTarget.click()
-}
 
 export function ReviewCommentFilterControls({
   compact = false,
@@ -46,21 +36,16 @@ export function ReviewCommentFilterControls({
       : selectedParticipant?.name
         ? `${selectedParticipant.name} (@${selectedParticipant.login})`
         : `@${filters.participant}`
-
   return (
     <div
       className={`review-comment-filter-controls${compact ? " review-comment-filter-controls--compact" : ""}`}
     >
       <div className="review-comment-filter-controls__search">
         <div className="review-comment-filter-controls__search-field">
-          {!compact ? (
-            <SearchIcon
-              className="review-comment-filter-controls__search-icon"
-              size={16}
-              aria-hidden="true"
-            />
-          ) : null}
-          <input
+          <TextInput
+            block
+            leadingVisual={compact ? undefined : SearchIcon}
+            size={compact ? "small" : "medium"}
             type="search"
             className="review-comment-filter-controls__input"
             aria-label={copy.searchLabel}
@@ -75,7 +60,7 @@ export function ReviewCommentFilterControls({
           aria-label={copy.filterLabel}
           description={copy.filterLabel}
           aria-expanded={filtersOpen}
-          variant={compact ? "default" : "invisible"}
+          variant={compact || filtersOpen || filterControlsActive ? "default" : "invisible"}
           className={`review-comment-filter-controls__button${filtersOpen || filterControlsActive ? " review-comment-filter-controls__button--active" : ""}`}
           onClick={() => setFiltersOpen((open) => !open)}
         />
@@ -86,47 +71,42 @@ export function ReviewCommentFilterControls({
           <div className="review-comment-filter-controls__participant">
             <span>{copy.participantFilterLabel}</span>
 
-            <ActionMenu
-              size="small"
-              selectionVariant="single"
-              menuAlignment="end"
-              onSelect={(login) =>
-                onFiltersChange({ ...filters, participant: login === "" ? null : login })
-              }
-            >
+            <ActionMenu>
               <ActionMenu.Button
                 className="review-comment-filter-controls__participant-trigger"
-                variant="secondary"
                 size="small"
                 aria-label={`${copy.participantFilterLabel}: ${selectedParticipantLabel}`}
+                variant="default"
               >
                 <span className="review-comment-filter-controls__participant-name">
                   {selectedParticipantLabel}
                 </span>
               </ActionMenu.Button>
-              <ActionMenu.Overlay aria-label={copy.participantFilterLabel}>
-                <ActionMenu.Item
-                  value=""
-                  selected={filters.participant === null}
-                  role="menuitemradio"
-                  onKeyDownCapture={selectParticipantOnKeyDown}
-                >
-                  {copy.allParticipantsLabel}
-                </ActionMenu.Item>
-
-                {participants.map((participant) => (
-                  <ActionMenu.Item
-                    key={participant.login}
-                    value={participant.login}
-                    selected={filters.participant === participant.login}
+              <ActionMenu.Overlay aria-label={copy.participantFilterLabel} align="end">
+                <ActionList selectionVariant="single">
+                  <ActionList.Item
+                    selected={filters.participant === null}
                     role="menuitemradio"
-                    onKeyDownCapture={selectParticipantOnKeyDown}
+                    onSelect={() => onFiltersChange({ ...filters, participant: null })}
                   >
-                    {participant.name
-                      ? `${participant.name} (@${participant.login})`
-                      : `@${participant.login}`}
-                  </ActionMenu.Item>
-                ))}
+                    {copy.allParticipantsLabel}
+                  </ActionList.Item>
+
+                  {participants.map((participant) => (
+                    <ActionList.Item
+                      key={participant.login}
+                      selected={filters.participant === participant.login}
+                      role="menuitemradio"
+                      onSelect={() =>
+                        onFiltersChange({ ...filters, participant: participant.login })
+                      }
+                    >
+                      {participant.name
+                        ? `${participant.name} (@${participant.login})`
+                        : `@${participant.login}`}
+                    </ActionList.Item>
+                  ))}
+                </ActionList>
               </ActionMenu.Overlay>
             </ActionMenu>
           </div>

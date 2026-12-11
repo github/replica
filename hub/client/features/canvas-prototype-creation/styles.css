@@ -16,22 +16,14 @@
 
 .canvas-prototype-creation__details {
   display: grid;
-  gap: 1rem;
-  margin-block-start: 1.5rem;
+  gap: var(--stack-gap-normal);
 }
 
-.canvas-prototype-creation__details label {
-  display: grid;
-  gap: 0.5rem;
+.canvas-prototype-creation__details p {
+  margin: 0;
 }
 
-.canvas-prototype-creation__details textarea {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: 0.5rem;
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-  font: inherit;
-  resize: vertical;
+.canvas-prototype-creation__details-actions {
+  display: flex;
+  justify-content: flex-end;
 }

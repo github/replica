@@ -95,7 +95,7 @@ describe("ReviewCommentRow()", () => {
     expect(screen.getByText("Not found")).toBeInTheDocument()
   })
 
-  it("uses a circular Brand avatar for both known and missing images", () => {
+  it("uses a decorative author image and a placeholder when none is available", () => {
     const props = {
       currentBuildNumber: 2,
       selected: true,
@@ -119,14 +119,12 @@ describe("ReviewCommentRow()", () => {
       />,
     )
 
-    const avatar = screen.getByTestId("Avatar")
-    expect(avatar.className).toContain("Avatar--shape-circle")
-    expect(avatar).toHaveClass("hub-user-avatar--20")
-    expect(avatar).toHaveClass("review-comment-row__avatar")
-    expect(screen.getByTestId("Avatar__image")).toHaveAttribute("alt", "")
+    const avatar = screen.getByRole("presentation")
+    expect(avatar).toHaveAttribute("src", "https://avatars.example.test/octocat")
+    expect(avatar).toHaveAttribute("alt", "")
 
     rerender(<ReviewCommentRow {...props} thread={THREAD} />)
-    expect(screen.getByTestId("Avatar__image")).toHaveAttribute("src", "/avatar-placeholder.svg")
+    expect(avatar).toHaveAttribute("src", "/avatar-placeholder.svg")
   })
 
   it("shows reply counts without requiring Build or anchor context", () => {

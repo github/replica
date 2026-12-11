@@ -88,8 +88,12 @@ async function withReviewCanvas(label, run, initialHub = {}) {
         comments: page.getByRole("button", { name: /^Comments, \d/ }),
         sidebar: page.getByRole("complementary", { name: reviewCommentsCopy.heading }),
         addComment: page.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }),
-        cancelComment: page.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
-        pick: page.getByRole("button", { name: "Pick & polish", exact: true }),
+        cancelComment: page
+          .getByRole("group", { name: reviewCommentsCopy.heading, exact: true })
+          .getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        pick: page
+          .getByRole("group", { name: "Pick & polish", exact: true })
+          .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ }),
         optionsButton: page.getByRole("button", { name: copy.controls, exact: true }),
         options: page.getByRole("complementary", { name: copy.controls, exact: true }),
         move: page.getByRole("button", { name: copy.controlsMove, exact: true }),

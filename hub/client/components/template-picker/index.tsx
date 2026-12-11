@@ -1,6 +1,6 @@
-import { BrowserIcon, CheckIcon, ChevronDownIcon } from "@primer/octicons-react"
-import { useEffect, useRef, useState } from "react"
-import type { KeyboardEvent } from "react"
+import { BrowserIcon } from "@primer/octicons-react"
+import { ActionList, AnchoredOverlay, Button } from "@primer/react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import { useOptionalHubTheme } from "@hooks/use-optional-hub-theme"
 import { screenshotViewportStyles } from "@utils/screenshot-viewports"
@@ -21,128 +21,98 @@ export function TemplatePicker({
   label: string
   unavailableLabel: string
 }) {
-  const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const options = useRef<(HTMLButtonElement | null)[]>([])
+  const popup = useRef<HTMLDivElement>(null)
+  const selectedOption = useRef<HTMLLIElement>(null)
+  const labelId = useId()
   const [open, setOpen] = useState(false)
-  const [activeIndex, setActiveIndex] = useState(0)
   const [failedScreenshots, setFailedScreenshots] = useState<string[]>([])
   const selected = templates.find((template) => template.id === selectedId)
   const theme = useOptionalHubTheme()
 
   useEffect(() => {
     if (!open) return
-
-    options.current[activeIndex]?.focus()
-  }, [open, activeIndex])
-
-  useEffect(() => {
-    if (!open) return
-
-    function dismiss(event: PointerEvent) {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) {
-        setOpen(false)
-        trigger.current?.focus()
-      }
-    }
-    document.addEventListener("pointerdown", dismiss)
-    return () => document.removeEventListener("pointerdown", dismiss)
+    // Primer hides the nonmodal overlay until its position is ready.
+    const frame = window.requestAnimationFrame(() => {
+      if (!popup.current?.contains(document.activeElement)) selectedOption.current?.focus()
+    })
+    return () => window.cancelAnimationFrame(frame)
   }, [open])
-
-  function showOptions() {
-    if (open) {
-      options.current[activeIndex]?.focus()
-      return
-    }
-
-    setActiveIndex(
-      Math.max(
-        0,
-        templates.findIndex((template) => template.id === selectedId),
-      ),
-    )
-    setOpen(true)
-  }
-
-  function closeOptions() {
-    setOpen(false)
-    trigger.current?.focus()
-  }
-
-  function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault()
-      event.stopPropagation()
-      closeOptions()
-    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-      event.preventDefault()
-      const next =
-        event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? templates.length - 1
-            : (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + templates.length) %
-              templates.length
-      setActiveIndex(next)
-    } else if (
-      event.key.length === 1 &&
-      event.key !== " " &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey
-    ) {
-      const next = templates.findIndex((_, offset) =>
-        templates[(activeIndex + offset + 1) % templates.length]?.name
-          .toLowerCase()
-          .startsWith(event.key.toLowerCase()),
-      )
-      if (next !== -1) {
-        event.preventDefault()
-        setActiveIndex((activeIndex + next + 1) % templates.length)
-      }
-    }
-  }
 
   return (
     <div
-      ref={root}
       className="template-picker"
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+        if (
+          !event.currentTarget.contains(event.relatedTarget) &&
+          !popup.current?.contains(event.relatedTarget)
+        )
+          setOpen(false)
       }}
     >
-      <button
-        ref={trigger}
-        type="button"
-        className="template-picker__trigger"
-        aria-label={`${label}: ${selected?.name ?? ""}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => (open ? closeOptions() : showOptions())}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-            event.preventDefault()
-            showOptions()
-          } else if (event.key === "Escape" && open) {
-            event.preventDefault()
-            event.stopPropagation()
-            closeOptions()
-          }
+      <AnchoredOverlay
+        open={open}
+        onOpen={() => setOpen(true)}
+        onClose={() => {
+          setOpen(false)
+          trigger.current?.focus()
         }}
+        anchorRef={trigger}
+        focusTrapSettings={{ disabled: true }}
+        focusZoneSettings={{ focusOutBehavior: "wrap" }}
+        overlayProps={{
+          ref: popup,
+          initialFocusRef: selectedOption,
+          preventFocusOnClose: true,
+        }}
+        width="large"
+        renderAnchor={(props) => (
+          <Button
+            {...props}
+            ref={trigger}
+            leadingVisual={BrowserIcon}
+            aria-label={`${label}: ${selected?.name ?? ""}`}
+            aria-haspopup="listbox"
+            onKeyDown={(event) => {
+              if (open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+                event.preventDefault()
+                popup.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus()
+              } else props.onKeyDown?.(event)
+            }}
+          >
+            {label}: {selected?.name}
+          </Button>
+        )}
       >
-        <BrowserIcon size={16} aria-hidden="true" />
-        <span>
-          {label}: {selected?.name}
-        </span>
-        <ChevronDownIcon size={16} aria-hidden="true" />
-      </button>
-
-      {open ? (
-        <div
+        <ActionList
+          disableFocusZone
           role="listbox"
           aria-label={label}
-          className="template-picker__menu"
-          onKeyDown={handleKeys}
+          selectionVariant="single"
+          onKeyDown={(event) => {
+            if (
+              event.key.length !== 1 ||
+              event.key === " " ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.altKey
+            )
+              return
+
+            const options = Array.from(
+              popup.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [],
+            )
+            const active = options.findIndex((option) => option === document.activeElement)
+            const next = templates.findIndex((_, offset) =>
+              templates[(active + offset + 1) % templates.length]?.name
+                .toLowerCase()
+                .startsWith(event.key.toLowerCase()),
+            )
+            if (next !== -1) {
+              event.preventDefault()
+              options[(active + next + 1) % options.length]?.focus()
+            }
+          }}
         >
           {templates.map((template, index) => {
             const screenshotSrc =
@@ -150,48 +120,47 @@ export function TemplatePicker({
                 ? template.darkScreenshotSrc
                 : template.screenshotSrc
             return (
-              <button
+              <ActionList.Item
                 key={template.id}
-                ref={(element) => {
-                  options.current[index] = element
-                }}
-                type="button"
+                ref={template.id === selectedId ? selectedOption : undefined}
                 role="option"
-                aria-label={`${template.name} ${template.route}`}
-                aria-selected={template.id === selectedId}
-                tabIndex={index === activeIndex ? 0 : -1}
-                className="template-picker__option"
-                onFocus={() => setActiveIndex(index)}
-                onClick={() => {
+                aria-labelledby={`${labelId}-${index}`}
+                selected={template.id === selectedId}
+                onSelect={() => {
                   onChange(template.id)
-                  closeOptions()
+                  setOpen(false)
+                  trigger.current?.focus()
                 }}
               >
-                <span className="template-picker__preview" style={screenshotViewportStyles.desktop}>
-                  {screenshotSrc && !failedScreenshots.includes(screenshotSrc) ? (
-                    <img
-                      src={screenshotSrc}
-                      alt=""
-                      onError={() => {
-                        setFailedScreenshots((previous) => [...previous, screenshotSrc])
-                      }}
-                    />
-                  ) : (
-                    <span role="img" aria-label={unavailableLabel}>
-                      <BrowserIcon size={24} aria-hidden="true" />
-                    </span>
-                  )}
+                <span className="template-picker__content">
+                  <span
+                    className="template-picker__preview"
+                    style={screenshotViewportStyles.desktop}
+                  >
+                    {screenshotSrc && !failedScreenshots.includes(screenshotSrc) ? (
+                      <img
+                        src={screenshotSrc}
+                        alt=""
+                        onError={() =>
+                          setFailedScreenshots((previous) => [...previous, screenshotSrc])
+                        }
+                      />
+                    ) : (
+                      <span role="img" aria-label={unavailableLabel}>
+                        <BrowserIcon size={24} aria-hidden="true" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="template-picker__text" id={`${labelId}-${index}`}>
+                    <span>{template.name}</span>{" "}
+                    <ActionList.Description>{template.route}</ActionList.Description>
+                  </span>
                 </span>
-                <span className="template-picker__text">
-                  <span className="template-picker__name">{template.name}</span>
-                  <span className="template-picker__route">{template.route}</span>
-                </span>
-                {template.id === selectedId ? <CheckIcon size={16} aria-hidden="true" /> : null}
-              </button>
+              </ActionList.Item>
             )
           })}
-        </div>
-      ) : null}
+        </ActionList>
+      </AnchoredOverlay>
     </div>
   )
 }

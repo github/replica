@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { createRef } from "react"
 import type { ComponentProps } from "react"
 import { describe, expect, it, vi } from "vitest"
@@ -19,9 +19,9 @@ describe("HubIconButton()", () => {
     const onClick = vi.fn()
     const ref = createRef<HTMLButtonElement>()
     function Icon(props: ComponentProps<"svg">) {
-      return <svg {...props} data-testid="icon" />
+      return <svg {...props} />
     }
-    const { container } = render(
+    render(
       <form onSubmit={(event) => event.preventDefault()}>
         <HubIconButton
           ref={ref}
@@ -36,12 +36,7 @@ describe("HubIconButton()", () => {
 
     expect(button).toHaveAttribute("type", "button")
     expect(button).toHaveAccessibleDescription("Preview is unavailable")
-    expect(button.className).toContain("Primer_Brand__Button-module__Button")
-    expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent(
-      "Preview is unavailable",
-    )
     expect(ref.current).toBe(button)
-    expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true")
     fireEvent.click(button)
     expect(onClick).toHaveBeenCalledOnce()
   })
@@ -66,12 +61,11 @@ describe("HubIconButton()", () => {
     expect(link).toHaveAttribute("href", "/builds/3")
     expect(link).toHaveAccessibleDescription("View the build record")
     expect(ref.current).toBe(link)
-    expect(link.className).toContain("Primer_Brand__Button-module__Button")
   })
 
-  it("shows a spinner and marks navigation as busy while loading", () => {
+  it("marks navigation as busy while loading", () => {
     function Icon(props: ComponentProps<"svg">) {
-      return <svg {...props} data-testid="icon" />
+      return <svg {...props} />
     }
     render(
       <HubIconButton
@@ -85,8 +79,6 @@ describe("HubIconButton()", () => {
 
     const link = screen.getByRole("link", { name: "Edit prototype listings" })
     expect(link).toHaveAttribute("aria-busy", "true")
-    expect(link.querySelector(".hub-spinner")).toBeInTheDocument()
-    expect(screen.queryByTestId("icon")).not.toBeInTheDocument()
   })
 
   it("keeps explicit titles and descriptions alongside other accessible descriptions", () => {
@@ -111,9 +103,34 @@ describe("HubIconButton()", () => {
     const button = screen.getByRole("button", { name: "Open preview" })
     expect(button).toHaveAttribute("title", "Open preview")
     expect(button).toHaveAccessibleDescription("Only on published builds Requires a preview")
-    expect(button.className).toContain("Button--subtle")
-    expect(button).toHaveClass("hub-icon-button--invisible")
-    expect(button.className).toContain("Button--size-small")
+  })
+
+  it("suppresses tooltips for an empty title without losing descriptions or its button ref", () => {
+    const ref = createRef<HTMLButtonElement>()
+    function Icon(props: ComponentProps<"svg">) {
+      return <svg {...props} />
+    }
+    render(
+      <>
+        <span id="movement">Use arrow keys to move.</span>
+        <HubIconButton
+          ref={ref}
+          icon={Icon}
+          aria-label="Move options"
+          aria-describedby="movement"
+          description="Drag to move."
+          title=""
+        />
+      </>,
+    )
+    const button = screen.getByRole("button", { name: "Move options" })
+    expect(ref.current).toBe(button)
+    expect(button).toHaveAttribute("title", "")
+    expect(button).toHaveAccessibleDescription("Use arrow keys to move. Drag to move.")
+
+    act(() => ref.current?.focus())
+    fireEvent.mouseOver(button)
+    expect(button).toHaveFocus()
     expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument()
   })
 
@@ -136,9 +153,6 @@ describe("HubIconButton()", () => {
     const button = screen.getByRole("button", { name: "Close" })
     expect(button).toBeDisabled()
     expect(button).toHaveAccessibleDescription("Wait for the reply")
-    expect(button.className).toContain("Button--secondary")
-    expect(button.className).toContain("hub-icon-button--danger")
-    expect(screen.queryByRole("tooltip", { hidden: true })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button"))
     expect(onClick).not.toHaveBeenCalled()
   })

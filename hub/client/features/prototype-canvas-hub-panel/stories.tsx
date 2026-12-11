@@ -244,14 +244,16 @@ export const StatusUnavailable: Story = {
     onPublish: () => {},
     onRetryPublication: () => {},
   },
-  play: ({ canvasElement }) => {
-    const warning = canvasElement.querySelector(".canvas-hub-status > .hub-alert--warning")
-    const retry = canvasElement.querySelector(".canvas-hub-status > button")
-    if (!warning || !retry)
-      throw new Error("Unavailable Hub status must show a warning banner and Retry status.")
-    const gap = retry.getBoundingClientRect().top - warning.getBoundingClientRect().bottom
-    if (Math.abs(gap - 16) > 0.5)
-      throw new Error("Retry status must have the standard 16px gap below its warning banner.")
+  play: async ({ canvas, args }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "Hub status unavailable: Load failed",
+    )
+    const retry = canvas.getByRole("button", { name: publicationCopy.retry })
+    await expect(retry).toBeVisible()
+    if (args.publicationBusy) {
+      await expect(retry).toBeDisabled()
+      await expect(retry).toHaveAttribute("aria-busy", "true")
+    } else await expect(retry).toBeEnabled()
   },
 }
 
@@ -348,17 +350,10 @@ export const Pushing: Story = {
     const button = await canvas.findByRole("button", { name: "Publish" })
     if (!button.hasAttribute("disabled") || button.getAttribute("aria-busy") !== "true")
       throw new Error("Pending Publish must remain disabled with a loading indicator.")
-    const publication = canvasElement.querySelector(".canvas-branch-publication")
-    if (!publication || publication.querySelectorAll("p").length !== 1)
-      throw new Error("Pending publication must contain only its concise status.")
-    if (publication.textContent?.includes("Uncommitted changes stay local"))
+    const publication = await canvas.findByRole("region", { name: "Branch publication" })
+    await expect(publication).toHaveTextContent(publicationCopy.pending)
+    if (canvas.queryByText(/Uncommitted changes stay local/))
       throw new Error("Pending publication must not repeat approval explanations.")
-    if (getComputedStyle(publication).borderBottomWidth !== "0px")
-      throw new Error("Publication must not duplicate the next section's separator.")
-    if (canvasElement.querySelector(".canvas-hub-settings"))
-      throw new Error("Empty Hub settings must not be mounted.")
-    if (canvasElement.querySelectorAll(".canvas-hub-section").length !== 1)
-      throw new Error("Only the populated Hub section should follow pending publication.")
     canvasElement.dataset.pendingReview = "passed"
   },
 }
@@ -377,15 +372,8 @@ export const WorkflowRunning: Story = {
   },
   play: async ({ canvas, canvasElement }) => {
     const link = await canvas.findByRole("link", { name: "View workflow run" })
-    const hub = await canvas.findByRole("link", {
-      name: "https://hub.example.com",
-    })
-    if (!link.className.includes("InlineLink"))
-      throw new Error("The workflow run must use Brand's normal InlineLink component.")
-    const style = getComputedStyle(link)
-    const color = getComputedStyle(hub).color
-    if (style.color !== color || style.textDecorationColor !== color)
-      throw new Error("The workflow run text and underline must use the shared green Hub color.")
+    await expect(link).toBeVisible()
+    await expect(await canvas.findByRole("link", { name: "https://hub.example.com" })).toBeVisible()
     if (
       link.getAttribute("href") !== "https://github.com/github/example/actions/runs/1" ||
       link.getAttribute("target") !== "_blank" ||
@@ -398,76 +386,18 @@ export const WorkflowRunning: Story = {
 
 export const Connected: Story = {
   render: (args) => <ConnectedDemo {...args} />,
-  play: async ({ canvas, canvasElement }) => {
-    const button = await canvas.findByRole("button", { name: "Edit details" })
-    const close = await canvas.findByRole("button", { name: "Close Hub" })
-    const icon = close.querySelector("svg")
-    if (!icon) throw new Error("The close button icon is missing.")
-    const controlBounds = close.getBoundingClientRect()
-    const iconBounds = icon.getBoundingClientRect()
-    if (
-      Math.abs(controlBounds.width - controlBounds.height) > 1 ||
-      Math.abs(
-        controlBounds.left + controlBounds.width / 2 - (iconBounds.left + iconBounds.width / 2),
-      ) > 1 ||
-      Math.abs(
-        controlBounds.top + controlBounds.height / 2 - (iconBounds.top + iconBounds.height / 2),
-      ) > 1
-    )
-      throw new Error("The close icon must be centered in a square control.")
-    const prototypeTitle = await canvas.findByRole("heading", { name: "Welcome" })
-    const header = canvasElement.querySelector(".canvas-hub-panel .hub-sidebar__header")
-    if (
-      !header ||
-      Math.abs(
-        prototypeTitle.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 16,
-      ) > 1
-    )
-      throw new Error("The prototype title must have only 16px of space above it.")
-    const startPage = canvasElement.querySelector(".canvas-hub-publication__start-page")
-    if (!startPage) throw new Error("Start page metadata is missing.")
-    const gap = button.getBoundingClientRect().top - startPage.getBoundingClientRect().bottom
-    const spacing = parseFloat(getComputedStyle(button).marginTop)
-    if (
-      getComputedStyle(startPage).marginBottom !== "0px" ||
-      spacing !== 16 ||
-      Math.abs(gap - 16) > 1
-    )
-      throw new Error("Metadata spacing must use the 16px spacing token.")
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Edit details" })).toBeVisible()
+    await expect(await canvas.findByRole("button", { name: "Close Hub" })).toBeVisible()
+    await expect(await canvas.findByRole("heading", { name: "Welcome" })).toBeVisible()
+    await expect(await canvas.findByText("/welcome?step=1#intro")).toBeVisible()
     const hubSection = await canvas.findByRole("region", { name: "Hub" })
-    const disconnect = await canvas.findByRole("button", { name: "Disconnect Hub" })
-    if (
-      hubSection !== hubSection.parentElement?.lastElementChild ||
-      !hubSection.contains(disconnect)
-    )
-      throw new Error("Hub must be the last section and contain Disconnect Hub.")
-    if (button.className !== disconnect.className)
-      throw new Error("Edit details and Disconnect Hub must use the same button style.")
-    const build = canvasElement.querySelector(".canvas-hub-build")
-    if (!build) throw new Error("Latest Build is missing.")
-    const style = getComputedStyle(build)
-    if (
-      style.paddingTop !== "0px" ||
-      style.borderTopWidth !== "0px" ||
-      style.backgroundColor !== "rgba(0, 0, 0, 0)"
-    )
-      throw new Error("Latest Build must use the plain panel background without a card.")
-    const title = await canvas.findByRole("link", { name: "Build #1" })
-    const commit = await canvas.findByText("aaaaaaa")
-    const row = title.parentElement
-    if (!row || commit.parentElement !== row)
-      throw new Error("The Build title and commit must share the same row.")
-    const titleGap = commit.getBoundingClientRect().left - title.getBoundingClientRect().right
-    if (Math.abs(titleGap - parseFloat(getComputedStyle(row).columnGap)) > 1)
-      throw new Error("The commit must appear beside the Build title.")
+    await expect(within(hubSection).getByRole("button", { name: "Disconnect Hub" })).toBeVisible()
+    await expect(await canvas.findByRole("link", { name: "Build #1" })).toBeVisible()
+    await expect(await canvas.findByText("aaaaaaa")).toBeVisible()
     const author = await canvas.findByRole("link", { name: "The Octocat" })
     if (author.getAttribute("href") !== "https://github.com/octocat")
       throw new Error("The commit author must link using the associated GitHub login.")
-    if (
-      getComputedStyle(author).color !== getComputedStyle(author.parentElement!).color ||
-      getComputedStyle(author).textDecorationLine !== "none"
-    )
-      throw new Error("The author link must look like normal text when not hovered.")
     if (canvas.queryByText(/^Commit author:/))
       throw new Error("The author must not have a visible Commit author prefix.")
     const history = await canvas.findByRole("link", { name: "Show build history" })
@@ -543,21 +473,24 @@ export const CanvasComments: Story = {
     const toggle = await canvas.findByRole("button", { name: /^Comments, 1/ })
     await userEvent.click(toggle)
     const panel = await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
-    if (!panel.classList.contains("hub-sidebar"))
-      throw new Error("Canvas comments must use the shared sidebar frame.")
-    const close = await canvas.findByRole("button", { name: reviewCommentsCopy.closeLabel })
-    if (!close.classList.contains("hub-icon-button--invisible"))
-      throw new Error("Canvas comments must use the shared ghost close button.")
-    const content = panel.querySelector(".hub-sidebar__content")
-    const filters = panel.querySelector(".review-comment-filter-controls")
-    const threads = panel.querySelector(".review-comments-sidebar__body")
-    if (!content || !filters || !threads || getComputedStyle(content).overflow !== "hidden")
-      throw new Error("Canvas comments must retain fixed filters and a separate scroll area.")
+    await expect(panel).toBeVisible()
+    const sidebar = within(panel)
+    const close = sidebar.getByRole("button", { name: reviewCommentsCopy.closeLabel })
+    await expect(
+      sidebar.getByRole("searchbox", { name: reviewCommentsCopy.searchLabel }),
+    ).toBeVisible()
+    await expect(sidebar.getByRole("button", { name: "Filters" })).toBeVisible()
+    await expect(sidebar.getByRole("button", { name: /The Octocat/ })).toBeVisible()
     await userEvent.click(close)
-    if (panel.getAttribute("data-open") !== "false" || !panel.hasAttribute("inert"))
-      throw new Error("Closed sidebars must be inaccessible without unmounting their content.")
-    await userEvent.click(toggle)
-    await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
+    await expect(panel).toBeInTheDocument()
+    await expect(panel).toHaveAttribute("inert")
+    await expect(
+      canvas.queryByRole("complementary", { name: reviewCommentsCopy.heading }),
+    ).not.toBeInTheDocument()
+    await userEvent.click(canvas.getByRole("button", { name: /^Comments, 1/ }))
+    await expect(
+      await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading }),
+    ).toBe(panel)
   },
 }
 

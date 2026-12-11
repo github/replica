@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { CanvasThemeProvider as ThemeProvider } from "@components/canvas-theme-provider"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
@@ -44,7 +44,7 @@ it("shows a comment-loading failure only in the Comments sidebar, with Retry", a
     ),
   )
   render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <CanvasReviewFeedback>
         <PrototypeCanvasHubPanel
           config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
@@ -78,7 +78,7 @@ it("reports a comment sync failure externally without exposing local storage det
     vi.fn(() => Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))),
   )
   render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <CanvasReviewFeedback>
         <PrototypeCanvasHubPanel
           config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
@@ -123,7 +123,7 @@ it("reports an ordinary reply failure externally and preserves the unsent reply"
     }),
   )
   render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <CanvasReviewFeedback>
         <PrototypeCanvasHubPanel
           config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
@@ -177,7 +177,7 @@ it("adds the rate limit detail to a failed reply's single notification", async (
     }),
   )
   render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <CanvasReviewFeedback>
         <PrototypeCanvasHubPanel
           config={{ name: "Example", prototypeUrl: "http://localhost:4321/", token: "local" }}
@@ -277,7 +277,6 @@ it.each(["unavailable", "denied"] as const)(
     const view = renderPrototypeCanvasHubPanel({ ...props })
     expect(screen.getAllByRole("alert")).toHaveLength(1)
     expect(screen.getByRole("alert")).toHaveTextContent(status.message!)
-    expect(screen.getByRole("alert")).toHaveClass("hub-alert--warning", "hub-alert--compact")
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
     expect(screen.queryByText(props.publication.detail)).not.toBeInTheDocument()
     expect(screen.queryByRole("region", { name: "Branch publication" })).not.toBeInTheDocument()
@@ -612,7 +611,6 @@ it("keeps the Hub heading and root link before discovery with only concise unpub
     onRetryPublication: () => {},
   })
   const heading = screen.getByRole("heading", { name: "Hub" })
-  expect(heading.className).toContain("Heading--subhead-medium")
   const link = screen.getByRole("link", { name: "https://hub.example.com" })
   expect(heading.compareDocumentPosition(link)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   expect(link).toHaveAttribute("href", "https://hub.example.com")
@@ -760,7 +758,7 @@ it("offers an explicit local switch with a warning when the selected Hub cannot 
     (await screen.findByText(/The previous connection may still be active/)).closest(
       '[role="alert"]',
     ),
-  ).toHaveClass("hub-alert--warning")
+  ).toBeVisible()
   expect(onSelectHub).not.toHaveBeenCalled()
   expect(screen.getByRole("link", { name: "https://hub.example.com" })).toBeInTheDocument()
   fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
@@ -943,9 +941,6 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
   const prototypeHeading = within(hubPanel).getByRole("heading", { name: "Welcome" })
   const hubHeading = within(hubPanel).getByRole("heading", { name: "Hub" })
   const latestBuildHeading = within(hubPanel).getByRole("heading", { name: "Latest Build" })
-  expect(prototypeHeading.className).toContain("Heading--subhead-large")
-  expect(hubHeading.className).toContain("Heading--subhead-medium")
-  expect(latestBuildHeading.className).toContain("Heading--subhead-medium")
   expect(prototypeHeading.compareDocumentPosition(hubHeading)).toBe(
     Node.DOCUMENT_POSITION_FOLLOWING,
   )
@@ -990,7 +985,9 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
   fireEvent.click(within(hubPanel).getByRole("button", { name: "Edit details" }))
   fireEvent.click(within(hubPanel).getByRole("button", { name: "Cancel" }))
   expect(document.getElementById("canvas-review-controls")).toContainElement(commentsToggle)
-  expect(commentsToggle.closest(".review-shell__comment-actions")).toBeInTheDocument()
+  expect(screen.getByRole("group", { name: reviewCommentsCopy.heading })).toContainElement(
+    commentsToggle,
+  )
   expect(commentsToggle).toHaveAttribute("aria-expanded", "false")
   fireEvent.click(commentsToggle)
   expect(onClose).toHaveBeenCalledOnce()
@@ -1035,7 +1032,7 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
   let marker = screen.getByRole("button", { name: "Unread thread started by @octocat" })
   expect(marker.querySelector("img")).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.filterLabel }))
-  const showPins = screen.getByRole("switch", { name: reviewCommentsCopy.showPinsLabel })
+  const showPins = screen.getByRole("button", { name: reviewCommentsCopy.showPinsLabel })
   fireEvent.click(showPins)
   expect(
     screen.queryByRole("button", { name: "Unread thread started by @octocat" }),
@@ -1364,7 +1361,6 @@ describe("PrototypeCanvasHubPanel()", () => {
 
       await act(() => vi.advanceTimersByTimeAsync(30_000))
       expect(screen.getByRole("alert")).toHaveTextContent(/load comments.*extension/i)
-      expect(screen.getByRole("alert")).toHaveClass("hub-alert--critical")
     } finally {
       view.unmount()
       vi.useRealTimers()

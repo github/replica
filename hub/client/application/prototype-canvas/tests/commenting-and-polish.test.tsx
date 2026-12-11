@@ -152,6 +152,10 @@ function previewBridge() {
   return { frame, post, messages, ready, receive, resolve, resolveNonce }
 }
 
+function commentsToggle() {
+  return screen.getByRole("button", { name: /^Comments,/ })
+}
+
 describe("App()", () => {
   it("keeps both review surfaces available and resolves only the active surface's saved pins", async () => {
     const { fetch, note, saved } = reviewFixture()
@@ -165,7 +169,7 @@ describe("App()", () => {
         }}
       />,
     )
-    const comments = await screen.findByRole("button", { name: /^Comments, 1/ })
+    await screen.findByRole("button", { name: /^Comments, 1/ })
     const improvements = await screen.findByRole("button", { name: notesCopy.openNotes(1) })
     expect(screen.getByRole("button", { name: commentsCopy.commentMenuLabel })).toBeVisible()
     expect(screen.getByRole("button", { name: notesCopy.annotate })).toBeVisible()
@@ -189,15 +193,15 @@ describe("App()", () => {
       name: threadsCopy.comments.replyLabel,
     })
     fireEvent.change(reply, { target: { value: "Keep this follow-up draft." } })
-    expect(comments).toBeDisabled()
-    fireEvent.click(comments)
+    expect(commentsToggle()).toBeDisabled()
+    fireEvent.click(commentsToggle())
     expect(conversation).toBeVisible()
     expect(reply).toHaveValue("Keep this follow-up draft.")
     fireEvent.change(reply, { target: { value: "" } })
     fireEvent.click(within(conversation).getByRole("button", { name: threadsCopy.back }))
 
     bridge.post.mockClear()
-    fireEvent.click(comments)
+    fireEvent.click(commentsToggle())
     bridge.ready()
     expect(await screen.findByRole("searchbox", { name: commentsCopy.searchLabel })).toBeVisible()
     expect(screen.getByRole("button", { name: /Please align this control/ })).toBeVisible()
@@ -260,7 +264,7 @@ describe("App()", () => {
         }}
       />,
     )
-    const comments = await screen.findByRole("button", { name: /^Comments, 1/ })
+    await screen.findByRole("button", { name: /^Comments, 1/ })
     const improvements = await screen.findByRole("button", { name: notesCopy.openNotes(1) })
     const bridge = previewBridge()
     fireEvent.click(improvements)
@@ -316,7 +320,7 @@ describe("App()", () => {
           ?.selectionShortcut,
       ).toBe(false),
     )
-    fireEvent.click(comments)
+    fireEvent.click(commentsToggle())
     expect(noteComposer).toBeVisible()
     expect(noteDraft).toHaveValue("Keep this improvement draft.")
     expect(screen.getByRole("button", { name: commentsCopy.commentMenuLabel })).toBeDisabled()
@@ -437,7 +441,7 @@ describe("App()", () => {
     fireEvent.keyDown(window, { key: "s" })
     bridge.ready()
     await waitFor(() => expect(improvementSelect()).not.toEqual([]))
-    expect(screen.getByRole("button", { name: notesCopy.annotate })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: notesCopy.cancelSelection })).toHaveAttribute(
       "aria-pressed",
       "true",
     )
@@ -459,7 +463,7 @@ describe("App()", () => {
     })
     bridge.frame.focus()
     bridge.receive(nonce, { type: "replica:canvas:selection-toggle-requested" })
-    expect(await screen.findByRole("button", { name: notesCopy.annotate })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: notesCopy.cancelSelection })).toHaveAttribute(
       "aria-pressed",
       "true",
     )
@@ -552,7 +556,7 @@ describe("App()", () => {
         }}
       />,
     )
-    const comments = await screen.findByRole("button", { name: /^Comments, 1/ })
+    await screen.findByRole("button", { name: /^Comments, 1/ })
     await screen.findByRole("button", { name: notesCopy.openNotes(1) })
     const bridge = previewBridge()
     const picker = screen.getByRole("button", { name: notesCopy.annotate })
@@ -566,18 +570,24 @@ describe("App()", () => {
     await waitFor(() => expect(completeCapture).toBeTypeOf("function"))
     expect(picker).toHaveAttribute("aria-pressed", "true")
     expect(picker).toBeEnabled()
-    expect(comments).toBeDisabled()
+    expect(commentsToggle()).toBeDisabled()
     await waitFor(() => expect(selects()).not.toEqual([]))
 
     fireEvent.keyDown(window, { key: "s" })
-    expect(picker).toHaveAttribute("aria-pressed", "false")
-    expect(comments).toBeEnabled()
+    expect(screen.getByRole("button", { name: notesCopy.annotate })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    expect(commentsToggle()).toBeEnabled()
     const selectsBeforeCapture = selects().length
     act(() => {
       completeCapture(Response.json({ error: "Late capture failed." }, { status: 409 }))
     })
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
-    expect(picker).toHaveAttribute("aria-pressed", "false")
+    expect(screen.getByRole("button", { name: notesCopy.annotate })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
     expect(selects()).toHaveLength(selectsBeforeCapture)
     expect(screen.queryByText(/Late capture failed/)).not.toBeInTheDocument()
     view.unmount()
@@ -604,16 +614,16 @@ describe("App()", () => {
         }}
       />,
     )
-    const comments = await screen.findByRole("button", { name: /^Comments, 1/ })
+    await screen.findByRole("button", { name: /^Comments, 1/ })
     await screen.findByRole("button", { name: notesCopy.openNotes(1) })
     const bridge = previewBridge()
     fireEvent.click(screen.getByRole("button", { name: notesCopy.annotate }))
     bridge.ready()
     await waitFor(() => expect(completeCapture).toBeTypeOf("function"))
-    expect(comments).toBeDisabled()
+    expect(commentsToggle()).toBeDisabled()
     const addComment = screen.getByRole("button", { name: commentsCopy.commentMenuLabel })
     expect(addComment).toBeDisabled()
-    fireEvent.click(comments)
+    fireEvent.click(commentsToggle())
     fireEvent.click(addComment)
     expect(screen.queryByRole("menuitem")).not.toBeInTheDocument()
     expect(

@@ -37,12 +37,6 @@
   color: var(--hub-fg-muted);
 }
 
-.thread-sample__fix-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hub-space-8);
-}
-
 .thread-sample__error,
 .thread-sample__target-status {
   flex: none;
@@ -109,45 +103,17 @@
 
 .thread-sample__selection-summary {
   margin-bottom: var(--hub-space-16);
-  font-size: var(--brand-text-size-100);
+  font-size: var(--text-body-size-medium);
 }
 
 .thread-sample__clear-group {
   color: var(--hub-fg-muted);
 }
 
-.thread-sample__clear-selection {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.thread-sample__clear-selection:hover {
-  text-decoration: underline;
-}
-
-.thread-sample__clear-selection:focus-visible {
-  outline: 2px solid var(--hub-focus);
-  outline-offset: 2px;
-}
-
 .thread-sample__selection-actions {
   display: flex;
   align-items: center;
   gap: var(--hub-space-4);
-}
-
-.thread-sample__selection-actions > button {
-  min-width: 0;
-  padding-inline: var(--hub-space-8);
-}
-
-.thread-sample__selection-actions .thread-sample__fix-label {
-  white-space: nowrap;
 }
 
 .thread-sample__selection-menu {
@@ -165,11 +131,6 @@
   }
 }
 
-/* Shared rows isolate their hover layer; lift the open menu's entire row above siblings. */
-.thread-sample__card:has(.thread-sample__menu button[aria-expanded="true"]) {
-  z-index: 1;
-}
-
 .thread-sample__card::before {
   inset-inline: 0 var(--hub-space-4);
 }
@@ -184,7 +145,7 @@
 }
 
 .thread-sample__card-button {
-  padding-inline-end: calc(var(--brand-control-small-size) + var(--hub-space-4));
+  padding-inline-end: calc(var(--control-small-size) + var(--hub-space-4));
 }
 
 .thread-sample__card-button::after {
@@ -200,20 +161,6 @@
 
 .thread-sample__heading .review-comment-row__author {
   flex: 0 1 auto;
-}
-
-.thread-sample__status {
-  max-width: 100%;
-  color: var(--hub-fg-muted);
-  font-size: 0.6875rem;
-}
-
-.thread-sample__status--ready {
-  padding: var(--base-size-2) var(--base-size-8);
-  border: var(--brand-borderWidth-thin) solid var(--hub-fg-success);
-  border-radius: var(--brand-borderRadius-full);
-  background: transparent;
-  color: var(--hub-fg-success);
 }
 
 .thread-sample__card svg {
@@ -248,19 +195,6 @@
   position: absolute;
   top: 0.25rem;
   inset-inline-end: var(--hub-space-8);
-}
-
-/* Brand's implicit label still names the icon button without a visible tooltip. */
-.thread-sample__menu button[aria-haspopup="menu"] + [popover][aria-hidden="true"] {
-  visibility: hidden;
-}
-
-.thread-sample__menu-item {
-  column-gap: var(--base-size-8);
-}
-
-.thread-sample__menu-item + .thread-sample__menu-item {
-  margin-block-start: var(--base-size-4);
 }
 
 @media (hover: none) {
@@ -305,15 +239,12 @@
 
 .thread-sample__copilot-avatar {
   background: var(--hub-fg-success);
+  padding: 0.375rem;
+  object-fit: contain;
 }
 
 [data-color-mode="dark"] .thread-sample__copilot-avatar {
   background: var(--hub-success-emphasis);
-}
-
-.thread-sample__copilot-avatar img {
-  padding: 0.375rem;
-  object-fit: contain;
 }
 
 .thread-sample__resolve {
@@ -325,16 +256,6 @@
 .thread-sample__conversation h3 {
   flex: 1;
   margin: 0;
-  font-size: 0.875rem;
-}
-
-.thread-sample__delete,
-.thread-sample__delete span {
-  color: var(--hub-fg-danger);
-}
-
-.thread-sample__menu-item.thread-sample__delete:not([aria-disabled="true"]):hover {
-  cursor: default;
 }
 
 .thread-sample__quote {
@@ -351,11 +272,5 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--hub-space-8);
-}
-
-.thread-sample__delete-confirm {
-  --brand-button-primary-bgColor-rest: var(--hub-danger-emphasis);
-  --brand-button-primary-bgColor-hover: var(--hub-danger-emphasis);
-  --brand-button-primary-bgColor-active: var(--hub-danger-emphasis);
-  --brand-button-primary-fgColor-rest: var(--hub-fg-on-danger);
+  margin-block-start: var(--base-size-16);
 }

@@ -155,7 +155,9 @@ describe("Hub prototype review flow", () => {
       const router = await renderHubFlow(api, `${path}?build=3&comment=1`)
       const conversation = await screen.findByRole("dialog", { name: "Conversation" })
       const input = within(conversation).getByRole("textbox", { name: "Reply" })
-      const submit = within(conversation).getByRole("button", { name: "Reply" })
+      function submit() {
+        return within(conversation).getByRole("button", { name: "Reply" })
+      }
       const draft = "Keep this review draft."
       const failedRead = vi.fn(() =>
         Response.json({ error: "Loaded resources are unavailable." }, { status: 503 }),
@@ -168,16 +170,16 @@ describe("Hub prototype review flow", () => {
       )
       fireEvent.change(input, { target: { value: draft } })
 
-      fireEvent.click(submit)
+      fireEvent.click(submit())
       await waitFor(() => expect(failedSave).toHaveBeenCalledOnce())
-      expect(submit).toBeDisabled()
+      expect(submit()).toBeDisabled()
       release()
       await router.settle()
 
       expect(await within(conversation).findByRole("alert")).toBeVisible()
       expect(within(conversation).getByText(reply.body!)).toBeVisible()
       expect(input).toHaveValue(draft)
-      expect(submit).toBeEnabled()
+      expect(submit()).toBeEnabled()
       expect(screen.getByTitle("Welcome, Build 3 preview")).toBeInTheDocument()
       expect(failedRead).not.toHaveBeenCalled()
 
@@ -190,7 +192,7 @@ describe("Hub prototype review flow", () => {
           return Response.json({ comments: [saved] })
         }),
       )
-      await router.settle(() => fireEvent.click(submit))
+      await router.settle(() => fireEvent.click(submit()))
 
       expect(await within(conversation).findByText(draft)).toBeVisible()
       expect(input).toHaveValue("")
@@ -455,7 +457,10 @@ describe("Hub prototype review flow", () => {
     const search = within(sidebar).getByRole("searchbox", { name: "Search comments" })
     expect(search).toHaveValue("welcome")
     fireEvent.click(within(sidebar).getByRole("button", { name: "Filters" }))
-    expect(within(sidebar).getByRole("switch", { name: "Show resolved" })).toBeChecked()
+    expect(within(sidebar).getByRole("button", { name: "Show resolved" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     const readsBeforeFiltering = read.mock.calls.length
     const input = within(conversation).getByRole("textbox", { name: "Reply" })
     fireEvent.change(input, {
@@ -472,7 +477,10 @@ describe("Hub prototype review flow", () => {
     await router.go(-1)
 
     expect(search).toHaveValue("welcome")
-    expect(within(sidebar).getByRole("switch", { name: "Show resolved" })).toBeChecked()
+    expect(within(sidebar).getByRole("button", { name: "Show resolved" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     expect(within(sidebar).getByRole("button", { name: /welcome heading clearer/ })).toBeVisible()
     expect(screen.getByRole("dialog", { name: "Conversation" })).toBe(conversation)
     expect(input).toHaveValue("Keep this draft while navigating review filters.")

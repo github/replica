@@ -1,4 +1,5 @@
 import { ArrowUpIcon, GitBranchIcon, PencilIcon, PlusIcon } from "@primer/octicons-react"
+import { Button, IconButton, Textarea } from "@primer/react"
 import { useLayoutEffect, useRef } from "react"
 import type { ReactNode, Ref, RefObject } from "react"
 
@@ -92,7 +93,7 @@ export function PrototypeBriefComposer({
     >
       {variant === "branch" && branchFrom ? (
         <div className="prototype-brief-composer__compact">
-          <button
+          <Button
             type="button"
             className="prototype-brief-composer__expand"
             onClick={onExpand}
@@ -100,16 +101,16 @@ export function PrototypeBriefComposer({
             tabIndex={isExpanded ? -1 : undefined}
           >
             {value || placeholder}
-          </button>
-          <button
+          </Button>
+          <IconButton
             className="prototype-brief-composer__submit"
             type="submit"
             disabled={isExpanded || !value.trim()}
             aria-label={submitLabel}
             title={submitLabel}
-          >
-            <ArrowUpIcon size={18} aria-hidden="true" />
-          </button>
+            icon={ArrowUpIcon}
+            variant="primary"
+          />
         </div>
       ) : null}
       <div
@@ -118,7 +119,8 @@ export function PrototypeBriefComposer({
         inert={!isExpanded}
       >
         <div className="prototype-brief-composer__expanded-inner">
-          <textarea
+          <Textarea
+            block
             ref={field}
             autoFocus={autoFocus}
             aria-label={label}
@@ -140,41 +142,37 @@ export function PrototypeBriefComposer({
             <div className="prototype-brief-composer__secondary">
               {templatePicker}
               {variant === "branch" ? (
-                <button
+                <Button
                   type="button"
                   className="prototype-brief-composer__branch-source"
                   onClick={() => field.current?.focus()}
                 >
                   <GitBranchIcon size={16} aria-hidden="true" />
                   {branchFrom}
-                </button>
+                </Button>
               ) : null}
               {addDetails && onAddDetails ? (
-                <button
+                <Button
                   ref={addDetailsButtonRef}
                   className="prototype-brief-composer__add-details"
                   type="button"
                   onClick={onAddDetails}
+                  leadingVisual={hasSavedDetails ? PencilIcon : PlusIcon}
                 >
-                  {hasSavedDetails ? (
-                    <PencilIcon size={16} aria-hidden="true" />
-                  ) : (
-                    <PlusIcon size={16} aria-hidden="true" />
-                  )}
                   {addDetails}
-                </button>
+                </Button>
               ) : null}
             </div>
 
-            <button
+            <IconButton
               className="prototype-brief-composer__submit"
               type="submit"
               disabled={!value.trim()}
               aria-label={submitLabel}
               title={submitLabel}
-            >
-              <ArrowUpIcon size={18} aria-hidden="true" />
-            </button>
+              icon={ArrowUpIcon}
+              variant="primary"
+            />
           </div>
         </div>
       </div>

@@ -1,19 +1,11 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { createRef, useRef, useState, type ComponentProps } from "react"
-import { beforeAll, expect, it, vi } from "vitest"
+import { expect, it, vi } from "vitest"
+
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 
 import { HubConnectionDialog } from "."
 import type { HubStatus } from "@utils/prototype-canvas/types"
-
-beforeAll(() => {
-  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
-    configurable: true,
-    value(this: HTMLDialogElement) {
-      this.open = true
-    },
-  })
-})
 
 it("keeps approval and copy controls in the dialog without URL fields when browser opening fails", async () => {
   const url = "https://hub.example.com/canvas/pair/ABCD"
@@ -43,17 +35,10 @@ it("keeps approval and copy controls in the dialog without URL fields when brows
     </ThemeProvider>,
   )
   expect(screen.getByRole("alert")).toHaveTextContent("Could not open your browser")
-  expect(screen.getByRole("dialog")).toHaveClass("canvas-dialog")
-  expect(screen.getByRole("button", { name: "Close connection dialog" })).toHaveClass(
-    "hub-icon-button",
-  )
   const approvalLink = screen.getByRole("link", { name: "Connect to the Hub" })
   expect(approvalLink).toHaveAttribute("href", url)
-  expect(approvalLink.className).toContain("Button--primary")
-  expect(approvalLink.className).toContain("Button--size-medium")
   expect(approvalLink).toHaveFocus()
   const group = screen.getByRole("group", { name: "Browser approval" })
-  expect(group).toHaveClass("hub-connection-approval-actions")
   expect(group).toContainElement(approvalLink)
   expect(group).toContainElement(screen.getByRole("button", { name: "Copy Hub approval link" }))
   expect(screen.getByRole("button", { name: "Copy Hub approval link" })).toHaveAttribute(
@@ -66,18 +51,14 @@ it("keeps approval and copy controls in the dialog without URL fields when brows
   expect(screen.getByText(/Make sure your browser shows the same code/)).toHaveTextContent("ABCD")
   fireEvent.click(screen.getByRole("button", { name: "Copy Hub approval link" }))
   await screen.findByRole("button", { name: "Approval link copied" })
-  expect(screen.getByText("Approval link copied")).toHaveClass("hub-visually-hidden")
   expect(writeText).toHaveBeenCalledWith(url)
-  expect(screen.getByRole("button", { name: "Approval link copied" })).toHaveClass(
-    "hub-icon-button",
-  )
   expect(onConnect).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole("button", { name: "Approval link copied" }))
   await screen.findByText(/Copy the Connect to the Hub link manually/)
   approvalLink.addEventListener("click", (event) => event.preventDefault(), { once: true })
   fireEvent.click(approvalLink)
   expect(onConnect).not.toHaveBeenCalled()
-  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }))
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape", code: "Escape" })
   expect(onClose).toHaveBeenCalledOnce()
   view.unmount()
 })
@@ -139,9 +120,6 @@ it("shows the effective URL as a link and focuses its current value on Edit", ()
     "https://selected.example.com",
   )
   expect(screen.queryByRole("textbox", { name: "Hub URL" })).not.toBeInTheDocument()
-  expect(screen.getByRole("button", { name: "Edit Hub URL" })).toHaveClass(
-    "hub-icon-button--invisible",
-  )
   view.rerender(
     <ThemeProvider>
       <HubConnectionDialog
@@ -172,7 +150,6 @@ it("shows the effective URL as a link and focuses its current value on Edit", ()
 })
 
 it("saves an edited URL before connecting and retains invalid drafts and save failures", async () => {
-  const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal")
   const onConnect = vi.fn().mockResolvedValue(undefined)
   const onSelectHub = vi
     .fn()
@@ -203,6 +180,7 @@ it("saves an edited URL before connecting and retains invalid drafts and save fa
     )
   }
   const view = render(<Example />)
+  const dialog = screen.getByRole("dialog")
   fireEvent.click(screen.getByRole("button", { name: "Edit Hub URL" }))
   const input = screen.getByRole("textbox", { name: "Hub URL" })
   fireEvent.change(input, { target: { value: "not a URL" } })
@@ -216,7 +194,7 @@ it("saves an edited URL before connecting and retains invalid drafts and save fa
   fireEvent.change(input, { target: { value: "https://new.example.com" } })
   fireEvent.click(screen.getByRole("button", { name: "Save Hub" }))
   await screen.findByRole("link", { name: "https://new.example.com" })
-  expect(showModal).toHaveBeenCalledOnce()
+  expect(screen.getByRole("dialog")).toBe(dialog)
   await waitFor(() => {
     expect(screen.getByRole("button", { name: "Edit Hub URL" })).toHaveFocus()
   })

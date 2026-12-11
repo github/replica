@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, Text } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useEffect, useState, useSyncExternalStore } from "react"
 
@@ -9,7 +9,7 @@ import { ControlsPanel } from "../prototype-controls-panel"
 import type { ControlsPanelLayout } from "../prototype-controls-panel/types"
 import { ControlsFields } from "."
 
-import "./stories.css"
+import styles from "./stories.module.css"
 
 const declaration: Declaration = {
   version: 1,
@@ -96,14 +96,14 @@ const longLabelsDeclaration: Declaration = {
   controls: [
     {
       id: "segments",
-      label: "Long labels in segments (avoid)",
+      label: "Long labels in segments",
       type: "segmented",
       options: ["Comfortable reading layout", "Compact information layout"],
       default: "Comfortable reading layout",
     },
     {
       id: "dropdown",
-      label: "Long labels in a dropdown (recommended)",
+      label: "Long labels in a dropdown",
       type: "select",
       options: ["Comfortable reading layout", "Compact information layout"],
       default: "Comfortable reading layout",
@@ -204,18 +204,17 @@ function FieldsExample({
     [controller],
   )
   return (
-    <div className="controls-example">
-      <header className="controls-example__header">
-        <Heading as="h2" size="5">
+    <div className={styles.example}>
+      <header className={styles.header}>
+        <Heading as="h2" variant="medium">
           Prototype controls
         </Heading>
-        <Text as="p" size="100" variant="muted">
+        <Text as="p" size="small">
           {description}
         </Text>
         <Button
           type="button"
           size="small"
-          variant="secondary"
           onClick={() => {
             controller.reset()
             setError("")
@@ -224,13 +223,13 @@ function FieldsExample({
           Reset example
         </Button>
         {error ? (
-          <Text as="p" size="100" role="alert">
+          <Text as="p" size="small" role="alert">
             {error}
           </Text>
         ) : null}
       </header>
-      <div className="controls-example__columns">
-        <div className="controls-example__fields">
+      <div className={styles.columns}>
+        <div className={styles.fields}>
           <ControlsFields
             scopes={[scopeProjection(controller)]}
             onCommand={async (operation, _scope, id, value) => {
@@ -251,11 +250,11 @@ function FieldsExample({
             }}
           />
         </div>
-        <aside className="controls-example__values" aria-label="Live prototype values">
-          <Heading as="h3" size="6">
+        <aside className={styles.values} aria-label="Live prototype values">
+          <Heading as="h3" variant="small">
             Live prototype values
           </Heading>
-          <Text as="p" size="100" variant="muted">
+          <Text as="p" size="small">
             Hidden fields reset to their defaults. Switching back does not restore their old values.
           </Text>
           <dl>
@@ -313,7 +312,7 @@ export const Actions = {
   render: () => (
     <FieldsExample
       definition={actionDeclaration}
-      description="Compare the action's smaller text, resting colors and subtle two-layer bottom shadow with Layout; Reset example keeps standard button styling. Run the one-second action to see its busy state, or toggle Simulate an error to see a failure. Actions without a handler are disabled."
+      description="Run the one-second action to see its busy state, or toggle Simulate an error to see a failure. Actions without a handler are disabled."
     />
   ),
 } satisfies Story
@@ -323,7 +322,7 @@ export const LongLabels = {
   render: () => (
     <FieldsExample
       definition={longLabelsDeclaration}
-      description="Prefer a dropdown for long labels. Segments stay on one line and truncate when needed; their full labels remain available to assistive technology and on hover."
+      description="Compare standard segmented controls and dropdowns with long labels at a narrow viewport."
     />
   ),
 } satisfies Story
@@ -333,7 +332,7 @@ export const NumericLabels = {
   render: () => (
     <FieldsExample
       definition={numericLabelsDeclaration}
-      description="Small labels sit above number inputs and editable slider values. Try short and long titles at a narrow viewport."
+      description="Number inputs and editable slider values keep their bounds and step. Try short and long labels at a narrow viewport."
     />
   ),
 } satisfies Story
@@ -343,7 +342,7 @@ export const ChoiceRows = {
   render: () => (
     <FieldsExample
       definition={choiceRowsDeclaration}
-      description="Small labels sit above dropdowns sized to their widest option, not the selected value. Radio markers center against both short and multiline labels."
+      description="Try dropdowns and radio groups with short and multiline labels at a narrow viewport."
     />
   ),
 } satisfies Story
@@ -469,12 +468,11 @@ function ScopeDividersExample({ inPanel = false }: { inPanel?: boolean }) {
     return { value: controller.getSnapshot().values[id] }
   }
   return (
-    <div className="controls-example">
-      <header className="controls-example__header">
-        <Text as="p" size="100">
+    <div className={styles.example}>
+      <header className={styles.header}>
+        <Text as="p" size="small">
           Four grouped scopes followed by an empty scope. Fold groups or hide Dashboard: each
-          visible boundary has one divider and the final scope has no trailing divider. Every
-          heading has the same top and bottom padding, including Composer on its own.
+          visible scope remains separate and the final scope has no trailing divider.
         </Text>
         <Button size="small" onClick={() => setHideDashboard(!hideDashboard)}>
           {hideDashboard ? "Show Dashboard" : "Hide Dashboard"}
@@ -490,7 +488,7 @@ function ScopeDividersExample({ inPanel = false }: { inPanel?: boolean }) {
           {showUngroupedField ? "Hide ungrouped field" : "Show ungrouped field"}
         </Button>
       </header>
-      <div className={inPanel ? "controls-scope-panel-example" : "controls-example__fields"}>
+      <div className={inPanel ? styles.panelExample : styles.fields}>
         {inPanel ? (
           <ControlsPanel
             state={{

@@ -5,12 +5,11 @@ import { HubUserAvatar } from "."
 
 describe("HubUserAvatar()", () => {
   it("uses a decorative same-origin placeholder when no photo is available", () => {
-    const { container } = render(<HubUserAvatar src={null} size={24} className="review-author" />)
+    render(<HubUserAvatar src={null} size={24} className="review-author" />)
 
     const image = screen.getByRole("presentation")
     expect(image).toHaveAttribute("src", "/avatar-placeholder.svg")
     expect(image).toHaveAttribute("alt", "")
-    expect(container.querySelector(".review-author")).toHaveClass("hub-user-avatar--24")
   })
 
   it("falls back after a failed photo without retrying a failed placeholder", () => {

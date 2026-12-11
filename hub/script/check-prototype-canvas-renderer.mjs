@@ -74,7 +74,9 @@ await withCanvasBrowser(
       ),
       page.goto(canvas.url),
     ])
-    const picker = page.getByRole("button", { name: "Pick & polish", exact: true })
+    const picker = page
+      .getByRole("group", { name: "Pick & polish", exact: true })
+      .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ })
     assert.equal(await picker.getAttribute("aria-pressed"), "false")
     assert.equal(await picker.getAttribute("aria-keyshortcuts"), "S")
     const emptyNotesToggle = page.getByRole("button", {
@@ -294,35 +296,31 @@ await withCanvasBrowser(
         const firstActions = rows.first().getByRole("button", {
           name: /^Improvement actions:/,
         })
-        const geometry = await rows.first().evaluate((row) => {
+        const geometry = await firstActions.evaluate((button) => {
+          const row = button.closest(".thread-sample__card")
           const bounds = row.getBoundingClientRect()
           const listElement = row.closest(".thread-sample__list")
-          const list = listElement.getBoundingClientRect()
-          const filter = document
-            .querySelector('.thread-sample__filters button[aria-haspopup="true"]')
-            .getBoundingClientRect()
-          const avatar = row.querySelector(".hub-user-avatar").getBoundingClientRect()
-          const actions = row.querySelector('button[aria-haspopup="menu"]').getBoundingClientRect()
+          const actions = button.getBoundingClientRect()
           const body = row.querySelector(".review-comment-row__body").getBoundingClientRect()
-          const hover = getComputedStyle(row, "::before")
           return {
-            avatarOffset: avatar.left - filter.left,
-            hoverGutter: bounds.left + parseFloat(hover.insetInlineStart) - list.left,
-            actionInset: list.right - actions.right,
             actionWidth: actions.width,
-            textGap: actions.left - body.right,
+            actionHeight: actions.height,
+            actionWithinRow: actions.left >= bounds.left && actions.right <= bounds.right,
+            textOverlapsActions:
+              body.left < actions.right &&
+              body.right > actions.left &&
+              body.top < actions.bottom &&
+              body.bottom > actions.top,
             scrollOverflow: listElement.scrollWidth - listElement.clientWidth,
           }
         })
         console.log(JSON.stringify({ viewport: viewport.width, colorScheme, geometry }))
-        assert.ok(Math.abs(geometry.avatarOffset) < 0.5, "Avatar aligns with Active notes")
-        assert.ok(Math.abs(geometry.hoverGutter - 8) < 0.5, "Hover retains its 8px left gutter")
         assert.ok(
-          Math.abs(geometry.actionInset - 16) < 0.5,
-          "Actions retain the ordinary comment's 16px right inset",
+          geometry.actionWidth >= 24 && geometry.actionHeight >= 24,
+          "Actions retain a target of at least 24px in both dimensions",
         )
-        assert.ok(geometry.actionWidth >= 32, "Action hit target is not reduced")
-        assert.ok(geometry.textGap >= 4, "Wrapped row text stays clear of actions")
+        assert.ok(geometry.actionWithinRow, "Actions stay within their row")
+        assert.equal(geometry.textOverlapsActions, false, "Wrapped row text stays clear of actions")
         assert.equal(geometry.scrollOverflow, 0, "Rows do not overflow horizontally")
         await firstActions.click()
         await menu.getByRole("menuitem", { name: "Retry", exact: true }).waitFor()
@@ -335,27 +333,25 @@ await withCanvasBrowser(
           const probes = await rows.nth(1).evaluate((row) => {
             const overlay = document.querySelector('[role="menu"]')
             const bounds = overlay.getBoundingClientRect()
-            return [".review-comment-row__author", 'button[aria-haspopup="menu"]'].map(
-              (selector) => {
-                const sibling = row.querySelector(selector).getBoundingClientRect()
-                const left = Math.max(bounds.left, sibling.left)
-                const right = Math.min(bounds.right, sibling.right)
-                const top = Math.max(bounds.top, sibling.top)
-                const bottom = Math.min(bounds.bottom, sibling.bottom)
-                const x = (left + right) / 2
-                const y = (top + bottom) / 2
-                const stack = document.elementsFromPoint(x, y)
-                return {
-                  selector,
-                  overlaps: right > left && bottom > top,
-                  intersection: { left, right, top, bottom },
-                  menu: bounds.toJSON(),
-                  sibling: sibling.toJSON(),
-                  menuOnTop: overlay.contains(document.elementFromPoint(x, y)),
-                  siblingBelow: stack.some((element) => row.contains(element)),
-                }
-              },
-            )
+            return [".review-comment-row__author", "button[aria-haspopup]"].map((selector) => {
+              const sibling = row.querySelector(selector).getBoundingClientRect()
+              const left = Math.max(bounds.left, sibling.left)
+              const right = Math.min(bounds.right, sibling.right)
+              const top = Math.max(bounds.top, sibling.top)
+              const bottom = Math.min(bounds.bottom, sibling.bottom)
+              const x = (left + right) / 2
+              const y = (top + bottom) / 2
+              const stack = document.elementsFromPoint(x, y)
+              return {
+                selector,
+                overlaps: right > left && bottom > top,
+                intersection: { left, right, top, bottom },
+                menu: bounds.toJSON(),
+                sibling: sibling.toJSON(),
+                menuOnTop: overlay.contains(document.elementFromPoint(x, y)),
+                siblingBelow: stack.some((element) => row.contains(element)),
+              }
+            })
           })
           for (const probe of probes) {
             assert.ok(

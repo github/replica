@@ -1,14 +1,14 @@
 import { PencilIcon, SyncIcon } from "@primer/octicons-react"
-import { Button, TextInput } from "@primer/react-brand"
+import { Button, TextInput } from "@primer/react"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
 import { HubIconButton } from "@components/hub-icon-button"
-
-import { CanvasDialog } from "../prototype-canvas-dialog"
+import { useNativeRequired } from "@hooks/use-native-required"
 import { copy } from "@utils/prototype-canvas/en"
-import { HubApproval } from "../prototype-hub-approval"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 
+import { CanvasDialog } from "../prototype-canvas-dialog"
+import { HubApproval } from "../prototype-hub-approval"
 import "./styles.css"
 
 type Props = {
@@ -23,7 +23,6 @@ type Props = {
   onClose: () => void
   hubButtonRef: RefObject<HTMLButtonElement | null>
 }
-
 export function HubConnectionDialog({
   status,
   pairing,
@@ -45,25 +44,23 @@ export function HubConnectionDialog({
   const [cancelling, setCancelling] = useState(false)
   const [saveError, setSaveError] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
+  const requiredInputRef = useNativeRequired(true, inputRef)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const editing = explicitEditing || !status?.hubOrigin || (draft !== null && !initialSubmitted)
   const previousEditing = useRef(editing)
   const origin = draft ?? status?.hubOrigin ?? ""
   const busy = connecting || saving || resetting || cancelling
   const approvalPending = Boolean(pairing) || connecting
-
   useEffect(() => {
     if (editing && !approvalPending) inputRef.current?.focus()
     else if (previousEditing.current && !approvalPending) editButtonRef.current?.focus()
     previousEditing.current = editing
   }, [editing, approvalPending])
-
   useEffect(() => {
     if (explicitEditing || draft === null || !initialSubmitted || !status?.hubOrigin) return
     const timeout = window.setTimeout(() => setDraft(null), 0)
     return () => window.clearTimeout(timeout)
   }, [draft, explicitEditing, initialSubmitted, status?.hubOrigin])
-
   async function save() {
     if (busy) return
     setSaving(true)
@@ -78,7 +75,6 @@ export function HubConnectionDialog({
       setSaving(false)
     }
   }
-
   async function reset() {
     if (busy || !onResetHub) return
     setResetting(true)
@@ -92,7 +88,6 @@ export function HubConnectionDialog({
       setResetting(false)
     }
   }
-
   async function cancelApproval() {
     if (!onCancelPairing || cancelling || saving || resetting) return
     setCancelling(true)
@@ -108,7 +103,6 @@ export function HubConnectionDialog({
       setCancelling(false)
     }
   }
-
   return (
     <CanvasDialog
       title={copy.connectToHub}
@@ -136,7 +130,7 @@ export function HubConnectionDialog({
               <label htmlFor={originId}>{copy.hubUrl}</label>
               <div className="hub-connection-origin-input">
                 <TextInput
-                  ref={inputRef}
+                  ref={requiredInputRef}
                   id={originId}
                   type="url"
                   value={origin}
@@ -145,7 +139,7 @@ export function HubConnectionDialog({
                     setDraft(event.target.value)
                   }}
                   required
-                  fullWidth
+                  block
                   disabled={busy}
                   placeholder="https://hub.example.com"
                 />
@@ -162,7 +156,7 @@ export function HubConnectionDialog({
                 ) : null}
               </div>
               {explicitEditing || status?.hubOrigin ? (
-                <Button type="submit" variant="subtle" size="small" disabled={busy}>
+                <Button type="submit" size="small" disabled={busy} variant="invisible">
                   {copy.saveHub}
                 </Button>
               ) : null}
@@ -209,11 +203,11 @@ export function HubConnectionDialog({
           <div className="hub-connection-cancel">
             <Button
               type="button"
-              variant="subtle"
               size="small"
               disabled={cancelling || saving || resetting}
               aria-busy={cancelling}
               onClick={() => void cancelApproval()}
+              variant="invisible"
             >
               {copy.cancelHubApproval}
             </Button>

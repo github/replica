@@ -1,12 +1,14 @@
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, Text } from "@primer/react"
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { createControls } from "@utils/prototype-controls/controls.mjs"
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
 import { validControlsValues } from "@utils/prototype-controls-protocol/valid-values"
+
 import { ControlsPanel } from ".."
 import { ControlsToggle } from "../../prototype-controls-toggle"
 import type { ControlsPanelLayout } from "../types"
+import styles from "../stories.module.css"
 
 const declaration = {
   version: 1,
@@ -125,42 +127,38 @@ export function AllControlsExample() {
     [controller],
   )
   return (
-    <div className="controls-panel-example controls-panel-example--all-controls">
-      <header className="controls-panel-example__toolbar">
-        <Text size="100">All control types</Text>
+    <div className={styles.example}>
+      <header className={styles.toolbar}>
+        <Text size="small">All control types</Text>
         <ControlsToggle open={open} onToggle={() => setOpen(!open)} />
       </header>
-      <div className="controls-panel-example__preview">
+      <div className={`${styles.preview} ${styles.allControls}`}>
         <section
-          className="controls-panel-example__content controls-panel-example__notes"
+          className={`${styles.content} ${styles.notes}`}
           aria-label="Live example page"
           style={{ textAlign: values.alignment === "Center" ? "center" : "left" }}
         >
-          <Heading as="h1" size="4">
+          <Heading as="h1" variant="large">
             {values.title}
           </Heading>
           {values.showDescription ? <Text as="p">{values.description}</Text> : null}
-          <div
-            className="controls-panel-example__cards"
-            data-layout={values.layout}
-            data-density={values.density}
-          >
+          <div className={styles.cards} data-layout={values.layout} data-density={values.density}>
             {Array.from({ length: values.count }, (_, index) => (
               <article
                 key={index}
-                className="controls-panel-example__card"
+                className={styles.card}
                 style={{ borderColor: values.accent, opacity: values.opacity }}
               >
-                <Heading as="h2" size="6">
+                <Heading as="h2" variant="small">
                   Note {((index + round) % 8) + 1}
                 </Heading>
                 {values.features.includes("Badges") ? (
-                  <Text as="span" size="100" style={{ color: values.accent }}>
+                  <Text as="span" size="small" style={{ color: values.accent }}>
                     Ready to explore
                   </Text>
                 ) : null}
                 {values.features.includes("Notes") ? (
-                  <Text as="p" size="100" variant="muted">
+                  <Text as="p" size="small">
                     {values.notePresentation === "Short summaries of each note"
                       ? "A short note to explore."
                       : "Try changing the content, layout, density, and color."}
@@ -169,14 +167,10 @@ export function AllControlsExample() {
               </article>
             ))}
           </div>
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={() => setRound((previous) => previous + 1)}
-          >
+          <Button size="small" onClick={() => setRound((previous) => previous + 1)}>
             Shuffle from the page
           </Button>
-          <Text as="p" size="100" variant="muted" role="status">
+          <Text as="p" size="small" role="status">
             Notes shuffled: {round}
           </Text>
         </section>

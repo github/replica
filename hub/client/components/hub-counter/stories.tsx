@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { Button } from "@primer/react-brand"
-import type { CSSProperties } from "react"
+import { Button } from "@primer/react"
+
+import styles from "./stories.module.css"
 
 import { HubCounter } from "."
 
@@ -25,18 +26,10 @@ export const Comments: Story = {
 
 export const CanvasCounters: Story = {
   render: () => {
-    const style: CSSProperties & { "--hub-counter-background": string } = {
-      "--hub-counter-background": "color-mix(in srgb, var(--hub-fg-default) 10%, transparent)",
-      display: "flex",
-      gap: "1rem",
-      alignItems: "center",
-    }
     return (
-      <div style={style}>
+      <div className={styles.counters}>
         <HubCounter>0</HubCounter>
-        <Button variant="secondary" trailingVisual={<HubCounter>12</HubCounter>}>
-          Comments
-        </Button>
+        <Button trailingVisual={<HubCounter>12</HubCounter>}>Comments</Button>
         <Button variant="primary" trailingVisual={<HubCounter>3</HubCounter>}>
           Fix all
         </Button>

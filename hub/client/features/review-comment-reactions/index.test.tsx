@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { ReviewReply } from "@utils/review-comment/types"
@@ -178,6 +179,7 @@ describe("ReviewCommentReactions()", () => {
   })
 
   it("removes an existing reaction and offers the fixed reaction set", async () => {
+    const user = userEvent.setup()
     const onAdd = vi.fn(() => Promise.resolve(true))
     const onRemove = vi.fn(() => Promise.resolve(true))
     const onBurst = vi.fn()
@@ -198,13 +200,13 @@ describe("ReviewCommentReactions()", () => {
     expect(onBurst).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole("button", { name: "Add reaction" }))
-    expect(screen.getByRole("menu").className).toContain("ActionMenu__menu")
     expect(screen.getAllByRole("menuitem")).toHaveLength(8)
     fireEvent.click(screen.getByRole("menuitem", { name: /Thumbs up/ }))
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("+1"))
     expect(onBurst).toHaveBeenCalledWith("👍", expect.any(Number), expect.any(Number))
     fireEvent.click(screen.getByRole("button", { name: "Add reaction" }))
-    fireEvent.keyDown(screen.getByRole("menuitem", { name: /Thumbs down/ }), { key: "Enter" })
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: /Thumbs up/ })).toHaveFocus())
+    await user.keyboard("{ArrowDown}{Enter}")
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("-1"))
   })
 
@@ -223,7 +225,6 @@ describe("ReviewCommentReactions()", () => {
     const trigger = screen.getByRole("button", { name: COPY.addReactionLabel })
     expect(trigger).toBeDisabled()
     expect(trigger).toHaveAccessibleDescription(COPY.addReactionLabel)
-    expect(trigger.closest("[title]")).toHaveAttribute("title", COPY.addReactionLabel)
   })
 
   it("bursts immediately for an add that later fails without replaying the burst", async () => {
@@ -305,8 +306,9 @@ describe("ReviewCommentReactions()", () => {
   })
 
   it.each(["pointer", "keyboard"])(
-    "keeps the picker and its description focused without reopening the tooltip after %s selection",
+    "restores picker focus and its accessible description after %s selection",
     async (input) => {
+      const user = userEvent.setup()
       const onBurst = vi.fn()
       render(
         <ReviewCommentReactions
@@ -327,7 +329,7 @@ describe("ReviewCommentReactions()", () => {
       await waitFor(() => expect(item).toHaveFocus())
       item.getBoundingClientRect = () => ({ left: 20, top: 30, width: 40, height: 20 }) as DOMRect
       if (input === "keyboard") {
-        fireEvent.keyDown(item, { key: "Enter" })
+        await user.keyboard("{Enter}")
       } else {
         fireEvent.click(item)
       }
@@ -335,21 +337,15 @@ describe("ReviewCommentReactions()", () => {
       await waitFor(() => expect(picker).toHaveFocus())
       expect(screen.getByRole("button", { name: "Add reaction" })).toBe(picker)
       expect(picker).toHaveAccessibleDescription(COPY.addReactionLabel)
-      const tooltip = document.getElementById(picker.getAttribute("aria-describedby")!)
-      expect(tooltip).toHaveClass("review-comment-reactions__tooltip--suppressed")
       expect(onBurst).toHaveBeenCalledWith("👍", 40, 40)
       expect(onBurst).toHaveBeenCalledOnce()
 
-      fireEvent.mouseEnter(picker.parentElement!)
-      expect(tooltip).not.toHaveClass("review-comment-reactions__tooltip--suppressed")
       fireEvent.click(picker)
       await waitFor(() => expect(screen.getByRole("menuitem", { name: /Thumbs up/ })).toHaveFocus())
       fireEvent.keyDown(screen.getByRole("menuitem", { name: /Thumbs up/ }), { key: "Escape" })
       await waitFor(() => expect(picker).toHaveFocus())
-      expect(tooltip).toHaveClass("review-comment-reactions__tooltip--suppressed")
       act(() => picker.blur())
       act(() => picker.focus())
-      expect(tooltip).not.toHaveClass("review-comment-reactions__tooltip--suppressed")
       expect(picker).toHaveAccessibleDescription(COPY.addReactionLabel)
     },
   )

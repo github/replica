@@ -7,7 +7,7 @@
 
 .share-password-field__input {
   min-width: 0;
-  font-family: var(--brand-fontStack-monospace);
+  font-family: var(--fontStack-monospace);
 }
 
 .share-password-field__error {

@@ -1,11 +1,12 @@
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import { useId, type RefObject } from "react"
 
-import { BranchPublication } from "../prototype-branch-publication"
-import { CanvasDialog } from "../prototype-canvas-dialog"
 import type { ShareReadiness } from "@utils/resolve-prototype-share-readiness"
 import { readinessCopy as copy } from "@utils/resolve-prototype-share-readiness/en"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
+
+import { BranchPublication } from "../prototype-branch-publication"
+import { CanvasDialog } from "../prototype-canvas-dialog"
 
 export function ShareReadinessDialog({
   readiness,

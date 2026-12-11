@@ -196,7 +196,7 @@ describe("PrototypeCanvasThreadSample()", () => {
     }
     function choose(label: string) {
       fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${copy.filter}:`) }))
-      fireEvent.keyDown(screen.getByRole("menuitemradio", { name: label }), { key: "Enter" })
+      fireEvent.click(screen.getByRole("menuitemradio", { name: label }))
     }
     expect(cards()).toHaveLength(3)
     const fix = screen.getByRole("button", { name: copy.simulate(1) })

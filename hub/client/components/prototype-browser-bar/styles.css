@@ -1,90 +1,24 @@
-.canvas-browser-theme {
-  color-scheme: light;
-}
-
-.canvas-browser-theme[data-color-mode="dark"] {
-  color-scheme: dark;
-}
-
-html[data-color-mode="light"] .canvas-browser-bar,
-body[data-color-mode="light"] .canvas-browser-bar {
-  color-scheme: light;
-}
-
-html[data-color-mode="dark"] .canvas-browser-bar,
-body[data-color-mode="dark"] .canvas-browser-bar {
-  color-scheme: dark;
-}
-
 .canvas-browser-bar {
-  --hub-canvas-default: var(--background-color-default, var(--brand-color-canvas-default));
-  --hub-fg-default: var(--text-color-default, var(--brand-color-text-default));
-  --hub-fg-muted: var(--text-color-muted, var(--brand-color-text-muted));
-  --hub-border-default: var(--border-color-default, var(--brand-color-border-default));
-  --hub-focus: var(--color-focus-outline, var(--brand-color-focus));
-  --hub-fg-danger: var(--true-color-red, var(--brand-color-danger-fg));
-  --canvas-browser-gap: 0.375rem;
-  --canvas-browser-control-radius: 0.375rem;
-  --canvas-browser-control-size: 1.75rem;
-  --canvas-browser-surface: color-mix(
-    in srgb,
-    var(--hub-canvas-default) 94%,
-    var(--hub-fg-default)
-  );
-
   position: relative;
   z-index: 51;
   display: flex;
   align-items: center;
-  gap: var(--canvas-browser-gap);
+  gap: var(--base-size-4);
   min-width: 0;
   height: var(--canvas-browser-bar-height, 2.5rem);
-  padding: 0.25rem 0.5rem;
-  background: var(--hub-canvas-default);
-  border-bottom: 1px solid var(--hub-border-default);
-  color: var(--hub-fg-muted);
+  padding: var(--base-size-4) var(--base-size-8);
+  background: var(--bgColor-default);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
+  color: var(--fgColor-default);
+  color-scheme: light dark;
 }
 
 .canvas-browser-bar__navigation,
-.canvas-browser-bar__tools,
-.canvas-browser-bar__appearance {
+.canvas-browser-bar__tools {
   display: flex;
   align-items: center;
   flex: none;
-  gap: 1px;
-}
-
-.canvas-browser-bar__tools {
-  gap: var(--canvas-browser-gap);
-}
-
-.canvas-browser-bar button {
-  display: grid;
-  place-items: center;
-  width: var(--canvas-browser-control-size);
-  height: var(--canvas-browser-control-size);
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--canvas-browser-control-radius);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.canvas-browser-bar button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--hub-fg-default) 12%, transparent);
-  color: var(--hub-fg-default);
-}
-
-.canvas-browser-bar button:focus-visible,
-.canvas-browser-bar input:focus-visible {
-  outline: 2px solid var(--hub-focus);
-  outline-offset: 1px;
-}
-
-.canvas-browser-bar button:disabled {
-  cursor: default;
-  opacity: 0.45;
+  gap: var(--base-size-4);
 }
 
 .canvas-browser-bar__address {
@@ -93,57 +27,14 @@ body[data-color-mode="dark"] .canvas-browser-bar {
   min-width: 0;
 }
 
-.canvas-browser-bar__address input {
-  display: block;
-  width: 100%;
-  height: var(--canvas-browser-control-size);
-  padding: 0 0.5rem;
-  border: 1px solid transparent;
-  border-radius: var(--canvas-browser-control-radius);
-  background: var(--canvas-browser-surface);
-  color: var(--hub-fg-default);
-  font: inherit;
-  font-size: 0.8125rem;
-}
-
-.canvas-browser-bar__address input[aria-invalid="true"] {
-  border-color: var(--hub-fg-danger);
-}
-
 .canvas-browser-bar__error {
   position: absolute;
-  top: calc(100% + 0.375rem);
-  left: 0;
-  padding: 0.375rem 0.5rem;
-  border: 1px solid var(--hub-fg-danger);
-  border-radius: var(--canvas-browser-control-radius);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-danger);
-  font-size: 0.75rem;
-  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--hub-fg-default) 12%, transparent);
-}
-
-.canvas-browser-bar__appearance {
-  gap: 0;
-  padding: 0;
-  border-radius: var(--canvas-browser-control-radius);
-  background: var(--canvas-browser-surface);
-}
-
-.canvas-browser-bar__appearance button[aria-pressed="true"] {
-  border-color: var(--hub-border-default);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-}
-
-@media (max-width: 32rem) {
-  .canvas-browser-bar {
-    --canvas-browser-gap: 0.25rem;
-
-    padding-inline: 0.375rem;
-  }
-
-  .canvas-browser-bar__navigation {
-    gap: 0;
-  }
+  top: 100%;
+  inset-inline-start: 0;
+  padding: var(--base-size-8);
+  border: var(--borderWidth-thin) solid var(--borderColor-danger-emphasis);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+  color: var(--fgColor-danger);
+  font-size: var(--text-body-size-small);
 }

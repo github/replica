@@ -1,0 +1,112 @@
+.layer {
+  position: absolute;
+  z-index: 40;
+  inset: var(--canvas-preview-top, 0) 0 0;
+  pointer-events: none;
+}
+
+.panel {
+  position: absolute;
+  top: var(--base-size-16);
+  left: var(--base-size-16);
+  display: flex;
+  flex-direction: column;
+  width: min(18rem, calc(100% - var(--base-size-16) * 2));
+  max-height: calc(100% - var(--base-size-16) * 2);
+  overflow: hidden;
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  box-shadow: var(--shadow-floating-small);
+  pointer-events: auto;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--base-size-4);
+  padding: var(--base-size-8);
+}
+
+.grab {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.panel[data-dragging="true"] .grab {
+  cursor: grabbing;
+}
+
+:global(.canvas-shell):has(.panel[data-dragging="true"]) :global(.prototype-frame) {
+  pointer-events: none;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Primer marks expanded invisible buttons as pressed; this disclosure header stays flat at rest. */
+.title[aria-expanded="true"]:not(:hover, :active) {
+  background-color: transparent;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.body[hidden] {
+  display: none;
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--base-size-12);
+  min-height: 0;
+  min-width: 0;
+  padding: var(--base-size-12);
+  --controls-group-bleed: var(--base-size-12);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.content [role="alert"] {
+  color: var(--fgColor-danger);
+}
+
+.footer {
+  display: grid;
+  flex: none;
+  gap: var(--base-size-8);
+  padding: var(--base-size-12);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.learnMore {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: var(--base-size-4);
+}
+
+.diagnostics {
+  overflow-wrap: anywhere;
+}
+
+.diagnostics summary {
+  cursor: pointer;
+}
+
+.diagnostics p {
+  margin-block-start: var(--base-size-8);
+  white-space: pre-wrap;
+}

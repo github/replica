@@ -1,4 +1,4 @@
-import { Button, Heading } from "@primer/react-brand"
+import { Button, Heading, Select } from "@primer/react"
 import { useEffect, useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"
@@ -12,11 +12,26 @@ type Props = {
   onConnected: () => void
 }
 type Discovery =
-  | { kind: "scanning" }
-  | { kind: "ready"; data: ServerDiscovery }
-  | { kind: "failed"; message: string }
-type Operation = { kind: "connect"; url: string } | { kind: "start"; script: string }
-
+  | {
+      kind: "scanning"
+    }
+  | {
+      kind: "ready"
+      data: ServerDiscovery
+    }
+  | {
+      kind: "failed"
+      message: string
+    }
+type Operation =
+  | {
+      kind: "connect"
+      url: string
+    }
+  | {
+      kind: "start"
+      script: string
+    }
 export function CanvasServerConnection({ connection, onConnected }: Props) {
   const [discovery, setDiscovery] = useState<Discovery>({ kind: "scanning" })
   const [scanRevision, setScanRevision] = useState(0)
@@ -33,7 +48,6 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
   const output = status?.startup?.output
   const warnings = new Set([status?.message ?? "", ...(data?.warnings ?? [])])
   warnings.delete("")
-
   useEffect(() => {
     const controller = new AbortController()
     async function scan() {
@@ -45,11 +59,9 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
           setDiscovery({ kind: "failed", message: errorMessage(error) })
       }
     }
-
     void scan()
     return () => controller.abort()
   }, [connection, scanRevision])
-
   useEffect(() => {
     const controller = new AbortController()
     let timer: number | undefined
@@ -64,23 +76,20 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
         if (!controller.signal.aborted) setStatusError(errorMessage(error))
       }
       if (!controller.signal.aborted && operation?.kind === "start")
-        timer = window.setTimeout(() => void readStatus(), 1_000)
+        timer = window.setTimeout(() => void readStatus(), 1000)
     }
-
     void readStatus()
     return () => {
       controller.abort()
       window.clearTimeout(timer)
     }
   }, [connection, operation, scanRevision])
-
   function rescan() {
     setDiscovery({ kind: "scanning" })
     setSelectedScript("")
     setOperationError("")
     setScanRevision((current) => current + 1)
   }
-
   async function connect(next: Operation) {
     if (busy) return
     setOperation(next)
@@ -95,7 +104,6 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
       setOperation(null)
     }
   }
-
   let message = ""
   if (operation?.kind === "start")
     message = (status?.startup?.starting && status.startup.message) || copy.starting
@@ -103,10 +111,9 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
   else if (discovery.kind === "scanning") message = copy.scanning
   else if (data?.servers.length) message = copy.choose
   else if (data) message = script ? copy.ready : copy.empty
-
   return (
     <section className="canvas-server-connection" aria-labelledby="canvas-server-heading">
-      <Heading as="h1" size="subhead-medium" id="canvas-server-heading">
+      <Heading as="h1" id="canvas-server-heading" variant="small">
         {copy.heading}
       </Heading>
       <p role="status">{message}</p>
@@ -141,10 +148,10 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
                 <Button
                   type="button"
                   size="small"
-                  variant="secondary"
                   aria-label={copy.connectTo(displayUrl.href)}
                   disabled={busy}
                   onClick={() => void connect({ kind: "connect", url })}
+                  variant="default"
                 >
                   {copy.connect}
                 </Button>
@@ -159,18 +166,18 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
         {script ? (
           <>
             {scripts.length > 1 ? (
-              <select
+              <Select
                 aria-label={copy.script}
                 value={script.id}
                 disabled={busy}
                 onChange={(event) => setSelectedScript(event.target.value)}
               >
                 {scripts.map(({ id, invocation }) => (
-                  <option key={id} value={id}>
+                  <Select.Option key={id} value={id}>
                     {invocation}
-                  </option>
+                  </Select.Option>
                 ))}
-              </select>
+              </Select>
             ) : (
               <code>{script.invocation}</code>
             )}
@@ -185,7 +192,7 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
             </Button>
           </>
         ) : null}
-        <Button type="button" size="small" variant="secondary" disabled={busy} onClick={rescan}>
+        <Button type="button" size="small" disabled={busy} onClick={rescan} variant="default">
           {copy.scan}
         </Button>
       </div>
@@ -197,7 +204,6 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
     </section>
   )
 }
-
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }

@@ -1,8 +1,9 @@
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import { useId } from "react"
 
-import { CanvasDialog } from "../prototype-canvas-dialog"
 import { copy } from "@utils/prototype-canvas/en"
+
+import { CanvasDialog } from "../prototype-canvas-dialog"
 import "./styles.css"
 
 export function CommentingRecovery({
@@ -32,7 +33,7 @@ export function CommentingRecovery({
         <Button variant="primary" disabled={busy || requested} onClick={onFix}>
           {requested ? copy.commentingFixRequested : copy.commentingFix}
         </Button>
-        <Button variant="subtle" onClick={onDismiss}>
+        <Button onClick={onDismiss} variant="invisible">
           {copy.commentingDismiss}
         </Button>
       </div>

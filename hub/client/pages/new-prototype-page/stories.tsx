@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
@@ -92,9 +93,14 @@ type Story = StoryObj<typeof meta>
 export const Multiple: Story = {}
 
 export const TemplateSelected: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Template: Default" }))
-    await userEvent.click(canvas.getByRole("option", { name: "Welcome /#/welcome" }))
+    await userEvent.click(
+      await within(canvasElement.ownerDocument.body).findByRole("option", {
+        name: "Welcome /#/welcome",
+      }),
+    )
+    await expect(canvas.getByRole("button", { name: "Template: Welcome" })).toBeVisible()
   },
 }
 

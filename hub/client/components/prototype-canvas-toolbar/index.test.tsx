@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { ThemeProvider } from "@primer/react-brand"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
+
+import { CanvasThemeProvider as ThemeProvider } from "@components/canvas-theme-provider"
 
 import { Toolbar } from "."
 
@@ -20,14 +21,14 @@ describe("Toolbar()", () => {
   it("places More actions after Publish and Share only when an action is available", () => {
     const onImproveContext = vi.fn()
     const view = render(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar {...props} state={null} onShare={() => undefined} />
       </ThemeProvider>,
     )
     expect(screen.queryByRole("button", { name: "More actions" })).not.toBeInTheDocument()
 
     view.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar
           {...props}
           state={null}
@@ -47,7 +48,7 @@ describe("Toolbar()", () => {
     expect(more).toHaveFocus()
 
     view.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar {...props} state={null} />
       </ThemeProvider>,
     )
@@ -58,16 +59,24 @@ describe("Toolbar()", () => {
     const user = userEvent.setup()
     const onImproveContext = vi.fn()
     render(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar {...props} state={null} onImproveContext={onImproveContext} />
       </ThemeProvider>,
     )
     const more = screen.getByRole("button", { name: "More actions" })
-    await user.click(more)
+    act(() => more.focus())
+    await user.keyboard("{Enter}")
     const item = await screen.findByRole("menuitem", { name: "Improve context" })
     await waitFor(() => expect(item).toHaveFocus())
 
-    await user.keyboard(key)
+    if (key === " ") {
+      // user-event incorrectly clicks the refocused trigger on Space keyup.
+      fireEvent.keyDown(item, { key: " ", code: "Space" })
+      fireEvent.keyPress(item, { key: " ", code: "Space", charCode: 32 })
+      fireEvent.keyUp(item, { key: " ", code: "Space" })
+    } else {
+      await user.keyboard(key)
+    }
 
     expect(onImproveContext).toHaveBeenCalledOnce()
     expect(more).toHaveAttribute("aria-expanded", "false")
@@ -77,7 +86,7 @@ describe("Toolbar()", () => {
   it("dismisses the menu with Escape without running the action", () => {
     const onImproveContext = vi.fn()
     render(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar {...props} state={null} onImproveContext={onImproveContext} />
       </ThemeProvider>,
     )
@@ -96,7 +105,7 @@ describe("Toolbar()", () => {
   it("preserves the full long branch in its accessible name and hover title", () => {
     const branch = "prototype/refine-project-navigation-and-review-workflow"
     render(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar {...props} state={{ name: "Projects", stats: { branch } }} />
       </ThemeProvider>,
     )
@@ -109,7 +118,7 @@ describe("Toolbar()", () => {
     const onShare = vi.fn()
     const shareButtonRef = createRef<HTMLButtonElement>()
     render(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar
           {...props}
           state={null}
@@ -125,7 +134,6 @@ describe("Toolbar()", () => {
     expect(share).toBeEnabled()
     expect(share).not.toHaveAttribute("aria-haspopup")
     expect(share).toHaveAccessibleDescription("Share prototype")
-    expect(share.querySelector(".octicon-link")).not.toBeNull()
     expect(publish.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(shareButtonRef.current).toBe(share)
     fireEvent.click(share)
@@ -135,7 +143,7 @@ describe("Toolbar()", () => {
     const onHub = vi.fn()
     const hubButtonRef = createRef<HTMLButtonElement>()
     const view = render(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar
           {...props}
           state={null}
@@ -155,7 +163,7 @@ describe("Toolbar()", () => {
     expect(onHub).toHaveBeenCalledOnce()
 
     view.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar {...props} state={null} onHub={onHub} hubButtonRef={hubButtonRef} />
       </ThemeProvider>,
     )
@@ -164,7 +172,7 @@ describe("Toolbar()", () => {
   })
   it("shows the pending publish action as disabled and busy after dispatch has finished", () => {
     render(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <Toolbar
           {...props}
           state={null}
@@ -181,7 +189,6 @@ describe("Toolbar()", () => {
     const button = screen.getByRole("button", { name: "Publish" })
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute("aria-busy", "true")
-    expect(button.querySelector("svg")).not.toBeNull()
   })
   it("opens controls with a labeled sliders icon button", () => {
     const onControls = vi.fn()
@@ -198,11 +205,6 @@ describe("Toolbar()", () => {
       </ThemeProvider>,
     )
     const button = screen.getByRole("button", { name: "Options" })
-    expect(button).toHaveClass("hub-icon-button")
-    expect(button).toHaveClass("canvas-controls-toggle")
-    expect(button).not.toHaveClass("hub-icon-button--invisible")
-    expect(button).not.toHaveClass("controls-ghost-button")
-    expect(button.querySelector(".octicon-sliders")).not.toBeNull()
     expect(button).not.toHaveAttribute("aria-haspopup")
     expect(button).toHaveAttribute("aria-expanded", "false")
     expect(controlsButtonRef.current).toBe(button)
@@ -214,9 +216,6 @@ describe("Toolbar()", () => {
       </ThemeProvider>,
     )
     expect(screen.getByRole("button", { name: "Options" })).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByRole("button", { name: "Options" })).not.toHaveClass(
-      "hub-icon-button--invisible",
-    )
   })
 
   it.each([undefined, "", "   "])(
@@ -262,7 +261,6 @@ describe("Toolbar()", () => {
 
     const button = screen.getByRole("button", { name: "Publish" })
     expect(publishButtonRef.current).toBe(button)
-    expect(button.querySelector(".octicon-upload")).not.toBeNull()
     fireEvent.click(button)
     expect(onPublish).toHaveBeenCalledOnce()
   })
@@ -306,10 +304,11 @@ describe("Toolbar()", () => {
   it.each([false, true])(
     "explains Published on hover and focus without dispatching (resolved: %s)",
     async (resolved) => {
+      const user = userEvent.setup()
       const onPublish = vi.fn()
       const publishButtonRef = createRef<HTMLButtonElement>()
       render(
-        <ThemeProvider>
+        <ThemeProvider colorMode="light">
           <Toolbar
             {...props}
             onPublish={onPublish}
@@ -332,11 +331,14 @@ describe("Toolbar()", () => {
       expect(publishButtonRef.current).toBe(button)
       expect(button).toHaveAccessibleDescription("Latest changes already published")
       const tooltip = document.getElementById(button.getAttribute("aria-describedby")!)!
-      fireEvent.mouseEnter(button)
+      await user.hover(button)
       await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(true))
-      tooltip.hidePopover()
-      fireEvent.focus(button)
-      expect(tooltip.matches(":popover-open")).toBe(true)
+      await user.unhover(button)
+      await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(false))
+      await user.tab()
+      await user.tab()
+      expect(button).toHaveFocus()
+      await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(true))
       fireEvent.click(button)
       expect(onPublish).not.toHaveBeenCalled()
     },

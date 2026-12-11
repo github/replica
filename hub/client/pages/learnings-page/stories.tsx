@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { within } from "storybook/test"
 
 import {
   activeId,
@@ -41,9 +42,11 @@ export const Default: Story = {
 
 export const RunConfirmation: Story = {
   ...Default,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Find learnings now" }))
-    await canvas.findByRole("dialog", { name: "Find learnings now?" })
+    await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+      name: "Find learnings now?",
+    })
   },
 }
 

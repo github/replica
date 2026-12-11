@@ -5,12 +5,8 @@
   height: 100%;
   overflow-y: auto;
   container-type: inline-size;
-  background: var(--brand-color-canvas-subtle);
+  background: var(--bgColor-muted);
   color: var(--hub-fg-default);
-  animation:
-    canvas-share-fade-in var(--brand-animation-duration-fast) var(--brand-animation-easing-glide)
-      both,
-    canvas-share-slide-up 400ms var(--brand-animation-easing-glide) both;
 }
 
 .canvas-share-internal {
@@ -34,29 +30,8 @@
   border-top: 1px solid var(--hub-border-muted);
 }
 
-.canvas-share-page .copyable-text-input__input[readonly] {
-  background-color: var(--hub-canvas-muted);
-}
-
 .canvas-share-internal-actions {
   width: 100%;
-}
-
-.canvas-share-build-reference {
-  padding: 0;
-  border: 0;
-  border-radius: var(--hub-radius-small);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: help;
-}
-
-.canvas-share-build-reference:focus-visible {
-  outline: 2px solid var(--hub-focus);
-  outline-offset: 2px;
 }
 
 .canvas-share-page .canvas-share-build-tooltip {
@@ -79,30 +54,4 @@
 .canvas-share-close {
   flex-shrink: 0;
   margin-inline-start: auto;
-}
-
-@keyframes canvas-share-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes canvas-share-slide-up {
-  from {
-    transform: translateY(8rem);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .canvas-share-page {
-    animation: none;
-  }
 }

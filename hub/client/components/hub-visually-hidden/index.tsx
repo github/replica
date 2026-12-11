@@ -1,7 +1,6 @@
 import type { ComponentPropsWithRef } from "react"
-
-import "./styles.css"
+import { VisuallyHidden } from "@primer/react"
 
 export function HubVisuallyHidden({ className, ...props }: ComponentPropsWithRef<"span">) {
-  return <span {...props} className={`hub-visually-hidden${className ? ` ${className}` : ""}`} />
+  return <VisuallyHidden {...props} className={className} />
 }

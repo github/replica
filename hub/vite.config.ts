@@ -19,9 +19,14 @@ const apiProxy = Object.fromEntries(
 export default defineConfig({
   plugins: [reactRouter(), controlsValidatorPlugin()],
   ssr: {
-    noExternal: ["@primer/react-brand", "@primer/octicons-react"],
+    noExternal: ["@primer/react-brand", "@primer/react", "@primer/octicons-react"],
     optimizeDeps: {
-      include: ["@primer/react-brand", "@primer/octicons-react", controlsValidatorModule],
+      include: [
+        "@primer/react-brand",
+        "@primer/react",
+        "@primer/octicons-react",
+        controlsValidatorModule,
+      ],
       exclude: ["react", "react-dom"],
     },
   },

@@ -41,11 +41,19 @@ function receive(
   })
 }
 
+async function enabledPicker() {
+  return waitFor(() => {
+    const picker = screen.getByRole("button", { name: copy.annotate })
+    expect(picker).toBeEnabled()
+    return picker
+  })
+}
+
 async function pickingPreview() {
   const element = screen.getByTitle("Demo prototype")
   if (!(element instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
   const frame = element
-  const picker = await screen.findByRole("button", { name: copy.annotate })
+  await screen.findByRole("button", { name: copy.annotate })
   const post = vi.spyOn(frame.contentWindow!, "postMessage")
   function ready() {
     receive(frame, {
@@ -56,7 +64,7 @@ async function pickingPreview() {
     })
   }
   ready()
-  await waitFor(() => expect(picker).toBeEnabled())
+  const picker = await enabledPicker()
   return { frame, picker, post, ready }
 }
 
@@ -419,14 +427,14 @@ describe("App()", () => {
       )
       const frame = screen.getByTitle("Demo prototype")
       if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-      const annotate = await screen.findByRole("button", { name: copy.annotate })
+      await screen.findByRole("button", { name: copy.annotate })
       receive(frame, {
         type: "replica:canvas:ready",
         protocolVersion: 1,
         improvementSelection: true,
         route: anchor.route,
       })
-      await waitFor(() => expect(annotate).toBeEnabled())
+      const annotate = await enabledPicker()
       fireEvent.click(annotate)
       await waitFor(() => expect(annotate).toHaveAttribute("aria-pressed", "true"))
       receive(frame, { type: "replica:canvas:selected", anchor })
@@ -466,14 +474,14 @@ describe("App()", () => {
       )
       const frame = screen.getByTitle("Demo prototype")
       if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-      const picker = await screen.findByRole("button", { name: copy.annotate })
+      await screen.findByRole("button", { name: copy.annotate })
       receive(frame, {
         type: "replica:canvas:ready",
         protocolVersion: 1,
         improvementSelection: true,
         route: anchor.route,
       })
-      await waitFor(() => expect(picker).toBeEnabled())
+      const picker = await enabledPicker()
       fireEvent.click(picker)
       await waitFor(() => expect(picker).toHaveAttribute("aria-pressed", "true"))
       receive(frame, { type: "replica:canvas:selected", anchor })
@@ -545,7 +553,7 @@ describe("App()", () => {
     )
     const frame = screen.getByTitle("Demo prototype")
     if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-    const picker = await screen.findByRole("button", { name: copy.annotate })
+    await screen.findByRole("button", { name: copy.annotate })
     fireEvent.click(await screen.findByRole("button", { name: copy.openNotes(1) }))
     await screen.findByRole("button", {
       name: "Open improvement: Make the save action clearer.",
@@ -556,7 +564,7 @@ describe("App()", () => {
       improvementSelection: true,
       route: anchor.route,
     })
-    await waitFor(() => expect(picker).toBeEnabled())
+    const picker = await enabledPicker()
     receive(frame, {
       type: "replica:canvas:resolved",
       results: [{ id: 1, x: 80, y: 50 }],
@@ -867,8 +875,7 @@ describe("App()", () => {
       if (!(frame instanceof HTMLIFrameElement))
         throw new Error("Expected the live prototype iframe.")
       const controls = within(await screen.findByRole("group", { name: copy.title }))
-      const annotate = controls.getByRole("button", { name: copy.annotate })
-      expect(annotate).toBeDisabled()
+      expect(controls.getByRole("button", { name: copy.annotate })).toBeDisabled()
       fireEvent.click(controls.getByRole("button", { name: copy.openNotes(0) }))
       expect(screen.getByRole("complementary", { name: copy.notes })).toBeVisible()
       expect(screen.getByRole("button", { name: threadCopy.simulate(0) })).toBeDisabled()
@@ -883,10 +890,10 @@ describe("App()", () => {
       }
       if (previewUrl) {
         receive(frame, ready, origin)
-        expect(annotate).toBeDisabled()
+        expect(screen.getByRole("button", { name: copy.annotate })).toBeDisabled()
       }
       receive(frame, ready)
-      await waitFor(() => expect(annotate).toBeEnabled())
+      const annotate = await enabledPicker()
       const post = vi.spyOn(frame.contentWindow!, "postMessage")
       fireEvent.click(annotate)
       await waitFor(() =>
@@ -1025,7 +1032,9 @@ describe("App()", () => {
       expect(screen.queryByRole("button", { name: /^Fix \d+$/ })).not.toBeInTheDocument(),
     )
     expect(picker).toHaveAttribute("aria-pressed", "true")
-    expect(focus === "address" ? address : picker).toHaveFocus()
+    expect(
+      focus === "address" ? address : screen.getByRole("button", { name: copy.cancelSelection }),
+    ).toHaveFocus()
     const body = fetch.mock.calls.find(([path]) => path.endsWith("/fix"))?.[1]?.body
     if (typeof body !== "string") throw new Error("Expected a serialized Fix all request.")
     expect(JSON.parse(body)).toMatchObject({
@@ -1055,14 +1064,14 @@ describe("App()", () => {
     )
     const frame = screen.getByTitle("Demo prototype")
     if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-    const picker = await screen.findByRole("button", { name: copy.annotate })
+    await screen.findByRole("button", { name: copy.annotate })
     receive(frame, {
       type: "replica:canvas:ready",
       protocolVersion: 1,
       improvementSelection: true,
       route: anchor.route,
     })
-    await waitFor(() => expect(picker).toBeEnabled())
+    const picker = await enabledPicker()
     fireEvent.click(picker)
     const pill = await screen.findByRole("button", { name: "Fix 1" })
     fireEvent.click(pill)
@@ -1187,14 +1196,14 @@ describe("App()", () => {
       )
       const frame = screen.getByTitle("Demo prototype")
       if (!(frame instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
-      const picker = await screen.findByRole("button", { name: copy.annotate })
+      await screen.findByRole("button", { name: copy.annotate })
       receive(frame, {
         type: "replica:canvas:ready",
         protocolVersion: 1,
         improvementSelection: true,
         route: anchor.route,
       })
-      await waitFor(() => expect(picker).toBeEnabled())
+      const picker = await enabledPicker()
       fireEvent.click(picker)
       await waitFor(() => expect(picker).toHaveAttribute("aria-pressed", "true"))
       receive(frame, { type: "replica:canvas:selected", anchor })
@@ -1212,7 +1221,10 @@ describe("App()", () => {
         body: "Only fix this new request",
         status: delivery === "rejected" ? "open" : "sent",
       })
-      expect(picker).toHaveAttribute("aria-pressed", "false")
+      expect(screen.getByRole("button", { name: copy.annotate })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      )
       expect(screen.queryByRole("complementary", { name: copy.notes })).not.toBeInTheDocument()
       const fixes = fetch.mock.calls.filter(([path]) => path.endsWith("/fix"))
       expect(fixes).toHaveLength(1)
@@ -1282,8 +1294,14 @@ describe("App()", () => {
     fireEvent.click(picker)
     ready()
     await waitFor(() => expect(captures.get(1)).toBeTypeOf("function"))
-    fireEvent.click(picker)
-    fireEvent.click(picker)
+    const cancel = screen.getByRole("button", { name: copy.cancelSelection })
+    expect(cancel).toHaveAttribute("aria-pressed", "true")
+    fireEvent.click(cancel)
+    expect(screen.getByRole("button", { name: copy.annotate })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
+    fireEvent.click(screen.getByRole("button", { name: copy.annotate }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
     await act(() => {
       captures.get(1)?.(Response.json({ error: "Cancelled capture failed." }, { status: 409 }))
@@ -1303,7 +1321,10 @@ describe("App()", () => {
       expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument()
     })
     ready()
-    expect(picker).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("button", { name: copy.cancelSelection })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
     const secondary = { ...anchor, accessibleName: "Preview changes", selector: "#preview" }
     receive(frame, { type: "replica:canvas:selected", anchor: secondary })
@@ -1469,7 +1490,10 @@ describe("App()", () => {
       ["/api/improvement-notes", { body: "Fix this once", sourceId: "fix-source" }],
       ["/api/improvement-notes/fix", { noteIds: [{ id: 1, revision: 1 }] }],
     ])
-    expect(picker).toHaveAttribute("aria-pressed", "false")
+    expect(screen.getByRole("button", { name: copy.annotate })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    )
     expect(finish).toHaveLength(1)
   })
 
@@ -2050,11 +2074,9 @@ describe("App()", () => {
       route: { pathname: "/projects", search: "", hash: "" },
     })
     expect(controls.getByRole("button", { name: copy.annotate })).toBeDisabled()
-    expect(
-      screen
-        .getAllByText(copy.bridgeUnavailable)
-        .some((element) => element.closest(".hub-sidebar")),
-    ).toBe(true)
+    fireEvent.click(screen.getByRole("button", { name: copy.openNotes(0) }))
+    const sidebar = await screen.findByRole("complementary", { name: copy.notes })
+    expect(await within(sidebar).findByText(copy.bridgeUnavailable)).toBeVisible()
     view.unmount()
   })
 })

@@ -1,0 +1,79 @@
+.fields,
+.scope,
+.groupBody,
+.options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--base-size-12);
+}
+
+.field {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.number {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--bgColor-accent-emphasis);
+}
+
+.divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+/* Panels set --controls-group-bleed to their padding so group rows span the full width. */
+.group {
+  min-width: 0;
+  margin: 0 calc(var(--controls-group-bleed, 0px) * -1);
+  padding: 0;
+  border: 0;
+  border-block-end: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.group + .group {
+  margin-block-start: calc(var(--base-size-12) * -1);
+}
+
+/* A fieldset's top border is interrupted by its legend, so the legend draws it. */
+.group:not(.group + .group) > legend {
+  border-block-start: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.groupToggle {
+  height: auto;
+  padding-block: var(--base-size-8);
+  padding-inline: max(var(--base-size-8), var(--controls-group-bleed, 0px));
+  border-radius: 0;
+  font-weight: var(--base-text-weight-semibold);
+}
+
+/* Primer gives expanded invisible buttons an active background; keep rows flat at rest. */
+.groupToggle[aria-expanded="true"]:not(:hover, :active) {
+  background-color: transparent;
+}
+
+.group > legend {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+}
+
+.groupBody {
+  padding-block: var(--base-size-8) var(--base-size-12);
+  padding-inline: var(--controls-group-bleed, 0px);
+}
+
+.groupBody[hidden] {
+  display: none;
+}

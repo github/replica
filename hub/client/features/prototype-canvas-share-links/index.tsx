@@ -1,5 +1,5 @@
 import { LinkExternalIcon, TrashIcon, XIcon } from "@primer/octicons-react"
-import { Button, Checkbox, FormControl, Heading, Tooltip } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, Heading, Tooltip } from "@primer/react"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
@@ -10,18 +10,25 @@ import { PrototypeWorkspaceBody } from "@features/prototype-workspace-body"
 import { ShareLinksContent } from "@features/share-links-content"
 import { ShareLinkRow } from "@features/share-link-row"
 import { ShareLinksForm } from "@features/share-links-form"
-import { ShareControlSettings } from "./share-control-settings"
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import type { ShareLink, SharingState } from "@hooks/use-canvas-share-links/types"
 import type { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
 import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 
+import { ShareControlSettings } from "./share-control-settings"
 import "./styles.css"
 
 type Props = {
   state: SharingState
-  buildDetails?: Record<number, { commitSha: string; author: string; publishedAt: string }>
+  buildDetails?: Record<
+    number,
+    {
+      commitSha: string
+      author: string
+      publishedAt: string
+    }
+  >
   currentCommit?: string
   hasLocalChanges?: boolean
   shareButtonRef: RefObject<HTMLButtonElement | null>
@@ -48,7 +55,6 @@ type Props = {
   /** Remembers whether the internal link opens the preview without Hub's interface. */
   previewPreference?: ReturnType<typeof useShareFullScreenPreview>
 }
-
 export function ShareLinksPage({
   state,
   buildDetails,
@@ -75,7 +81,10 @@ export function ShareLinksPage({
   const headingRef = useRef<HTMLHeadingElement>(null)
   const focusAfterDelete = useRef<string[] | null>(null)
   const deleteTrigger = useRef<HTMLButtonElement | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; label: string } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string
+    label: string
+  } | null>(null)
   const prototype = state.context?.prototype
   const passwordRequirement = prototype?.shareLinkPasswordRequirement
   const passwordRequired = passwordRequirement === "required"
@@ -135,17 +144,15 @@ export function ShareLinksPage({
     !state.links.some((link) => link.id === state.created?.id)
       ? state.created
       : null
-
   useEffect(() => {
     const trigger = shareButtonRef.current
     headingRef.current?.focus()
-    const timer = window.setInterval(() => setNow(Date.now()), 10_000)
+    const timer = window.setInterval(() => setNow(Date.now()), 10000)
     return () => {
       window.clearInterval(timer)
       trigger?.focus()
     }
   }, [shareButtonRef])
-
   useEffect(() => {
     if (state.busy || !focusAfterDelete.current) return
     const ids = focusAfterDelete.current
@@ -157,14 +164,12 @@ export function ShareLinksPage({
       .find((button) => button && !button.disabled)
     ;(next || headingRef.current)?.focus()
   }, [state.busy, state.links])
-
   async function create(buildNumber: number, password: string | null) {
     const saved = password
       ? await onCreate(label, selectedExpiration, buildNumber, password)
       : await onCreate(label, selectedExpiration, buildNumber)
     if (saved) setPasswordDraftKey((previous) => previous + 1)
   }
-
   async function remove(id: string) {
     const index = state.links.findIndex((link) => link.id === id)
     const neighbors = [
@@ -181,13 +186,11 @@ export function ShareLinksPage({
       ;(next || headingRef.current)?.focus()
     }
   }
-
   function date(value: string) {
     return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
       new Date(value),
     )
   }
-
   return (
     <main className="canvas-share-page" aria-label={shareCopy.title}>
       {pendingDelete ? (
@@ -242,7 +245,7 @@ export function ShareLinksPage({
                 />
               ) : null}
               <section className="canvas-share-internal" aria-label={shareCopy.internal}>
-                <Heading as="h2" size="6">
+                <Heading as="h2" variant="small">
                   {shareCopy.internal}
                 </Heading>
                 <p>{shareCopy.internalDescription}</p>
@@ -284,7 +287,7 @@ export function ShareLinksPage({
                 ) : null}
               </section>
               <div className="canvas-share-public-header">
-                <Heading as="h2" size="6">
+                <Heading as="h2" variant="small">
                   {shareCopy.public}
                 </Heading>
                 <p>{passwordRequirement ? shareCopy.exportWarning : shareCopy.warning}</p>
@@ -301,17 +304,12 @@ export function ShareLinksPage({
                 <HubAlert title={state.error} variant="critical" layout="compact" />
               ) : null}
               {state.authorization && onAuthorize ? (
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={onAuthorize}
-                  disabled={state.busy}
-                >
+                <Button size="small" onClick={onAuthorize} disabled={state.busy} variant="default">
                   {shareCopy.authorize}
                 </Button>
               ) : null}
               {onConnect && !state.context ? (
-                <Button variant="secondary" size="small" onClick={onConnect}>
+                <Button size="small" onClick={onConnect} variant="default">
                   {shareCopy.connect}
                 </Button>
               ) : null}
@@ -454,9 +452,14 @@ export function ShareLinksPage({
                         type="description"
                         className="canvas-share-build-tooltip"
                       >
-                        <button type="button" className="canvas-share-build-reference">
+                        <Button
+                          type="button"
+                          variant="invisible"
+                          size="small"
+                          className="canvas-share-build-reference"
+                        >
                           <strong>{shareCopy.build(link.buildNumber)}</strong>
-                        </button>
+                        </Button>
                       </Tooltip>
                     ) : (
                       <strong>{shareCopy.build(link.buildNumber)}</strong>
@@ -501,9 +504,9 @@ export function ShareLinksPage({
               {canManage || (!state.context && !onConnect) ? (
                 <Button
                   size="small"
-                  variant="subtle"
                   onClick={onRefresh}
                   disabled={state.busy || state.loading}
+                  variant="invisible"
                 >
                   {shareCopy.refresh}
                 </Button>

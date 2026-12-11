@@ -43,13 +43,6 @@
   min-width: 0;
 }
 
-.share-link-item__actions .hub-icon-button {
-  width: var(--brand-control-medium-size);
-  min-width: var(--brand-control-medium-size);
-  height: var(--brand-control-medium-size);
-  min-height: var(--brand-control-medium-size);
-}
-
 .share-link-item--created {
   outline: 1px solid var(--hub-accent);
   outline-offset: -1px;
@@ -65,5 +58,5 @@
 .share-link-item__hint {
   flex-basis: 100%;
   order: 1;
-  font-size: var(--brand-text-size-100);
+  font-size: var(--text-body-size-medium);
 }

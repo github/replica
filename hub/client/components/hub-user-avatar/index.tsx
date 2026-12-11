@@ -1,6 +1,4 @@
-import { Avatar } from "@primer/react-brand"
-
-import "./styles.css"
+import { Avatar } from "@primer/react"
 
 export function HubUserAvatar({
   src,
@@ -15,8 +13,8 @@ export function HubUserAvatar({
     <Avatar
       src={src || "/avatar-placeholder.svg"}
       alt=""
-      size={32}
-      className={`hub-user-avatar hub-user-avatar--${size}${className ? ` ${className}` : ""}`}
+      size={size}
+      className={`hub-user-avatar${className ? ` ${className}` : ""}`}
       onError={(event) => {
         const image = event.currentTarget
         if (image.getAttribute("src") !== "/avatar-placeholder.svg")

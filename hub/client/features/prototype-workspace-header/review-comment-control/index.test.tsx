@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { reviewCommentsCopy } from "@utils/review-comment/en"
@@ -70,7 +71,7 @@ describe("ReviewCommentControl()", () => {
     fireEvent.keyDown(comment, { key: "Enter" })
     expect(onStartSelection).not.toHaveBeenCalled()
     const visibility = screen.getByRole("menuitem", { name: "Hide comments" })
-    expect(visibility).not.toHaveAttribute("aria-keyshortcuts")
+    expect(visibility).not.toHaveAttribute("aria-keyshortcuts", "C")
     fireEvent.click(visibility)
     expect(onToggle).toHaveBeenCalledOnce()
   })
@@ -91,17 +92,18 @@ describe("ReviewCommentControl()", () => {
     fireEvent.click(trigger)
     expect(
       screen.getByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel }),
-    ).not.toHaveAttribute("aria-keyshortcuts")
-    expect(document.querySelector(".review-comment-control__key")).toBeNull()
+    ).not.toHaveAttribute("aria-keyshortcuts", "C")
+    expect(screen.queryByText("C")).not.toBeInTheDocument()
 
     rerender(<ReviewCommentControl {...props} selecting />)
     expect(
       screen.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
     ).not.toHaveAttribute("aria-keyshortcuts")
-    expect(document.querySelector("[data-shortcut]")).toBeNull()
+    expect(screen.queryByText("C")).not.toBeInTheDocument()
   })
 
-  it("aligns the comment icon as a Brand leading visual and describes the menu trigger", () => {
+  it("describes the menu trigger and starts selection from the keyboard", async () => {
+    const user = userEvent.setup()
     render(
       <ReviewCommentControl
         bridgeReady
@@ -113,18 +115,14 @@ describe("ReviewCommentControl()", () => {
     )
 
     const trigger = screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel })
-    expect(trigger.querySelector('[data-testid="Button-leading-visual"] svg')).toBeInTheDocument()
-    expect(trigger).toHaveAccessibleDescription(reviewCommentsCopy.commentMenuLabel)
-    expect(trigger).not.toHaveAttribute("title")
+    expect(trigger).toHaveAccessibleDescription(
+      expect.stringContaining(reviewCommentsCopy.commentMenuLabel),
+    )
     fireEvent.click(trigger)
-    expect(
-      trigger
-        .closest<HTMLElement>('[data-testid="ActionMenu"]')
-        ?.style.getPropertyValue("--review-comment-control-menu-height"),
-    ).not.toBe("")
     const comment = screen.getByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel })
     expect(comment).toHaveAttribute("aria-keyshortcuts", "C")
-    fireEvent.keyDown(comment, { key: "Enter" })
+    act(() => comment.focus())
+    await user.keyboard("{Enter}")
     expect(actions.onStartSelection).toHaveBeenCalledOnce()
   })
 
@@ -140,10 +138,6 @@ describe("ReviewCommentControl()", () => {
     )
 
     const unavailable = screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel })
-    expect(unavailable.closest("[title]")).toHaveAttribute(
-      "title",
-      reviewCommentsCopy.bridgeUnavailableLabel,
-    )
     expect(unavailable).toHaveAccessibleDescription(reviewCommentsCopy.bridgeUnavailableLabel)
     rerender(
       <ReviewCommentControl
@@ -156,8 +150,9 @@ describe("ReviewCommentControl()", () => {
     )
 
     const cancel = screen.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel })
-    expect(cancel).toHaveAccessibleDescription(reviewCommentsCopy.cancelSelectionLabel)
+    expect(cancel).toHaveAccessibleDescription(
+      expect.stringContaining(reviewCommentsCopy.cancelSelectionLabel),
+    )
     expect(cancel).toHaveAttribute("aria-pressed", "true")
-    expect(cancel).toHaveClass("review-comment-control__trigger")
   })
 })

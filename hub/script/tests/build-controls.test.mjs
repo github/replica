@@ -60,7 +60,7 @@ const definitions = {
 const sources = {
   [hostEntry]: `
     import { createRoot } from "react-dom/client"
-    import { ThemeProvider } from "@primer/react-brand"
+    import { CanvasThemeProvider } from "${root}client/components/canvas-theme-provider/index.tsx"
     import { createRef } from "react"
     import { BuildControls } from "${root}client/features/build-controls/index.tsx"
     const frame = createRef()
@@ -68,10 +68,10 @@ const sources = {
     const root = createRoot(document.getElementById("controls"))
     window.fixtureUnmount = () => root.unmount()
     root.render(
-      <ThemeProvider colorMode="auto"><BuildControls
+      <CanvasThemeProvider colorMode="auto"><BuildControls
         iframeRef={frame} identity={window.fixtureIdentity || "fixture"}
         origin="http://b123.preview.local" toolbar={document.getElementById("toolbar")} />
-      </ThemeProvider>)
+      </CanvasThemeProvider>)
   `,
   [appEntry]: `
     const fields = ${JSON.stringify(declaration.controls)}
@@ -308,6 +308,21 @@ function field(parent, label) {
   assert.ok(found, `Missing field ${label}`)
   return parent.document.getElementById(found.htmlFor)
 }
+async function choose(parent, label, value) {
+  const name = [...parent.document.querySelectorAll("span")].find(
+    (entry) => entry.textContent === label && entry.id.endsWith("-label"),
+  )
+  assert.ok(name, `Missing menu ${label}`)
+  parent.document.querySelector(`[aria-labelledby^="${name.id} "]`).click()
+  function option() {
+    return [...parent.document.querySelectorAll('[role="menuitemradio"]')].find(
+      (entry) => entry.textContent === value,
+    )
+  }
+  await settled(option)
+  option().click()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+}
 async function open(parent) {
   await settled(() => parent.document.querySelector('[aria-label="Options"]'))
   button(parent, "Options").click()
@@ -343,9 +358,9 @@ it("uses the real Build iframe handshake and renders all eleven controls without
   const frame = parent.document.querySelector("iframe")
   await change(parent, "Enabled")
   await change(parent, "Items", "4")
-  await change(parent, "Layout", "grid")
+  await choose(parent, "Layout", "grid")
   await change(parent, "3")
-  await change(parent, "B")
+  button(parent, "B").click()
   await change(parent, "Opacity", "0.5")
   await change(parent, "badges")
   await change(parent, "Title", "Build title")
@@ -526,7 +541,7 @@ it("opens copied settings in a fresh viewer and uses defaults for an unconfigure
   await open(first.parent)
   await settled(() => first.parent.document.querySelector('input[type="text"]'))
   await change(first.parent, "Title", "Copied title")
-  await change(first.parent, "Layout", "grid")
+  await choose(first.parent, "Layout", "grid")
   await settled(() => first.saved()?.scopes.starterFixture?.layout === "grid")
   const copied = setup(t, { settings: first.saved().scopes })
   await open(copied.parent)

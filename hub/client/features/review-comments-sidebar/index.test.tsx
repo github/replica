@@ -35,7 +35,6 @@ describe("ReviewCommentsSidebar()", () => {
     render(<ReviewCommentsSidebar {...props} loadFailed onRetry={onRetry} />)
 
     const alert = screen.getByRole("alert")
-    expect(alert).toHaveClass("hub-alert--critical")
     expect(alert).toHaveTextContent(reviewCommentsCopy.loadErrorLabel)
     fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.retryLabel }))
     expect(onRetry).toHaveBeenCalledOnce()
@@ -47,23 +46,17 @@ describe("ReviewCommentsSidebar()", () => {
       <ReviewCommentsSidebar {...props} frame={{ open: true }} onClose={onClose} />,
     )
     expect(container.querySelectorAll("aside")).toHaveLength(1)
-    expect(screen.getByRole("complementary", { name: reviewCommentsCopy.heading })).toHaveClass(
-      "hub-sidebar",
-    )
+    expect(screen.getByRole("complementary", { name: reviewCommentsCopy.heading })).toBeVisible()
     const close = screen.getByRole("button", { name: reviewCommentsCopy.closeLabel })
-    expect(close).toHaveClass("hub-icon-button--invisible")
     fireEvent.click(close)
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it("uses the small borderless close control and calls the close action", () => {
+  it("calls the close action", () => {
     const onClose = vi.fn()
     render(<ReviewCommentsSidebar {...props} onClose={onClose} />)
 
     const close = screen.getByRole("button", { name: reviewCommentsCopy.closeLabel })
-    expect(close).toHaveClass("review-comments-sidebar__close")
-    expect(close.className).toContain("Button--size-small")
-    expect(close.className).toContain("Button--subtle")
     fireEvent.click(close)
     expect(onClose).toHaveBeenCalledOnce()
   })

@@ -1,9 +1,11 @@
 import { ThemeProvider as BrandThemeProvider } from "@primer/react-brand"
+import { ThemeProvider } from "@primer/react/next"
 import { useLayoutEffect, useState, useSyncExternalStore } from "react"
 import type { PropsWithChildren } from "react"
 
 import { HubThemeContext } from "@hooks/use-hub-theme/context"
 import type { HubColorMode, HubResolvedColorMode } from "@hooks/use-hub-theme/context"
+import "@/tokens/primer.css"
 
 function subscribeToSystemTheme(onChange: () => void) {
   const preference = window.matchMedia("(prefers-color-scheme: dark)")
@@ -47,21 +49,31 @@ export function HubThemeProvider({
     if (!hydrated) return
     const root = document.documentElement
     const previousMode = root.getAttribute("data-color-mode")
+    const previousLight = root.getAttribute("data-light-theme")
+    const previousDark = root.getAttribute("data-dark-theme")
     root.setAttribute("data-color-mode", resolvedColorMode)
+    root.setAttribute("data-light-theme", "light")
+    root.setAttribute("data-dark-theme", "dark")
 
     return () => {
       if (previousMode === null) root.removeAttribute("data-color-mode")
       else root.setAttribute("data-color-mode", previousMode)
+      if (previousLight === null) root.removeAttribute("data-light-theme")
+      else root.setAttribute("data-light-theme", previousLight)
+      if (previousDark === null) root.removeAttribute("data-dark-theme")
+      else root.setAttribute("data-dark-theme", previousDark)
     }
   }, [hydrated, resolvedColorMode])
 
   return (
-    <BrandThemeProvider className="hub-theme" colorMode={resolvedColorMode}>
-      <HubThemeContext.Provider
-        value={{ colorMode: mode, resolvedColorMode, setColorMode: setMode }}
-      >
-        {children}
-      </HubThemeContext.Provider>
-    </BrandThemeProvider>
+    <ThemeProvider colorMode={resolvedColorMode} contextOnly>
+      <BrandThemeProvider className="hub-theme" colorMode={resolvedColorMode}>
+        <HubThemeContext.Provider
+          value={{ colorMode: mode, resolvedColorMode, setColorMode: setMode }}
+        >
+          {children}
+        </HubThemeContext.Provider>
+      </BrandThemeProvider>
+    </ThemeProvider>
   )
 }

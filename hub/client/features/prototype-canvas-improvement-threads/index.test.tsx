@@ -50,10 +50,10 @@ describe("ImprovementThreads()", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: copy.select(thread.body) }))
       expect(screen.getByText(copy.selected(threads.length))).toBeInTheDocument()
       expect(screen.getByRole("button", { name: "Actions for selected notes" })).toBeEnabled()
-      expect(screen.queryByRole("button", { name: "Fix selected 1" }) !== null).toBe(
+      expect(screen.queryByRole("button", { name: "Fix selected (1)" }) !== null).toBe(
         statuses.some((status) => status === "open"),
       )
-      expect(screen.queryByRole("button", { name: "Mark as resolved 1" }) !== null).toBe(
+      expect(screen.queryByRole("button", { name: "Mark as resolved (1)" }) !== null).toBe(
         statuses.some((status) => status === "ready"),
       )
     },
@@ -593,8 +593,8 @@ describe("ImprovementThreads()", () => {
       fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${ready.body}` }))
       fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${anotherReady.body}` }))
 
-      const fix = screen.getByRole("button", { name: "Fix selected 2" })
-      const resolve = screen.getByRole("button", { name: "Mark as resolved 2" })
+      const fix = screen.getByRole("button", { name: "Fix selected (2)" })
+      const resolve = screen.getByRole("button", { name: "Mark as resolved (2)" })
       expect(fix).toBeVisible()
       expect(resolve).toBeVisible()
       expect(
@@ -705,7 +705,7 @@ describe("ImprovementThreads()", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: copy.select(note.body) }))
     view.rerender(<ImprovementThreads {...props} threads={[{ ...note, revision: 2 }]} />)
 
-    fireEvent.click(screen.getByRole("button", { name: "Fix selected 1" }))
+    fireEvent.click(screen.getByRole("button", { name: "Fix selected (1)" }))
 
     await waitFor(() =>
       expect(props.onFixSelected).toHaveBeenCalledWith([
@@ -815,7 +815,7 @@ describe("ImprovementThreads()", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${first.body}` }))
     fireEvent.click(screen.getByRole("checkbox", { name: `Select note: ${second.body}` }))
-    fireEvent.click(screen.getByRole("button", { name: "Mark as resolved 2" }))
+    fireEvent.click(screen.getByRole("button", { name: "Mark as resolved (2)" }))
     expect(onResolve).toHaveBeenCalledExactlyOnceWith(first)
 
     view.rerender(<ImprovementThreads {...props} identity="second branch" />)
@@ -953,7 +953,7 @@ describe("ImprovementThreads()", () => {
       fireEvent.click(screen.getByRole("button", { name: "Open improvement: Original request" }))
       fireEvent.click(screen.getByRole("button", { name: "Improvement actions: 1" }))
       const menuDelete = screen.getByRole("menuitem", { name: copy.delete })
-      expect(menuDelete).toHaveAttribute("aria-disabled", "false")
+      expect(menuDelete).not.toHaveAttribute("aria-disabled", "true")
       fireEvent.click(menuDelete)
       const confirmation = screen.getByRole("dialog", { name: copy.deleteTitle })
       expect(confirmation.querySelector("blockquote")).toHaveTextContent(thread.body)

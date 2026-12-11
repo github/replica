@@ -4,7 +4,6 @@ import { createPortal } from "react-dom"
 
 import { HubIconButton } from "@components/hub-icon-button"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
-
 import { ControlsConnection, type PanelState } from "@utils/prototype-controls-connection"
 import { ControlsPanel } from "@components/prototype-controls-panel"
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
@@ -78,7 +77,7 @@ export function BuildControls({
     }
   }, [])
   const toggle = (
-    <ShortcutTooltip ref={button} text={copy.controls} shortcut="O" type="description">
+    <ShortcutTooltip text={copy.controls} shortcut="O" type="description">
       <HubIconButton
         icon={SlidersIcon}
         aria-label={copy.controls}

@@ -101,7 +101,7 @@ The open share page refreshes every five seconds while an export is pending, upd
 
 ## Pick & polish
 
-Users can select an element or draw a region, save a note, and ask Copilot to work on every open note through **Fix all** or on chosen notes through **Fix selected**. **Save** keeps target selection active without starting Copilot or opening the sidebar. The floating **Fix N** button counts open requests, including follow-ups. **Fix now** saves and sends only the note being composed. An open note's action menu also offers **Fix now**, which queues only that note's open requests at its captured revision. Pick & polish starts with its Notes sidebar closed and selection off on every load or refresh. Click the note counter to open saved notes, or the crosshair button to start selecting a target. The **S** shortcut also starts or cancels selection; see [Canvas shortcuts](#canvas-shortcuts).
+Users can select an element or draw a region, save a note, and ask Copilot to work on every open note through **Fix all** or on chosen notes through **Fix selected**. **Save** keeps target selection active without starting Copilot or opening the sidebar. The floating **Fix N** button counts open requests, including follow-ups. **Fix now** saves and sends only the note being composed. An open note's action menu also offers **Fix now**, which queues only that note's open requests at its captured revision. Pick & polish starts with its Notes sidebar closed and selection off on every load or refresh. Click the note counter to open saved notes, or the crosshair button to start selecting a target. While selecting, the crosshair becomes an **X**, labeled **Cancel selection**, just like Comments. Click it to stop selecting. The **S** shortcut also starts or cancels selection; see [Canvas shortcuts](#canvas-shortcuts).
 
 Fix requests persist in a queue while another batch runs. Copilot receives one approved batch at a time, in the order you requested them, while you stay in the same live Copilot session on the same checkout, repository, and branch. Reloading the preview in that session does not require another approval. The canvas rechecks Hub ownership before sending and does not return the previous owner's notes when access is denied. A completed batch's results stay saved even if the next batch cannot start.
 
@@ -217,6 +217,28 @@ The browser tab saves route changes as they happen. If the route or Options make
 The browser tab uses the Hub prototype name if available, then an explicitly supplied canvas name, otherwise **Replica prototype**. If Hub status is still loading after three seconds, the canvas announces the delay and opens with the local fallback. This does not delay publishing.
 
 Use the existing browser workflow for rendered checks. Source and jsdom tests do not prove browser isolation or a live authenticated Hub connection.
+
+## Interface components
+
+The canvas uses Primer React components and Primitives tokens, with their default appearance. Buttons, fields, menus, dialogs, switches, avatars, counters, tooltips, and loading indicators use the stock components. Shared widgets use the same implementation in Hub; unrelated Hub UI still uses Primer Brand.
+
+`CanvasThemeProvider` scopes the base styles, semantic tokens, and portal container to the canvas appearance. Default text uses Primer's medium body size and line-height tokens (14px at the standard root size), without changing the document root size. Menus and dialogs stay in that scope. Dialogs give nested overlays their own portal root inside the dialog so keyboard focus stays within the modal. Browser chrome follows the system preference independently of the prototype appearance. Canvas stories use the same provider.
+
+Primer fields expose required state through ARIA. Fields that also need native browser validation use `useNativeRequired` to preserve the HTML requirement.
+
+Some behavior remains specific to Replica:
+
+| Surface | Retained implementation |
+| --- | --- |
+| Controls | Native range and color inputs have no matching Primer React fields. Panel dragging and persisted position remain custom; the panel and other fields use Primer. |
+| Sidebars | Nonmodal, independently open sidebars keep their positioning and lifecycle. Primer headings and actions supply their controls; a modal Dialog would block the preview. |
+| Mentions | Primer Textarea, Overlay, and ActionList supply the presentation. Async lookup, caret insertion, and textarea keyboard handling remain custom because the stock autocomplete is a single-line input. |
+| Template picker | Primer AnchoredOverlay and ActionList host the screenshot thumbnails and route labels. Nonmodal focus dismissal, letter-key browsing, screenshot selection, and failure fallback remain custom behavior. |
+| Brief composer | Primer buttons and textarea host branch selection, expanding content, shortcuts, and draft behavior. |
+| Reviews and Pick & polish | Preview pins, target selection geometry, rich thread cards, reaction animation, and iframe coordination remain custom. Their actions, menus, fields, and confirmations use Primer. |
+| Floating Fix pill | A Primer button keeps its native interactions and counter. Custom pill styling uses Primer's radius, spacing, and color tokens for a borderless control with a darker floating shadow. |
+
+These are composition or behavior gaps, not reasons to recreate Brand styling. Prefer stock component props; use layout styles only where the canvas needs them.
 
 ## Contributor workflow
 

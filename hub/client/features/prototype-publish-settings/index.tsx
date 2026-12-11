@@ -1,9 +1,8 @@
-import { Button, Heading } from "@primer/react-brand"
+import { Button, Heading } from "@primer/react"
 import { useId } from "react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubSwitch } from "@components/hub-switch"
-
 import { publishChangesCopy as copy } from "@hooks/use-canvas-publish-preference/en"
 import type { usePublishPreference } from "@hooks/use-canvas-publish-preference"
 
@@ -22,7 +21,7 @@ export function PublishSettings({
   const errorId = useId()
   return (
     <section className="canvas-hub-section" aria-labelledby={headingId}>
-      <Heading as="h3" size="subhead-medium" id={headingId}>
+      <Heading as="h3" id={headingId} variant="small">
         {copy.settings}
       </Heading>
       <div className="canvas-publish-settings__option">

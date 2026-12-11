@@ -1,6 +1,7 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { beforeAll, describe, expect, it } from "vitest"
+
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 
 import meta from "./stories"
 
@@ -36,9 +37,8 @@ describe("Movable controls example", () => {
       0,
     )
     expect(appearance.contains(footer)).toBe(false)
-    fireEvent.change(within(appearance).getByRole("combobox", { name: "Layout" }), {
-      target: { value: "grid" },
-    })
+    fireEvent.click(within(appearance).getByRole("button", { name: "Layout list" }))
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "grid" }))
     await waitFor(() => expect(screen.getByText("Layout: grid")).toBeInTheDocument())
     fireEvent.click(within(panel).getByRole("button", { name: "Collapse Appearance" }))
     expect(within(panel).getByLabelText("Layout")).not.toBeVisible()

@@ -1,8 +1,8 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import panelStyles from "../prototype-controls-panel/styles.css?inline"
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
+
 import meta, {
   Actions,
   ChoiceRows,
@@ -18,27 +18,17 @@ describe("Controls examples", () => {
     const { container } = render(
       <ThemeProvider colorMode="auto">{ScopeDividersPanel.render()}</ThemeProvider>,
     )
-    const flushRule = [...panelStyles.matchAll(/([^{}]+)\{([^{}]+)\}/g)].find(([, , body]) =>
-      body?.includes("padding-top: 0;"),
-    )
-    if (!flushRule?.[1]) throw new Error("The group-first panel must have a flush top rule.")
-    const flushSelector = flushRule[1].trim()
-    const content = container.querySelector(".canvas-controls-content")
-    if (!content) throw new Error("The example must render panel content.")
-    expect(content.matches(flushSelector)).toBe(true)
     expect(screen.queryByRole("textbox", { name: "Preview title" })).not.toBeInTheDocument()
     const copilot = screen.getByRole("group", { name: "Copilot" })
     expect(copilot.parentElement?.firstElementChild).toBe(copilot)
     fireEvent.click(screen.getByRole("button", { name: "Collapse Copilot" }))
     fireEvent.click(screen.getByRole("button", { name: "Show ungrouped field" }))
     const field = screen.getByRole("textbox", { name: "Preview title" })
-    expect(content.matches(flushSelector)).toBe(false)
     expect(copilot.parentElement?.firstElementChild).toContainElement(field)
     expect(screen.getAllByRole("separator")).toHaveLength(3)
     fireEvent.change(field, { target: { value: "Keep this title" } })
     await waitFor(() => expect(field).toHaveValue("Keep this title"))
     fireEvent.click(screen.getByRole("button", { name: "Hide ungrouped field" }))
-    expect(content.matches(flushSelector)).toBe(true)
     expect(copilot.parentElement?.firstElementChild).toBe(copilot)
     expect(screen.getByRole("button", { name: "Expand Copilot" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Show ungrouped field" }))
@@ -94,23 +84,27 @@ describe("Controls examples", () => {
   it("keeps inline dropdowns and centered radio rows labelled and interactive", async () => {
     render(<ThemeProvider colorMode="auto">{ChoiceRows.render()}</ThemeProvider>)
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
-    const layout = screen.getByRole("combobox", { name: "Layout" })
-    expect(layout).toHaveClass("controls-select-input")
-    expect(layout.closest(".controls-field")).toHaveClass("controls-field--select")
-    fireEvent.change(layout, { target: { value: "Grid" } })
-    await waitFor(() => expect(layout).toHaveValue("Grid"))
-    const longOption = screen.getByRole("combobox", { name: "Layout options" })
+    const layout = screen.getByRole("button", { name: "Layout List" })
+    fireEvent.click(layout)
+    expect(screen.getByRole("menuitemradio", { name: "List" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    )
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Grid" }))
+    await waitFor(() => expect(layout).toHaveAccessibleName("Layout Grid"))
+    const longOption = screen.getByRole("button", { name: "Layout options List" })
+    fireEvent.click(longOption)
     expect(
-      within(longOption).getByRole("option", {
+      screen.getByRole("menuitemradio", {
         name: "A detailed grid with additional information",
       }),
     ).toBeInTheDocument()
-    expect(longOption).toHaveValue("List")
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
     expect(
-      screen.getByRole("combobox", {
-        name: "Layout of the notes displayed in the current preview",
+      screen.getByRole("button", {
+        name: "Layout of the notes displayed in the current preview List",
       }),
-    ).toHaveValue("List")
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByText("Center all the notes and their descriptions in the preview"))
     await waitFor(() =>
       expect(
@@ -119,19 +113,13 @@ describe("Controls examples", () => {
         }),
       ).toBeChecked(),
     )
-    const radio = screen.getByRole("radio", { name: "Center" })
-    expect(radio.closest(".controls-field")).toHaveClass("controls-choice-row")
-    expect(radio.parentElement?.querySelector(".controls-choice-mark")).toHaveClass(
-      "controls-choice-mark--radio",
-    )
+    expect(screen.getByRole("radio", { name: "Center" })).toBeVisible()
   })
 
   it("keeps numeric rows labelled, exposes live slider values, and places validation below the row", async () => {
     render(<ThemeProvider colorMode="auto">{NumericLabels.render()}</ThemeProvider>)
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
     const count = screen.getByRole("spinbutton", { name: "Item count" })
-    expect(count).toHaveClass("controls-number-input")
-    expect(count.closest(".controls-field")).toHaveClass("controls-field--number")
     expect(
       screen.getByRole("spinbutton", {
         name: "Maximum number of notes visible in the current preview",
@@ -140,8 +128,6 @@ describe("Controls examples", () => {
     const slider = screen.getByRole("slider", { name: "Opacity" })
     const value = screen.getByRole("spinbutton", { name: "Opacity" })
     expect(value).toHaveValue(1)
-    expect(value.parentElement?.parentElement).toHaveClass("controls-slider-row")
-    expect(value).toHaveClass("controls-number-input--slider")
     expect(slider).toHaveAttribute("step", "0.1")
     expect(value).toHaveAttribute("step", "0.1")
     expect(count).toHaveAttribute("step", "1")
@@ -176,7 +162,7 @@ describe("Controls examples", () => {
     fireEvent.blur(value)
     fireEvent.change(count, { target: { value: "101" } })
     expect(count).toHaveAttribute("aria-invalid", "true")
-    expect(screen.getByText("must be <= max")).toHaveClass("controls-field-validation")
+    expect(count).toHaveAccessibleDescription("must be <= max")
     fireEvent.blur(count)
     expect(count).toHaveValue(3)
     fireEvent.change(count, { target: { value: "3.5" } })
@@ -193,16 +179,15 @@ describe("Controls examples", () => {
   it("keeps full long segmented labels accessible and selectable without changing the type", async () => {
     render(<ThemeProvider colorMode="auto">{LongLabels.render()}</ThemeProvider>)
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
-    const label = screen.getByTitle("Compact information layout")
-    expect(label).toHaveClass("controls-segment")
-    expect(screen.getByRole("radio", { name: "Compact information layout" })).not.toBeChecked()
+    const label = screen.getByRole("button", { name: "Compact information layout" })
+    expect(label).toHaveAttribute("aria-pressed", "false")
     fireEvent.click(label)
-    await waitFor(() =>
-      expect(screen.getByRole("radio", { name: "Compact information layout" })).toBeChecked(),
-    )
+    await waitFor(() => expect(label).toHaveAttribute("aria-pressed", "true"))
     expect(
-      screen.getByRole("combobox", { name: "Long labels in a dropdown (recommended)" }),
-    ).toHaveValue("Comfortable reading layout")
+      screen.getByRole("button", {
+        name: "Long labels in a dropdown Comfortable reading layout",
+      }),
+    ).toBeInTheDocument()
   })
 
   it("updates live values and resets all fields", async () => {
@@ -216,36 +201,23 @@ describe("Controls examples", () => {
     expect(values.getByText("2")).toBeInTheDocument()
   })
 
-  it("uses Brand fields and validation without changing their control values", async () => {
+  it("validates fields without changing their applied control values", async () => {
     render(<ThemeProvider colorMode="dark">{meta.render()}</ThemeProvider>)
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
     const count = screen.getByRole("spinbutton", { name: "Item count" })
-    expect(count.className).toContain("TextInput")
-    expect(screen.getByRole("textbox", { name: "Title" }).className).toContain("TextInput")
-    expect(screen.getByRole("textbox", { name: "Description" }).className).toContain("Textarea")
     expect(screen.getByRole("textbox", { name: "Description" })).toHaveAttribute("rows", "2")
-    expect(screen.getByRole("combobox", { name: "Layout" }).className).toContain("Select")
-    expect(screen.getByRole("checkbox", { name: "Show details" }).className).toContain("Checkbox")
-    expect(screen.getByRole("radio", { name: "high" }).className).toContain("Radio")
-    expect(screen.getByRole("radio", { name: "B" }).className).toContain("Radio")
-    expect(screen.getByRole("checkbox", { name: "badges" }).className).toContain("Checkbox")
-    expect(screen.getByRole("slider", { name: "Opacity" })).toHaveClass("controls-native-slider")
-    expect(screen.getByLabelText("Accent")).toHaveClass("controls-native-color")
-    expect(screen.getByRole("button", { name: "Add item" }).className).toContain("Button")
 
     fireEvent.change(count, { target: { value: "11" } })
     expect(count).toHaveAttribute("aria-invalid", "true")
-    expect(count).toHaveAttribute("aria-describedby", expect.stringContaining("-validation"))
-    expect(screen.getByText("must be <= max")).toHaveAttribute("aria-live", "polite")
+    expect(count).toHaveAccessibleDescription("must be <= max")
     fireEvent.blur(count)
     expect(count).toHaveValue(2)
     expect(screen.queryByText("must be <= max")).not.toBeInTheDocument()
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Layout" }), {
-      target: { value: "grid" },
-    })
+    fireEvent.click(screen.getByRole("button", { name: "Layout list" }))
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "grid" }))
     fireEvent.click(screen.getByRole("radio", { name: "high" }))
-    fireEvent.click(screen.getByRole("radio", { name: "B" }))
+    fireEvent.click(screen.getByRole("button", { name: "B" }))
     fireEvent.click(screen.getByRole("checkbox", { name: "badges" }))
     fireEvent.change(screen.getByRole("slider", { name: "Opacity" }), { target: { value: "0.5" } })
     fireEvent.change(screen.getByLabelText("Accent"), { target: { value: "#aabbcc" } })
@@ -265,7 +237,7 @@ describe("Controls examples", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
     expect(screen.getByLabelText("Heading")).toBeInTheDocument()
     expect(screen.queryByLabelText("Title")).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("radio", { name: "B" }))
+    fireEvent.click(screen.getByRole("button", { name: "B" }))
     await waitFor(() => expect(screen.getByLabelText("Title")).toBeInTheDocument())
     expect(screen.getByLabelText("Item count")).toBeInTheDocument()
     expect(screen.getByLabelText("Show badges")).toBeInTheDocument()
@@ -277,13 +249,13 @@ describe("Controls examples", () => {
         within(screen.getByRole("complementary")).getByText('"Changed title"'),
       ).toBeInTheDocument(),
     )
-    fireEvent.click(screen.getByRole("radio", { name: "A" }))
+    fireEvent.click(screen.getByRole("button", { name: "A" }))
     await waitFor(() => expect(screen.getByLabelText("Heading")).toBeInTheDocument())
     expect(screen.queryByLabelText("Title")).not.toBeInTheDocument()
     expect(
       within(screen.getByRole("complementary")).getByText('"Detailed layout"'),
     ).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("radio", { name: "B" }))
+    fireEvent.click(screen.getByRole("button", { name: "B" }))
     await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Detailed layout"))
   })
 

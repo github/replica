@@ -1,10 +1,9 @@
 import { XIcon } from "@primer/octicons-react"
-import { Heading } from "@primer/react-brand"
+import { Heading } from "@primer/react"
 
 import { HubIconButton } from "../hub-icon-button"
 import type { HubSidebarProps } from "./types"
-
-import "./styles.css"
+import styles from "./styles.module.css"
 
 export function HubSidebar({
   title,
@@ -22,15 +21,15 @@ export function HubSidebar({
 }: HubSidebarProps) {
   return (
     <aside
-      className={`hub-sidebar${className ? ` ${className}` : ""}`}
+      className={`${styles.sidebar}${className ? ` ${className}` : ""}`}
       aria-label={label}
       aria-hidden={!open}
       data-open={open}
       inert={!open}
     >
-      <header className="hub-sidebar__header">
-        <div className="hub-sidebar__heading">
-          <Heading as="h2" size="subhead-medium" weight="normal">
+      <header className={styles.header}>
+        <div className={styles.heading}>
+          <Heading as="h2" variant="small">
             {title}
           </Heading>
           {headerAccessory}
@@ -49,7 +48,7 @@ export function HubSidebar({
           onClick={onClose}
         />
       </header>
-      <div className={`hub-sidebar__content${contentClassName ? ` ${contentClassName}` : ""}`}>
+      <div className={`${styles.content}${contentClassName ? ` ${contentClassName}` : ""}`}>
         {children}
       </div>
     </aside>
