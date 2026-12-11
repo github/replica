@@ -1,23 +1,51 @@
 .ensemble-sessions-page {
   display: grid;
   gap: var(--base-size-24);
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: var(--base-size-24) var(--base-size-16);
+  justify-items: center;
+  min-height: 100%;
+  padding: var(--base-size-48) var(--base-size-16) var(--base-size-24);
+  background: radial-gradient(
+    ellipse 60% 40% at 50% 0%,
+    color-mix(in srgb, var(--bgColor-attention-muted) 70%, transparent),
+    transparent
+  );
   color: var(--fgColor-default);
 }
 
+.ensemble-sessions-page > * {
+  width: 100%;
+  max-width: 960px;
+}
+
+.ensemble-sessions-page__hero {
+  display: grid;
+  gap: var(--base-size-8);
+  justify-items: center;
+  text-align: center;
+}
+
+.ensemble-sessions-page__mark {
+  margin-bottom: var(--base-size-8);
+}
+
 .ensemble-sessions-page__eyebrow {
-  margin: 0 0 var(--base-size-4);
+  margin: 0;
   color: var(--fgColor-accent);
   font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-semibold);
   letter-spacing: 0.04em;
 }
 
+.ensemble-sessions-page__title {
+  margin: 0;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
 .ensemble-sessions-page__lead {
-  max-width: 64ch;
-  margin: var(--base-size-8) 0 0;
+  max-width: 46ch;
+  margin: 0;
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-large);
 }
@@ -25,43 +53,95 @@
 .ensemble-sessions-page__section {
   display: grid;
   gap: var(--base-size-12);
-}
-
-.ensemble-sessions-page__title {
-  font-size: var(--text-title-size-medium);
-}
-
-.ensemble-sessions-page__seats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--base-size-12);
-}
-
-.ensemble-sessions-page__form {
-  display: grid;
-  gap: var(--base-size-16);
   max-width: 720px;
-  justify-items: start;
+  padding-top: var(--base-size-24);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
-.ensemble-sessions-page__form > * {
-  width: 100%;
+.ensemble-sessions-page__subtitle {
+  font-size: var(--text-title-size-small);
 }
 
-.ensemble-sessions-page__form > button {
-  width: auto;
+/* A vertical timeline: the avatar column carries a thin connector, so order reads visually as
+   it does to assistive technology (an ordered list). */
+.ensemble-sessions-page__steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ensemble-sessions-page__step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  column-gap: var(--base-size-12);
+  padding-bottom: var(--base-size-16);
+}
+
+.ensemble-sessions-page__step:last-child {
+  padding-bottom: 0;
+}
+
+.ensemble-sessions-page__step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 2.25rem;
+  bottom: var(--base-size-4);
+  left: calc(1rem - var(--borderWidth-thin) / 2);
+  border-left: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+
+.ensemble-sessions-page__step > svg,
+.ensemble-sessions-page__you {
+  grid-row: span 2;
+}
+
+.ensemble-sessions-page__you {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: 50%;
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+}
+
+.ensemble-sessions-page__step-title {
+  margin: 0;
+  padding-top: var(--base-size-4);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.ensemble-sessions-page__step-description {
+  margin: 0;
+  color: var(--fgColor-muted);
 }
 
 .ensemble-sessions-page__list {
   display: grid;
   gap: var(--base-size-8);
   margin: 0;
-  padding-inline-start: var(--base-size-20);
+  padding: 0;
+  list-style: none;
+}
+
+.ensemble-sessions-page__list li {
+  display: flex;
+  gap: var(--base-size-8);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ensemble-sessions-page__empty {
+  margin: 0;
+  color: var(--fgColor-muted);
 }
 
 .ensemble-sessions-page__footer {
-  padding-top: var(--base-size-16);
-  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+  max-width: 720px;
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-small);
+  text-align: center;
 }

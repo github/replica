@@ -1,20 +1,14 @@
-import {
-  Banner,
-  Button,
-  FormControl,
-  Heading,
-  Label,
-  Link,
-  Text,
-  Textarea,
-  TextInput,
-} from "@primer/react"
-import { useState } from "react"
+import { PersonIcon } from "@primer/octicons-react"
+import { Banner, Heading, Label, Link, Text } from "@primer/react"
 
-import type { EnsembleSessionsResponse } from "@utils/ensemble-session/types"
+import { EnsembleMark } from "@components/ensemble-mark"
+import { EnsembleSeatAvatar } from "@components/ensemble-seat-avatar"
 import { PrimerScope } from "@components/primer-scope"
-import { EnsembleSeatCard } from "@components/ensemble-seat-card"
+import { EnsembleBriefComposer } from "@features/ensemble-brief-composer"
+import type { EnsembleBriefSuggestion } from "@features/ensemble-brief-composer/types"
+import type { EnsembleSessionsResponse } from "@utils/ensemble-session/types"
 
+import { ensembleSessionSteps } from "./constants"
 import "./styles.css"
 
 export interface EnsembleSessionsPageProps {
@@ -23,8 +17,7 @@ export interface EnsembleSessionsPageProps {
   sessionHref: (sessionId: string) => string
   pending: boolean
   error?: string | null
-  defaultTitle: string
-  defaultBrief: string
+  suggestions: EnsembleBriefSuggestion[]
   onCreate: (input: { title: string; brief: string }) => void
 }
 
@@ -34,23 +27,24 @@ export function EnsembleSessionsPage({
   sessionHref,
   pending,
   error,
-  defaultTitle,
-  defaultBrief,
+  suggestions,
   onCreate,
 }: EnsembleSessionsPageProps) {
-  const [title, setTitle] = useState(defaultTitle)
-  const [brief, setBrief] = useState(defaultBrief)
+  const scripted = overview?.seatOrigin === "scripted"
   return (
     <PrimerScope>
       <div className="ensemble-sessions-page">
-        <header>
+        <header className="ensemble-sessions-page__hero">
+          <EnsembleMark className="ensemble-sessions-page__mark" />
           <Text as="p" className="ensemble-sessions-page__eyebrow">
             Replica × Ensemble
           </Text>
-          <Heading as="h1">Intelligence, in concert.</Heading>
+          <Heading as="h1" className="ensemble-sessions-page__title">
+            What should the team build?
+          </Heading>
           <Text as="p" className="ensemble-sessions-page__lead">
-            Product, Forge, Loom, and Echo work on one prototype. Each seat may change only what its
-            role allows, and people decide what ships.
+            Write the brief. Product frames it, Forge builds a baseline, Loom and Echo propose
+            changes, and you choose what stays.
           </Text>
         </header>
 
@@ -62,86 +56,51 @@ export function EnsembleSessionsPage({
           />
         ) : (
           <>
-            {overview.seatOrigin === "scripted" ? (
-              <Banner
-                title="Scripted seats"
-                description="This Hub runs Ensemble with scripted demonstration seats. Their output is labelled as scripted; policy checks, decisions, and events are real."
-                variant="info"
-              />
+            {error ? (
+              <Banner title="The session was not started" description={error} variant="critical" />
             ) : null}
-            <section aria-labelledby="ensemble-seats" className="ensemble-sessions-page__section">
-              <Heading as="h2" id="ensemble-seats" className="ensemble-sessions-page__title">
-                Seats
-              </Heading>
-              <div className="ensemble-sessions-page__seats">
-                {overview.seats.map((seat) => (
-                  <EnsembleSeatCard
-                    key={seat.id}
-                    name={seat.name}
-                    responsibility={seat.responsibility}
-                    mutationScope={seat.mutationScope}
-                    status={`Approval: ${seat.approvalPolicy === "human" ? "people only" : seat.approvalPolicy}.`}
-                  />
-                ))}
-              </div>
-            </section>
+            <EnsembleBriefComposer
+              seats={overview.seats}
+              pending={pending}
+              suggestions={suggestions}
+              hint={scripted ? "Scripted seats always build the onboarding demo" : null}
+              onSubmit={onCreate}
+            />
 
-            <section aria-labelledby="ensemble-new" className="ensemble-sessions-page__section">
-              <Heading as="h2" id="ensemble-new" className="ensemble-sessions-page__title">
-                Start a collaborative prototype
+            <section aria-labelledby="ensemble-steps" className="ensemble-sessions-page__section">
+              <Heading as="h2" id="ensemble-steps" className="ensemble-sessions-page__subtitle">
+                How a session works
               </Heading>
-              {error ? (
-                <Banner
-                  title="The session was not started"
-                  description={error}
-                  variant="critical"
-                />
-              ) : null}
-              <form
-                className="ensemble-sessions-page__form"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  onCreate({ title, brief })
-                }}
-              >
-                <FormControl required>
-                  <FormControl.Label>Title</FormControl.Label>
-                  <TextInput
-                    block
-                    maxLength={200}
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                  />
-                </FormControl>
-                <FormControl required>
-                  <FormControl.Label>Brief</FormControl.Label>
-                  <FormControl.Caption>
-                    Product frames acceptance criteria from this brief; the other seats work against
-                    them.
-                  </FormControl.Caption>
-                  <Textarea
-                    block
-                    rows={5}
-                    maxLength={4000}
-                    value={brief}
-                    onChange={(event) => setBrief(event.target.value)}
-                  />
-                </FormControl>
-                <Button type="submit" variant="primary" disabled={pending}>
-                  {pending ? "Starting…" : "Start session"}
-                </Button>
-              </form>
+              <ol className="ensemble-sessions-page__steps">
+                {ensembleSessionSteps.map((step) => (
+                  <li key={step.title} className="ensemble-sessions-page__step">
+                    {step.seat ? (
+                      <EnsembleSeatAvatar seat={step.seat} size={32} />
+                    ) : (
+                      <span className="ensemble-sessions-page__you" aria-hidden="true">
+                        <PersonIcon size={16} />
+                      </span>
+                    )}
+                    <Text as="p" className="ensemble-sessions-page__step-title">
+                      {step.title}
+                    </Text>
+                    <Text as="p" className="ensemble-sessions-page__step-description">
+                      {step.description}
+                    </Text>
+                  </li>
+                ))}
+              </ol>
             </section>
 
             <section aria-labelledby="ensemble-history" className="ensemble-sessions-page__section">
-              <Heading as="h2" id="ensemble-history" className="ensemble-sessions-page__title">
+              <Heading as="h2" id="ensemble-history" className="ensemble-sessions-page__subtitle">
                 Sessions
               </Heading>
               {overview.sessions.length ? (
                 <ul className="ensemble-sessions-page__list">
                   {overview.sessions.map((session) => (
                     <li key={session.id}>
-                      <Link href={sessionHref(session.id)}>{session.title}</Link>{" "}
+                      <Link href={sessionHref(session.id)}>{session.title}</Link>
                       <Label variant={session.state === "approved" ? "success" : "secondary"}>
                         {session.state}
                       </Label>
@@ -149,7 +108,9 @@ export function EnsembleSessionsPage({
                   ))}
                 </ul>
               ) : (
-                <Text as="p">No sessions yet.</Text>
+                <Text as="p" className="ensemble-sessions-page__empty">
+                  No sessions yet.
+                </Text>
               )}
             </section>
           </>

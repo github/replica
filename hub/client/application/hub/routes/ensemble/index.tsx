@@ -17,9 +17,14 @@ import type { WorkspaceRouteHandle } from "../workspace/types"
 
 export const handle = { workspaceSection: "prototypes" } satisfies WorkspaceRouteHandle
 
-const demoTitle = "First repository onboarding"
-const demoBrief =
-  "Improve onboarding for a developer connecting their first GitHub repository. Make the requested permissions understandable, show setup progress, and make the next action obvious."
+// Scripted seats build this onboarding brief regardless of input; it is the demo starting point.
+const demoBriefs = [
+  {
+    label: "Onboarding for a developer connecting their first repository",
+    brief:
+      "Improve onboarding for a developer connecting their first GitHub repository. Make the requested permissions understandable, show setup progress, and make the next action obvious.",
+  },
+]
 
 interface EnsembleLoaderData {
   repositoryId: string
@@ -84,8 +89,7 @@ export default function EnsembleRoute({ loaderData }: { loaderData: EnsembleLoad
       sessionHref={(sessionId) => `/repositories/${loaderData.repositoryId}/ensemble/${sessionId}`}
       pending={busy}
       error={result?.saved === false ? result.error : null}
-      defaultTitle={demoTitle}
-      defaultBrief={demoBrief}
+      suggestions={demoBriefs}
       onCreate={(input) => {
         void fetcher.submit(input, { method: "post" })
       }}

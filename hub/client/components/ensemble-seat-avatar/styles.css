@@ -1,0 +1,28 @@
+.ensemble-seat-avatar {
+  display: block;
+  flex: none;
+  width: var(--ensemble-seat-avatar-size);
+  height: var(--ensemble-seat-avatar-size);
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--borderWidth-thin) var(--borderColor-translucent);
+}
+
+.ensemble-seat-avatar__glyph {
+  fill: var(--fgColor-onEmphasis);
+}
+
+.ensemble-seat-avatar--20 {
+  --ensemble-seat-avatar-size: 1.25rem;
+}
+
+.ensemble-seat-avatar--24 {
+  --ensemble-seat-avatar-size: 1.5rem;
+}
+
+.ensemble-seat-avatar--32 {
+  --ensemble-seat-avatar-size: 2rem;
+}
+
+.ensemble-seat-avatar--40 {
+  --ensemble-seat-avatar-size: 2.5rem;
+}

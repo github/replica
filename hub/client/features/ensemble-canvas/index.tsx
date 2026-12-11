@@ -117,6 +117,7 @@ export function EnsembleCanvas({
           {seats.map((seat) => (
             <EnsembleSeatCard
               key={seat.id}
+              seat={seat.id}
               name={seat.name}
               responsibility={seat.responsibility}
               mutationScope={seat.mutationScope}

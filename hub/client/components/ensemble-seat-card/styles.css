@@ -1,35 +1,57 @@
 .ensemble-seat-card {
   display: grid;
-  gap: var(--base-size-8);
+  grid-template-rows: auto 1fr auto auto;
+  gap: var(--base-size-12);
   padding: var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
 }
 
-.ensemble-seat-card__name {
-  font-size: var(--text-title-size-small);
+.ensemble-seat-card__header {
+  display: flex;
+  gap: var(--base-size-12);
+  align-items: center;
 }
 
-.ensemble-seat-card__responsibility,
-.ensemble-seat-card__status {
+.ensemble-seat-card__name {
+  margin: 0;
+  font-size: var(--text-title-size-small);
+  line-height: var(--text-title-lineHeight-small);
+}
+
+.ensemble-seat-card__discipline {
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}
+
+.ensemble-seat-card__responsibility {
   margin: 0;
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-small);
 }
 
-.ensemble-seat-card__status {
-  color: var(--fgColor-default);
-}
-
 .ensemble-seat-card__scope {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: var(--base-size-4);
-  align-items: center;
 }
 
 .ensemble-seat-card__scope-label {
   color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.ensemble-seat-card__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-4);
+}
+
+.ensemble-seat-card__status {
+  margin: 0;
+  padding-top: var(--base-size-8);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+  color: var(--fgColor-default);
   font-size: var(--text-body-size-small);
 }
