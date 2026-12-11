@@ -11,7 +11,8 @@ export const copy = {
   connecting: "Connecting...",
   start: "Start dev server",
   starting: "Starting your prototype...",
-  script: "Dev server script",
+  scripts: "Dev server scripts",
+  startScript: (invocation: string) => `Start ${invocation}`,
   output: "Dev server output",
   servers: "Running servers",
 }

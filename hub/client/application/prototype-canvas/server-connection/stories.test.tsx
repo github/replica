@@ -30,16 +30,14 @@ describe("ServerConnection stories", () => {
       const unexpectedFetch = renderScenario(scenario)
       expect(await screen.findByText(message)).toBeVisible()
       expect(screen.queryAllByRole("button", { name: /^Connect to http/ })).toHaveLength(servers)
-      const start = screen.queryByRole("button", { name: "Start dev server" })
-      if (scripts) expect(start).toBeEnabled()
-      else expect(start).not.toBeInTheDocument()
-      if (scripts > 1) {
-        const select = screen.getByRole("combobox", { name: "Dev server script" })
-        expect(within(select).getAllByRole("option")).toHaveLength(scripts)
-      }
+      const starts = screen.queryAllByRole("button", { name: /^Start (dev server|npm run)/ })
+      expect(starts).toHaveLength(scripts)
+      for (const start of starts) expect(start).toBeEnabled()
       if (scenario === "warnings") expect(screen.getByText(/HTTP 503/)).toBeVisible()
       if (scenario === "startup-unavailable")
-        expect(screen.getByText(/Start the server manually/)).toBeVisible()
+        expect(
+          within(screen.getByRole("alert")).getByText(/Start the server manually/),
+        ).toBeVisible()
       if (scenario.startsWith("saved-preview-"))
         expect(await screen.findByText(/previous preview at .* isn't running/i)).toBeVisible()
       expect(unexpectedFetch).not.toHaveBeenCalled()
