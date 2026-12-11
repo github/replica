@@ -20,7 +20,6 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { HubCounter } from "@components/hub-counter"
 import { HubAlert } from "@components/hub-alert"
 import { MentionProvider } from "@components/mention-provider"
 import { HubSidebar } from "@components/hub-sidebar"
@@ -1435,18 +1434,12 @@ export function PrototypeCanvasHubPanel({
                   aria-label={`${reviewCommentsCopy.heading}, ${visibleThreadCount}${hasUnreadVisibleThreads ? `, ${reviewCommentsCopy.unreadLabel}` : ""}`}
                   aria-expanded={commentsOpen && reviewActive}
                   aria-keyshortcuts="Shift+C"
+                  count={visibleThreadCount}
+                  notificationIndicator={hasUnreadVisibleThreads ? "button" : undefined}
                   disabled={selectionUnavailable}
                   onClick={toggleComments}
                   variant="default"
-                >
-                  <HubCounter>{visibleThreadCount}</HubCounter>
-                  {hasUnreadVisibleThreads ? (
-                    <span
-                      className="canvas-comments-unread-badge review-shell__unread-badge"
-                      aria-hidden="true"
-                    />
-                  ) : null}
-                </Button>
+                />
               </ShortcutTooltip>
             </ButtonGroup>,
             reviewControlsTarget,

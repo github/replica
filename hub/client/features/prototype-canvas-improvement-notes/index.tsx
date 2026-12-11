@@ -11,7 +11,6 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import { HubCounter } from "@components/hub-counter"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeCanvasFixPill } from "@components/prototype-canvas-fix-pill"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
@@ -387,12 +386,11 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
               size="small"
               aria-label={copy.openNotes(notesCount)}
               aria-expanded={notesOpen}
+              count={notesCount}
               disabled={canvas.selectionDisabled}
               onClick={() => (notesOpen ? closeNotesRef.current?.() : openNotes())}
               variant="default"
-            >
-              <HubCounter>{notesCount}</HubCounter>
-            </Button>
+            />
           </ButtonGroup>,
           canvas.toolbarTarget,
         )}
