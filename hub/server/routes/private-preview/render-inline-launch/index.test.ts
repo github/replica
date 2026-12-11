@@ -31,7 +31,8 @@ function startShell({ page, intentStatus = 200 }: { page?: string; intentStatus?
     reuse,
     page,
   })
-  const script = html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)![1]!
+  // A browser ends the script at its first closing tag, whatever follows.
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script/i)![1]!
 
   const hubPage = { postMessage: vi.fn() }
   const reader = { postMessage: vi.fn() }
@@ -280,6 +281,15 @@ describe("renderInlineLaunch()", () => {
       receive(event)
     expect(reader.postMessage).not.toHaveBeenCalled()
     expect(hubPage.postMessage).not.toHaveBeenCalled()
+  })
+
+  it("hands the reader a requested page that contains a closing script tag", async () => {
+    const page = "/a</script><p>x"
+    const { reader, receive, exchanged } = startShell({ page })
+
+    await receive({ origin: readerOrigin, source: reader, data: { continuation: "launch.state" } })
+
+    expect(exchanged[0]!.page).toEqual({ value: page, disabled: false })
   })
 
   it("returns a renewal's signed state to the reader with its grant, but never a launch's", async () => {
