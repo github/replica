@@ -178,6 +178,7 @@ export function PrototypeCanvasHubPanel({
   const [savingHub, setSavingHub] = useState(false)
   const [resettingHub, setResettingHub] = useState(false)
   const [disconnectingHub, setDisconnectingHub] = useState(false)
+  const [savingMetadata, setSavingMetadata] = useState(false)
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [startPage, setStartPage] = useState("")
@@ -245,7 +246,7 @@ export function PrototypeCanvasHubPanel({
   const commentIdentity = `${identity}/revision/${draftRevisionId ?? ""}`
   const selectedHubOrigin = status ? (status.hubOrigin ?? "") : null
   const hubOriginChanged = hubOrigin !== (selectedHubOrigin ?? "")
-  const hubBusy = savingHub || resettingHub || disconnectingHub
+  const hubBusy = savingHub || resettingHub || disconnectingHub || savingMetadata
   const panelError = hubEditError || error
   const previousHubOrigin = useRef(selectedHubOrigin)
   const hubState = status?.state
@@ -621,10 +622,6 @@ export function PrototypeCanvasHubPanel({
       setPreviewRoute(null)
       setSelected(null)
       setDraftActive(false)
-      setEditing(false)
-      setDraftIdentity(null)
-      setName("")
-      setDescription("")
       setMutation(null)
       mutationRef.current = false
       commentMutationPendingRef.current = false
@@ -642,6 +639,19 @@ export function PrototypeCanvasHubPanel({
     }, 0)
     return () => window.clearTimeout(initial)
   }, [identity])
+
+  useEffect(() => {
+    // Hub selection hides status while saving; only a confirmed target change discards the draft.
+    if (selectedHubOrigin === null || draftIdentity === null || draftIdentity === identity) return
+    const timeout = window.setTimeout(() => {
+      setEditing(false)
+      setDraftIdentity(null)
+      setName("")
+      setDescription("")
+      setStartPage("")
+    }, 0)
+    return () => window.clearTimeout(timeout)
+  }, [draftIdentity, identity, selectedHubOrigin])
 
   useEffect(() => {
     if (!canLoadComments) return
@@ -1627,19 +1637,26 @@ export function PrototypeCanvasHubPanel({
               {canManage && editingCurrent ? (
                 <form
                   className="canvas-hub-publication__form"
+                  aria-busy={savingMetadata}
                   onSubmit={(event) => {
                     event.preventDefault()
+                    if (hubBusy) return
+                    const requestedEpoch = scopeEpochRef.current
+                    setSavingMetadata(true)
                     void request("/api/hub/metadata", config.token, {
                       method: "PATCH",
                       body: JSON.stringify({ name, description, startPage }),
                     })
                       .then(async () => {
+                        if (scopeEpochRef.current !== requestedEpoch) return
                         setEditing(false)
                         await onStatusChange()
                       })
-                      .catch((cause: unknown) =>
-                        setError(cause instanceof Error ? cause.message : String(cause)),
-                      )
+                      .catch((cause: unknown) => {
+                        if (scopeEpochRef.current === requestedEpoch)
+                          setError(cause instanceof Error ? cause.message : String(cause))
+                      })
+                      .finally(() => setSavingMetadata(false))
                   }}
                 >
                   <div className="canvas-hub-publication__title">
@@ -1648,6 +1665,7 @@ export function PrototypeCanvasHubPanel({
                       <TextInput
                         maxLength={255}
                         value={name}
+                        disabled={hubBusy}
                         onChange={(event) => setName(event.target.value)}
                       />
                     </FormControl>
@@ -1667,6 +1685,7 @@ export function PrototypeCanvasHubPanel({
                       placeholder="Add a description"
                       rows={3}
                       resize="vertical"
+                      disabled={hubBusy}
                       onChange={(event) => setDescription(event.target.value)}
                     />
                   </FormControl>
@@ -1675,18 +1694,20 @@ export function PrototypeCanvasHubPanel({
                     <TextInput
                       value={startPage}
                       placeholder="/"
+                      disabled={hubBusy}
                       onChange={(event) => setStartPage(event.target.value)}
                     />
                     <FormControl.Hint>{copy.startPageHint}</FormControl.Hint>
                   </FormControl>
                   <div className="canvas-hub-form-actions">
-                    <Button type="submit" size="small">
+                    <Button type="submit" size="small" disabled={hubBusy}>
                       Save metadata
                     </Button>
                     <Button
                       type="button"
                       size="small"
                       variant="subtle"
+                      disabled={hubBusy}
                       onClick={() => setEditing(false)}
                     >
                       Cancel
@@ -1718,6 +1739,7 @@ export function PrototypeCanvasHubPanel({
                     <Button
                       size="small"
                       variant="subtle"
+                      disabled={hubBusy}
                       onClick={() => {
                         setName(prototype.name || "")
                         setDescription(prototype.description || "")

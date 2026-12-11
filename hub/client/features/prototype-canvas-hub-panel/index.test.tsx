@@ -677,6 +677,71 @@ it("reports disconnect failures and keeps reconnecting to the saved Hub availabl
   view.unmount()
 })
 
+it("keeps Hub actions and metadata saves from overlapping", async () => {
+  let finishMetadata!: (response: Response) => void
+  let finishDisconnect!: (response: Response) => void
+  const fetch = vi.fn((path: string, init?: RequestInit) => {
+    if (path === "/api/hub/metadata" && init?.method === "PATCH")
+      return new Promise<Response>((resolve) => {
+        finishMetadata = resolve
+      })
+    if (path === "/api/hub/disconnect" && init?.method === "POST")
+      return new Promise<Response>((resolve) => {
+        finishDisconnect = resolve
+      })
+    return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
+  })
+  vi.stubGlobal("fetch", fetch)
+  const onSelectHub = vi.fn().mockResolvedValue(undefined)
+  const view = renderPrototypeCanvasHubPanel({
+    status: { ...publicationHub, state: "connected", prototype: importedPrototype },
+    onSelectHub,
+  })
+  const sidebar = within(screen.getByRole("complementary", { name: "Hub" }))
+  fireEvent.click(sidebar.getByRole("button", { name: "Edit details" }))
+  fireEvent.change(sidebar.getByRole("textbox", { name: "Name" }), {
+    target: { value: "Updated welcome" },
+  })
+  fireEvent.click(sidebar.getByRole("button", { name: "Edit Hub" }))
+  const hubUrl = sidebar.getByRole("textbox", { name: "Hub URL" })
+  fireEvent.change(hubUrl, { target: { value: "https://other.example.com" } })
+  const disconnect = sidebar.getByRole("button", { name: "Disconnect" })
+
+  const metadataPatch = "PATCH /api/hub/metadata"
+  const disconnectPost = "POST /api/hub/disconnect"
+  function writes() {
+    return fetch.mock.calls
+      .filter(([path]) => path === "/api/hub/metadata" || path === "/api/hub/disconnect")
+      .map(([path, init]) => `${init?.method} ${path}`)
+  }
+
+  fireEvent.click(sidebar.getByRole("button", { name: "Save metadata" }))
+  expect(writes()).toEqual([metadataPatch])
+  fireEvent.click(disconnect)
+  fireEvent.submit(hubUrl.closest("form")!)
+  expect(writes()).toEqual([metadataPatch])
+  expect(onSelectHub).not.toHaveBeenCalled()
+
+  act(() => {
+    finishMetadata(Response.json({ error: "Could not save prototype details." }, { status: 503 }))
+  })
+  await waitFor(() => expect(sidebar.getByRole("button", { name: "Save" })).toBeEnabled())
+  const metadataForm = sidebar.getByRole("textbox", { name: "Name" }).closest("form")!
+  fireEvent.click(sidebar.getByRole("button", { name: "Disconnect" }))
+  fireEvent.submit(metadataForm)
+  expect(writes()).toEqual([metadataPatch, disconnectPost])
+
+  act(() => {
+    finishDisconnect(Response.json({ error: "Hub is unavailable." }, { status: 503 }))
+  })
+  await waitFor(() => expect(sidebar.getByRole("button", { name: "Save metadata" })).toBeEnabled())
+  fireEvent.click(sidebar.getByRole("button", { name: "Save metadata" }))
+  expect(writes()).toEqual([metadataPatch, disconnectPost, metadataPatch])
+  act(() => finishMetadata(Response.json({ ...importedPrototype, name: "Updated welcome" })))
+  await sidebar.findByRole("button", { name: "Edit details" })
+  view.unmount()
+})
+
 it("keeps the selected Hub when cancelling an edit with a different repository Hub", () => {
   const onSelectHub = vi.fn()
   const fetch = vi.fn()
