@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
 import { useHubTheme } from "@hooks/use-hub-theme"
+import { browserPreviewCopy } from "@utils/prototype-canvas/browser-en"
 import { copy } from "@utils/prototype-canvas/en"
 import { createControls } from "@utils/prototype-controls/controls.mjs"
 import type { PanelState } from "@utils/prototype-controls-connection"
@@ -12,9 +13,11 @@ import { BrowserPrototypePreviewSurface } from "."
 import "@application/prototype-canvas/styles.css"
 
 function BrowserPreviewExample({
+  addressTooLong = false,
   minimized = false,
   status = "ready",
 }: {
+  addressTooLong?: boolean
   minimized?: boolean
   status?: "ready" | "no-controls" | "missing-runtime"
 }) {
@@ -49,7 +52,7 @@ function BrowserPreviewExample({
     loading: false,
     notice: "",
     error: currentStatus === "missing-runtime" ? copy.controlsLocalConnectionFailed : "",
-    storageError: "",
+    storageError: addressTooLong ? browserPreviewCopy.addressTooLong : "",
     resetting: false,
   }
 
@@ -102,5 +105,6 @@ type Story = StoryObj<typeof meta>
 
 export const Expanded: Story = {}
 export const Minimized: Story = { args: { minimized: true } }
+export const MinimizedAddressWarning: Story = { args: { addressTooLong: true, minimized: true } }
 export const NoOptions: Story = { args: { status: "no-controls" } }
 export const ConnectionFailure: Story = { args: { status: "missing-runtime" } }

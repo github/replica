@@ -486,6 +486,30 @@ describe("BrowserPrototypePreview()", () => {
     expect(previewFrame()).toBe(frame)
   })
 
+  it("warns about an oversized address while Options is collapsed and clears the warning after saving", async () => {
+    vi.useFakeTimers()
+    const target = new URL("http://localhost:3000/settings?view=list#before")
+    visitWrapper(target)
+    render(<BrowserPrototypePreview config={previewConfig(target)} />)
+    const frame = previewFrame()
+    const prototype = attachPrototype(frame, titleControls())
+    fireEvent.load(frame)
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    fireEvent.click(screen.getByRole("button", { name: "Collapse options" }))
+
+    act(() => prototype.reportRoute(null))
+    expect(screen.getByRole("alert")).toHaveTextContent(/address is too long to save/i)
+    expect(savedAddress()).toBe(target.href)
+    expect(previewFrame()).toBe(frame)
+
+    const route = { pathname: "/next", search: "?view=tiles", hash: "#selected" }
+    act(() => prototype.reportRoute(route))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(savedAddress()).toBe(new URL(route.pathname + route.search + route.hash, target).href)
+    expect(previewFrame()).toBe(frame)
+    expect(screen.getByRole("button", { name: "Expand options" })).toBeInTheDocument()
+  })
+
   it("verifies route reports and pauses Options saves until an oversized route recovers", async () => {
     vi.useFakeTimers()
     const target = new URL("http://localhost:3000/settings?view=list#before")
