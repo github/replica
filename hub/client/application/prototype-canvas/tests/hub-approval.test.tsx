@@ -8,6 +8,38 @@ import { sharingFixture } from "./sharing-fixture"
 import { App } from ".."
 
 describe("App()", () => {
+  it("returns to the URL editor when a first Hub selection is cancelled and rejected", async () => {
+    const origin = "https://new.example.com"
+    const { fetch } = sharingFixture(undefined, {
+      ...publicationHub,
+      state: "unconfigured",
+      hubOrigin: undefined,
+    })
+    const selection = Promise.withResolvers<Response>()
+    const respond = fetch.getMockImplementation()!
+    fetch.mockImplementation((path, options) =>
+      path === "/api/hub/origin" ? selection.promise : respond(path, options),
+    )
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const dialog = within(await screen.findByRole("dialog", { name: "Connect to the Hub" }))
+    fireEvent.change(dialog.getByRole("textbox", { name: "Hub URL" }), {
+      target: { value: origin },
+    })
+    fireEvent.click(dialog.getByRole("button", { name: "Connect to the Hub" }))
+    fireEvent.click(await dialog.findByRole("button", { name: "Cancel and change Hub" }))
+    await act(() =>
+      Promise.resolve(selection.resolve(Response.json({ error: "Invalid Hub" }, { status: 400 }))),
+    )
+    const input = dialog.getByRole("textbox", { name: "Hub URL" })
+    expect(input).not.toHaveAttribute("readonly")
+    expect(input).toHaveValue(origin)
+    expect(input).toBeEnabled()
+    expect(fetch.mock.calls.map(([path]) => path)).not.toContain("/api/hub/pair/cancel")
+    view.unmount()
+  })
+
   it.each([false, true])(
     "preserves the Hub sidebar's open=%s state after approval with different configured Hub",
     async (open) => {
