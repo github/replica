@@ -78,6 +78,20 @@ export const VideoNotConfigured: Story = {
   args: { data: { ...meta.args.data, videoUrl: null, videoEmbedUrl: null } },
 }
 
+/** The optional Ensemble card, shown when this Hub has REPLICA_ENSEMBLE_ENABLED=true. */
+export const WithEnsemble: Story = {
+  args: {
+    data: {
+      ...meta.args.data,
+      ensemble: {
+        label: "Start a collaborative prototype",
+        description: "Product, Forge, Loom, and Echo build it with you. You decide what stays.",
+        path: "#ensemble",
+      },
+    },
+  },
+}
+
 export const Hidden: Story = {
   args: {
     data: {

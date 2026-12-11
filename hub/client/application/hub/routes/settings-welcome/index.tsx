@@ -48,6 +48,15 @@ export default function SettingsWelcome() {
     hubWorkspace(workspace, search, "welcome"),
     workspace.welcomeHidden ?? false,
   )
+  const repositoryId = page.workspace.repository?.selectedRepositoryId ?? null
+  // Present only when this Hub mounts the optional Ensemble mode (REPLICA_ENSEMBLE_ENABLED).
+  if (workspace.ensembleAvailable && repositoryId) {
+    page.ensemble = {
+      label: "Start a collaborative prototype",
+      description: "Product, Forge, Loom, and Echo build it with you. You decide what stays.",
+      path: `/repositories/${repositoryId}/ensemble`,
+    }
+  }
   const busy = fetcher.state !== "idle"
   return (
     <SettingsFormBoundary

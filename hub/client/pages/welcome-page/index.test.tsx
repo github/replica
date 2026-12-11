@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
+import { HubThemeProvider } from "@components/hub-theme-provider"
 import { authenticatedHubWorkspaceData } from "@/storybook/fixtures/hub-administration"
 
 import { WelcomePage } from "."
@@ -144,5 +145,32 @@ describe("WelcomePage()", () => {
     expect(screen.queryByRole("button", { name: data.hideLabel })).not.toBeInTheDocument()
     expect(container.querySelector("video")).toBeNull()
     expect(screen.getByRole("link", { name: data.setupLabel })).toBeInTheDocument()
+  })
+
+  it("offers the optional Ensemble card only when this Hub provides it", () => {
+    const data = pageData()
+    const { unmount } = render(<WelcomePage data={data} />)
+    expect(
+      screen.queryByRole("link", { name: "Start a collaborative prototype" }),
+    ).not.toBeInTheDocument()
+    unmount()
+
+    data.ensemble = {
+      label: "Start a collaborative prototype",
+      description: "Product, Forge, Loom, and Echo build it with you. You decide what stays.",
+      path: "/repositories/repository-1/ensemble",
+    }
+    // The seat avatars render inside PrimerScope, which follows Hub's color mode.
+    render(
+      <HubThemeProvider>
+        <WelcomePage data={data} />
+      </HubThemeProvider>,
+    )
+    const card = screen.getByRole("link", { name: data.ensemble.label })
+
+    expect(card).toHaveAttribute("href", data.ensemble.path)
+    expect(card).not.toHaveAttribute("target")
+    expect(card).toHaveAccessibleDescription(data.ensemble.description)
+    expect(screen.getByRole("heading", { level: 2, name: data.ensemble.label })).toBeInTheDocument()
   })
 })

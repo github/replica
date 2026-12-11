@@ -109,6 +109,7 @@ export const workspaceResponseSchema = z.object({
   publicSharingSettingsAvailable: z.boolean().optional(),
   capabilities: workspaceCapabilitiesSchema.optional(),
   welcomeHidden: z.boolean().optional(),
+  ensembleAvailable: z.literal(true).optional(),
 })
 
 export const repositoryResponseSchema = z.object({

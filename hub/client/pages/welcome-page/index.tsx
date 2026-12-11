@@ -3,7 +3,9 @@ import { useState } from "react"
 import { BookIcon, LinkExternalIcon, PlusIcon, QuestionIcon } from "@primer/octicons-react"
 import { Button, Heading, InlineLink, Text } from "@primer/react-brand"
 
+import { EnsembleSeatAvatar } from "@components/ensemble-seat-avatar"
 import { HubAlert } from "@components/hub-alert"
+import { PrimerScope } from "@components/primer-scope"
 import { HubToast } from "@components/hub-toast"
 import { HubWorkspace } from "@features/hub-workspace"
 
@@ -91,7 +93,9 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
 
           <div className="welcome-page__dither-band">
             <div className="welcome-page__content welcome-page__content--bottom">
-              <section className="welcome-page__cards">
+              <section
+                className={`welcome-page__cards${data.ensemble ? " welcome-page__cards--four" : ""}`}
+              >
                 <a
                   className="welcome-page__card welcome-page__action"
                   href={data.readmePath}
@@ -165,6 +169,41 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                     </div>
                   </div>
                 )}
+                {data.ensemble ? (
+                  <a
+                    className="welcome-page__card welcome-page__action"
+                    href={data.ensemble.path}
+                    aria-labelledby="welcome-ensemble-heading"
+                    aria-describedby="welcome-ensemble-description"
+                  >
+                    {/* The seat avatars use Primer color tokens, which load inside PrimerScope. */}
+                    <PrimerScope>
+                      <span className="welcome-page__seats" aria-hidden="true">
+                        <EnsembleSeatAvatar seat="product" size={20} />
+                        <EnsembleSeatAvatar seat="forge" size={20} />
+                        <EnsembleSeatAvatar seat="loom" size={20} />
+                        <EnsembleSeatAvatar seat="echo" size={20} />
+                      </span>
+                    </PrimerScope>
+                    <div className="welcome-page__action-copy">
+                      <Heading
+                        as="h2"
+                        size="5"
+                        id="welcome-ensemble-heading"
+                        className="welcome-page__card-heading"
+                      >
+                        {data.ensemble.label}
+                      </Heading>
+                      <Text
+                        as="p"
+                        id="welcome-ensemble-description"
+                        className="welcome-page__card-description"
+                      >
+                        {data.ensemble.description}
+                      </Text>
+                    </div>
+                  </a>
+                ) : null}
               </section>
 
               {data.hidePath ? (

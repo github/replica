@@ -176,6 +176,23 @@ describe("Ensemble API", () => {
     expect(await prisma.ensembleSession.count()).toBe(0)
   })
 
+  it("advertises Ensemble in the workspace only when its routes are mounted", async () => {
+    const member = await createMember("mona")
+    for (const ensemble of [true, false]) {
+      await withServer(
+        vi.fn().mockResolvedValue(member),
+        async (baseUrl) => {
+          const response = await fetch(`${baseUrl}/api/workspace`, { headers })
+          expect(response.status).toBe(200)
+          const workspace = (await response.json()) as Record<string, unknown>
+          if (ensemble) expect(workspace.ensembleAvailable).toBe(true)
+          else expect(workspace).not.toHaveProperty("ensembleAvailable")
+        },
+        { ensemble },
+      )
+    }
+  })
+
   it("admits only people signed in to Hub with access to a visible repository", async () => {
     const { repository, path } = await createRepository()
     const member = await createMember("mona")

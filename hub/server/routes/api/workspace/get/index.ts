@@ -24,6 +24,8 @@ export function get(
   manageSharing = false,
   /** Local sharing and hosted public share exports have a settings page for administrators. */
   sharingSettingsAvailable = manageSharing,
+  /** The optional Ensemble mode is mounted. Omitted from the response otherwise. */
+  ensembleAvailable = false,
 ): RequestHandler {
   let pendingInboxUnreadLookups = 0
 
@@ -164,6 +166,7 @@ export function get(
         ...(inboxHasUnread !== undefined ? { inboxHasUnread } : {}),
         ...(sharingSettingsAvailable ? { publicSharingSettingsAvailable: true } : {}),
         ...(welcomeHidden !== undefined ? { welcomeHidden } : {}),
+        ...(ensembleAvailable ? { ensembleAvailable: true } : {}),
         capabilities: {
           createPrototypes: false,
           reviewPrototypes: false,

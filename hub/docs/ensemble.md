@@ -8,7 +8,7 @@ With the flag off, Hub behaves as before: no Ensemble route is mounted, the API 
 
 Set `REPLICA_ENSEMBLE_ENABLED=true` for the API process. Any value other than `true`, `false`, or empty stops startup with a configuration error. Ensemble also needs Hub's review access checks, so it mounts only where review comments are available.
 
-Open `/repositories/:repositoryId/ensemble`. There is no navigation entry yet; the page sits under the Prototypes section.
+Open `/repositories/:repositoryId/ensemble`. There is no navigation entry yet; the page sits under the Prototypes section. When Ensemble is mounted, `GET /api/workspace` includes `ensembleAvailable: true` and Welcome adds a "Start a collaborative prototype" card. With Ensemble off, the field is omitted and Welcome is unchanged.
 
 ## The flow
 
@@ -91,10 +91,12 @@ A model-backed or separately hosted orchestration service can implement the same
 
 The pages use Primer React and Primer Primitives inside Hub's existing workspace chrome, following [ADR 0004](../../docs/adr/0004-primer-react-and-primitives.md). `PrimerScope` maps Hub's resolved color mode to Primer's theme. No new `--hub-*` variables are added.
 
+The start page's mark morphs between three layouts with anime.js. It plays once, in under five seconds, and again on hover. With reduced motion it stays at rest, and anime.js is loaded only when motion is allowed.
+
 ## Known gaps
 
 - Rounds run synchronously in the request. There is no queue, cancellation, or resumable checkpoint yet.
 - Approved guidance is not yet fed back into later rounds; the guidance list is empty.
 - Merge conflicts are detected and refused, but there is no conflict-resolution flow.
 - No remote adapter, publishing step, or pull request integration exists yet.
-- There is no navigation entry or landing-page variant.
+- There is no navigation entry. Welcome links to Ensemble, but there is no separate landing page.

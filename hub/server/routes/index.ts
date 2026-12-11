@@ -206,6 +206,9 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           product,
           Boolean(publicSharing && !publicSharing.hosted),
           sharingSettingsAvailable,
+          // Ensemble mounts beside review comments below; advertise it only when it is mounted.
+          Boolean(ensemble && product.reviewComments) &&
+            product.authorizeReviewAccess !== undefined,
         ),
       )
       if (product.welcome) {

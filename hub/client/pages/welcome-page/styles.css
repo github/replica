@@ -135,6 +135,15 @@
   text-decoration: none;
 }
 
+/* Four seat avatars overlap slightly, read as one group in the icon slot. */
+.welcome-page__seats {
+  display: flex;
+}
+
+.welcome-page__seats > * + * {
+  margin-inline-start: calc(var(--hub-space-4) * -1);
+}
+
 .welcome-page__action-copy {
   display: grid;
   gap: 0.125rem;
@@ -213,6 +222,11 @@ a.welcome-page__action:hover {
 
   .welcome-page__cards {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* Four cards sit two by two rather than squeezing into one row. */
+  .welcome-page__cards--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

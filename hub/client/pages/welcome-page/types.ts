@@ -1,5 +1,12 @@
 import type { HubWorkspaceData } from "@features/hub-workspace/types"
 
+/** A link to an optional collaboration mode, shown only when this Hub offers it. */
+export interface WelcomeEnsembleCard {
+  label: string
+  description: string
+  path: string
+}
+
 export interface WelcomePageData {
   workspace: HubWorkspaceData
   heading: string
@@ -22,6 +29,7 @@ export interface WelcomePageData {
   createPath?: string | null
   createDescription: string
   createUnavailable: string
+  ensemble?: WelcomeEnsembleCard | null
   hideLabel: string
   hideDescription: string
   hidePath: string | null
