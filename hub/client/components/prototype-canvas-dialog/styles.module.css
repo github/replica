@@ -5,6 +5,10 @@
   gap: var(--base-size-16);
 }
 
+.header > :first-child {
+  padding-inline-start: var(--base-size-8);
+}
+
 .portals {
   position: fixed;
   inset: 0;
