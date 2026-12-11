@@ -63,12 +63,14 @@ describe("App() server connection", () => {
       <App config={{ name: "Demo", prototypeUrl: null, token: "local", monitorPrototype: true }} />,
     )
 
-    await screen.findByRole("button", { name: "Start dev server" })
+    await screen.findByRole("button", { name: "Start dev server: npm run serve" })
     const scan = screen.getByRole("button", { name: "Scan again" })
     fireEvent.click(scan)
     expect(scan).toBeDisabled()
     fireEvent.click(scan)
-    const startWhileScanning = screen.queryByRole("button", { name: "Start dev server" })
+    const startWhileScanning = screen.queryByRole("button", {
+      name: "Start dev server: npm run serve",
+    })
     if (startWhileScanning) fireEvent.click(startWhileScanning)
     expect(scanAttempts).toBe(2)
     expect(startAttempts).toBe(0)
@@ -81,16 +83,15 @@ describe("App() server connection", () => {
     expect(screen.queryByTitle("Demo prototype")).not.toBeInTheDocument()
     expect(screen.getByRole("textbox", { name: "Prototype address" })).toBeDisabled()
     fireEvent.click(scan)
-    const start = await screen.findByRole("button", { name: "Start dev server" })
-    const scripts = screen.getByRole("combobox", { name: "Dev server script" })
+    const start = await screen.findByRole("button", { name: "Start dev server: npm run serve" })
+    const otherStart = screen.getByRole("button", { name: "Start dev server: npm run dev" })
     expect(screen.queryByText(scanError)).not.toBeInTheDocument()
     expect(startAttempts).toBe(0)
 
-    fireEvent.change(scripts, { target: { value: script.id } })
     fireEvent.click(start)
     expect(scan).toBeDisabled()
     expect(start).toBeDisabled()
-    expect(scripts).toBeDisabled()
+    expect(otherStart).toBeDisabled()
     fireEvent.click(scan)
     fireEvent.click(start)
     expect(scanAttempts).toBe(3)
