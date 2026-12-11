@@ -1,5 +1,5 @@
 import { Button, FormControl, Heading, Textarea } from "@primer/react"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
@@ -24,6 +24,9 @@ export function CanvasPrototypeCreation({
   const detailsDescriptionId = useId()
   const sending = useRef(false)
   const detailsOpener = useRef<HTMLButtonElement>(null)
+  const briefField = useRef<HTMLTextAreaElement>(null)
+  const firstDetailsField = useRef<HTMLTextAreaElement>(null)
+  const submitter = useRef<HTMLElement | null>(null)
   const [brief, setBrief] = useState("")
   const [templateId, setTemplateId] = useState("default")
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -36,6 +39,17 @@ export function CanvasPrototypeCreation({
       templateId)
   const labels = data?.copy
   const hasSavedDetails = Object.values(details).some((value) => value.trim())
+
+  // The disabled fieldset drops focus to the page while sending; return it to the form afterwards.
+  useEffect(() => {
+    if (busy || !submitter.current) return
+    const previous = submitter.current
+    submitter.current = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    if (previous.isConnected && !previous.matches(":disabled")) previous.focus()
+    else briefField.current?.focus()
+  }, [busy])
+
   return (
     <section className="canvas-prototype-creation" aria-labelledby={headingId}>
       <Heading as="h1" id={headingId} variant="small">
@@ -69,6 +83,11 @@ export function CanvasPrototypeCreation({
             event.preventDefault()
             if (sending.current || busy || !brief.trim()) return
             sending.current = true
+            if (
+              document.activeElement instanceof HTMLElement &&
+              event.currentTarget.contains(document.activeElement)
+            )
+              submitter.current = document.activeElement
             void onSubmit({ brief, templateId: selectedTemplateId, details }).finally(() => {
               sending.current = false
             })
@@ -89,6 +108,7 @@ export function CanvasPrototypeCreation({
               hasSavedDetails={hasSavedDetails}
               onAddDetails={() => setDetailsOpen(true)}
               addDetailsButtonRef={detailsOpener}
+              inputRef={briefField}
               templatePicker={
                 <TemplatePicker
                   templates={data.templates}
@@ -108,6 +128,7 @@ export function CanvasPrototypeCreation({
                 closeLabel={labels.closeDetails}
                 onClose={() => setDetailsOpen(false)}
                 returnFocusRef={detailsOpener}
+                initialFocusRef={firstDetailsField}
                 descriptionId={detailsDescriptionId}
               >
                 <div className="canvas-prototype-creation__details">
@@ -122,6 +143,7 @@ export function CanvasPrototypeCreation({
                     <FormControl key={field}>
                       <FormControl.Label>{label}</FormControl.Label>
                       <Textarea
+                        ref={field === "change" ? firstDetailsField : undefined}
                         block
                         rows={2}
                         maxLength={4000}

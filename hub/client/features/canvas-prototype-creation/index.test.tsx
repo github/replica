@@ -70,6 +70,7 @@ describe("CanvasPrototypeCreation()", () => {
     expect(screen.getByRole("button", { name: `${label}: ${team.name}` })).toBeInTheDocument()
     const opener = screen.getByRole("button", { name: "Add details" })
     fireEvent.click(opener)
+    expect(screen.getByRole("textbox", { name: creationCatalog.copy.changeLabel })).toHaveFocus()
     fireEvent.click(screen.getByRole("button", { name: creationCatalog.copy.closeDetails }))
     expect(screen.getByRole("button", { name: "Add details" })).toHaveFocus()
 
@@ -84,6 +85,34 @@ describe("CanvasPrototypeCreation()", () => {
     expect(submit).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ brief: "Keep this brief.", templateId: "default" }),
     )
+  })
+
+  it("returns focus to the brief after the disabled form finishes sending", () => {
+    const props = {
+      catalog: { kind: "ready", data: creationCatalog } as const,
+      sent: false,
+      error: "",
+      onSubmit: vi.fn(() => Promise.resolve()),
+      onChange: () => {},
+      onRetry: () => {},
+      onConnect: () => {},
+    }
+    const view = render(<CanvasPrototypeCreation {...props} busy={false} />, {
+      wrapper: HubThemeProvider,
+    })
+    const brief = screen.getByRole("textbox", { name: creationCatalog.copy.heading })
+    fireEvent.change(brief, { target: { value: "Make booking a pet's stay easier." } })
+    brief.focus()
+    fireEvent.keyDown(brief, { key: "Enter", metaKey: true })
+    // Browsers move focus to the page when the fieldset disables its focused control.
+    const elsewhere = document.body.appendChild(document.createElement("input"))
+    elsewhere.focus()
+    elsewhere.remove()
+    view.rerender(<CanvasPrototypeCreation {...props} busy />)
+    view.rerender(<CanvasPrototypeCreation {...props} busy={false} sent />)
+
+    expect(props.onSubmit).toHaveBeenCalledOnce()
+    expect(brief).toHaveFocus()
   })
 
   it("distinguishes no connection, empty catalog and catalog failure while keeping recovery available", () => {
