@@ -31,6 +31,10 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: ${{ matrix.starter.directory }}/package-lock.json
+      - run: npm ci --prefix actions/build --ignore-scripts --engine-strict
+      - run: npm ci --prefix scripts --ignore-scripts --engine-strict
+      - run: npx --prefix actions/build playwright install --with-deps chromium
+      - run: npm run test:starter-accessibility --prefix scripts
       - run: bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"
         env:
           # Bot commit identity: https://github.com/actions/checkout#push-a-commit-using-the-built-in-token
@@ -38,6 +42,7 @@ jobs:
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      - run: node scripts/check-starter-accessibility/index.mjs "$RUNNER_TEMP/prototype" "${{ matrix.starter.directory }}/accessibility.json"
       - if: matrix.starter.id == 'minimal'
         run: node --test scripts/create-prototype-repo.test.mjs scripts/setup-replica-plugin.test.mjs
 

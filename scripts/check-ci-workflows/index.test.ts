@@ -202,6 +202,24 @@ describe("checkWorkflows()", () => {
   })
 
   it.each([
+    "npm ci --prefix actions/build",
+    "npm ci --prefix scripts",
+    "playwright install",
+    "npm run test:starter-accessibility",
+    "node scripts/check-starter-accessibility/index.mjs",
+  ])("rejects Starter CI without %s", (command) => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/starter-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    assert(workflow.jobs.test.steps)
+    workflow.jobs.test.steps = workflow.jobs.test.steps.filter(
+      (step) => !step.run?.includes(command),
+    )
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow(/missing accessibility prerequisite or check/)
+  })
+
+  it.each([
     "same-job screenshots",
     "missing dependency",
     "missing publish action",

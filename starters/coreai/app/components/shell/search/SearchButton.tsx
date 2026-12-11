@@ -10,7 +10,7 @@ const SearchIcon = bundleIcon(SearchFilled, SearchRegular)
 export const SearchButton: React.FC<ButtonProps> = ({ ...props }) => {
   return (
     <Button
-      aria-label="Search"
+      aria-label={props.children ? undefined : "Search"}
       appearance="subtle"
       icon={<SearchIcon aria-hidden={true} />}
       {...props}

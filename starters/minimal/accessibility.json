@@ -1,0 +1,8 @@
+{
+  "routes": [
+    { "path": "/", "heading": "Replica Starter" },
+    { "path": "/#/about", "heading": "About" },
+    { "path": "/#/activity", "heading": "Activity" }
+  ],
+  "exceptions": []
+}
