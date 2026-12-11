@@ -330,8 +330,8 @@ async function discoverWindowsListeners(
       Buffer.from(windowsProcessScript(pids), "utf16le").toString("base64"),
     ],
     system.system32,
-    // WMI can take several seconds to start on a busy machine.
-    { env: system.env, timeout: 30_000 },
+    // A cold WMI service can take more than 30 seconds to answer on a busy machine.
+    { env: system.env, timeout: 60_000 },
   )
   const reported = result.ok ? readWindowsProcesses(result.stdout) : undefined
   if (!reported)
