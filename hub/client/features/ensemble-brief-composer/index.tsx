@@ -8,11 +8,21 @@ import {
   PlusIcon,
   XIcon,
 } from "@primer/octicons-react"
-import { Button, FormControl, IconButton, SegmentedControl, Text, TextInput } from "@primer/react"
+import {
+  Button,
+  FormControl,
+  IconButton,
+  Label,
+  SegmentedControl,
+  Text,
+  TextInput,
+} from "@primer/react"
+import { Popover } from "radix-ui"
 import { useEffect, useId, useRef, useState } from "react"
 import type { KeyboardEvent } from "react"
 
-import { EnsembleSeatCard } from "@components/ensemble-seat-card"
+import { EnsembleSeatAvatar } from "@components/ensemble-seat-avatar"
+import { ensembleSeatMarks } from "@components/ensemble-seat-avatar/constants"
 import type { EnsembleSeatContract } from "@utils/ensemble-session/types"
 
 import { ensembleBriefFormats, readSpeechRecognition } from "./constants"
@@ -49,13 +59,13 @@ export function EnsembleBriefComposer({
   const [title, setTitle] = useState("")
   const [format, setFormat] = useState<EnsembleBriefFormatId>("desktop")
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [seatsOpen, setSeatsOpen] = useState(false)
+  // Radix portals the popover here, inside PrimerScope, so Primer's color tokens still apply.
+  const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null)
   const [listening, setListening] = useState(false)
   const recognition = useRef<SpeechRecognitionLike | null>(null)
   // Hub renders this page only in the browser, so the check can run during the first render.
   const [speechSupported] = useState(() => readSpeechRecognition() !== null)
   const briefId = useId()
-  const seatsId = useId()
   const formatHintId = useId()
 
   useEffect(() => () => recognition.current?.abort(), [])
@@ -104,7 +114,7 @@ export function EnsembleBriefComposer({
   }
 
   return (
-    <div className="ensemble-brief-composer">
+    <div className="ensemble-brief-composer" ref={setPopoverContainer}>
       <div className="ensemble-brief-composer__format">
         <SegmentedControl
           aria-label="Prototype format"
@@ -180,16 +190,73 @@ export function EnsembleBriefComposer({
             >
               Details
             </Button>
-            <Button
-              variant="invisible"
-              leadingVisual={PeopleIcon}
-              trailingVisual={ChevronDownIcon}
-              aria-expanded={seatsOpen}
-              aria-controls={seatsId}
-              onClick={() => setSeatsOpen((open) => !open)}
-            >
-              {seats.length} seats
-            </Button>
+            <Popover.Root>
+              <Popover.Trigger asChild>
+                <Button
+                  variant="invisible"
+                  leadingVisual={PeopleIcon}
+                  trailingVisual={ChevronDownIcon}
+                >
+                  {seats.length} seats
+                </Button>
+              </Popover.Trigger>
+              <Popover.Portal container={popoverContainer}>
+                <Popover.Content
+                  className="ensemble-brief-composer__popover"
+                  side="bottom"
+                  align="start"
+                  sideOffset={8}
+                  collisionPadding={16}
+                  aria-label="Seats in this session"
+                >
+                  <div className="ensemble-brief-composer__popover-header">
+                    <Text as="p" className="ensemble-brief-composer__popover-title">
+                      Seats in this session
+                    </Text>
+                    <Popover.Close asChild>
+                      <IconButton
+                        variant="invisible"
+                        size="small"
+                        icon={XIcon}
+                        aria-label="Close"
+                      />
+                    </Popover.Close>
+                  </div>
+                  <ul className="ensemble-brief-composer__seat-list">
+                    {seats.map((seat) => (
+                      <li key={seat.id} className="ensemble-brief-composer__seat">
+                        <EnsembleSeatAvatar seat={seat.id} size={24} />
+                        <div className="ensemble-brief-composer__seat-copy">
+                          <Text as="p" className="ensemble-brief-composer__seat-name">
+                            {seat.name}{" "}
+                            <span className="ensemble-brief-composer__seat-discipline">
+                              {ensembleSeatMarks[seat.id].discipline}
+                            </span>
+                          </Text>
+                          <Text as="p" className="ensemble-brief-composer__seat-responsibility">
+                            {seat.responsibility}
+                          </Text>
+                          <div className="ensemble-brief-composer__seat-scope">
+                            {seat.mutationScope.length ? (
+                              seat.mutationScope.map((kind) => (
+                                <Label key={kind} size="small">
+                                  {kind}
+                                </Label>
+                              ))
+                            ) : (
+                              <Label size="small" variant="secondary">
+                                Directs and reviews
+                              </Label>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <Popover.Arrow className="ensemble-brief-composer__popover-arrow" />
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
           </div>
           <div className="ensemble-brief-composer__tools">
             {speechSupported ? (
@@ -217,21 +284,6 @@ export function EnsembleBriefComposer({
       <Text as="p" className="ensemble-brief-composer__meta">
         <kbd>⌘</kbd> <kbd>Enter</kbd> to send{hint ? ` · ${hint}` : null}
       </Text>
-
-      {seatsOpen ? (
-        <div id={seatsId} className="ensemble-brief-composer__seats">
-          {seats.map((seat) => (
-            <EnsembleSeatCard
-              key={seat.id}
-              seat={seat.id}
-              name={seat.name}
-              responsibility={seat.responsibility}
-              mutationScope={seat.mutationScope}
-              status={`Approval: ${seat.approvalPolicy === "human" ? "people only" : seat.approvalPolicy}.`}
-            />
-          ))}
-        </div>
-      ) : null}
 
       {suggestions.length ? (
         <ul className="ensemble-brief-composer__suggestions" aria-label="Example briefs">

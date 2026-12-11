@@ -91,7 +91,9 @@ A model-backed or separately hosted orchestration service can implement the same
 
 The pages use Primer React and Primer Primitives inside Hub's existing workspace chrome, following [ADR 0004](../../docs/adr/0004-primer-react-and-primitives.md). `PrimerScope` maps Hub's resolved color mode to Primer's theme. No new `--hub-*` variables are added.
 
-The start page's mark morphs between three layouts with anime.js. It plays once, in under five seconds, and again on hover. With reduced motion it stays at rest, and anime.js is loaded only when motion is allowed.
+The start page's mark is a hatched ribbon in a glass sphere. Anime.js drifts it continuously with two slow sine motions, so it has a visible pause control (WCAG 2.2.2). With reduced motion it stays at rest, shows no control, and anime.js is not loaded.
+
+The seats popover in the brief composer uses Radix UI's Popover for behavior (focus, dismissal, positioning) and Primer tokens for its look. This is a deliberate exception to ADR 0004, which otherwise holds for Ensemble: Radix supplies behavior only, never visual styles. The popover renders inside the composer rather than at the end of the document so that Primer's color mode still applies.
 
 ## Known gaps
 

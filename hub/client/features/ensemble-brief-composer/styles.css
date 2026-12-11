@@ -85,12 +85,94 @@
   font-size: var(--text-body-size-small);
 }
 
-.ensemble-brief-composer__seats {
+/* Radix supplies the popover's behavior; Primer tokens supply its look. */
+.ensemble-brief-composer__popover {
+  z-index: 100;
+  width: min(26rem, calc(100vw - var(--base-size-32)));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  padding: var(--base-size-12) var(--base-size-16) var(--base-size-16);
+  background: var(--overlay-bgColor);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-large);
+  box-shadow: var(--shadow-floating-large);
+  color: var(--fgColor-default);
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+
+.ensemble-brief-composer__popover:focus-visible {
+  outline: 2px solid var(--focus-outlineColor);
+  outline-offset: 2px;
+}
+
+.ensemble-brief-composer__popover-arrow {
+  fill: var(--overlay-bgColor);
+}
+
+.ensemble-brief-composer__popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--base-size-8);
+}
+
+.ensemble-brief-composer__popover-title {
+  margin: 0;
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.ensemble-brief-composer__seat-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--base-size-12);
-  width: 100%;
-  max-width: 960px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ensemble-brief-composer__seat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--base-size-12);
+  align-items: start;
+}
+
+.ensemble-brief-composer__seat-copy {
+  display: grid;
+  gap: var(--base-size-4);
+}
+
+.ensemble-brief-composer__seat-copy p {
+  margin: 0;
+}
+
+.ensemble-brief-composer__seat-name {
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.ensemble-brief-composer__seat-discipline,
+.ensemble-brief-composer__seat-responsibility {
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-normal);
+}
+
+.ensemble-brief-composer__seat-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ensemble-brief-composer__popover[data-state="open"] {
+    animation: ensemble-brief-composer-popover-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes ensemble-brief-composer-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
 }
 
 .ensemble-brief-composer__suggestions {
