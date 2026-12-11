@@ -1,5 +1,6 @@
 import { ThemeProvider } from "@primer/react-brand"
 
+import { HubAlert } from "@components/hub-alert"
 import { ControlsPanel } from "@components/prototype-controls-panel"
 import { controlStatus } from "@utils/prototype-control-status"
 import { copy } from "@utils/prototype-canvas/en"
@@ -20,6 +21,7 @@ export function BrowserPrototypePreviewSurface({
   onLayoutChange,
   onFrameLoad,
 }: BrowserPreviewSurfaceProps) {
+  const collapsedWarning = layout.collapsed ? state?.storageError : undefined
   const showOptions =
     state &&
     !state.loading &&
@@ -33,7 +35,15 @@ export function BrowserPrototypePreviewSurface({
       (state.status !== "ready" && state.status !== "no-controls"))
 
   return (
-    <ThemeProvider colorMode={appearance} className="canvas-base">
+    <ThemeProvider colorMode={appearance} className="canvas-base browser-prototype-preview-page">
+      {collapsedWarning ? (
+        <HubAlert
+          className="browser-prototype-preview-page__warning"
+          variant="warning"
+          layout="compact"
+          title={collapsedWarning}
+        />
+      ) : null}
       <main ref={shellRef} className="canvas-shell browser-prototype-preview">
         <iframe
           key={frameKey}

@@ -1,5 +1,15 @@
+.browser-prototype-preview-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.browser-prototype-preview-page__warning {
+  margin: var(--hub-space-16) var(--hub-space-16) 0;
+}
+
 .canvas-shell.browser-prototype-preview {
   --canvas-preview-top: 0px;
 
+  grid-row: 2;
   grid-template-rows: minmax(0, 1fr);
 }
