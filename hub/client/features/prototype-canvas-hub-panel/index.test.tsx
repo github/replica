@@ -796,8 +796,9 @@ it("focuses the connection action after saving a Hub that still needs approval",
     ...props,
     status: { ...publicationHub, state: "disconnected", hubOrigin: "https://other.example.com" },
   })
-  await act(async () => finishSave())
-  expect(screen.getByRole("button", { name: "Connect to the Hub" })).toHaveFocus()
+  act(() => finishSave())
+  const connect = screen.getByRole("button", { name: "Connect to the Hub" })
+  await waitFor(() => expect(connect).toHaveFocus())
   view.unmount()
 })
 
