@@ -100,7 +100,7 @@ Hub, the shared build action, Learning, infrastructure setup and repository tool
 - the Azure Terraform providers;
 - the brand-check Python environment's pip dependencies.
 
-npm minor and patch updates arrive as one development-dependency pull request and one production-dependency pull request per directory; major updates stay in their own pull requests. GitHub Actions and Terraform provider updates arrive as one pull request per action or provider across every directory, so pins shared between workflows and action definitions, and provider versions shared by the Azure Terraform roots, move together.
+npm minor and patch updates arrive as one development-dependency pull request and one production-dependency pull request across the npm directories; major updates stay in their own pull requests. Dependabot treats a `0.x` minor release as minor, even though it can break compatibility, so review those updates in grouped pull requests as you would a major update. The CoreAI starter's `bippy` ignores minor and major updates because it must match the version `react-grab` depends on. GitHub Actions and Terraform provider updates arrive as one pull request per action or provider across every directory, so pins shared between workflows and action definitions, and provider versions shared by the Azure Terraform roots, move together.
 
 The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
 
