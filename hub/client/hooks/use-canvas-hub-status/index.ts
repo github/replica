@@ -20,8 +20,9 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
   const periodicFailures = useRef(0)
 
   const refresh = useCallback(
-    async (reason?: "open" | "interaction", periodic = false) => {
-      if (changingHub.current || (periodic && inFlight.current > 0)) return
+    async (reason?: "open" | "interaction" | "selection", periodic = false) => {
+      const duringSelection = changingHub.current && reason !== "selection"
+      if (duringSelection || (periodic && inFlight.current > 0)) return
 
       inFlight.current += 1
       const requestId = ++latestRequest.current
@@ -36,7 +37,7 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
           token,
           interactive ? { method: "POST", body: "{}" } : {},
         )
-        if (requestId !== latestRequest.current || changingHub.current) return
+        if (requestId !== latestRequest.current) return
 
         const previous = currentStatus.current
         const targetChanged =
@@ -59,7 +60,7 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
         if (startPageError) onError(startPageError)
         onStatus(next)
       } catch (cause) {
-        if (requestId !== latestRequest.current || changingHub.current) return
+        if (requestId !== latestRequest.current) return
 
         const accessDenied =
           cause instanceof Error &&
@@ -99,8 +100,11 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
           body: JSON.stringify({ origin }),
         })
       } finally {
-        changingHub.current = false
-        await refresh()
+        try {
+          await refresh("selection")
+        } finally {
+          changingHub.current = false
+        }
       }
       return currentStatus.current
     },

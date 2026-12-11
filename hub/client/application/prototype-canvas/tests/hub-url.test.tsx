@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { deferred } from "@/test/deferred"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 import {
   importedPrototype,
@@ -237,7 +238,7 @@ describe("App()", () => {
   })
 
   it.each(["connected", "undiscovered"] as const)(
-    "reuses a saved %s Hub connection when editing the URL",
+    "reuses a saved %s Hub connection even if the window gains focus during selection",
     async (state) => {
       const newOrigin = "https://team.example.com"
       const selectedHub: HubStatus = {
@@ -247,12 +248,20 @@ describe("App()", () => {
         prototype: state === "connected" ? importedPrototype : undefined,
       }
       let status: HubStatus = { ...publicationHub, state: "disconnected" }
+      const selectionStatus = deferred<Response>()
+      const focusStatus = deferred<Response>()
+      let readingSelection = false
       const fetchMock = vi.fn((path: string, init?: RequestInit) => {
         if (path === "/api/hub/origin") {
           expect(init?.body).toBe(JSON.stringify({ origin: newOrigin }))
           status = selectedHub
           return Promise.resolve(Response.json({ hubOrigin: newOrigin }))
         }
+        if (status === selectedHub && path === "/api/hub/status" && !readingSelection) {
+          readingSelection = true
+          return selectionStatus.promise
+        }
+        if (status === selectedHub && path === "/api/hub/activity") return focusStatus.promise
         if (isHubStatusRequest(path)) return Promise.resolve(Response.json(status))
         if (path === "/api/hub/comments")
           return Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null }))
@@ -273,7 +282,11 @@ describe("App()", () => {
       })
       fireEvent.click(within(dialog).getByRole("button", { name: "Connect to the Hub" }))
 
+      await waitFor(() => expect(readingSelection).toBe(true))
+      fireEvent.focus(window)
+      await act(() => Promise.resolve(selectionStatus.resolve(Response.json(selectedHub))))
       await waitFor(() => expect(dialog).not.toBeInTheDocument())
+      await act(() => Promise.resolve(focusStatus.resolve(Response.json(selectedHub))))
       fireEvent.click(screen.getByRole("button", { name: "Hub" }))
       const sidebar = screen.getByRole("complementary", { name: "Hub" })
       expect(await within(sidebar).findByRole("link", { name: newOrigin })).toBeVisible()

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
+import { deferred } from "@/test/deferred"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 import { publicationHub, publicationState } from "@utils/resolve-prototype-publication/fixtures"
 import { isHubStatusRequest } from "./is-hub-status-request"
@@ -15,7 +16,7 @@ describe("App()", () => {
       state: "unconfigured",
       hubOrigin: undefined,
     })
-    const selection = Promise.withResolvers<Response>()
+    const selection = deferred<Response>()
     const respond = fetch.getMockImplementation()!
     fetch.mockImplementation((path, options) =>
       path === "/api/hub/origin" ? selection.promise : respond(path, options),
