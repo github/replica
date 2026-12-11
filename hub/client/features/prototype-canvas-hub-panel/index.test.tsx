@@ -775,6 +775,32 @@ it("keeps the selected Hub when cancelling an edit with a different repository H
   view.unmount()
 })
 
+it("focuses the connection action after saving a Hub that still needs approval", async () => {
+  let finishSave!: () => void
+  const onSelectHub = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finishSave = resolve
+      }),
+  )
+  const connectionButtonRef = createRef<HTMLButtonElement>()
+  const props = { onSelectHub, connectionButtonRef }
+  const view = renderPrototypeCanvasHubPanel({ ...props, status: publicationHub })
+  fireEvent.click(screen.getByRole("button", { name: "Edit Hub" }))
+  fireEvent.change(screen.getByRole("textbox", { name: "Hub URL" }), {
+    target: { value: "https://other.example.com" },
+  })
+  fireEvent.click(screen.getByRole("button", { name: "Save" }))
+  expect(onSelectHub).toHaveBeenCalledWith("https://other.example.com")
+  view.rerender({
+    ...props,
+    status: { ...publicationHub, state: "disconnected", hubOrigin: "https://other.example.com" },
+  })
+  await act(async () => finishSave())
+  expect(screen.getByRole("button", { name: "Connect to the Hub" })).toHaveFocus()
+  view.unmount()
+})
+
 it("keeps pending approval and configuration out of the sidebar", () => {
   const fetch = vi.fn().mockResolvedValue(Response.json({ state: "disconnected" }))
   vi.stubGlobal("fetch", fetch)

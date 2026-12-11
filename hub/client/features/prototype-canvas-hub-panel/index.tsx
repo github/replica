@@ -450,10 +450,13 @@ export function PrototypeCanvasHubPanel({
   }, [open])
   useLayoutEffect(() => {
     if (hubEditorVisible && !previousHubEditorVisible.current) hubUrlInputRef.current?.focus()
-    else if (!hubEditorVisible && hubVisible && previousHubEditorVisible.current)
-      editHubButtonRef.current?.focus()
+    else if (!hubEditorVisible && hubVisible && previousHubEditorVisible.current) {
+      const returnControl = editHubButtonRef.current ?? connectionButtonRef?.current
+      if (returnControl && !returnControl.disabled) returnControl.focus()
+      else closeButtonRef.current?.focus()
+    }
     previousHubEditorVisible.current = hubEditorVisible
-  }, [hubEditorVisible, hubVisible])
+  }, [connectionButtonRef, hubEditorVisible, hubVisible])
   useLayoutEffect(() => {
     if (!selectedAnchor && !mutation && !draftActive && restoreReviewFocusRef.current) {
       restoreReviewFocusRef.current = false
@@ -1332,7 +1335,6 @@ export function PrototypeCanvasHubPanel({
               <TextInput
                 ref={hubUrlInputRef}
                 type="url"
-                size="small"
                 fullWidth
                 value={hubOrigin}
                 placeholder="https://hub.example.com"
