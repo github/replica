@@ -1,0 +1,63 @@
+.ensemble-proposal-column {
+  display: grid;
+  align-content: start;
+  gap: var(--base-size-12);
+  min-width: 0;
+}
+
+.ensemble-proposal-column__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ensemble-proposal-column__heading {
+  font-size: var(--text-title-size-small);
+}
+
+.ensemble-proposal-column__kinds,
+.ensemble-proposal-column__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-8);
+}
+
+.ensemble-proposal-column__rationale {
+  margin: 0;
+  font-size: var(--text-body-size-medium);
+}
+
+.ensemble-proposal-column__hash {
+  margin: 0;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}
+
+.ensemble-proposal-column__rejected {
+  padding: var(--base-size-8) var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--borderColor-attention-muted);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-attention-muted);
+}
+
+.ensemble-proposal-column__rejected summary {
+  cursor: pointer;
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.ensemble-proposal-column__attempt p,
+.ensemble-proposal-column__attempt ul {
+  margin: var(--base-size-8) 0 0;
+}
+
+/* Button labels stay short on screen; assistive technology hears which proposal they act on. */
+.ensemble-proposal-column__context {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

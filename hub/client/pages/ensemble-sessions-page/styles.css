@@ -1,0 +1,67 @@
+.ensemble-sessions-page {
+  display: grid;
+  gap: var(--base-size-24);
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--base-size-24) var(--base-size-16);
+  color: var(--fgColor-default);
+}
+
+.ensemble-sessions-page__eyebrow {
+  margin: 0 0 var(--base-size-4);
+  color: var(--fgColor-accent);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
+  letter-spacing: 0.04em;
+}
+
+.ensemble-sessions-page__lead {
+  max-width: 64ch;
+  margin: var(--base-size-8) 0 0;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-large);
+}
+
+.ensemble-sessions-page__section {
+  display: grid;
+  gap: var(--base-size-12);
+}
+
+.ensemble-sessions-page__title {
+  font-size: var(--text-title-size-medium);
+}
+
+.ensemble-sessions-page__seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--base-size-12);
+}
+
+.ensemble-sessions-page__form {
+  display: grid;
+  gap: var(--base-size-16);
+  max-width: 720px;
+  justify-items: start;
+}
+
+.ensemble-sessions-page__form > * {
+  width: 100%;
+}
+
+.ensemble-sessions-page__form > button {
+  width: auto;
+}
+
+.ensemble-sessions-page__list {
+  display: grid;
+  gap: var(--base-size-8);
+  margin: 0;
+  padding-inline-start: var(--base-size-20);
+}
+
+.ensemble-sessions-page__footer {
+  padding-top: var(--base-size-16);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}

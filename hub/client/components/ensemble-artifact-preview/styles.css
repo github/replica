@@ -1,0 +1,8 @@
+.ensemble-artifact-preview {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+}

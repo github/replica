@@ -1,0 +1,35 @@
+.ensemble-seat-card {
+  display: grid;
+  gap: var(--base-size-8);
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+}
+
+.ensemble-seat-card__name {
+  font-size: var(--text-title-size-small);
+}
+
+.ensemble-seat-card__responsibility,
+.ensemble-seat-card__status {
+  margin: 0;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}
+
+.ensemble-seat-card__status {
+  color: var(--fgColor-default);
+}
+
+.ensemble-seat-card__scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--base-size-4);
+  align-items: center;
+}
+
+.ensemble-seat-card__scope-label {
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+}
