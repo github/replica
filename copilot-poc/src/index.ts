@@ -1,0 +1,499 @@
+import { Container, getContainer } from "@cloudflare/containers"
+
+interface Env {
+  COPILOT_SEAT: DurableObjectNamespace<CopilotSeat>
+  ASSETS: Fetcher
+  GITHUB_CLIENT_ID: string
+  GITHUB_CLIENT_SECRET: string
+  SESSION_SECRET: string
+  TOKEN_KEY: string // base64, 32 bytes
+  ALLOWED_LOGINS: string // comma-separated GitHub logins
+  FEEDBACK_READERS: string // comma-separated GitHub logins who can read GET /api/feedback
+  DEV_LOGIN?: string // "true" only in .dev.vars; honoured on localhost only
+  DEV_GITHUB_TOKEN?: string
+}
+
+const SESSION_HOURS = 8 // matches GitHub's 8-hour expiring user tokens; signing in again refreshes the seat's token
+// The app is served at the root (workers.dev, localhost) and under /copilot on replica.agentsandhumans.ai,
+// where a Cloudflare route sends only /copilot* here and the Hub keeps the rest of the hostname.
+const BASE = "/copilot"
+const ASKS_PER_HOUR = 20
+const encoder = new TextEncoder()
+
+// ---------- small crypto helpers ----------
+const b64url = (bytes: ArrayBuffer | Uint8Array) =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+const fromB64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))
+const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+
+async function hmac(secret: string, value: string) {
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+  return b64url(await crypto.subtle.sign("HMAC", key, encoder.encode(value)))
+}
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+async function aesKey(env: Env) {
+  return crypto.subtle.importKey("raw", fromB64(env.TOKEN_KEY), "AES-GCM", false, ["encrypt", "decrypt"])
+}
+
+// ---------- sessions ----------
+async function makeSession(env: Env, login: string) {
+  const body = b64url(encoder.encode(JSON.stringify({ l: login, e: Date.now() + SESSION_HOURS * 3600_000 })))
+  return `${body}.${await hmac(env.SESSION_SECRET, body)}`
+}
+async function readSession(env: Env, request: Request): Promise<string | null> {
+  const raw = cookie(request, "cps")
+  if (!raw) return null
+  const [body, sig] = raw.split(".")
+  if (!body || !sig || !safeEqual(sig, await hmac(env.SESSION_SECRET, body))) return null
+  try {
+    const { l, e } = JSON.parse(new TextDecoder().decode(fromB64url(body)))
+    if (typeof l !== "string" || typeof e !== "number" || e < Date.now()) return null
+    return allowed(env, l) ? l : null // removing someone from the list signs them out
+  } catch { return null }
+}
+function allowed(env: Env, login: string) {
+  if (env.ALLOWED_LOGINS.trim() === "*") return true // open to anyone; Copilot access is still checked on their own seat
+  return env.ALLOWED_LOGINS.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).includes(login.toLowerCase())
+}
+function cookie(request: Request, name: string) {
+  for (const part of (request.headers.get("cookie") ?? "").split(/;\s*/)) {
+    const i = part.indexOf("=")
+    if (i > 0 && part.slice(0, i) === name) return part.slice(i + 1)
+  }
+  return null
+}
+function setCookie(name: string, value: string, maxAge: number, secure: boolean, path = "/") {
+  return `${name}=${value}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
+}
+
+// ---------- responses ----------
+const json = (status: number, value: unknown, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } })
+const redirect = (location: string, cookies: string[] = []) => {
+  const headers = new Headers({ location, "cache-control": "no-store" })
+  cookies.forEach((c) => headers.append("set-cookie", c))
+  return new Response(null, { status: 302, headers })
+}
+const SECURITY_HEADERS = {
+  "content-security-policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "same-origin",
+}
+
+// ---------- GitHub ----------
+async function githubLogin(token: string): Promise<string | null> {
+  const r = await fetch("https://api.github.com/user", {
+    headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "copilot-poc" },
+  })
+  if (!r.ok) return null
+  const user = (await r.json()) as { login?: string }
+  return user.login ?? null
+}
+// One shared inbox for feedback. It's a Durable Object of the seat class that never starts a container.
+function feedbackInbox(env: Env) {
+  return getContainer(env.COPILOT_SEAT, "inbox:feedback")
+}
+const FEEDBACK_PER_HOUR = 5
+const FEEDBACK_KEPT_PER_LOGIN = 20
+const FEEDBACK_KEPT_TOTAL = 1000
+interface FeedbackNote { login: string; kind: string; text: string; page: string | null; at: number }
+function seat(env: Env, login: string) {
+  return getContainer(env.COPILOT_SEAT, `seat:${login.toLowerCase()}`)
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url)
+    const secure = url.protocol === "https:"
+    const local = url.hostname === "localhost" || url.hostname === "127.0.0.1"
+    if (url.pathname === BASE) return redirect(`${BASE}/${url.search}`)
+    const base = url.pathname.startsWith(`${BASE}/`) ? BASE : ""
+    const path = url.pathname.slice(base.length) || "/"
+    const home = `${base}/`
+    const cookiePath = base || "/"
+
+    if (path === "/auth/login") {
+      const state = b64url(crypto.getRandomValues(new Uint8Array(24)))
+      const target = new URL("https://github.com/login/oauth/authorize")
+      target.searchParams.set("client_id", env.GITHUB_CLIENT_ID)
+      target.searchParams.set("redirect_uri", `${url.origin}${base}/auth/callback`)
+      target.searchParams.set("state", state)
+      target.searchParams.set("allow_signup", "false")
+      return redirect(target.toString(), [setCookie("cps_state", state, 600, secure, cookiePath)])
+    }
+
+    if (path === "/auth/callback") {
+      const state = url.searchParams.get("state")
+      const expected = cookie(request, "cps_state")
+      const code = url.searchParams.get("code")
+      if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) { console.log("signin: oauth app not configured"); return redirect(`${home}?signin=failed`) }
+      if (url.searchParams.get("error")) { console.log("signin: github returned", url.searchParams.get("error")); return redirect(`${home}?signin=failed`) }
+      if (!code || !state || !expected || !safeEqual(state, expected)) { console.log("signin: state mismatch or missing code"); return redirect(`${home}?signin=failed`) }
+      const exchange = await fetch("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded", "user-agent": "copilot-poc" },
+        body: new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: `${url.origin}${base}/auth/callback` }),
+      })
+      const { access_token: token, error } = (await exchange.json().catch(() => ({}))) as { access_token?: string; error?: string }
+      const login = token ? await githubLogin(token) : null
+      if (!token || !login) { console.log("signin: token exchange failed", error ?? (token ? "user lookup" : "no token")); return redirect(`${home}?signin=failed`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
+      if (!allowed(env, login)) { console.log("signin: not on the invite list"); return redirect(`${home}?signin=not-invited`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
+      await seat(env, login).setToken(token)
+      return redirect(home, [setCookie("cps_state", "", 0, secure, cookiePath), setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
+    }
+
+    // Local-only shortcut so the app can be tried before the OAuth app exists.
+    if (path === "/auth/dev" && env.DEV_LOGIN === "true" && local && env.DEV_GITHUB_TOKEN) {
+      const login = await githubLogin(env.DEV_GITHUB_TOKEN)
+      if (!login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
+      await seat(env, login).setToken(env.DEV_GITHUB_TOKEN)
+      return redirect(home, [setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
+    }
+
+    if (path === "/auth/logout" && request.method === "POST") {
+      if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+      const login = await readSession(env, request)
+      if (login) await seat(env, login).forget()
+      return json(200, { ok: true }, { "set-cookie": setCookie("cps", "", 0, secure, cookiePath) })
+    }
+
+    if (path.startsWith("/api/")) {
+      const login = await readSession(env, request)
+      if (!login) return json(401, { error: "signed-out" })
+      if (path === "/api/me") return json(200, { login, devLogin: env.DEV_LOGIN === "true" && local })
+      if (request.method === "GET" && path === "/api/sessions") return json(200, { sessions: await seat(env, login).listSessions() })
+      const one = /^\/api\/sessions\/([\w-]{8,64})$/.exec(path)
+      if (request.method === "GET" && one) {
+        const session = await seat(env, login).getSession(one[1])
+        return session ? json(200, session) : json(404, { error: "not-found" })
+      }
+      if (request.method === "GET" && path === "/api/feedback") {
+        const readers = (env.FEEDBACK_READERS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)
+        if (!readers.includes(login.toLowerCase())) return json(404, { error: "not-found" })
+        return json(200, { feedback: await feedbackInbox(env).listFeedback() })
+      }
+      if (request.method === "GET" && path === "/api/copilot-check") return json(200, await seat(env, login).checkCopilot())
+      if (path === "/api/customize") {
+        if (request.method === "GET") return json(200, await seat(env, login).getCustom())
+        if (request.method !== "PUT") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = await request.text()
+        if (body.length > 32_000) return json(413, { error: "too-large" })
+        const saved = await seat(env, login).saveCustom(JSON.parse(body || "null"))
+        return saved ? json(200, saved) : json(400, { error: "bad-customization" })
+      }
+      if (request.method !== "POST") return json(405, { error: "method" })
+      if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+      if (path === "/api/feedback") {
+        const input = (await request.json().catch(() => null)) as { kind?: unknown; text?: unknown; page?: unknown } | null
+        const kind = typeof input?.kind === "string" && ["idea", "problem", "praise"].includes(input.kind) ? input.kind : null
+        const text = typeof input?.text === "string" ? input.text.trim().slice(0, 2000) : ""
+        // Keep only the route name (#/create, #/s, …): session ids never leave the person's own seat.
+        const page = typeof input?.page === "string" ? (/^#\/([a-z-]{1,24})/.exec(input.page)?.[1] ?? null) : null
+        if (!kind || !text) return json(400, { error: "bad-feedback" })
+        // Each person can send a few notes an hour (tracked in their own seat), so nobody can flood the shared inbox.
+        if (!(await seat(env, login).takeFeedbackSlot())) return json(429, { error: "capped" })
+        await feedbackInbox(env).saveFeedback({ login, kind, text, page, at: Date.now() })
+        console.log("feedback received", kind) // no login or text in logs; readers use GET /api/feedback
+        return json(200, { ok: true })
+      }
+      if (path === "/api/message" || path === "/api/plan" || path === "/api/screen") {
+        const body = await request.text()
+        if (body.length > 16_000) return json(413, { error: "too-large" })
+        return seat(env, login).fetch(new Request(`https://seat${path.slice(4)}`, { method: "POST", body, headers: { "content-type": "application/json" } }))
+      }
+      return json(404, { error: "not-found" })
+    }
+
+    if (path === "/auth/options") {
+      return json(200, { github: Boolean(env.GITHUB_CLIENT_ID), dev: env.DEV_LOGIN === "true" && local && Boolean(env.DEV_GITHUB_TOKEN) })
+    }
+
+    const asset = await env.ASSETS.fetch(new Request(new URL(`${path}${url.search}`, url.origin), request))
+    const response = new Response(asset.body, asset)
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) response.headers.set(k, v)
+    // The prototype preview is the one page allowed in a frame, and only inside this site's own pages.
+    if (path.startsWith("/preview/")) {
+      response.headers.set("content-security-policy", SECURITY_HEADERS["content-security-policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'"))
+    }
+    return response
+  },
+} satisfies ExportedHandler<Env>
+
+// One per person: holds their encrypted token, their hourly cap and their Copilot container.
+export class CopilotSeat extends Container<Env> {
+  defaultPort = 8080
+  sleepAfter = "10m"
+  enableInternet = true
+
+  async setToken(token: string) {
+    const iv = crypto.getRandomValues(new Uint8Array(12))
+    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(this.env), encoder.encode(token))
+    await this.ctx.storage.put("token", `${b64url(iv)}.${b64url(sealed)}`)
+    await this.stop().catch(() => {}) // the next request starts a container with the new token
+  }
+
+  async forget() {
+    await this.ctx.storage.delete("token")
+    await this.stop().catch(() => {})
+  }
+
+  private async token(): Promise<string | null> {
+    const sealed = (await this.ctx.storage.get<string>("token")) ?? null
+    if (!sealed) return null
+    const [iv, data] = sealed.split(".")
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64url(iv) }, await aesKey(this.env), fromB64url(data))
+    return new TextDecoder().decode(plain)
+  }
+
+  private async takeAsk(): Promise<boolean> {
+    const now = Date.now()
+    const recent = ((await this.ctx.storage.get<number[]>("asks")) ?? []).filter((t) => t > now - 3600_000)
+    if (recent.length >= ASKS_PER_HOUR) return false
+    recent.push(now)
+    await this.ctx.storage.put("asks", recent)
+    return true
+  }
+
+  // ---------- saved conversations ----------
+  async listSessions(): Promise<SessionSummary[]> {
+    return (await this.ctx.storage.get<SessionSummary[]>("sessions")) ?? []
+  }
+
+  async getSession(id: string): Promise<Session | null> {
+    return (await this.ctx.storage.get<Session>(`session:${id}`)) ?? null
+  }
+
+  private async saveSession(session: Session) {
+    session.messages = session.messages.slice(-60)
+    session.updatedAt = Date.now()
+    await this.ctx.storage.put(`session:${session.id}`, session)
+    const index = (await this.listSessions()).filter((s) => s.id !== session.id)
+    index.unshift({ id: session.id, title: session.title, updatedAt: session.updatedAt })
+    for (const dropped of index.splice(30)) await this.ctx.storage.delete(`session:${dropped.id}`)
+    await this.ctx.storage.put("sessions", index)
+  }
+
+  // Sender side: at most FEEDBACK_PER_HOUR notes an hour per person.
+  async takeFeedbackSlot(): Promise<boolean> {
+    const now = Date.now()
+    const recent = ((await this.ctx.storage.get<number[]>("feedback-sent")) ?? []).filter((t) => t > now - 3600_000)
+    if (recent.length >= FEEDBACK_PER_HOUR) return false
+    recent.push(now)
+    await this.ctx.storage.put("feedback-sent", recent)
+    return true
+  }
+  // Inbox side: one key per note, keyed by time so the newest are read with a bounded, reversed list.
+  // Limits: FEEDBACK_KEPT_PER_LOGIN per sender (a busy sender only drops their own oldest notes, via a small
+  // per-sender index) and FEEDBACK_KEPT_TOTAL overall (oldest go first). A count avoids listing to find the size.
+  async saveFeedback(item: FeedbackNote) {
+    const owner = encodeURIComponent(item.login.toLowerCase())
+    const key = `fb:${String(item.at).padStart(15, "0")}:${crypto.randomUUID()}`
+    const index = (await this.ctx.storage.get<string[]>(`fbi:${owner}`)) ?? []
+    let count = ((await this.ctx.storage.get<number>("fb-count")) ?? 0) + 1
+    index.push(key)
+    await this.ctx.storage.put({ [key]: item })
+    while (index.length > FEEDBACK_KEPT_PER_LOGIN) if (await this.ctx.storage.delete(index.shift()!)) count--
+    if (count > FEEDBACK_KEPT_TOTAL) {
+      const oldest = await this.ctx.storage.list({ prefix: "fb:", limit: count - FEEDBACK_KEPT_TOTAL })
+      count -= await this.ctx.storage.delete([...oldest.keys()])
+    }
+    await this.ctx.storage.put({ [`fbi:${owner}`]: index, "fb-count": count })
+  }
+  async listFeedback(): Promise<FeedbackNote[]> {
+    const newest = await this.ctx.storage.list<FeedbackNote>({ prefix: "fb:", reverse: true, limit: 200 })
+    return [...newest.values()]
+  }
+  async checkCopilot(): Promise<{ ok: boolean; reason?: string; models?: number }> {
+    const token = await this.token()
+    if (!token) return { ok: false, reason: "signed-out" }
+    try {
+      await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
+      const reply = await this.containerFetch(new Request("https://seat/check"), 8080)
+      return reply.ok ? ((await reply.json()) as { ok: boolean; reason?: string; models?: number }) : { ok: false, reason: "unavailable" }
+    } catch { return { ok: false, reason: "unavailable" } }
+  }
+  async getCustom(): Promise<CustomItem[]> {
+    const saved = await this.ctx.storage.get<CustomItem[]>("customize")
+    if (!saved) return DEFAULT_CUSTOM
+    // Offer each new default once to people who already saved their setup; anything they removed stays removed.
+    const offered = new Set((await this.ctx.storage.get<string[]>("customize-offered")) ?? DEFAULT_CUSTOM.filter((d) => d.id !== "g-suggest").map((d) => d.id))
+    const fresh = DEFAULT_CUSTOM.filter((d) => !offered.has(d.id) && !saved.some((i) => i.id === d.id))
+    if (!fresh.length) return saved
+    const merged = [...saved, ...fresh].slice(0, 40)
+    await this.ctx.storage.put("customize", merged)
+    await this.ctx.storage.put("customize-offered", DEFAULT_CUSTOM.map((d) => d.id))
+    return merged
+  }
+  async saveCustom(value: unknown): Promise<CustomItem[] | null> {
+    const items = cleanCustom(value)
+    if (items) await this.ctx.storage.put("customize", items)
+    return items
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname
+    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown } | null
+    const sessionId = typeof input?.sessionId === "string" && /^[\w-]{8,64}$/.test(input.sessionId) ? input.sessionId : null
+    if (!sessionId) return json(400, { error: "bad-session" })
+    const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
+    const session = (await this.getSession(sessionId)) ?? { id: sessionId, title: "", updatedAt: Date.now(), messages: [] }
+
+    let message = ""
+    if (path === "/message") {
+      message = typeof input?.message === "string" ? input.message.trim() : ""
+      if (!message || message.length > 4000) return json(400, { error: "bad-message" })
+    } else if (path === "/plan" || path === "/screen") {
+      if (!session.messages.some((m) => m.role === "user")) return json(400, { error: "bad-session" })
+    } else return json(404, { error: "not-found" })
+
+    const token = await this.token()
+    if (!token) return json(401, { error: "signed-out" })
+    if (!(await this.takeAsk())) return json(429, { error: "capped" })
+    await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
+
+    // Build it: Copilot writes the prototype's first screen (data only, validated in the container), kept with the session.
+    if (path === "/screen") {
+      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-4000)
+      const plan = [...session.messages].reverse().find((m) => m.plan)?.plan ?? null
+      const reply = await this.containerFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, plan }) }), 8080)
+      if (!reply.ok) return new Response(reply.body, reply)
+      const screen = (await reply.json()) as Record<string, unknown>
+      ;(session as { screen?: unknown }).screen = screen
+      await this.saveSession(session)
+      return json(200, { screen })
+    }
+
+    // The first message of a conversation is the brief; a re-check reads everything the person has said.
+    // While the plan isn't clear yet, a reply answers Copilot's questions, so it updates the plan instead of chatting.
+    const firstMessage = path === "/message" && !session.messages.length
+    const replan = path === "/message" && input?.replan === true && session.messages.length > 0
+    if (firstMessage || replan || path === "/plan") {
+      if (firstMessage) session.title = shortTitle(message)
+      if (firstMessage || replan) session.messages.push({ role: "user", text: message })
+      const team = customPrompt(await this.getCustom()).slice(0, 1500)
+      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length)) + team
+      const started = Date.now()
+      const reply = await this.containerFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
+      if (!reply.ok) {
+        if (firstMessage || replan) await this.saveSession(session)
+        return new Response(reply.body, reply)
+      }
+      const plan = (await reply.json()) as Plan
+      const ms = Date.now() - started
+      session.messages.push({ role: "copilot", text: planText(plan), plan, lenses, ms })
+      await this.saveSession(session)
+      return json(200, { kind: "plan", plan, lenses, ms })
+    }
+
+    const history = session.messages.map((m) => ({ role: m.role, text: m.text }))
+    session.messages.push({ role: "user", text: message })
+    const reply = await this.containerFetch(new Request("https://seat/chat", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ conversationId: sessionId, message, history }),
+    }), 8080)
+    if (!reply.ok || !reply.body) { await this.saveSession(session); return new Response(reply.body, reply) }
+
+    // Pass the stream straight through, and save Copilot's full answer when it ends.
+    let answer = ""
+    let buffer = ""
+    const decoder = new TextDecoder()
+    const seat = this
+    const keep = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        controller.enqueue(chunk)
+        buffer += decoder.decode(chunk, { stream: true })
+        let cut
+        while ((cut = buffer.indexOf("\n\n")) >= 0) {
+          const frame = buffer.slice(0, cut)
+          buffer = buffer.slice(cut + 2)
+          if (frame.startsWith("event: delta")) {
+            try { answer += JSON.parse(frame.slice(frame.indexOf("data: ") + 6)).text ?? "" } catch {}
+          }
+        }
+      },
+      async flush() {
+        if (answer) session.messages.push({ role: "copilot", text: answer })
+        await seat.saveSession(session)
+      },
+    })
+    return new Response(reply.body.pipeThrough(keep), { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } })
+  }
+}
+
+const LENSES = ["Product", "Engineering", "Design", "Content"]
+interface Suggestion { ask: string; options: string[]; pick: number }
+interface Plan { willBuild: string[]; wontTouch: string[]; productPoints: string[]; scopeClear: boolean; suggestions?: Suggestion[] }
+// ---------- Customize: skills, hooks, guardrails and environment that shape Copilot for this team ----------
+type CustomKind = "skill" | "hook" | "guardrail" | "env"
+interface CustomItem { id: string; kind: CustomKind; name: string; text: string; on: boolean; when?: HookWhen }
+type HookWhen = "before-brief" | "after-build" | "before-pr"
+const KINDS: CustomKind[] = ["skill", "hook", "guardrail", "env"]
+const WHENS: HookWhen[] = ["before-brief", "after-build", "before-pr"]
+// Secrets never live here: they belong in Hub settings, where values are never shown.
+const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|PRIVATE/i
+const DEFAULT_CUSTOM: CustomItem[] = [
+  { id: "g-primer", kind: "guardrail", on: true, name: "Design system only", text: "Use Primer React components and tokens. No custom colours, spacing or one-off components." },
+  { id: "g-a11y", kind: "guardrail", on: true, name: "Accessible by default", text: "Meet WCAG 2.2 AA: labelled controls, visible focus, 4.5:1 text contrast, keyboard paths for every action." },
+  { id: "g-sample", kind: "guardrail", on: true, name: "Sample data only", text: "Use sample data. Never connect to live services, real accounts or production APIs." },
+  { id: "g-branch", kind: "guardrail", on: true, name: "Never touch main", text: "Work on a prototype branch. Never change the default branch." },
+  { id: "g-suggest", kind: "guardrail", on: true, name: "Suggest answers, don't quiz", text: "When something is open, offer 2 or 3 concrete answers and mark the one you recommend, so people pick instead of writing from scratch." },
+  { id: "s-controls", kind: "skill", on: true, name: "/prototype-controls", text: "Add scenario controls (empty, loading, error, populated) in Replica's panel, not in the product UI." },
+  { id: "s-variants", kind: "skill", on: true, name: "/variations", text: "When asked, build two directions side by side so the team can compare them in the canvas." },
+  { id: "s-copy", kind: "skill", on: false, name: "/content-pass", text: "Rewrite UI copy in the team voice: plain, sentence case, no jargon." },
+  { id: "h-a11y", kind: "hook", on: true, when: "after-build", name: "Accessibility check", text: "Scan the built pages for contrast, labels and focus order; report anything that fails." },
+  { id: "h-scope", kind: "hook", on: true, when: "before-brief", name: "Load team decisions", text: "Read the team's memories before answering, and say which ones applied." },
+  { id: "h-shots", kind: "hook", on: false, when: "before-pr", name: "Attach screenshots", text: "Add before and after screenshots of every changed page to the pull request." },
+  { id: "e-ds", kind: "env", on: true, name: "DESIGN_SYSTEM", text: "primer-react@37" },
+  { id: "e-node", kind: "env", on: true, name: "NODE_VERSION", text: "24" },
+  { id: "e-preview", kind: "env", on: true, name: "PREVIEW", text: "cloud" },
+]
+function cleanCustom(value: unknown): CustomItem[] | null {
+  if (!Array.isArray(value) || value.length > 40) return null
+  const out: CustomItem[] = []
+  for (const raw of value) {
+    const v = raw as Partial<CustomItem>
+    if (typeof v?.id !== "string" || !/^[\w-]{1,40}$/.test(v.id)) return null
+    if (!KINDS.includes(v.kind as CustomKind) || typeof v.name !== "string" || typeof v.text !== "string") return null
+    const name = v.name.trim().slice(0, 60)
+    const text = v.text.trim().slice(0, 600)
+    if (!name) return null
+    if (v.kind === "env" && (!/^[A-Z][A-Z0-9_]{1,40}$/.test(name) || SECRET_NAME.test(name) || text.length > 200)) return null
+    if (out.some((o) => o.id === v.id || (o.kind === v.kind && o.name.toLowerCase() === name.toLowerCase()))) return null
+    const item: CustomItem = { id: v.id, kind: v.kind as CustomKind, name, text, on: v.on !== false }
+    if (v.kind === "hook") item.when = WHENS.includes(v.when as HookWhen) ? (v.when as HookWhen) : "after-build"
+    out.push(item)
+  }
+  return out
+}
+function customPrompt(items: CustomItem[]): string {
+  const on = items.filter((i) => i.on)
+  const lines = [
+    ...on.filter((i) => i.kind === "guardrail").map((i) => `Guardrail - ${i.name}: ${i.text}`),
+    ...on.filter((i) => i.kind === "skill").map((i) => `Skill available - ${i.name}: ${i.text}`),
+    ...on.filter((i) => i.kind === "env").map((i) => `Environment - ${i.name}=${i.text}`),
+  ]
+  return lines.length ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3000)}` : ""
+}
+
+interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number }
+interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[] }
+interface SessionSummary { id: string; title: string; updatedAt: number }
+function planText(plan: Plan) {
+  return [`I'll build: ${plan.willBuild.join("; ") || "nothing yet"}.`, `I won't touch: ${plan.wontTouch.join("; ") || "nothing ruled out"}.`,
+    plan.productPoints.length ? `Open questions: ${plan.productPoints.join(" ")}` : "", plan.scopeClear ? "The scope is clear." : "The scope isn't clear yet."].filter(Boolean).join("\n")
+}
+
+// A title for the sessions list: the first sentence or clause, cut on a word boundary.
+function shortTitle(message: string): string {
+  const flat = message.replace(/\s+/g, " ").trim()
+  const clause = flat.split(/(?<=[.!?:])\s/)[0]
+  if (clause.length <= 60) return clause.replace(/[.:]$/, "")
+  const cut = clause.slice(0, 60)
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 30)).replace(/[,;:]$/, "")}…`
+}
