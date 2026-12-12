@@ -13,8 +13,8 @@ body { margin: 0; font: 14px/1.5 var(--fontStack-sansSerif, -apple-system, Blink
 main#page { max-width: 980px; margin: 0 auto; padding: 40px 24px 60px; animation: in .35s cubic-bezier(.23,1,.32,1) }
 main#page h1 { font-size: 32px; line-height: 1.25; margin: 0 0 8px; font-weight: 600; text-wrap: balance }
 .lede { color: var(--fgColor-muted); font-size: 16px; margin: 0 0 28px; max-width: 62ch }
-.art { height: 260px; border-radius: 12px; background: var(--bgColor-accent-muted); position: relative; overflow: hidden }
-.art::after { content: ""; position: absolute; width: 300px; height: 300px; border-radius: 50%; background: var(--bgColor-accent-emphasis); left: 50%; bottom: -170px; transform: translateX(-50%) }
+.art { height: max(520px, calc(100vh - 230px)); padding: 16px; border-radius: 12px; background: var(--bgColor-muted) }
+@media (max-width: 640px) { .art { height: auto } }
 
 /* Copilot's first screen: Primer app shell */
 body.app { background: var(--bgColor-default) }

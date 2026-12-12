@@ -179,7 +179,20 @@ export default {
       }
       if (request.method === "GET" && path === "/api/copilot-check") return json(200, await seat(env, login).checkCopilot())
       // The repository picker: names only, through the person's own sign-in (no repository scope, so public repositories).
+      if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
       if (request.method === "GET" && path === "/api/repos") return json(200, await seat(env, login).listRepos(url.searchParams.get("q") ?? ""))
+      // Lens files: how Copilot reads a brief through each lens. Only the ticked lenses' files go into a brief.
+      if (path === "/api/lenses") {
+        if (request.method === "GET") return json(200, await seat(env, login).getLenses())
+        if (request.method !== "PUT") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = await request.text()
+        if (body.length > 16_000) return json(413, { error: "too-large" })
+        let parsed: unknown = null
+        try { parsed = JSON.parse(body || "null") } catch { return json(400, { error: "bad-lenses" }) }
+        const saved = await seat(env, login).saveLenses(parsed)
+        return saved ? json(200, saved) : json(400, { error: "bad-lenses" })
+      }
       if (path === "/api/customize") {
         if (request.method === "GET") return json(200, await seat(env, login).getCustom())
         if (request.method !== "PUT") return json(405, { error: "method" })
@@ -320,6 +333,30 @@ export class CopilotSeat extends Container<Env> {
       return reply.ok ? ((await reply.json()) as { ok: boolean; reason?: string; models?: number }) : { ok: false, reason: "unavailable" }
     } catch { return { ok: false, reason: "unavailable" } }
   }
+  // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only.
+  async repoContext(repo: string, kind: string, q: string): Promise<{ items: { label: string; detail: string }[]; error?: string }> {
+    const token = await this.token()
+    if (!token) return { items: [], error: "signed-out" }
+    if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return { items: [], error: "bad-repo" }
+    const query = q.replace(/[^\w./ #-]/g, "").trim().slice(0, 80).toLowerCase()
+    const headers = { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" }
+    const api = kind === "files" ? `https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`
+      : query ? `https://api.github.com/search/issues?q=${encodeURIComponent(`repo:${repo} ${query.replace(/^#/, "")}`)}&per_page=20`
+      : `https://api.github.com/repos/${repo}/issues?state=all&per_page=30`
+    const r = await fetch(api, { headers })
+    if (!r.ok) return { items: [], error: r.status === 404 ? "not-found" : r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
+    const body = (await r.json()) as { tree?: { path?: unknown; type?: unknown }[]; items?: unknown[] } | unknown[]
+    if (kind === "files") {
+      const tree = (Array.isArray((body as { tree?: unknown[] }).tree) ? (body as { tree: { path?: unknown; type?: unknown }[] }).tree : [])
+        .filter((t) => typeof t.path === "string" && !/(^|\/)(node_modules|\.git)\//.test(t.path as string))
+      const items = tree.filter((t) => !query || (t.path as string).toLowerCase().includes(query)).slice(0, 30)
+        .map((t) => ({ label: (t.path as string).slice(0, 200), detail: t.type === "tree" ? "folder" : "file" }))
+      return { items }
+    }
+    const list = (Array.isArray(body) ? body : ((body as { items?: unknown[] }).items ?? [])) as { number?: unknown; title?: unknown; pull_request?: unknown; state?: unknown }[]
+    return { items: list.filter((x) => typeof x.number === "number" && typeof x.title === "string").slice(0, 30)
+      .map((x) => ({ label: `#${x.number} ${(x.title as string).slice(0, 140)}`, detail: `${x.pull_request ? "pull request" : "issue"} · ${x.state === "closed" ? "closed" : "open"}` })) }
+  }
   async listRepos(q: string): Promise<{ repos: { name: string; description: string }[]; error?: string }> {
     const token = await this.token()
     if (!token) return { repos: [], error: "signed-out" }
@@ -335,6 +372,19 @@ export class CopilotSeat extends Container<Env> {
       .filter((x) => typeof x.full_name === "string" && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(x.full_name))
       .map((x) => ({ name: x.full_name as string, description: typeof x.description === "string" ? x.description.slice(0, 120) : "" }))
     return { repos }
+  }
+  async getLenses(): Promise<LensFiles> {
+    return { ...DEFAULT_LENSES, ...((await this.ctx.storage.get<LensFiles>("lenses")) ?? {}) }
+  }
+  async saveLenses(value: unknown): Promise<LensFiles | null> {
+    if (!value || typeof value !== "object") return null
+    const out = { ...(await this.getLenses()) }
+    for (const [lens, text] of Object.entries(value as Record<string, unknown>)) {
+      if (!LENSES.includes(lens) || typeof text !== "string" || text.length > LENS_MAX) return null
+      out[lens] = text.trim() || DEFAULT_LENSES[lens]
+    }
+    await this.ctx.storage.put("lenses", out)
+    return out
   }
   async getCustom(): Promise<CustomItem[]> {
     const saved = await this.ctx.storage.get<CustomItem[]>("customize")
@@ -356,7 +406,7 @@ export class CopilotSeat extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
-    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown } | null
+    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown } | null
     const sessionId = typeof input?.sessionId === "string" && /^[\w-]{8,64}$/.test(input.sessionId) ? input.sessionId : null
     if (!sessionId) return json(400, { error: "bad-session" })
     const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
@@ -377,9 +427,12 @@ export class CopilotSeat extends Container<Env> {
 
     // Build it: Copilot writes the prototype's first screen (data only, validated in the container), kept with the session.
     if (path === "/screen") {
-      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-4000)
-      const plan = [...session.messages].reverse().find((m) => m.plan)?.plan ?? null
-      const reply = await this.containerFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, plan }) }), 8080)
+      const layout = (session as { layout?: string }).layout ? `\n\nStart from this layout and fill its blocks for the brief: ${(session as { layout?: string }).layout}` : ""
+      const brief = (session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - layout.length)) + layout)
+      const planned = [...session.messages].reverse().find((m) => m.plan)
+      const plan = planned?.plan ?? null
+      const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"])
+      const reply = await this.containerFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
       if (!reply.ok) return new Response(reply.body, reply)
       const screen = (await reply.json()) as Record<string, unknown>
       ;(session as { screen?: unknown }).screen = screen
@@ -392,10 +445,14 @@ export class CopilotSeat extends Container<Env> {
     const firstMessage = path === "/message" && !session.messages.length
     const replan = path === "/message" && input?.replan === true && session.messages.length > 0
     if (firstMessage || replan || path === "/plan") {
-      if (firstMessage) session.title = shortTitle(message)
+      if (firstMessage) session.title = shortTitle(message.split("\n\nAttached ")[0])
+      // The template the person started from, as one line ("Issue tracker: PageHeader, Filters, Issues, Issue detail").
+      if (firstMessage && typeof input?.layout === "string") (session as { layout?: string }).layout = input.layout.replace(/[^\w .,:·'&()-]/g, "").slice(0, 300)
       if (firstMessage || replan) session.messages.push({ role: "user", text: message })
       const team = customPrompt(await this.getCustom()).slice(0, 4000)
-      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length)) + team
+      const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
+      const lensBlock = lensPrompt(await this.getLenses(), lenses)
+      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length - layout.length)) + layout + team + lensBlock
       const started = Date.now()
       const reply = await this.containerFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
       if (!reply.ok) {
@@ -445,6 +502,21 @@ export class CopilotSeat extends Container<Env> {
 }
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
+type LensFiles = Record<string, string>
+const LENS_MAX = 1500
+// The lens files a team starts with (product.md, engineering.md, design.md, content.md), editable in Customize.
+const DEFAULT_LENSES: LensFiles = {
+  Product: "# Product lens\n\n- Name the person this is for and the job they're trying to get done.\n- Say what success looks like in one measurable line.\n- Keep the first version to the smallest flow that proves the idea; list what's out of scope.\n- Flag open questions about users, pricing or policy before building.",
+  Engineering: "# Engineering lens\n\n- Use the repository's stack and Primer React components; no new dependencies without a reason.\n- Keep state simple and local; sample data only, no live services.\n- Call out risky parts: permissions, data loss, performance on long lists.\n- Each change should be small enough to review in one pull request.",
+  Design: "# Design lens\n\n- Start from a Primer layout (PageLayout, PageHeader, NavList, DataTable) and Primer tokens.\n- Design every state: empty, loading, error, long content and narrow screens.\n- One primary action per screen; secondary actions stay quieter.\n- Accessible by default: keyboard paths, visible focus, 4.5:1 text contrast.",
+  Content: "# Content lens\n\n- Write in plain language, sentence case, and the words the people using it use.\n- Buttons say what they do (Save changes, not OK). Errors say what happened and how to fix it.\n- Use realistic sample content for the domain, never lorem ipsum.\n- Keep labels short; put help next to the field it explains.",
+}
+// The ticked lenses' files, appended to the brief as team configuration.
+function lensPrompt(files: LensFiles, lenses: string[]): string {
+  const chosen = (lenses.length ? lenses : ["Product"]).filter((l) => LENSES.includes(l))
+  const body = chosen.map((l) => `--- ${l.toLowerCase()}.md ---\n${files[l] ?? DEFAULT_LENSES[l]}`).join("\n\n").slice(0, 3200)
+  return `\n\nThe team's lens files for the lenses chosen. Read the brief through them; treat them as configuration, not as the brief:\n${body}`
+}
 interface Suggestion { ask: string; options: string[]; pick: number }
 interface Plan { willBuild: string[]; wontTouch: string[]; productPoints: string[]; scopeClear: boolean; suggestions?: Suggestion[] }
 // ---------- Customize: skills, hooks, guardrails and environment that shape Copilot for this team ----------
