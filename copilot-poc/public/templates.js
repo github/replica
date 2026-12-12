@@ -302,13 +302,93 @@
     return `${t.name}: ${order.map((a) => t.blocks[a][1]).join(", ")}`
   }
 
+  // Auto-named Figma layers ("Group 17394", "Frame 427320736") are shown by what they are instead.
+  const GENERIC_LAYER =
+    /^(group|frame|rectangle|vector|ellipse|line|component|instance|section|union|subtract|mask|image|container|auto layout|row cell|cell)?[\s_-]*\d*$/i
+  const KIND_LABELS = {
+    head: "Header",
+    nav: "Navigation",
+    tree: "Navigation",
+    donut: "Donut chart",
+    stackbar: "Bar chart",
+    area: "Line chart",
+    chart: "Chart",
+    table: "Table",
+    list: "List",
+    metrics: "Metrics",
+    cards: "Cards",
+    form: "Form",
+    tabs: "Tabs",
+    toolbar: "Toolbar",
+    title: "Title",
+    text: "Text",
+    footer: "Footer",
+  }
+  function regionLabel(name, kind) {
+    const n = String(name ?? "").trim()
+    return n && !GENERIC_LAYER.test(n) ? n : KIND_LABELS[kind] || "Section"
+  }
+  // Stacked layers drawn as one region each (the same join the server applies when reading a frame):
+  // a box a quarter or more inside a larger one is joined into it, so regions never pile up.
+  const SPECIFIC = new Set([
+    "head",
+    "nav",
+    "tree",
+    "metrics",
+    "chart",
+    "donut",
+    "stackbar",
+    "area",
+    "table",
+    "list",
+    "form",
+    "toolbar",
+    "segmented",
+    "steps",
+    "tabs",
+    "timeline",
+  ])
+  function joinRegions(list) {
+    const area = (b) => b.w * b.h
+    const inside = (b, a) => {
+      const w = Math.min(b.x + b.w, a.x + a.w) - Math.max(b.x, a.x)
+      const h = Math.min(b.y + b.h, a.y + a.h) - Math.max(b.y, a.y)
+      return w > 0 && h > 0 && (w * h) / Math.max(area(b), 0.01) >= 0.25
+    }
+    let boxes = [...list]
+      .filter((b) => b.w >= 3 && b.h >= 3)
+      .sort((a, b) => area(b) - area(a))
+      .map((b) => ({ ...b }))
+    for (let changed = true; changed;) {
+      changed = false
+      for (const a of boxes) {
+        const kids = boxes.filter((b) => b !== a && area(b) < area(a) && inside(b, a))
+        if (!kids.length) continue
+        const specific = kids.filter((k) => SPECIFIC.has(k.kind))
+        if (!SPECIFIC.has(a.kind) && specific.length > 1) boxes = boxes.filter((b) => b !== a)
+        else {
+          if (!SPECIFIC.has(a.kind) && specific.length === 1 && !a.content) {
+            a.kind = specific[0].kind
+            a.name = specific[0].name || a.name
+          }
+          boxes = boxes.filter((b) => !kids.includes(b))
+        }
+        changed = true
+        break
+      }
+    }
+    return boxes
+  }
+  window.replicaRegionLabel = regionLabel
+  window.replicaJoinRegions = joinRegions
+
   // A frame imported from Figma, drawn with the same blocks at the positions its layers had (percentages of the frame).
   const COUNTS = { nav: 6, list: 4, cards: 3, table: 4, metrics: 3, text: 3, form: 3 }
   function outline(boxes, ratio, { captions = false } = {}) {
     const wrap = h("div", `wf wf-abs${captions ? " wf-captioned" : ""}`)
     wrap.setAttribute("aria-hidden", captions ? "false" : "true")
     if (ratio) wrap.style.setProperty("--wf-ratio", String(ratio))
-    for (const b of boxes) {
+    for (const b of joinRegions(boxes)) {
       const kind = KINDS[b.kind] ? b.kind : "text"
       const block = h(
         "section",
@@ -321,10 +401,11 @@
         width: `${b.w}%`,
         height: `${b.h}%`,
       })
-      block.dataset.cap = b.name || kind
+      const label = regionLabel(b.name, kind)
+      block.dataset.cap = label
       if (captions) {
-        block.prepend(h("span", "wf-cap", b.name || kind))
-        block.setAttribute("aria-label", b.name || kind)
+        block.prepend(h("span", "wf-cap", label))
+        block.setAttribute("aria-label", label)
       }
       wrap.append(block)
     }
