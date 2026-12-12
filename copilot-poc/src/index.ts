@@ -1969,6 +1969,7 @@ export class CopilotSeat extends Container<Env> {
         body: JSON.stringify({
           brief: brief.slice(0, 7500),
           plan: null,
+          ...(figmaFrameFor(t) ? { figma: figmaFrameFor(t) } : {}),
           ...(t.screen ? { current: t.screen, change } : change ? { change } : {}),
         }),
       }),
@@ -2909,6 +2910,9 @@ export class CopilotSeat extends Container<Env> {
           body: JSON.stringify({
             brief: screenBrief,
             plan,
+            ...((session as { figmaFrame?: unknown }).figmaFrame
+              ? { figma: (session as { figmaFrame?: unknown }).figmaFrame }
+              : {}),
             ...((session as { baseScreen?: unknown }).baseScreen
               ? {
                   current: (session as { baseScreen?: unknown }).baseScreen,
@@ -2942,7 +2946,7 @@ export class CopilotSeat extends Container<Env> {
     if (firstMessage || replan || path === "/plan") {
       if (firstMessage) session.title = shortTitle(message.split("\n\nAttached ")[0])
       // The template the person started from, as one line ("Issue tracker: PageHeader, Filters, Issues, Issue detail").
-      if (firstMessage && typeof input?.layout === "string")
+      if (firstMessage && typeof input?.layout === "string" && !input?.figma)
         (session as { layout?: string }).layout = input.layout
           .replace(/[^\w .,:·'&()-]/g, "")
           .slice(0, 300)
@@ -2960,6 +2964,8 @@ export class CopilotSeat extends Container<Env> {
           session.figma = ref
           const from = (await this.listFigmaTemplates()).find((t) => t.imageId === ref.imageId)
           if (from?.screen) (session as { baseScreen?: unknown }).baseScreen = from.screen
+          const frame = from ? figmaFrameFor(from) : null
+          if (frame) (session as { figmaFrame?: unknown }).figmaFrame = frame
           await this.track("figma_imported", session.id)
         }
       }
@@ -3567,6 +3573,7 @@ interface FigmaBox {
   h: number
   kind: string
   name: string
+  texts?: string[] // the words in this region, so a replica can reuse them exactly
 }
 // The frame's main regions as boxes: wrapper groups are opened, large containers are split into their parts,
 // and slivers are dropped. Each box gets a block kind from its layer name, or from its shape.
@@ -3602,10 +3609,35 @@ function figmaBoxes(doc: FigmaNode): { outline: FigmaBox[]; ratio: number } {
       const w = Math.min(pct(b.width, f.width), 100 - x)
       const h = Math.min(pct(b.height, f.height), 100 - y)
       const name = String(n.name ?? "").slice(0, 60)
-      return { x, y, w, h, name, kind: figmaKind(name, n.type ?? "", x, y, w, h) }
+      return {
+        x,
+        y,
+        w,
+        h,
+        name,
+        kind: figmaKind(name, n.type ?? "", x, y, w, h),
+        texts: figmaTexts(n),
+      }
     })
     .filter((b) => b.w >= 2 && b.h >= 2)
   return { outline, ratio: Math.round((f.width / f.height) * 1000) / 1000 }
+}
+function figmaTexts(node: FigmaNode, out: string[] = []): string[] {
+  if (out.length >= 16 || node.visible === false) return out
+  if (node.type === "TEXT" && node.characters) {
+    const t = node.characters.replace(/\s+/g, " ").trim().slice(0, 60)
+    if (t && !out.includes(t)) out.push(t)
+  }
+  for (const child of node.children ?? []) figmaTexts(child, out)
+  return out
+}
+// The frame's regions as Copilot sees them for a replica: fixed ids, kinds, positions and their own words.
+function figmaFrameFor(t: { outline?: FigmaBox[]; ratio?: number }) {
+  if (!t.outline?.length || !t.ratio) return null
+  return {
+    ratio: t.ratio,
+    regions: t.outline.map((b, i) => ({ id: `r${i}`, ...b, texts: b.texts ?? [] })),
+  }
 }
 function figmaKind(name: string, type: string, x: number, y: number, w: number, h: number): string {
   const n = name.toLowerCase()
@@ -3661,6 +3693,7 @@ const KEPT_SESSION_FIELDS = [
   "layout",
   "docId",
   "baseScreen",
+  "figmaFrame",
   "figma",
 ] as const
 interface SessionSummary {

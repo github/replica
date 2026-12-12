@@ -7092,7 +7092,10 @@ function figmaTag() {
 const figmaBackfilled = new Set()
 async function backfillFigmaOutlines(templates, redraw) {
   const missing = templates.filter(
-    (t) => t.source === "link" && !t.outline && !figmaBackfilled.has(t.id),
+    (t) =>
+      t.source === "link" &&
+      (!t.outline || !t.outline.some((b) => b.texts)) &&
+      !figmaBackfilled.has(t.id),
   )
   if (!missing.length) return
   missing.forEach((t) => figmaBackfilled.add(t.id))

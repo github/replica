@@ -55,6 +55,173 @@
     return
   }
 
+  // A replica of a Figma frame: every region at the frame's own position and size, with Copilot's content in it.
+  if (state.screen?.layout === "figma") {
+    renderFigmaReplica(state.screen)
+    return
+  }
+  function renderFigmaReplica(sc) {
+    document.querySelector(".bar")?.remove()
+    document.body.classList.add("app", "replica")
+    const statusOf = (statuses, text) => statuses?.[text]
+    const draw = {
+      bar(c) {
+        return h(
+          "div",
+          "fr-bar",
+          c.title ? h("strong", "fr-apptitle", c.title) : null,
+          c.items?.length ? h("nav", "fr-topnav", draw.items(c, "tabs")) : null,
+          c.search
+            ? h(
+                "label",
+                "search",
+                icon("search"),
+                h("span", "sr", "Search"),
+                Object.assign(h("input"), { type: "search", placeholder: c.search }),
+              )
+            : null,
+          h("span", "grow"),
+          ...(c.actions || []).map((a, i, all) =>
+            h("button", `btn${i === all.length - 1 ? " primary" : ""}`, a),
+          ),
+        )
+      },
+      items(c, kind) {
+        const across = ["tabs", "segmented", "steps"].includes(kind)
+        const list = h("ul", across ? "fr-tabs" : "fr-nav")
+        ;(c.items || []).forEach((it, i) => {
+          const b = h(
+            "a",
+            i === 0 ? "current" : null,
+            h("span", null, it.label),
+            it.count != null ? h("span", "count", String(it.count)) : null,
+          )
+          b.href = "#"
+          if (i === 0) b.setAttribute("aria-current", "page")
+          list.append(h("li", null, b))
+        })
+        return list
+      },
+      metrics(c) {
+        return h(
+          "dl",
+          "summary fr-metrics",
+          ...(c.items || []).map((m) =>
+            h(
+              "div",
+              "fig",
+              h("dt", null, m.label),
+              h(
+                "dd",
+                null,
+                m.value,
+                m.change ? h("span", `delta ${m.trend || "flat"}`, m.change) : null,
+              ),
+            ),
+          ),
+        )
+      },
+      table(c) {
+        const t = h("table", "fr-table")
+        const hr = h("tr")
+        for (const col of c.columns) {
+          const th = h("th", ["number", "money"].includes(col.kind) ? "num" : null, col.label)
+          th.setAttribute("scope", "col")
+          hr.append(th)
+        }
+        t.append(h("thead", null, hr))
+        const body = h("tbody")
+        for (const row of c.rows)
+          body.append(
+            h(
+              "tr",
+              null,
+              ...row.map((v, i) => {
+                const kind = c.columns[i]?.kind
+                if (kind === "status" && v)
+                  return h(
+                    "td",
+                    null,
+                    h("span", `label ${statusOf(c.statuses, v) || "secondary"}`, v),
+                  )
+                return h("td", ["number", "money"].includes(kind) ? "num" : null, v)
+              }),
+            ),
+          )
+        t.append(body)
+        return h("div", "fr-tablewrap", c.title ? h("h2", "fr-h", c.title) : null, t)
+      },
+      form(c) {
+        return h(
+          "div",
+          "fr-form",
+          c.title ? h("h2", "fr-h", c.title) : null,
+          ...(c.fields || []).map((f) => {
+            const l = h("label", "fr-field", h("span", null, f.label))
+            const i = h("input")
+            i.value = f.value
+            i.readOnly = true
+            l.append(i)
+            return l
+          }),
+          c.action ? h("button", "btn primary", c.action) : null,
+        )
+      },
+      text(c) {
+        return h(
+          "div",
+          "fr-text",
+          c.title ? h("h2", "fr-h", c.title) : null,
+          c.text ? h("p", null, c.text) : null,
+        )
+      },
+    }
+    const frame = h("div", "fr-frame")
+    frame.style.aspectRatio = String(sc.ratio || 1.6)
+    for (const r of sc.regions || []) {
+      const box = h("section", `fr-r fr-${r.kind}`)
+      box.setAttribute("aria-label", r.name || r.kind)
+      Object.assign(box.style, {
+        left: `${r.x}%`,
+        top: `${r.y}%`,
+        width: `${r.w}%`,
+        height: `${r.h}%`,
+      })
+      if (r.w < 40) box.classList.add("fr-narrow")
+      const c = r.content
+      let inner = null
+      if (!c) inner = h("p", "fr-empty", r.name || r.kind)
+      else if (["head", "toolbar"].includes(r.kind)) inner = draw.bar(c)
+      else if (["nav", "tree", "tabs", "segmented", "steps"].includes(r.kind))
+        inner = draw.items(c, r.kind)
+      else if (r.kind === "metrics") inner = draw.metrics(c)
+      else if (["chart", "donut", "stackbar", "area"].includes(r.kind))
+        inner = window.replicaCharts ? window.replicaCharts.render(c) : null
+      else if (["table", "list", "timeline", "cards"].includes(r.kind)) inner = draw.table(c)
+      else if (r.kind === "form") inner = draw.form(c)
+      else inner = draw.text(c)
+      if (inner) box.append(inner)
+      frame.append(box)
+    }
+    const main = h(
+      "main",
+      "fr-main",
+      h("div", "fr-scroll", frame),
+      h(
+        "p",
+        "foot",
+        `Replica of a Figma frame · ${sc.app} · sample data · ${state.branch || "copilot/prototype"}`,
+      ),
+    )
+    document.getElementById("page").replaceWith(main)
+    // A region whose content still overflows can be scrolled from the keyboard.
+    requestAnimationFrame(() =>
+      frame.querySelectorAll(".fr-r").forEach((r) => {
+        if (r.scrollHeight > r.clientHeight + 2 || r.scrollWidth > r.clientWidth + 2) r.tabIndex = 0
+      }),
+    )
+  }
+
   // When Copilot couldn't design a screen, a neutral starter: a team's work list, not the plan's sentences.
   const screen = state.screen || {
     app: "Workbench",
