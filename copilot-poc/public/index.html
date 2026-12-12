@@ -18,18 +18,21 @@
 </head>
 <body>
   <main id="signedout" class="signin" hidden>
-    <section class="signpane">
+    <div class="signfield" id="signfield" aria-hidden="true"></div>
+    <header class="signtop">
       <p class="lockup" aria-label="GitHub Replica × Agents and Humans"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#mark-github"/></svg><span aria-hidden="true">Replica</span><span class="lockwith" aria-hidden="true"><span class="lockx">×</span><span class="lockpartner">Agents and Humans</span></span></p>
-      <h1>Prototype with Copilot <span class="byline">customized by Agents and Humans</span></h1>
-      <p class="muted">Sign in with GitHub. Copilot answers on <strong>your own Copilot seat</strong>. Nothing here can read or change your repositories.</p>
+    </header>
+    <section class="signpane">
+      <p class="signkicker">Built for feedback<span class="signcaret" aria-hidden="true"></span></p>
+      <h1>Build and review prototypes with your team.</h1>
+      <p class="signlede">Prototype with Copilot. Develop locally with the Copilot app or in the cloud on <strong>your own Copilot seat</strong>. Nothing here can read or change your repositories.</p>
       <p class="notice" id="signin-notice" hidden></p>
       <div class="row">
         <a class="btn primary large" id="signin" href="auth/login" hidden><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><use href="#mark-github"/></svg>Sign in with GitHub</a>
         <a class="btn large" id="devsignin" href="auth/dev" hidden>Local sign-in (dev)</a>
       </div>
-      <p class="signfoot"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#copilot"/></svg>Powered by GitHub Copilot · Replica is an open-source project from a GitHub team</p>
     </section>
-    <div class="signfield" id="signfield" aria-hidden="true"></div>
+    <footer class="signfoot"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#copilot"/></svg>Powered by GitHub Copilot · Replica is an open-source project from a GitHub team · customized by Agents and Humans</footer>
   </main>
 
   <div id="app" class="shell" hidden>

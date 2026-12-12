@@ -36,32 +36,36 @@ button, textarea, input, select { font: inherit; color: inherit }
 .hero { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 14px; background: var(--hero); color: var(--hero-fg) }
 .hero svg { width: 34px; height: 34px }
 .demo { font-size: 11px; font-weight: 600; color: var(--attention); background: var(--attention-bg); border-radius: 999px; padding: 0 7px; justify-self: start }
-/* Sign-in: the Replica lockup and sign-in on the left, the AsciiGradient field filling the right */
-.signin { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); background: var(--bgColor-default) }
+/* Sign-in, in Replica Hub's look: an off-white page, the AsciiGradient field across the right, the pitch on the left */
+.signin { --signbg: #f4f5f2; position: fixed; inset: 0; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; padding: clamp(32px, 7vh, 72px) clamp(24px, 8.6vw, 112px); background: var(--signbg); color: var(--fg) }
+@media (prefers-color-scheme: dark) { :root:not([data-color-mode="light"]) .signin { --signbg: var(--bgColor-default) } }
+:root[data-color-mode="dark"] .signin { --signbg: var(--bgColor-default) }
 .signin[hidden] { display: none }
-.signpane { align-self: center; justify-self: center; width: min(460px, 100%); padding: 48px 32px; display: grid; gap: 16px; justify-items: start }
-.lockup { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 24px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--fg) }
-.lockup svg { width: 32px; height: 32px; fill: currentColor; flex: none }
-.lockup { flex-wrap: wrap; row-gap: 4px }
+.signfield { position: absolute; top: 0; right: 0; bottom: 0; width: 63%; pointer-events: none }
+.signtop, .signpane, .signfoot { position: relative; z-index: 1 }
+.lockup { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 10px; row-gap: 4px; margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -.01em }
+.lockup svg { width: 30px; height: 30px; fill: currentColor; flex: none }
 .lockwith { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap }
 .lockx { color: var(--muted); font-weight: 400 }
-.lockpartner { font-weight: 500 }
-.signpane h1 { margin: 0; font-size: 40px; line-height: 1.15; font-weight: 500; letter-spacing: -.02em; text-wrap: balance }
-.signpane h1 .byline { display: block; margin-top: 10px; font-size: .5em; line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--muted) }
-.signpane .muted { margin: 0; font-size: 16px; line-height: 1.55; max-width: 42ch }
+.signpane { align-self: center; width: min(560px, 100%); display: grid; gap: 20px; justify-items: start }
+.signkicker { display: inline-flex; align-items: center; gap: 8px; margin: 0; font: 13px/1 var(--fontStack-monospace, ui-monospace, SFMono-Regular, Menlo, monospace); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.signcaret { display: inline-block; flex: none; width: 9px; height: 16px; background: var(--fgColor-success, #1a7f37); animation: signcaret 1.1s steps(1) infinite }
+@keyframes signcaret { 50% { opacity: 0 } }
+.signpane h1 { margin: 0; font-size: clamp(36px, 4.4vw, 62px); line-height: 1.12; font-weight: 400; letter-spacing: -.01em; text-wrap: balance }
+.signlede { margin: 0; font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 46ch }
+.signlede strong { color: var(--fg); font-weight: 600 }
 .signpane .row { margin-top: 8px; gap: 8px; flex-wrap: wrap }
-.btn.large { height: 40px; padding: 0 16px; font-size: 15px; gap: 8px }
+.btn.large { height: 44px; padding: 0 20px; font-size: 15px; gap: 10px; border-radius: 8px }
 .btn.large .ic { width: 18px; height: 18px }
-.signfoot { display: flex; align-items: center; gap: 6px; margin: 24px 0 0; font-size: 12px; color: var(--muted) }
+.signfoot { display: flex; align-items: flex-start; gap: 6px; max-width: min(440px, 100%); font-size: 12px; line-height: 1.5; color: var(--muted) }
+.signfoot .ic { margin-top: 1px }
 .signfoot .ic { width: 14px; height: 14px; flex: none }
-.signfield { position: relative; overflow: hidden }
-/* The field feathers into the page instead of meeting it at a hard edge. */
-.signfield .dithercanvas { -webkit-mask-image: linear-gradient(to right, transparent, #000 38%); mask-image: linear-gradient(to right, transparent, #000 38%) }
-.signfield .dithercanvas { position: absolute; inset: 0; width: 100%; height: 100% }
+@media (prefers-reduced-motion: reduce) { .signcaret { animation: none } }
 @media (max-width: 800px) {
-  .signin { grid-template-columns: 1fr; grid-template-rows: 1fr 140px }
-  .signfield .dithercanvas { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 60%); mask-image: linear-gradient(to bottom, transparent, #000 60%) }
-  .signpane h1 { font-size: 32px }
+  .signin { padding: 28px 20px; grid-template-rows: auto 1fr auto }
+  .signfield { top: auto; left: 0; width: auto; height: 140px }
+  .signpane { align-self: start; margin-top: 48px }
+  .signfoot { margin-bottom: 150px; align-items: flex-start }
 }
 .notice { color: var(--danger) }
 
