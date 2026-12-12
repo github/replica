@@ -114,9 +114,6 @@ button, textarea, input, select { font: inherit; color: inherit }
 .top #menu { display: none }
 .title { font-size: 16px; font-weight: 500; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .branch { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font: 12px var(--fontStack-monospace), ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted) }
-.split { display: inline-flex }
-.split .btn { border-radius: 8px 0 0 8px }
-.split .caret-btn { border-radius: 0 8px 8px 0; padding: 0 8px; border-left: 1px solid rgba(255,255,255,.35) }
 
 /* stage: template mode = canvas + centered composer; session mode = Copilot panel | canvas */
 .stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 0 24px 16px; gap: 0 }
@@ -258,7 +255,6 @@ button, textarea, input, select { font: inherit; color: inherit }
   .top { padding: 0 10px }
   .stage { padding: 0 12px 12px }
   .branch { display: none }
-  .split .caret-btn { display: none }
 }
 
 /* Customize */
@@ -822,3 +818,139 @@ button.branch { cursor: pointer } button.branch:hover { background: var(--hover)
 .doclink { font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--fg); text-decoration: none }
 .doclink:hover { background: var(--hover) }
 @media (max-width: 640px) { .docwrap { margin: 12px; padding: 16px } .doctitle { font-size: 22px } }
+
+/* Notifications center: projects on the left, the inbox on a solid panel. */
+.notecenter { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; padding: 0 24px 40px; max-width: 1100px; position: relative; z-index: 1 }
+.noteprojects { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; align-self: start }
+.noteprojects h2 { font-size: 12px; font-weight: 600; margin: 0 0 6px 8px; text-transform: uppercase; letter-spacing: .04em }
+.noteprojects ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px }
+.nproj { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 14px; text-align: left; cursor: pointer }
+.nproj span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.nproj:hover { background: var(--hover) }
+.nproj[aria-current="true"] { background: var(--hover); font-weight: 600 }
+.notepanel { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden }
+.notebar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border) }
+.notebar .grow { flex: 1 }
+.notepanel .notes { list-style: none; margin: 0; padding: 0 }
+.notepanel .note { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--bg) }
+.notepanel .note:last-child { border-bottom: 0 }
+.notepanel .note.unread { background: var(--bgColor-accent-muted, var(--hover)) }
+.notedot { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; flex: none; background: transparent }
+.note.unread .notedot { background: var(--fgColor-accent, #0969da) }
+.notebody { flex: 1; min-width: 0; display: grid; gap: 3px; color: var(--fg); text-decoration: none }
+.notebody:hover strong { text-decoration: underline }
+.notebody small { color: var(--muted); font-size: 13px }
+.notemeta { display: flex; gap: 8px; align-items: center; font-size: 12px; margin-top: 2px }
+.notemeta .chip { padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--fg); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.noteacts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end }
+.notepanel .emptynote { padding: 28px 16px; text-align: center }
+.fwdsheet { display: grid; gap: 8px; width: min(460px, calc(100vw - 32px)) }
+.fwdsheet input, .fwdsheet textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); opacity: 0; padding: 10px 16px; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 14px; z-index: 50; transition: opacity .2s, transform .2s; pointer-events: none }
+.toast.on { opacity: 1; transform: translate(-50%, 0) }
+@media (max-width: 760px) { .notecenter { grid-template-columns: 1fr } .notepanel .note { flex-wrap: wrap } .noteacts { width: 100%; justify-content: flex-start; padding-left: 18px } }
+.notepanel .notes { max-width: none; gap: 0; display: block }
+.notepanel .note { max-width: none; margin: 0 }
+.notecenter > * { min-width: 0 }
+.noteprojects { overflow: hidden }
+.nproj span:first-child { flex: 1; min-width: 0 }
+#notetabs { background: var(--bg); position: relative; z-index: 1 }
+@media (max-width: 760px) { .notecenter { padding: 0 12px 32px } .viewhead { flex-wrap: wrap } }
+.noteprojects ul { grid-template-columns: minmax(0, 1fr) }
+.noteprojects li { min-width: 0 }
+.notebody { grid-template-columns: minmax(0, 1fr) }
+.notemeta { flex-wrap: wrap }
+.notemeta .chip { max-width: 100% }
+#notetabs { flex: none; width: auto }
+#notetabs button { flex: none }
+
+/* Agent access: each client is a button with its icon. */
+#mcptabs { gap: 8px; border-bottom: 0; flex-wrap: wrap }
+.mcptab { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: none }
+.mcptab:hover { background: var(--hover) }
+.mcptab[aria-selected="true"] { border-color: var(--fgColor-accent, #0969da); background: var(--bgColor-accent-muted, var(--hover)); box-shadow: inset 0 0 0 1px var(--fgColor-accent, #0969da) }
+.mcptab::after { display: none }
+.mcpicon { width: 18px; height: 18px; flex: none }
+.mcptab { margin: 0; cursor: pointer }
+
+/* Suggested answers: rounded rectangles (not stadiums) so wrapped text sits well, and a quieter hairline. */
+.sugg { border-radius: 10px; padding: 7px 12px; line-height: 1.4; border-width: 1px; border-color: color-mix(in srgb, var(--border) 85%, transparent) }
+.sugg > span:first-child { flex: 1; min-width: 0 }
+.sugg .recbadge { flex: none; align-self: center }
+.sugg.rec { border-color: color-mix(in srgb, var(--success-fg) 45%, var(--border)) }
+.sugg[aria-pressed="true"] { border-color: color-mix(in srgb, var(--success-fg) 70%, var(--border)) }
+
+/* Project specs: grouped lists on solid panels. */
+#v-docs .viewhead { flex-wrap: wrap; gap: 10px }
+#v-docs .viewhead .grow { flex: 1 }
+#spectabs { background: var(--bg); position: relative; z-index: 1; flex: none }
+#spectabs button { flex: none }
+.doclist { list-style: none; display: grid; gap: 16px; position: relative; z-index: 1 }
+.specgroup { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden }
+.specgrouphead { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 10px 14px; font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--border) }
+.speclist { list-style: none; margin: 0; padding: 0 }
+.speclist .docrow { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; margin: 0; flex-wrap: wrap }
+.speclist .docrow:last-child { border-bottom: 0 }
+.speclist .docname { flex: 1 1 260px; min-width: 0 }
+.docprojlabel { display: inline-flex; align-items: center; gap: 6px; font-size: 13px }
+.docprojlabel input { width: 170px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit }
+@media (max-width: 760px) { .docprojlabel input { width: 120px } }
+#v-docs .docintro { background: var(--bg); position: relative; z-index: 1; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; margin-top: 0 }
+
+/* Import a document: specs to pick from, then a local file. */
+.importsheet { width: min(520px, calc(100vw - 32px)) }
+.importhead { font-size: 14px; margin: 10px 0 0 }
+.importlist { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 6px; max-height: 260px; overflow: auto }
+.importspec { width: 100%; display: grid; gap: 2px; text-align: left; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; cursor: pointer }
+.importspec:hover { background: var(--hover) }
+.importspec:disabled { opacity: .6; cursor: default }
+.via.by { display: block; margin-top: 6px }
+
+/* Glass: modals, sheets and menus get a translucent, blurred surface with a hairline highlight (Apple-style).
+   The tint stays mostly opaque so text keeps its contrast; reduced transparency and old browsers get solid panels. */
+:root { --glass: color-mix(in srgb, var(--bg) 76%, transparent); --glass-edge: rgba(255,255,255,.55); --glass-shine: inset 0 1px 0 rgba(255,255,255,.7); --glass-shadow: 0 24px 64px rgba(15,23,42,.18), 0 2px 8px rgba(15,23,42,.08) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glass: color-mix(in srgb, var(--bg) 72%, transparent); --glass-edge: rgba(255,255,255,.12); --glass-shine: inset 0 1px 0 rgba(255,255,255,.08); --glass-shadow: 0 24px 64px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.35) } }
+:root[data-theme="dark"] { --glass: color-mix(in srgb, var(--bg) 72%, transparent); --glass-edge: rgba(255,255,255,.12); --glass-shine: inset 0 1px 0 rgba(255,255,255,.08); --glass-shadow: 0 24px 64px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.35) }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sheet, dialog.sheet, .pop {
+    background: var(--glass); border-color: var(--glass-edge); box-shadow: var(--glass-shine), var(--glass-shadow);
+    -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%)
+  }
+  .scrim { background: rgba(1,4,9,.28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px) }
+  dialog.sheet::backdrop { background: rgba(1,4,9,.28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px) }
+  .sheet input, .sheet textarea, .sheet select, .sheet .btn:not(.primary):not(.danger), .sheet .importspec, .pop input { background: var(--bg) }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sheet, dialog.sheet, .pop { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none }
+  .scrim, dialog.sheet::backdrop { background: rgba(1,4,9,.45); -webkit-backdrop-filter: none; backdrop-filter: none }
+}
+/* Welcome: four action cards; two per row on mid-width screens. */
+.rw-cards { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+@media (max-width: 640px) { .rw-cards { grid-template-columns: 1fr } }
+/* Dialogs size to their content: rows pack at the top instead of sharing out extra height. */
+dialog.sheet, .fwdsheet { height: fit-content; max-height: calc(100dvh - 32px); align-content: start; grid-auto-rows: min-content; margin: auto }
+.fwdsheet .actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px }
+.fwdsheet .actions .btn { height: auto; min-height: 32px; align-self: center }
+.fwdsheet .fblabel { margin-top: 6px }
+.fwdsheet > p { margin: 0 }
+
+.status .dotoff { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none }
+.localsetup .status .btn { white-space: nowrap; flex: none }
+.localsetup > p { margin: 8px 0 0 }
+.localsteps { margin: 12px 0 0; padding-left: 20px; display: grid; gap: 10px }
+.localtok { display: flex; gap: 8px; align-items: center; margin: 6px 0 }
+.localtok input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: 12px ui-monospace, monospace }
+/* Spec sections: rename and remove (removed ones can be restored). */
+.docsechead .secactions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end }
+.docsechead .secname { font: 600 20px/1.3 inherit; font-family: inherit; flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--accent, #0969da); border-radius: 6px; background: var(--bg); color: var(--fg) }
+.secremoved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px }
+/* Prototypes: project groups, each card with its own actions under it. */
+.protogroups { display: grid; gap: 24px }
+.protogroup { display: grid; gap: 10px }
+.protocard { display: grid; gap: 8px; align-content: start; min-width: 0 }
+.protocard > .card { height: 100% }
+.protoactions { display: flex; flex-wrap: wrap; gap: 6px; opacity: .85 }
+.protocard:hover .protoactions, .protocard:focus-within .protoactions { opacity: 1 }
+#v-prototypes .viewhead { flex-wrap: wrap; gap: 12px }
+.protogroups { padding: 0 24px 32px; max-width: 1100px }
+@media (max-width: 640px) { .protogroups { padding: 0 12px 24px } }

@@ -2,6 +2,7 @@ import { Container, getContainer } from "@cloudflare/containers"
 
 interface Env {
   COPILOT_SEAT: DurableObjectNamespace<CopilotSeat>
+  BROWSER?: Fetcher
   ASSETS: Fetcher
   GITHUB_CLIENT_ID: string
   GITHUB_CLIENT_SECRET: string
@@ -111,7 +112,8 @@ const FEEDBACK_KEPT_PER_LOGIN = 20
 const FEEDBACK_KEPT_TOTAL = 1000
 interface FeedbackNote { login: string; kind: string; text: string; page: string | null; at: number }
 import { handleMcp } from "./mcp"
-import { openPullRequest, type PrFile } from "./github-app"
+import puppeteer from "@cloudflare/puppeteer"
+import { appCanPush, appReposFor, openPullRequest, type AppConfig, type PrFile } from "./github-app"
 import "../public/prd-template.js"
 const PRD = (globalThis as unknown as { REPLICA_PRD: { key: string; title: string; hint: string }[] }).REPLICA_PRD
 
@@ -210,7 +212,25 @@ export default {
       if (!allowed(env, owner)) return unauthorized()
       const via = await seat(env, owner).checkAgentToken(await sha256Hex(m[1]))
       if (!via) return unauthorized()
-      return handleMcp(request, seat(env, owner) as unknown as Parameters<typeof handleMcp>[1], via, url.origin)
+      return handleMcp(request, seat(env, owner) as unknown as Parameters<typeof handleMcp>[1], via, url.origin, env.BROWSER ? (u, w) => renderPng(env, u, w) : undefined)
+    }
+
+    // Local agent connector: the person's own machine asks for Copilot work and posts results, with the same tokens as MCP.
+    if (path === "/local/poll" || path === "/local/result") {
+      if (request.method !== "POST") return json(405, { error: "method" })
+      if (request.headers.get("origin")) return json(403, { error: "bad-origin" })
+      const m = /^Bearer (rlc_([A-Za-z0-9-]{1,39})_[0-9a-f]{64})$/.exec(request.headers.get("authorization") ?? "")
+      if (!m || !allowed(env, m[2])) return json(401, { error: "bad-token" })
+      const owner = seat(env, m[2])
+      const hash = await sha256Hex(m[1])
+      const via = await owner.checkAgentToken(hash, "local")
+      if (!via) return json(401, { error: "bad-token" })
+      if (path === "/local/poll") { const job = await owner.localPoll(via, hash); return job ? json(200, job) : new Response(null, { status: 204 }) }
+      const text = await request.text()
+      if (text.length > 1_100_000) return json(413, { error: "too-large" })
+      let body: { id?: unknown; status?: unknown; contentType?: unknown; body?: unknown } = {}
+      try { body = JSON.parse(text) } catch { return json(400, { error: "bad-json" }) }
+      return json(200, { accepted: typeof body.id === "string" && (await owner.localResult(body.id, body, via)) })
     }
 
     if (path.startsWith("/api/")) {
@@ -218,6 +238,14 @@ export default {
       if (!login) return json(401, { error: "signed-out" })
       if (path === "/api/me") return json(200, { login, devLogin: env.DEV_LOGIN === "true" && local })
       if (request.method === "GET" && path === "/api/sessions") return json(200, { sessions: await seat(env, login).listSessions() })
+      const meta = /^\/api\/sessions\/([\w-]{8,64})\/(meta|delete)$/.exec(path)
+      if (meta) {
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const input = ((await request.json().catch(() => null)) ?? {}) as { project?: unknown; archived?: unknown }
+        const done = meta[2] === "delete" ? await seat(env, login).deleteSession(meta[1]) : await seat(env, login).updateSessionMeta(meta[1], input)
+        return done ? json(200, { ok: true }) : json(404, { error: "not-found" })
+      }
       const one = /^\/api\/sessions\/([\w-]{8,64})$/.exec(path)
       if (request.method === "GET" && one) {
         const session = await seat(env, login).getSession(one[1])
@@ -231,9 +259,40 @@ export default {
       if (request.method === "GET" && path === "/api/copilot-check") return json(200, await seat(env, login).checkCopilot())
       // The repository picker: names only, through the person's own sign-in (no repository scope, so public repositories).
       if (request.method === "GET" && path === "/api/repo-info") return json(200, await seat(env, login).repoInfo(url.searchParams.get("repo") ?? ""))
+      // Notifications: an inbox per person, grouped by project; read, archive, forward to someone who uses Replica.
+      if (path === "/api/notes" && request.method === "GET") return json(200, await seat(env, login).listNotes())
+      if ((path === "/api/notes/update" || path === "/api/notes/forward") && request.method === "POST") {
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => ({}))) as { ids?: unknown; read?: unknown; archived?: unknown; delete?: unknown; id?: unknown; to?: unknown; message?: unknown }
+        if (path === "/api/notes/update") {
+          const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string").slice(0, 200) : []
+          return json(200, await seat(env, login).updateNotes(ids, typeof body.read === "boolean" ? body.read : undefined, typeof body.archived === "boolean" ? body.archived : undefined, (body as { delete?: unknown }).delete === true))
+        }
+        const target = await forwardTarget(env, login, body.to)
+        if ("error" in target) return json(target.status, { error: target.error })
+        const to = target.login
+        const message = typeof body.message === "string" ? body.message.trim().slice(0, 500) : ""
+        const prepared = (await seat(env, login).prepareForward(typeof body.id === "string" ? body.id : "", `${url.origin}${base}`)) as unknown as { title: string; text: string; href: string | null; preview?: unknown; doc?: ForwardDoc } | { error: string }
+        if ("error" in prepared) return json(prepared.error === "rate" ? 429 : 404, prepared)
+        const out = prepared
+        // Delivered as a pending item the recipient opens or saves themselves; their own limits and blocks apply.
+        const delivered = await seat(env, to).receiveForward(login, { title: out.title, text: message || out.text, href: out.href, preview: out.preview ?? null, doc: out.doc ?? null })
+        if (delivered !== "ok") return json(delivered === "blocked" ? 404 : 429, { error: delivered === "blocked" ? "not-a-member" : "recipient-full" })
+        return json(200, { forwarded: true, to })
+      }
+      const fwd = /^\/api\/forwards\/([\w-]{8,40})(?:\/(save|block))?$/.exec(path)
+      if (fwd) {
+        if (request.method === "GET" && !fwd[2]) { const item = await seat(env, login).getForward(fwd[1]); return item ? json(200, item) : json(404, { error: "not-found" }) }
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        if (fwd[2] === "save") { const r = await seat(env, login).saveForwardDoc(fwd[1]); return "error" in r ? json(r.error === "full" ? 409 : 404, r) : json(200, r) }
+        if (fwd[2] === "block") return json(200, await seat(env, login).blockForwardSender(fwd[1]))
+        return json(400, { error: "action" })
+      }
+
       // Documents: PRDs and uploaded documents, saved with the person's projects. Copilot can draft sections.
       if (path === "/api/docs" && request.method === "GET") return json(200, { docs: await seat(env, login).listDocs() })
-      const docPath = /^\/api\/docs\/([\w-]{8,64})(?:\/(delete|draft))?$/.exec(path)
+      const docPath = /^\/api\/docs\/([\w-]{8,64})(?:\/(delete|draft|review))?$/.exec(path)
       if (docPath || (path === "/api/docs" && request.method === "POST")) {
         if (request.method === "GET" && docPath && !docPath[2]) { const d = await seat(env, login).getDoc(docPath[1]); return d ? json(200, d) : json(404, { error: "not-found" }) }
         if (request.method !== "POST") return json(405, { error: "method" })
@@ -241,6 +300,17 @@ export default {
         const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
         if (!docPath) { const d = await seat(env, login).saveDoc(body); return d ? json(200, d) : json(400, { error: "bad-doc" }) }
         if (docPath[2] === "delete") return json(200, { deleted: await seat(env, login).deleteDoc(docPath[1]) })
+        if (docPath[2] === "review") {
+          const to = await forwardTarget(env, login, body.to)
+          if ("error" in to) return json(to.status, { error: to.error })
+          const out = (await seat(env, login).specForReview(docPath[1], to.login)) as unknown as { doc: ForwardDoc; title: string } | { error: string }
+          if ("error" in out) return json(out.error === "rate" ? 429 : 404, out)
+          const message = typeof body.message === "string" ? body.message.trim().slice(0, 500) : ""
+          const delivered = await seat(env, to.login).receiveForward(login, { title: `Review: ${out.title}`, text: message || `@${login} asked you to review this spec.`, href: null, preview: null, doc: out.doc })
+          if (delivered !== "ok") return json(delivered === "blocked" ? 404 : 429, { error: delivered === "blocked" ? "not-a-member" : "recipient-full" })
+          await seat(env, login).markReviewSent(docPath[1], to.login)
+          return json(200, { forwarded: true, to: to.login })
+        }
         if (docPath[2] === "draft") return seat(env, login).draftDoc(docPath[1], typeof body.only === "string" ? body.only : null, Array.isArray(body.lenses) ? body.lenses.filter((l): l is string => typeof l === "string") : ["Product"])
         const d = await seat(env, login).saveDoc({ ...body, id: docPath[1] }); return d ? json(200, d) : json(400, { error: "bad-doc" })
       }
@@ -252,9 +322,18 @@ export default {
         if (!env.GITHUB_APP_ID || !env.GITHUB_APP_SLUG || !env.GITHUB_APP_PRIVATE_KEY) return json(501, { error: "not-enabled" })
         const input = (await request.json().catch(() => ({}))) as { sessionId?: string; repo?: string }
         const repo = String(input.repo ?? ""), sessionId = String(input.sessionId ?? "")
+        if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return json(404, { error: "no-repo" })
         const access = await seat(env, login).repoInfo(repo)
-        if (!access.exists) return json(404, { error: "no-repo" })
-        if (!access.push) return json(403, { error: "no-push" })
+        if (access.error === "signed-out") return json(401, { error: "signed-out" })
+        if (access.error && access.error !== "not-found") return json(502, { error: "github" })
+        if (!access.exists || !access.push) {
+          // Sign-in has no repository access, so private repositories are checked through the app instead,
+          // and only while the person is signed in right now. Without push, the answer doesn't reveal whether
+          // a private repository exists.
+          const id = (await seat(env, login).signedInNow()) ? await seat(env, login).ownerId() : null
+          const viaApp = id === null ? null : await appCanPush(appConfig(env)!, repo, login, id).catch(() => null)
+          if (!viaApp?.push) return access.exists ? json(403, { error: "no-push" }) : json(404, { error: "no-repo" })
+        }
         const session = /^[\w-]{8,64}$/.test(sessionId) ? await seat(env, login).getSession(sessionId) : null
         const screen = (session as { screen?: unknown } | null)?.screen
         if (!session || !screen) return json(400, { error: "not-built" })
@@ -263,13 +342,34 @@ export default {
         const docId = (session as { docId?: string }).docId
         const doc = docId ? await seat(env, login).getDoc(docId) : null
         const pr = prContent(session, screen, login, `${url.origin}${base}`, doc)
-        const result = await openPullRequest({ appId: env.GITHUB_APP_ID, slug: env.GITHUB_APP_SLUG, privateKey: env.GITHUB_APP_PRIVATE_KEY }, repo, pr.branch, pr.title, pr.body, pr.files, pr.message)
+        const result = await openPullRequest(appConfig(env)!, repo, pr.branch, pr.title, pr.body, pr.files, pr.message)
         if (!result.ok) { console.log("create-pr:", result.error, result.detail ?? ""); return json(result.error === "not-installed" ? 409 : 502, result) }
         await seat(env, login).setSessionPr(sessionId, { repo, url: result.url, number: result.number })
+        if (!result.reused) await seat(env, login).addNote({ kind: "pr", title: `Pull request #${result.number} opened`, text: `In ${repo}. Review and merge it on GitHub.`, href: result.url, project: { id: sessionId, title: session.title } })
         return json(200, { repo, url: result.url, number: result.number, reused: result.reused })
       }
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
-      if (request.method === "GET" && path === "/api/repos") return json(200, await seat(env, login).listRepos(url.searchParams.get("q") ?? ""))
+      if (path === "/api/local-status" && request.method === "GET") return json(200, await seat(env, login).localStatus())
+      if (path === "/api/agent-mode") {
+        if (request.method === "GET") return json(200, { mode: await seat(env, login).getAgentMode() })
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => ({}))) as { mode?: unknown }
+        return json(200, await seat(env, login).setAgentMode(body.mode))
+      }
+      if (request.method === "GET" && path === "/api/repos") {
+        const q = url.searchParams.get("q") ?? ""
+        const listed = await seat(env, login).listRepos(q)
+        // Private repositories come from the Create PR app: the ones it's installed on where this person can push.
+        const cfg = appConfig(env)
+        if (!cfg || listed.error || !(await seat(env, login).signedInNow())) return json(200, listed)
+        const id = await seat(env, login).ownerId()
+        if (id === null) return json(200, listed)
+        const viaApp = await cachedAppRepos(cfg, login, id).catch(() => [])
+        const needle = q.trim().toLowerCase()
+        const extra = viaApp.filter((r) => !needle || r.name.toLowerCase().includes(needle)).filter((r) => !listed.repos.some((x) => x.name.toLowerCase() === r.name.toLowerCase()))
+        return json(200, { ...listed, repos: [...extra, ...listed.repos] })
+      }
       // Lens files: how Copilot reads a brief through each lens. Only the ticked lenses' files go into a brief.
       if (path === "/api/lenses") {
         if (request.method === "GET") return json(200, await seat(env, login).getLenses())
@@ -286,13 +386,14 @@ export default {
         if (request.method === "GET" && path === "/api/agent-tokens") return json(200, { tokens: await seat(env, login).listAgentTokens(), url: `${url.origin}${base}/mcp` })
         if (request.method !== "POST") return json(405, { error: "method" })
         if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
-        const input = (await request.json().catch(() => null)) as { name?: unknown; id?: unknown } | null
+        const input = (await request.json().catch(() => null)) as { name?: unknown; id?: unknown; purpose?: unknown } | null
         if (path === "/api/agent-tokens/revoke") return json(200, { revoked: typeof input?.id === "string" && (await seat(env, login).revokeAgentToken(input.id)) })
         const name = typeof input?.name === "string" ? input.name.replace(/[^\w .()-]/g, "").trim().slice(0, 40) : ""
         if (!name) return json(400, { error: "bad-name" })
         const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("")
-        const token = `rpk_${login}_${secret}`
-        const record = await seat(env, login).createAgentToken(name, await sha256Hex(token))
+        const purpose: TokenPurpose = input?.purpose === "local" ? "local" : "mcp"
+        const token = `${purpose === "local" ? "rlc" : "rpk"}_${login}_${secret}`
+        const record = await seat(env, login).createAgentToken(name, await sha256Hex(token), purpose)
         return record ? json(200, { token, record }) : json(409, { error: "too-many" })
       }
       if (path === "/api/customize") {
@@ -381,7 +482,7 @@ export class CopilotSeat extends Container<Env> {
   // earlier hold do not, so an unused seat can't be locked by being touched.
   async hasUserData() {
     const keys = [...(await this.ctx.storage.list()).keys()]
-    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs"].includes(k))
+    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs", "notes"].includes(k))
   }
 
   // ---- Owner-only maintenance (reached only through /admin with ADMIN_TOKEN) ----
@@ -420,12 +521,94 @@ export class CopilotSeat extends Container<Env> {
     const audit = await this.adminAudit()
     const confirmed = audit.githubId ?? audit.tokenCheck.id ?? null
     if (confirmed !== githubId) return { adopted: false, reason: confirmed === null ? "unverified" : "different-account" }
+    this.localCancel()
     await this.ctx.storage.delete(["token", "signed-in-until", "agent-tokens", "held-signin"])
     await this.stop().catch(() => {})
     await this.ctx.storage.put("github-id", githubId)
     return { adopted: true }
   }
 
+  // Signed in right now: a stored GitHub token and an unexpired sign-in window (logout clears both).
+  async signedInNow(): Promise<boolean> {
+    const until = await this.ctx.storage.get<number>("signed-in-until")
+    return Boolean(await this.ctx.storage.get("token")) && typeof until === "number" && until > Date.now()
+  }
+  // ---- Local agent connector ----
+  // With the Local agent chosen, each Copilot step goes to the person's own connector (replica-local), which runs the
+  // same Copilot runtime on their machine, signed in as them. The connector only makes outgoing requests: it asks for
+  // work (long poll) and posts results back. Nothing falls back to the cloud silently.
+  private localJobs: LocalJob[] = []
+  private localWaiters = new Map<string, (r: LocalResult) => void>()
+  private localHolder = new Map<string, string>() // job id → the connector token that took it
+  private localWake: (() => void) | null = null
+  private localSeen = 0
+  private localVia = ""
+  private localOnline() { return Date.now() - this.localSeen < 45_000 }
+  async copilotFetch(req: Request, port = 8080): Promise<Response> {
+    if ((await this.getAgentMode()) !== "local") return this.containerFetch(req, port)
+    if (!this.localOnline()) return json(503, { error: "local-offline" })
+    const id = crypto.randomUUID()
+    const job: LocalJob = { id, path: new URL(req.url).pathname, method: req.method, body: req.method === "POST" ? await req.text() : "" }
+    const result = new Promise<LocalResult>((resolve) => {
+      this.localWaiters.set(id, resolve)
+      setTimeout(() => { if (this.localWaiters.delete(id)) this.localHolder.delete(id), this.localJobs = this.localJobs.filter((j) => j.id !== id), resolve({ status: 504, contentType: "application/json", body: JSON.stringify({ error: "local-timeout" }) }) }, 180_000)
+    })
+    this.localJobs.push(job)
+    this.localWake?.()
+    const r = await result
+    return new Response(r.body, { status: r.status, headers: { "content-type": r.contentType } })
+  }
+  async localPoll(via: string, hash: string): Promise<LocalJob | null> {
+    this.localSeen = Date.now(); this.localVia = via
+    if (!this.localJobs.length) {
+      await new Promise<void>((resolve) => { this.localWake = resolve; setTimeout(resolve, 25_000) })
+      this.localWake = null
+    }
+    // Check again after the wait: the token may have been revoked, or the person may have switched back to Cloud.
+    if (!(await this.checkAgentToken(hash, "local")) || (await this.getAgentMode()) !== "local") { this.localSeen = 0; return null }
+    this.localSeen = Date.now()
+    if (!this.localJobs.length) return null
+    const job = this.localJobs.shift()
+    if (!job) return null
+    this.localHolder.set(job.id, via)
+    return job
+  }
+  async localResult(id: string, raw: { status?: unknown; contentType?: unknown; body?: unknown }, via: string) {
+    const resolve = this.localWaiters.get(id)
+    if (!resolve || this.localHolder.get(id) !== via) return false // only the connector that took the job can answer it
+    this.localWaiters.delete(id); this.localHolder.delete(id)
+    const status = typeof raw.status === "number" && raw.status >= 200 && raw.status < 600 ? raw.status : 502
+    const contentType = raw.contentType === "text/event-stream" ? "text/event-stream" : "application/json"
+    resolve({ status, contentType, body: typeof raw.body === "string" ? raw.body.slice(0, 1_000_000) : "" })
+    return true
+  }
+  // Stop all connector work: queued jobs fail with local-offline, and the connector shows as not running.
+  private localCancel() {
+    for (const resolve of this.localWaiters.values()) resolve({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "local-offline" }) })
+    this.localWaiters.clear(); this.localHolder.clear(); this.localJobs = []; this.localSeen = 0; this.localWake?.()
+  }
+  async localStatus() {
+    return { online: this.localOnline(), via: this.localOnline() ? this.localVia : null, lastSeen: this.localSeen || null, mode: await this.getAgentMode() }
+  }
+  // Where Copilot works for this person (chosen in the app): MCP calls follow the same choice.
+  async getAgentMode(): Promise<"cloud" | "local"> {
+    return (await this.ctx.storage.get<string>("agent-mode")) === "local" ? "local" : "cloud"
+  }
+  async setAgentMode(mode: unknown) {
+    const value = mode === "local" ? "local" : "cloud"
+    await this.ctx.storage.put("agent-mode", value)
+    if (value !== "local") this.localCancel()
+    return { mode: value }
+  }
+  // show_screen renders: 30 an hour per person, separate from Copilot asks.
+  async takeRender(): Promise<boolean> {
+    const hour = Math.floor(Date.now() / 3_600_000)
+    const used = (await this.ctx.storage.get<{ hour: number; n: number }>("renders")) ?? { hour, n: 0 }
+    const n = used.hour === hour ? used.n : 0
+    if (n >= 30) return false
+    await this.ctx.storage.put("renders", { hour, n: n + 1 })
+    return true
+  }
   async ownerId(): Promise<number | null> {
     return (await this.ctx.storage.get<number>("github-id")) ?? null
   }
@@ -458,8 +641,139 @@ export class CopilotSeat extends Container<Env> {
     return (await this.ctx.storage.get<SessionSummary[]>("sessions")) ?? []
   }
 
+  // Prototypes: grouped into projects, archived, or deleted (the conversation and its screen; a pull request stays on GitHub).
+  async updateSessionMeta(id: string, input: { project?: unknown; archived?: unknown }) {
+    const index = await this.listSessions()
+    const hit = index.find((s) => s.id === id)
+    if (!hit) return false
+    if (typeof input.project === "string") hit.project = input.project.replace(/\s+/g, " ").trim().slice(0, 60)
+    if (typeof input.archived === "boolean") hit.archived = input.archived
+    await this.ctx.storage.put("sessions", index)
+    return true
+  }
+  async deleteSession(id: string) {
+    const index = await this.listSessions()
+    if (!index.some((s) => s.id === id)) return false
+    await this.ctx.storage.put("sessions", index.filter((s) => s.id !== id))
+    await this.ctx.storage.delete(`session:${id}`)
+    return true
+  }
   async getSession(id: string): Promise<Session | null> {
     return (await this.ctx.storage.get<Session>(`session:${id}`)) ?? null
+  }
+
+  // ---- Notifications ----
+  // Best-effort: a notification can never break the build, draft, pull request or message that caused it.
+  async addNote(input: { kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; from?: string; forwardId?: string }) {
+    try {
+      const notes = await this.notes()
+      const href = input.href && input.href.length <= 500 ? input.href : null
+      notes.unshift({ ...input, id: crypto.randomUUID().slice(0, 12), at: Date.now(), read: false, archived: false, title: input.title.slice(0, 140), text: input.text.slice(0, 600), href,
+        project: input.project ? { id: input.project.id.slice(0, 64), title: input.project.title.slice(0, 140) } : null })
+      const evicted = notes.slice(NOTE_LIMIT)
+      await this.ctx.storage.put("notes", notes.slice(0, NOTE_LIMIT))
+      const gone = evicted.map((n) => n.forwardId).filter((x): x is string => Boolean(x)).map((id) => `fwd:${id}`)
+      if (gone.length) await this.ctx.storage.delete(gone)
+    } catch (error) { console.log("note: not saved", (error as Error)?.name ?? "error") }
+  }
+  private async notes(): Promise<Note[]> {
+    const stored = await this.ctx.storage.get<Note[]>("notes")
+    if (stored) return stored
+    // First visit: earlier builds become notes, so the inbox doesn't start empty for people who already built things.
+    const seeded: Note[] = []
+    for (const summary of (await this.listSessions()).slice(0, 30)) {
+      const session = await this.getSession(summary.id)
+      if ((session as { screen?: unknown } | null)?.screen) seeded.push({ id: crypto.randomUUID().slice(0, 12), kind: "build", title: "Build ready", text: `copilot/${summary.id.slice(0, 8)} is ready to review and share.`, href: `#/s/${summary.id}`, project: { id: summary.id, title: summary.title }, at: summary.updatedAt, read: true, archived: false })
+    }
+    await this.ctx.storage.put("notes", seeded)
+    return seeded
+  }
+  async listNotes() {
+    const notes = await this.notes()
+    const projects = new Map<string, { id: string; title: string; count: number; unread: number }>()
+    for (const n of notes) {
+      if (!n.project || n.archived) continue
+      const p = projects.get(n.project.id) ?? { id: n.project.id, title: n.project.title, count: 0, unread: 0 }
+      p.count++; if (!n.read) p.unread++
+      projects.set(n.project.id, p)
+    }
+    return { notes, projects: [...projects.values()], unread: notes.filter((n) => !n.read && !n.archived).length }
+  }
+  async updateNotes(ids: string[], read?: boolean, archived?: boolean, remove = false) {
+    let notes = await this.notes()
+    const set = new Set(ids)
+    if (remove) {
+      // Only archived notes can be deleted; a deleted forward takes its pending item with it.
+      const dropping = notes.filter((n) => set.has(n.id) && n.archived)
+      notes = notes.filter((n) => !dropping.includes(n))
+      const fwds = dropping.map((n) => n.forwardId).filter((x): x is string => Boolean(x)).map((id) => `fwd:${id}`)
+      if (fwds.length) await this.ctx.storage.delete(fwds)
+    } else for (const n of notes) if (set.has(n.id)) { if (read !== undefined) n.read = read; if (archived !== undefined) { n.archived = archived; if (archived) n.read = true } }
+    await this.ctx.storage.put("notes", notes)
+    return this.listNotes()
+  }
+  // Forwards arrive as pending items, under the recipient's own limits: 50 waiting, 10 a day from one sender, 60 KB each.
+  async receiveForward(from: string, item: { title: string; text: string; href: string | null; preview: unknown; doc: ForwardDoc | null }): Promise<"ok" | "blocked" | "full"> {
+    const blocked = (await this.ctx.storage.get<string[]>("blocked-senders")) ?? []
+    if (blocked.includes(from.toLowerCase())) return "blocked"
+    const waiting = await this.ctx.storage.list({ prefix: "fwd:" })
+    if (waiting.size >= 50) return "full"
+    const day = Math.floor(Date.now() / 86_400_000)
+    const counts = (await this.ctx.storage.get<{ day: number; by: Record<string, number> }>("forward-counts")) ?? { day, by: {} }
+    const by = counts.day === day ? counts.by : {}
+    if ((by[from.toLowerCase()] ?? 0) >= 10) return "full"
+    const id = crypto.randomUUID().slice(0, 16)
+    const record = { id, from, at: Date.now(), title: item.title.slice(0, 140), preview: item.preview ?? null, doc: item.doc }
+    if (JSON.stringify(record).length > 60_000) return "full"
+    await this.ctx.storage.put(`fwd:${id}`, record)
+    await this.ctx.storage.put("forward-counts", { day, by: { ...by, [from.toLowerCase()]: (by[from.toLowerCase()] ?? 0) + 1 } })
+    await this.addNote({ kind: "forward", title: `@${from} forwarded: ${item.title}`, text: item.text, href: item.href, project: null, from, forwardId: id })
+    return "ok"
+  }
+  async getForward(id: string) {
+    return (await this.ctx.storage.get<{ id: string; from: string; at: number; title: string; preview: unknown; doc: ForwardDoc | null }>(`fwd:${id}`)) ?? null
+  }
+  async saveForwardDoc(id: string): Promise<{ docId: string } | { error: string }> {
+    const item = await this.getForward(id)
+    if (!item?.doc) return { error: "not-found" }
+    const copy = await this.saveDoc({ kind: item.doc.kind, title: `${item.doc.title} (from @${item.from})`.slice(0, 120), sections: item.doc.sections, source: "",
+      names: item.doc.names ?? {}, removed: item.doc.names ? PRD.map((p) => p.key).filter((k) => !(k in item.doc!.names!)) : [] })
+    return copy ? { docId: copy.id } : { error: "full" }
+  }
+  async blockForwardSender(id: string) {
+    const item = await this.getForward(id)
+    if (!item) return { blocked: null }
+    const blocked = (await this.ctx.storage.get<string[]>("blocked-senders")) ?? []
+    if (!blocked.includes(item.from.toLowerCase())) await this.ctx.storage.put("blocked-senders", [...blocked, item.from.toLowerCase()].slice(-200))
+    return { blocked: item.from }
+  }
+  // What a forward carries: a link the recipient can open (a view-only preview or the pull request), or a PRD copy.
+  async prepareForward(id: string, _appBase: string): Promise<{ title: string; text: string; href: string | null; preview?: unknown; doc?: ForwardDoc } | { error: string }> {
+    const note = (await this.notes()).find((n) => n.id === id)
+    if (!note) return { error: "not-found" }
+    const hour = Math.floor(Date.now() / 3_600_000)
+    const used = (await this.ctx.storage.get<{ hour: number; n: number }>("forwards")) ?? { hour, n: 0 }
+    const count = used.hour === hour ? used.n : 0
+    if (count >= 30) return { error: "rate" }
+    await this.ctx.storage.put("forwards", { hour, n: count + 1 })
+    const href: string | null = /^https:\/\/github\.com\//.test(note.href ?? "") ? note.href : null
+    // Only the PRD's title, kind and sections travel: never the source notes, uploaded text or file name.
+    let doc: ForwardDoc | undefined
+    if (note.kind === "prd" && note.project) {
+      const full = await this.getDoc(note.project.id)
+      if (full) doc = { title: full.title, kind: full.kind, sections: full.sections }
+    }
+    let preview: unknown
+    if (!href && note.project && note.kind !== "prd") {
+      const session = await this.getSession(note.project.id)
+      const screen = (session as { screen?: unknown } | null)?.screen
+      if (session && screen) {
+        const planned = [...session.messages].reverse().find((m) => m.plan)?.plan
+        preview = { built: true, title: session.title, items: planned?.willBuild ?? [], branch: `copilot/${session.id.slice(0, 8)}`, screen }
+      }
+    }
+    const title = note.project ? note.project.title : note.title
+    return { title, text: note.text, href, ...(preview ? { preview } : {}), ...(doc ? { doc } : {}) }
   }
 
   async listDocs(): Promise<DocSummary[]> {
@@ -472,7 +786,7 @@ export class CopilotSeat extends Container<Env> {
     doc.updatedAt = Date.now()
     await this.ctx.storage.put(`doc:${doc.id}`, doc)
     const index = (await this.listDocs()).filter((d) => d.id !== doc.id)
-    await this.ctx.storage.put("docs", [{ id: doc.id, title: doc.title, kind: doc.kind, updatedAt: doc.updatedAt, sessionId: doc.sessionId ?? null }, ...index])
+    await this.ctx.storage.put("docs", [{ id: doc.id, title: doc.title, kind: doc.kind, updatedAt: doc.updatedAt, sessionId: doc.sessionId ?? null, project: doc.project ?? "", archived: Boolean(doc.archived), reviews: (doc.reviews ?? []).slice(-5) }, ...index])
   }
   // Create or update. Unknown sections are dropped; everything is length-capped.
   async saveDoc(input: Record<string, unknown>): Promise<Doc | null> {
@@ -486,9 +800,32 @@ export class CopilotSeat extends Container<Env> {
     }
     const source = typeof input.source === "string" ? input.source.slice(0, DOC_SOURCE_MAX) : existing?.source ?? ""
     const doc: Doc = { id, kind: input.kind === "upload" || existing?.kind === "upload" ? "upload" : "prd", title: title || "Untitled PRD", sections, source,
-      fileName: typeof input.fileName === "string" ? input.fileName.slice(0, 120) : existing?.fileName, sessionId: existing?.sessionId, createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now() }
+      fileName: typeof input.fileName === "string" ? input.fileName.slice(0, 120) : existing?.fileName, sessionId: existing?.sessionId,
+      project: typeof input.project === "string" ? input.project.replace(/\s+/g, " ").trim().slice(0, 60) : existing?.project ?? "",
+      archived: typeof input.archived === "boolean" ? input.archived : Boolean(existing?.archived), reviews: existing?.reviews ?? [],
+      names: input.names && typeof input.names === "object" ? cleanNames(input.names as Record<string, unknown>) : existing?.names ?? {},
+      removed: Array.isArray(input.removed) ? PRD.map((p) => p.key).filter((k) => (input.removed as unknown[]).includes(k)) : existing?.removed ?? [],
+      createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now() }
     await this.putDoc(doc)
     return doc
+  }
+  // A spec sent for review: only its title, kind and sections travel (never notes or uploaded text); 30 forwards an hour.
+  async specForReview(id: string, to: string): Promise<{ doc: ForwardDoc; title: string } | { error: string }> {
+    const doc = await this.getDoc(id)
+    if (!doc) return { error: "not-found" }
+    const hour = Math.floor(Date.now() / 3_600_000)
+    const used = (await this.ctx.storage.get<{ hour: number; n: number }>("forwards")) ?? { hour, n: 0 }
+    const count = used.hour === hour ? used.n : 0
+    if (count >= 30) return { error: "rate" }
+    await this.ctx.storage.put("forwards", { hour, n: count + 1 })
+    const shown = docTemplate(doc)
+    return { doc: { title: doc.title, kind: doc.kind, sections: Object.fromEntries(shown.map((p) => [p.key, doc.sections[p.key] ?? ""])), names: Object.fromEntries(shown.map((p) => [p.key, p.title])) }, title: doc.title }
+  }
+  async markReviewSent(id: string, to: string) {
+    const doc = await this.getDoc(id)
+    if (!doc) return
+    doc.reviews = [...(doc.reviews ?? []), { to, at: Date.now() }].slice(-10)
+    await this.putDoc(doc)
   }
   async deleteDoc(id: string) {
     if (!(await this.getDoc(id))) return false
@@ -506,8 +843,8 @@ export class CopilotSeat extends Container<Env> {
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
     await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
     const team = lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(0, 2400)
-    const reply = await this.containerFetch(new Request("https://seat/prd", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: before.title, source: before.source, sections: before.sections, only, template: PRD, team }) }), 8080)
+    const reply = await this.copilotFetch(new Request("https://seat/prd", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: before.title, source: before.source, sections: before.sections, only, template: docTemplate(before), team }) }), 8080)
     if (!reply.ok) return new Response(reply.body, reply)
     const { sections } = (await reply.json()) as { sections: Record<string, string> }
     // Copilot takes a while: merge into the document as it is now, so edits and links made meanwhile survive.
@@ -515,10 +852,11 @@ export class CopilotSeat extends Container<Env> {
     if (!latest) return json(404, { error: "not-found" })
     const doc = latest
     for (const [k, v] of Object.entries(sections ?? {})) {
-      if (!PRD.some((p) => p.key === k) || typeof v !== "string") continue
+      if (!PRD.some((p) => p.key === k) || doc.removed?.includes(k) || typeof v !== "string") continue
       if (only ? k === only : !(doc.sections[k] ?? "").trim()) doc.sections[k] = v.slice(0, DOC_SECTION_MAX)
     }
     await this.putDoc(doc)
+    await this.addNote({ kind: "prd", title: only ? "Copilot rewrote a PRD section" : "Copilot drafted your PRD", text: only ? `"${PRD.find((p) => p.key === only)?.title}" in ${doc.title}.` : `Empty sections of ${doc.title} are filled in. Review and edit them.`, href: `#/docs/${doc.id}`, project: { id: doc.id, title: doc.title } })
     return json(200, doc)
   }
 
@@ -533,8 +871,10 @@ export class CopilotSeat extends Container<Env> {
     session.messages = session.messages.slice(-60)
     session.updatedAt = Date.now()
     await this.ctx.storage.put(`session:${session.id}`, session)
-    const index = (await this.listSessions()).filter((s) => s.id !== session.id)
-    index.unshift({ id: session.id, title: session.title, updatedAt: session.updatedAt })
+    const all = await this.listSessions()
+    const prev = all.find((s) => s.id === session.id)
+    const index = all.filter((s) => s.id !== session.id)
+    index.unshift({ id: session.id, title: session.title, updatedAt: session.updatedAt, project: prev?.project ?? "", archived: Boolean(prev?.archived) })
     for (const dropped of index.splice(30)) await this.ctx.storage.delete(`session:${dropped.id}`)
     await this.ctx.storage.put("sessions", index)
   }
@@ -574,7 +914,7 @@ export class CopilotSeat extends Container<Env> {
     if (!token) return { ok: false, reason: "signed-out" }
     try {
       await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
-      const reply = await this.containerFetch(new Request("https://seat/check"), 8080)
+      const reply = await this.copilotFetch(new Request("https://seat/check"), 8080)
       return reply.ok ? ((await reply.json()) as { ok: boolean; reason?: string; models?: number }) : { ok: false, reason: "unavailable" }
     } catch { return { ok: false, reason: "unavailable" } }
   }
@@ -586,6 +926,7 @@ export class CopilotSeat extends Container<Env> {
     if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return { exists: false, error: "bad-repo" }
     const r = await fetch(`https://api.github.com/repos/${repo}`, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" } })
     if (r.status === 404) return { exists: false, error: "not-found" }
+    if (r.status === 401) return { exists: false, error: "signed-out" }
     if (!r.ok) return { exists: false, error: r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
     const b = (await r.json()) as { html_url?: string; has_issues?: boolean; private?: boolean; permissions?: { admin?: boolean; push?: boolean } }
     return { exists: true, url: b.html_url, hasIssues: b.has_issues !== false, admin: Boolean(b.permissions?.admin), push: Boolean(b.permissions?.push), private: Boolean(b.private) }
@@ -623,7 +964,7 @@ export class CopilotSeat extends Container<Env> {
       ? `https://api.github.com/search/repositories?q=${encodeURIComponent(`${query} in:name`)}&per_page=20`
       : "https://api.github.com/user/repos?per_page=30&sort=pushed"
     const r = await fetch(api, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" } })
-    if (!r.ok) return { repos: [], error: r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
+    if (!r.ok) return { repos: [], error: r.status === 401 ? "signed-out" : r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
     const body = (await r.json()) as unknown
     const items = (query ? (body as { items?: unknown[] }).items : body) ?? []
     const repos = (Array.isArray(items) ? items : []).slice(0, 30).map((x) => x as { full_name?: unknown; description?: unknown })
@@ -635,12 +976,13 @@ export class CopilotSeat extends Container<Env> {
   async listAgentTokens(): Promise<(Omit<AgentToken, "hash"> & { expires: number })[]> {
     return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).map(({ hash: _h, ...t }) => ({ ...t, expires: t.created + AGENT_TOKEN_DAYS * 86_400_000 }))
   }
-  async createAgentToken(name: string, hash: string): Promise<Omit<AgentToken, "hash"> | null> {
-    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
+  async createAgentToken(name: string, hash: string, purpose: TokenPurpose = "mcp"): Promise<Omit<AgentToken, "hash"> | null> {
+    // One connector token at a time: a new one replaces the old.
+    const tokens = ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).filter((t) => purpose !== "local" || t.purpose !== "local")
     if (tokens.length >= 5) return null
     const owner = await this.ctx.storage.get<number>("github-id")
     if (owner === undefined) return null
-    const record: AgentToken = { id: crypto.randomUUID().slice(0, 8), name, hash, created: Date.now(), lastUsed: null, owner }
+    const record: AgentToken = { id: crypto.randomUUID().slice(0, 8), name, hash, created: Date.now(), lastUsed: null, owner, purpose }
     await this.ctx.storage.put("agent-tokens", [...tokens, record])
     const { hash: _h, ...shown } = record
     return shown
@@ -648,12 +990,13 @@ export class CopilotSeat extends Container<Env> {
   async revokeAgentToken(id: string): Promise<boolean> {
     const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
     const left = tokens.filter((t) => t.id !== id)
+    if (tokens.some((t) => t.id === id && t.purpose === "local")) this.localCancel()
     await this.ctx.storage.put("agent-tokens", left)
     return left.length < tokens.length
   }
-  async checkAgentToken(hash: string): Promise<string | null> {
+  async checkAgentToken(hash: string, purpose: TokenPurpose = "mcp"): Promise<string | null> {
     const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
-    const hit = tokens.find((t) => t.hash === hash)
+    const hit = tokens.find((t) => t.hash === hash && (t.purpose ?? "mcp") === purpose)
     // Tokens expire after 90 days, and work only while the owner's sign-in is current (8 hours from signing in), so
     // signing out, or the sign-in running out, stops every agent too.
     if (!hit || Date.now() - hit.created > AGENT_TOKEN_DAYS * 86_400_000) return null
@@ -723,11 +1066,12 @@ export class CopilotSeat extends Container<Env> {
       const planned = [...session.messages].reverse().find((m) => m.plan)
       const plan = planned?.plan ?? null
       const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"])
-      const reply = await this.containerFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
+      const reply = await this.copilotFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
       if (!reply.ok) return new Response(reply.body, reply)
       const screen = (await reply.json()) as Record<string, unknown>
       ;(session as { screen?: unknown }).screen = screen
       await this.saveSession(session)
+      await this.addNote({ kind: "build", title: "Build ready", text: `copilot/${session.id.slice(0, 8)} is ready to review and share.`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       return json(200, { screen })
     }
 
@@ -745,26 +1089,27 @@ export class CopilotSeat extends Container<Env> {
         if (doc) { (session as { docId?: string }).docId = doc.id; doc.sessionId = session.id; await this.putDoc(doc) }
       }
       if (firstMessage || replan) session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
+      if (firstMessage && via) await this.addNote({ kind: "agent", title: `${via} started a prototype`, text: `Through Agent access (MCP): "${shortTitle(message)}".`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       const team = customPrompt(await this.getCustom()).slice(0, 4000)
       const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
       const lensBlock = lensPrompt(await this.getLenses(), lenses)
       const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length - layout.length)) + layout + team + lensBlock
       const started = Date.now()
-      const reply = await this.containerFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
+      const reply = await this.copilotFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
       if (!reply.ok) {
         if (firstMessage || replan) await this.saveSession(session)
         return new Response(reply.body, reply)
       }
       const plan = (await reply.json()) as Plan
       const ms = Date.now() - started
-      session.messages.push({ role: "copilot", text: planText(plan), plan, lenses, ms })
+      session.messages.push({ role: "copilot", text: planText(plan), plan, lenses, ms, ...(via ? { agent: await this.getAgentMode() } : {}) })
       await this.saveSession(session)
       return json(200, { kind: "plan", plan, lenses, ms })
     }
 
     const history = session.messages.map((m) => ({ role: m.role, text: m.text }))
     session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
-    const reply = await this.containerFetch(new Request("https://seat/chat", {
+    const reply = await this.copilotFetch(new Request("https://seat/chat", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ conversationId: sessionId, message, history }),
     }), 8080)
@@ -789,7 +1134,7 @@ export class CopilotSeat extends Container<Env> {
         }
       },
       async flush() {
-        if (answer) session.messages.push({ role: "copilot", text: answer })
+        if (answer) session.messages.push({ role: "copilot", text: answer, ...(via ? { agent: await seat.getAgentMode() } : {}) })
         await seat.saveSession(session)
       },
     })
@@ -799,7 +1144,9 @@ export class CopilotSeat extends Container<Env> {
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
 const AGENT_TOKEN_DAYS = 90
-interface AgentToken { id: string; name: string; hash: string; created: number; lastUsed: number | null; owner?: number }
+interface AgentToken { id: string; name: string; hash: string; created: number; lastUsed: number | null; owner?: number; purpose?: TokenPurpose }
+// "mcp" tokens (rpk_) are for agents over MCP; a "local" token (rlc_) is only for the replica-local connector.
+type TokenPurpose = "mcp" | "local"
 type LensFiles = Record<string, string>
 const LENS_MAX = 1500
 // The lens files a team starts with (product.md, engineering.md, design.md, content.md), editable in Customize.
@@ -880,9 +1227,9 @@ function customPrompt(items: CustomItem[]): string {
   return lines.length ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3900)}` : ""
 }
 
-interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number; via?: string }
+interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number; via?: string; agent?: "cloud" | "local" }
 interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[] }
-interface SessionSummary { id: string; title: string; updatedAt: number }
+interface SessionSummary { id: string; title: string; updatedAt: number; project?: string; archived?: boolean }
 function planText(plan: Plan) {
   return [`I'll build: ${plan.willBuild.join("; ") || "nothing yet"}.`, `I won't touch: ${plan.wontTouch.join("; ") || "nothing ruled out"}.`,
     plan.productPoints.length ? `Open questions: ${plan.productPoints.join(" ")}` : "", plan.scopeClear ? "The scope is clear." : "The scope isn't clear yet."].filter(Boolean).join("\n")
@@ -924,9 +1271,72 @@ function prContent(session: Session, screen: unknown, login: string, appBase: st
 }
 
 const DOC_LIMIT = 50, DOC_SECTION_MAX = 2000, DOC_SOURCE_MAX = 8000
-interface Doc { id: string; kind: "prd" | "upload"; title: string; sections: Record<string, string>; source: string; fileName?: string; sessionId?: string; createdAt: number; updatedAt: number }
-interface DocSummary { id: string; title: string; kind: string; updatedAt: number; sessionId: string | null }
+interface Doc { id: string; kind: "prd" | "upload"; title: string; sections: Record<string, string>; source: string; fileName?: string; sessionId?: string; project?: string; archived?: boolean; reviews?: { to: string; at: number }[]; names?: Record<string, string>; removed?: string[]; createdAt: number; updatedAt: number }
+function cleanNames(raw: Record<string, unknown>) {
+  const names: Record<string, string> = {}
+  for (const p of PRD) { const v = raw[p.key]; if (typeof v === "string" && v.replace(/\s+/g, " ").trim()) names[p.key] = v.replace(/\s+/g, " ").trim().slice(0, 60) }
+  return names
+}
+interface DocSummary { id: string; title: string; kind: string; updatedAt: number; sessionId: string | null; project: string; archived: boolean; reviews: { to: string; at: number }[] }
+// A spec's own sections: the template's, minus any the person removed, under their own names.
+function docTemplate(doc: Pick<Doc, "names" | "removed">) {
+  return PRD.filter((p) => !doc.removed?.includes(p.key)).map((p) => ({ ...p, title: doc.names?.[p.key] || p.title }))
+}
 function docMarkdown(doc: Doc) {
-  const parts = PRD.filter((p) => (doc.sections[p.key] ?? "").trim()).map((p) => `## ${p.title}\n\n${doc.sections[p.key].trim()}`)
+  const parts = docTemplate(doc).filter((p) => (doc.sections[p.key] ?? "").trim()).map((p) => `## ${p.title}\n\n${doc.sections[p.key].trim()}`)
   return `# ${doc.title}\n\n${parts.join("\n\n") || "_No sections written yet._"}\n`
 }
+
+const NOTE_LIMIT = 200
+type NoteKind = "build" | "pr" | "prd" | "agent" | "forward"
+interface Note { id: string; kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; at: number; read: boolean; archived: boolean; from?: string; forwardId?: string }
+interface ForwardDoc { title: string; kind: "prd" | "upload"; sections: Record<string, string>; names?: Record<string, string> }
+
+function appConfig(env: Env): AppConfig | null {
+  return env.GITHUB_APP_ID && env.GITHUB_APP_SLUG && env.GITHUB_APP_PRIVATE_KEY ? { appId: env.GITHUB_APP_ID, slug: env.GITHUB_APP_SLUG, privateKey: env.GITHUB_APP_PRIVATE_KEY } : null
+}
+// Per-isolate cache so opening the repository menu doesn't call GitHub for every installation each time.
+// One lookup in flight per person; results last 5 minutes, failures 1 minute.
+type AppRepos = { name: string; description: string }[]
+const appRepoCache = new Map<string, { at: number; ttl: number; repos: Promise<AppRepos> }>()
+function cachedAppRepos(cfg: AppConfig, login: string, id: number): Promise<AppRepos> {
+  const key = `${id}`, hit = appRepoCache.get(key)
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.repos
+  const entry = { at: Date.now(), ttl: 300_000, repos: appReposFor(cfg, login, id).catch(() => { entry.ttl = 60_000; return [] as AppRepos }) }
+  appRepoCache.set(key, entry)
+  if (appRepoCache.size > 500) appRepoCache.delete(appRepoCache.keys().next().value!)
+  return entry.repos
+}
+
+// Who a forward can go to: a GitHub username of someone who uses Replica (on the invite list, signed in at least once), not yourself.
+async function forwardTarget(env: Env, login: string, raw: unknown): Promise<{ login: string } | { error: string; status: number }> {
+  const to = typeof raw === "string" ? raw.trim().replace(/^@/, "") : ""
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(to)) return { error: "bad-login", status: 400 }
+  if (to.toLowerCase() === login.toLowerCase()) return { error: "self", status: 400 }
+  if (!allowed(env, to) || (await seat(env, to).ownerId()) === null) return { error: "not-a-member", status: 404 }
+  return { login: to }
+}
+
+// Screenshot our own view-only preview page with Browser Rendering. Only this origin's /copilot/preview/ is ever
+// opened; the result is cached for 10 minutes by a hash of the link and width.
+async function renderPng(env: Env, pageUrl: string, width: number): Promise<Uint8Array | null> {
+  const u = new URL(pageUrl)
+  if (!u.pathname.startsWith("/copilot/preview/")) return null
+  const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${width}|${pageUrl}`)))].map((b) => b.toString(16).padStart(2, "0")).join("")
+  const key = new Request(`https://render.cache/${digest}`)
+  const cache = (caches as unknown as { default: Cache }).default
+  const hit = await cache.match(key)
+  if (hit) return new Uint8Array(await hit.arrayBuffer())
+  const browser = await puppeteer.launch(env.BROWSER as unknown as Parameters<typeof puppeteer.launch>[0])
+  try {
+    const page = await browser.newPage()
+    await page.setViewport({ width, height: width < 600 ? 844 : 900, deviceScaleFactor: 1 })
+    await page.goto(pageUrl, { waitUntil: "networkidle0", timeout: 20_000 })
+    const png = (await page.screenshot({ type: "png", fullPage: false })) as Uint8Array
+    await cache.put(key, new Response(png, { headers: { "content-type": "image/png", "cache-control": "max-age=600" } }))
+    return png
+  } finally { await browser.close() }
+}
+
+interface LocalJob { id: string; path: string; method: string; body: string }
+interface LocalResult { status: number; contentType: string; body: string }

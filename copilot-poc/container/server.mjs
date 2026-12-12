@@ -7,6 +7,17 @@ import { tmpdir } from "node:os"
 import path from "node:path"
 
 const token = process.env.COPILOT_GITHUB_TOKEN
+// Local agent (replica-local): the same runtime on the person's machine, signed in as their own Copilot login,
+// listening only on 127.0.0.1.
+const LOCAL = process.env.REPLICA_LOCAL === "1"
+// In local mode only the connector that started this runtime may use it: it passes a per-run secret.
+import { timingSafeEqual } from "node:crypto"
+const LOCAL_KEY = Buffer.from(process.env.REPLICA_LOCAL_KEY ?? "")
+if (LOCAL && LOCAL_KEY.length < 32) { console.error("REPLICA_LOCAL_KEY missing"); process.exit(1) }
+const localAllowed = (req) => {
+  const got = Buffer.from(String(req.headers["x-replica-local-key"] ?? ""))
+  return got.length === LOCAL_KEY.length && timingSafeEqual(got, LOCAL_KEY) && !req.headers.origin
+}
 const PRODUCT_CONTEXT = `Replica is the prototyping tool you are working inside: a team describes a product idea and you build an interactive prototype of it in their repository, with its templates and design system. Replica is never the product being prototyped; never ask which app to replicate.`
 const ADVISOR = `${PRODUCT_CONTEXT}
 You are GitHub Copilot acting as a trusted prototyping advisor inside Replica, a tool where teams describe a product idea and get a working prototype.
@@ -99,9 +110,10 @@ async function writeScreen(req) {
 let clientPromise
 function client() {
   clientPromise ??= (async () => {
-    if (!token) throw Object.assign(new Error("no-token"), { status: 401 })
-    const c = new CopilotClient({ mode: "empty", logLevel: "error", gitHubToken: token, useLoggedInUser: false,
-      baseDirectory: mkdtempSync(path.join(tmpdir(), "copilot-")) })
+    if (!token && !LOCAL) throw Object.assign(new Error("no-token"), { status: 401 })
+    const c = new CopilotClient(LOCAL
+      ? { mode: "empty", logLevel: "error", useLoggedInUser: true, baseDirectory: mkdtempSync(path.join(tmpdir(), "replica-local-")) }
+      : { mode: "empty", logLevel: "error", gitHubToken: token, useLoggedInUser: false, baseDirectory: mkdtempSync(path.join(tmpdir(), "copilot-")) })
     await c.start()
     const auth = await c.getAuthStatus()
     if (!auth?.isAuthenticated) {
@@ -249,6 +261,7 @@ async function checkBrief(req) {
 
 createServer(async (req, res) => {
   const send = (status, value) => { if (!res.headersSent) res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(value)) }
+  if (LOCAL && !localAllowed(req)) return send(403, { error: "forbidden" })
   try {
     if (req.method === "GET" && req.url === "/health") { await client(); return send(200, { ok: true }) }
     if (req.method === "GET" && req.url === "/check") return send(200, await checkCopilot())
@@ -261,4 +274,4 @@ createServer(async (req, res) => {
     console.error("request failed:", error?.message === "no-token" ? "no-token" : error?.name ?? "error")
     send(error?.status ?? 500, { error: error?.status ? error.message : "failed" })
   }
-}).listen(8080, () => console.log("copilot seat on :8080"))
+}).listen(Number(process.env.PORT) || 8080, LOCAL ? "127.0.0.1" : undefined, () => console.log(`copilot ${LOCAL ? "local agent" : "seat"} on :${Number(process.env.PORT) || 8080}`))

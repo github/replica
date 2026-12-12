@@ -3,6 +3,9 @@
   "name": "copilot-poc",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Browser Rendering: show_screen (MCP) screenshots the view-only preview page.
+  "browser": { "binding": "BROWSER" },
   "observability": { "enabled": true },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
   "containers": [

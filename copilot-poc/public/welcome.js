@@ -1,5 +1,5 @@
 // Welcome, in Replica's own layout (hub/client/pages/welcome-page): a centred introduction, the intro video card,
-// then the three action cards, and Hide welcome.
+// then the four action cards in a 2×2 grid (including the Agents and Humans field guide), and Hide welcome.
 // Two changes from Replica: Replica's AsciiGradient field runs down the right (dither.js), its palettes wiping one into the next, and it moves with the Storybook
 // agent-patterns motion (ap-rise, ap-emerge, ap-trace, ap-orbit in app.css). Reduced motion turns all of it off.
 ;(() => {
@@ -13,6 +13,7 @@
     cards: [
       { title: "Learn about Replica", description: "See how Replica connects prototypes and team feedback.", href: "https://github.com/github/replica#readme", external: true },
       { title: "Getting started", description: "Create, try, and share your first prototype step by step.", href: "https://github.com/github/replica/blob/main/docs/getting-started.md", external: true },
+      { title: "Agents and Humans", description: "The field guide to what happens when software starts acting: patterns and use cases for people and agents working together.", href: "https://agentsandhumans.ai/", external: true },
       { title: "Create prototype", description: "Turn an idea into a prototype with GitHub Copilot.", href: "#/create", external: false },
     ],
     hide: { label: "Hide welcome", description: "Hide Welcome from the sidebar. You can still visit /welcome." },
@@ -39,7 +40,9 @@
   const PLUS = "M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"
   const BOOK = "M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z"
   const QUESTION = "M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.92 6.085h.001a.749.749 0 1 1-1.342-.67c.169-.339.436-.701.849-.977C6.845 4.16 7.369 4 8 4a2.756 2.756 0 0 1 1.637.525c.503.377.863.965.863 1.725 0 .448-.115.830-.329 1.150-.205.307-.470.513-.692.662-.109.072-.220.138-.313.195l-.006.004a6.240 6.240 0 0 0-.260.160.952.952 0 0 0-.276.245.750.750 0 0 1-1.248-.832c.184-.264.420-.489.692-.661.103-.067.207-.132.313-.195l.007-.004c.100-.061.182-.110.258-.161a.969.969 0 0 0 .277-.245C8.960 6.514 9 6.427 9 6.250a.612.612 0 0 0-.262-.525A1.270 1.270 0 0 0 8 5.500c-.369 0-.595.090-.740.187a1.010 1.010 0 0 0-.340.398ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"
-  const CARD_ICONS = [BOOK, QUESTION, PLUS]
+  // Octicons people (MIT), for the Agents and Humans field guide.
+  const PEOPLE = "M2 5.5a3.5 3.5 0 1 1 5.898 2.549 5.508 5.508 0 0 1 3.034 4.084.75.75 0 1 1-1.482.235 4 4 0 0 0-7.9 0 .75.75 0 0 1-1.482-.236A5.507 5.507 0 0 1 3.102 8.05 3.493 3.493 0 0 1 2 5.5ZM11 4a3.001 3.001 0 0 1 2.22 5.018 5.01 5.01 0 0 1 2.56 3.012.749.749 0 0 1-.885.954.752.752 0 0 1-.549-.514 3.507 3.507 0 0 0-2.522-2.372.75.75 0 0 1-.574-.73v-.352a.75.75 0 0 1 .416-.672A1.5 1.5 0 0 0 11 5.5.75.75 0 0 1 11 4Zm-5.5-.5a2 2 0 1 0-.001 3.999A2 2 0 0 0 5.5 3.5Z"
+  const CARD_ICONS = [BOOK, QUESTION, PEOPLE, PLUS]
 
   const stops = []
   window.stopWelcome = () => { while (stops.length) stops.pop()() }
