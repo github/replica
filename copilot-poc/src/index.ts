@@ -761,7 +761,7 @@ export class CopilotSeat extends Container<Env> {
     let doc: ForwardDoc | undefined
     if (note.kind === "prd" && note.project) {
       const full = await this.getDoc(note.project.id)
-      if (full) doc = { title: full.title, kind: full.kind, sections: full.sections }
+      if (full) doc = forwardDoc(full)
     }
     let preview: unknown
     if (!href && note.project && note.kind !== "prd") {
@@ -818,8 +818,7 @@ export class CopilotSeat extends Container<Env> {
     const count = used.hour === hour ? used.n : 0
     if (count >= 30) return { error: "rate" }
     await this.ctx.storage.put("forwards", { hour, n: count + 1 })
-    const shown = docTemplate(doc)
-    return { doc: { title: doc.title, kind: doc.kind, sections: Object.fromEntries(shown.map((p) => [p.key, doc.sections[p.key] ?? ""])), names: Object.fromEntries(shown.map((p) => [p.key, p.title])) }, title: doc.title }
+    return { doc: forwardDoc(doc), title: doc.title }
   }
   async markReviewSent(id: string, to: string) {
     const doc = await this.getDoc(id)
@@ -1281,6 +1280,11 @@ interface DocSummary { id: string; title: string; kind: string; updatedAt: numbe
 // A spec's own sections: the template's, minus any the person removed, under their own names.
 function docTemplate(doc: Pick<Doc, "names" | "removed">) {
   return PRD.filter((p) => !doc.removed?.includes(p.key)).map((p) => ({ ...p, title: doc.names?.[p.key] || p.title }))
+}
+// What a teammate receives: only the spec's visible sections, under their names (never notes, uploads or removed text).
+function forwardDoc(doc: Doc): ForwardDoc {
+  const shown = docTemplate(doc)
+  return { title: doc.title, kind: doc.kind, sections: Object.fromEntries(shown.map((p) => [p.key, doc.sections[p.key] ?? ""])), names: Object.fromEntries(shown.map((p) => [p.key, p.title])) }
 }
 function docMarkdown(doc: Doc) {
   const parts = docTemplate(doc).filter((p) => (doc.sections[p.key] ?? "").trim()).map((p) => `## ${p.title}\n\n${doc.sections[p.key].trim()}`)
