@@ -1199,7 +1199,7 @@ async function renderAgentAccess() {
   $("mcpurl").value = data.url
   const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never")
   $("mcptokens").replaceChildren(...(data.tokens.length ? data.tokens.map((t) => el("li", { className: "token" },
-    el("div", {}, el("b", { textContent: t.name }), el("small", { className: "faint", textContent: `Created ${when(t.created)} · last used ${when(t.lastUsed)}` })),
+    el("div", {}, el("b", { textContent: t.name }), el("small", { className: "faint", textContent: `${Date.now() > t.expires ? "Expired" : `Expires ${when(t.expires)}`} · last used ${when(t.lastUsed)}` })),
     el("button", { type: "button", className: "btn small danger", textContent: "Revoke", onclick: async () => {
       if (!confirm(`Revoke "${t.name}"? Agents using it stop working straight away.`)) return
       await fetch("api/agent-tokens/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: t.id }) })

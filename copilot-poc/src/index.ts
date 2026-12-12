@@ -86,13 +86,14 @@ const SECURITY_HEADERS = {
 }
 
 // ---------- GitHub ----------
-async function githubLogin(token: string): Promise<string | null> {
+// The login names the seat; the numeric id never changes, so a seat can tell when a login has changed hands.
+async function githubUser(token: string): Promise<{ login: string; id: number } | null> {
   const r = await fetch("https://api.github.com/user", {
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "copilot-poc" },
   })
   if (!r.ok) return null
-  const user = (await r.json()) as { login?: string }
-  return user.login ?? null
+  const user = (await r.json()) as { login?: string; id?: number }
+  return user.login && typeof user.id === "number" ? { login: user.login, id: user.id } : null
 }
 // One shared inbox for feedback. It's a Durable Object of the seat class that never starts a container.
 function feedbackInbox(env: Env) {
@@ -144,18 +145,20 @@ export default {
         body: new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: `${url.origin}${base}/auth/callback` }),
       })
       const { access_token: token, error } = (await exchange.json().catch(() => ({}))) as { access_token?: string; error?: string }
-      const login = token ? await githubLogin(token) : null
-      if (!token || !login) { console.log("signin: token exchange failed", error ?? (token ? "user lookup" : "no token")); return redirect(`${home}?signin=failed`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
+      const user = token ? await githubUser(token) : null
+      const login = user?.login ?? null
+      if (!token || !user || !login) { console.log("signin: token exchange failed", error ?? (token ? "user lookup" : "no token")); return redirect(`${home}?signin=failed`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
       if (!allowed(env, login)) { console.log("signin: not on the invite list"); return redirect(`${home}?signin=not-invited`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
-      await seat(env, login).setToken(token)
+      await seat(env, login).setToken(token, user.id)
       return redirect(home, [setCookie("cps_state", "", 0, secure, cookiePath), setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
     }
 
     // Local-only shortcut so the app can be tried before the OAuth app exists.
     if (path === "/auth/dev" && env.DEV_LOGIN === "true" && local && env.DEV_GITHUB_TOKEN) {
-      const login = await githubLogin(env.DEV_GITHUB_TOKEN)
-      if (!login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
-      await seat(env, login).setToken(env.DEV_GITHUB_TOKEN)
+      const user = await githubUser(env.DEV_GITHUB_TOKEN)
+      const login = user?.login ?? null
+      if (!user || !login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
+      await seat(env, login).setToken(env.DEV_GITHUB_TOKEN, user.id)
       return redirect(home, [setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
     }
 
@@ -278,7 +281,12 @@ export class CopilotSeat extends Container<Env> {
   sleepAfter = "10m"
   enableInternet = true
 
-  async setToken(token: string) {
+  async setToken(token: string, githubId: number) {
+    // A GitHub login can be renamed and later taken by someone else. If a different account signs in to this seat,
+    // the previous owner's conversations, settings and agent tokens go before the new token is stored.
+    const owner = await this.ctx.storage.get<number>("github-id")
+    if (owner !== undefined && owner !== githubId) await this.ctx.storage.deleteAll()
+    await this.ctx.storage.put("github-id", githubId)
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(this.env), encoder.encode(token))
     await this.ctx.storage.put("token", `${b64url(iv)}.${b64url(sealed)}`)
@@ -419,8 +427,8 @@ export class CopilotSeat extends Container<Env> {
     return { repos }
   }
   // ---------- agent access (MCP) tokens: stored as SHA-256 hashes, at most five ----------
-  async listAgentTokens(): Promise<Omit<AgentToken, "hash">[]> {
-    return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).map(({ hash: _h, ...t }) => t)
+  async listAgentTokens(): Promise<(Omit<AgentToken, "hash"> & { expires: number })[]> {
+    return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).map(({ hash: _h, ...t }) => ({ ...t, expires: t.created + AGENT_TOKEN_DAYS * 86_400_000 }))
   }
   async createAgentToken(name: string, hash: string): Promise<Omit<AgentToken, "hash"> | null> {
     const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
@@ -439,7 +447,9 @@ export class CopilotSeat extends Container<Env> {
   async checkAgentToken(hash: string): Promise<string | null> {
     const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
     const hit = tokens.find((t) => t.hash === hash)
-    if (!hit) return null
+    // Tokens expire after 90 days, and work only while the owner is signed in: signing out stops every agent too.
+    if (!hit || Date.now() - hit.created > AGENT_TOKEN_DAYS * 86_400_000) return null
+    if (!(await this.ctx.storage.get<string>("token"))) return null
     if (!hit.lastUsed || Date.now() - hit.lastUsed > 60_000) { hit.lastUsed = Date.now(); await this.ctx.storage.put("agent-tokens", tokens) }
     return hit.name
   }
@@ -575,6 +585,7 @@ export class CopilotSeat extends Container<Env> {
 }
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
+const AGENT_TOKEN_DAYS = 90
 interface AgentToken { id: string; name: string; hash: string; created: number; lastUsed: number | null }
 type LensFiles = Record<string, string>
 const LENS_MAX = 1500
