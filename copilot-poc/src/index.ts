@@ -41,19 +41,22 @@ async function aesKey(env: Env) {
 }
 
 // ---------- sessions ----------
-async function makeSession(env: Env, login: string) {
-  const body = b64url(encoder.encode(JSON.stringify({ l: login, e: Date.now() + SESSION_HOURS * 3600_000 })))
+// The session carries the numeric GitHub id too; each request checks it against the seat's owner, so a cookie from
+// before a login changed hands can't reach the new owner's seat.
+async function makeSession(env: Env, login: string, id: number) {
+  const body = b64url(encoder.encode(JSON.stringify({ l: login, i: id, e: Date.now() + SESSION_HOURS * 3600_000 })))
   return `${body}.${await hmac(env.SESSION_SECRET, body)}`
 }
-async function readSession(env: Env, request: Request): Promise<string | null> {
+async function readSession(env: Env, request: Request, { allowExpired = false } = {}): Promise<string | null> {
   const raw = cookie(request, "cps")
   if (!raw) return null
   const [body, sig] = raw.split(".")
   if (!body || !sig || !safeEqual(sig, await hmac(env.SESSION_SECRET, body))) return null
   try {
-    const { l, e } = JSON.parse(new TextDecoder().decode(fromB64url(body)))
-    if (typeof l !== "string" || typeof e !== "number" || e < Date.now()) return null
-    return allowed(env, l) ? l : null // removing someone from the list signs them out
+    const { l, i, e } = JSON.parse(new TextDecoder().decode(fromB64url(body)))
+    if (typeof l !== "string" || typeof i !== "number" || typeof e !== "number" || (!allowExpired && e < Date.now())) return null
+    if (!allowed(env, l)) return null // removing someone from the list signs them out
+    return (await seat(env, l).ownerId()) === i ? l : null
   } catch { return null }
 }
 function allowed(env: Env, login: string) {
@@ -150,7 +153,7 @@ export default {
       if (!token || !user || !login) { console.log("signin: token exchange failed", error ?? (token ? "user lookup" : "no token")); return redirect(`${home}?signin=failed`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
       if (!allowed(env, login)) { console.log("signin: not on the invite list"); return redirect(`${home}?signin=not-invited`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
       await seat(env, login).setToken(token, user.id)
-      return redirect(home, [setCookie("cps_state", "", 0, secure, cookiePath), setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
+      return redirect(home, [setCookie("cps_state", "", 0, secure, cookiePath), setCookie("cps", await makeSession(env, login, user.id), SESSION_HOURS * 3600, secure, cookiePath)])
     }
 
     // Local-only shortcut so the app can be tried before the OAuth app exists.
@@ -159,12 +162,12 @@ export default {
       const login = user?.login ?? null
       if (!user || !login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
       await seat(env, login).setToken(env.DEV_GITHUB_TOKEN, user.id)
-      return redirect(home, [setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
+      return redirect(home, [setCookie("cps", await makeSession(env, login, user.id), SESSION_HOURS * 3600, secure, cookiePath)])
     }
 
     if (path === "/auth/logout" && request.method === "POST") {
       if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
-      const login = await readSession(env, request)
+      const login = await readSession(env, request, { allowExpired: true })
       if (login) await seat(env, login).forget()
       return json(200, { ok: true }, { "set-cookie": setCookie("cps", "", 0, secure, cookiePath) })
     }
@@ -284,17 +287,32 @@ export class CopilotSeat extends Container<Env> {
   async setToken(token: string, githubId: number) {
     // A GitHub login can be renamed and later taken by someone else. If a different account signs in to this seat,
     // the previous owner's conversations, settings and agent tokens go before the new token is stored.
+    // A seat from before ids were recorded is adopted only if its stored sign-in still belongs to this account.
     const owner = await this.ctx.storage.get<number>("github-id")
-    if (owner !== undefined && owner !== githubId) await this.ctx.storage.deleteAll()
+    if (owner !== githubId) {
+      let same = false
+      if (owner === undefined) {
+        const previous = await this.token().catch(() => null)
+        same = previous ? (await githubUser(previous))?.id === githubId : false
+      }
+      const empty = (await this.ctx.storage.list({ limit: 1 })).size === 0
+      if (!same && !empty) await this.ctx.storage.deleteAll()
+    }
     await this.ctx.storage.put("github-id", githubId)
+    await this.ctx.storage.put("signed-in-until", Date.now() + SESSION_HOURS * 3600_000)
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(this.env), encoder.encode(token))
     await this.ctx.storage.put("token", `${b64url(iv)}.${b64url(sealed)}`)
     await this.stop().catch(() => {}) // the next request starts a container with the new token
   }
 
+  async ownerId(): Promise<number | null> {
+    return (await this.ctx.storage.get<number>("github-id")) ?? null
+  }
+
   async forget() {
     await this.ctx.storage.delete("token")
+    await this.ctx.storage.delete("signed-in-until")
     await this.stop().catch(() => {})
   }
 
@@ -447,9 +465,10 @@ export class CopilotSeat extends Container<Env> {
   async checkAgentToken(hash: string): Promise<string | null> {
     const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
     const hit = tokens.find((t) => t.hash === hash)
-    // Tokens expire after 90 days, and work only while the owner is signed in: signing out stops every agent too.
+    // Tokens expire after 90 days, and work only while the owner's sign-in is current (8 hours from signing in), so
+    // signing out, or the sign-in running out, stops every agent too.
     if (!hit || Date.now() - hit.created > AGENT_TOKEN_DAYS * 86_400_000) return null
-    if (!(await this.ctx.storage.get<string>("token"))) return null
+    if (!(await this.ctx.storage.get<string>("token")) || ((await this.ctx.storage.get<number>("signed-in-until")) ?? 0) < Date.now()) return null
     if (!hit.lastUsed || Date.now() - hit.lastUsed > 60_000) { hit.lastUsed = Date.now(); await this.ctx.storage.put("agent-tokens", tokens) }
     return hit.name
   }
