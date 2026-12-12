@@ -330,7 +330,7 @@ function setPreview(state, { flash = false } = {}) {
   // The branch only exists once Copilot has built something; then the chip copies its name.
   $("branch").hidden = !state.built
   if (state.built) {
-    $("branchname").textContent = state.branch
+    $("branchname").textContent = $("branchname").dataset.branch = state.branch
     $("branch").setAttribute("aria-label", `Copy branch name ${state.branch}`)
     $("branch").title = "Copy branch name"
   }
@@ -1264,13 +1264,17 @@ async function boot() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !plusMenu.hidden) { setPlus(false); plus.focus() } })
   document.querySelectorAll('[aria-disabled="true"]').forEach((b) => b.addEventListener("click", (e) => e.preventDefault()))
   $("build").addEventListener("click", build)
+  // Copies Copilot's branch name. The real name lives in data-branch, so a second click during "Copied" can't lose it.
+  let copiedTimer
   $("branch").addEventListener("click", async () => {
-    const name = $("branchname").textContent
+    const label = $("branchname"), name = label.dataset.branch || label.textContent
+    label.dataset.branch = name
     let ok = true
     try { await navigator.clipboard.writeText(name) } catch { ok = false }
-    $("branchname").textContent = ok ? "Copied" : name
+    label.textContent = ok ? "Copied" : name
     motion.pop?.($("branch"))
-    setTimeout(() => { $("branchname").textContent = name }, 1200)
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => { label.textContent = label.dataset.branch }, 1200)
   })
   ;["send", "build", "changeschip", "closechanges"].forEach((id) => motion.press($(id)))
   $("changeschip").addEventListener("click", () => setChanges(true))
