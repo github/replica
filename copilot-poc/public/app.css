@@ -41,7 +41,11 @@ button, textarea, input, select { font: inherit; color: inherit }
 .signin[hidden] { display: none }
 .signpane { align-self: center; justify-self: center; width: min(460px, 100%); padding: 48px 32px; display: grid; gap: 16px; justify-items: start }
 .lockup { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 24px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--fg) }
-.lockup svg { width: 32px; height: 32px; fill: currentColor }
+.lockup svg { width: 32px; height: 32px; fill: currentColor; flex: none }
+.lockup { flex-wrap: wrap; row-gap: 4px }
+.lockwith { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap }
+.lockx { color: var(--muted); font-weight: 400 }
+.lockpartner { font-weight: 500 }
 .signpane h1 { margin: 0; font-size: 40px; line-height: 1.15; font-weight: 500; letter-spacing: -.02em; text-wrap: balance }
 .signpane .muted { margin: 0; font-size: 16px; line-height: 1.55; max-width: 42ch }
 .signpane .row { margin-top: 8px; gap: 8px; flex-wrap: wrap }
@@ -49,11 +53,13 @@ button, textarea, input, select { font: inherit; color: inherit }
 .btn.large .ic { width: 18px; height: 18px }
 .signfoot { display: flex; align-items: center; gap: 6px; margin: 24px 0 0; font-size: 12px; color: var(--muted) }
 .signfoot .ic { width: 14px; height: 14px; flex: none }
-.signfield { position: relative; overflow: hidden; border-left: 1px solid var(--border) }
+.signfield { position: relative; overflow: hidden }
+/* The field feathers into the page instead of meeting it at a hard edge. */
+.signfield .dithercanvas { -webkit-mask-image: linear-gradient(to right, transparent, #000 38%); mask-image: linear-gradient(to right, transparent, #000 38%) }
 .signfield .dithercanvas { position: absolute; inset: 0; width: 100%; height: 100% }
 @media (max-width: 800px) {
   .signin { grid-template-columns: 1fr; grid-template-rows: 1fr 140px }
-  .signfield { border-left: 0; border-top: 1px solid var(--border) }
+  .signfield .dithercanvas { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 60%); mask-image: linear-gradient(to bottom, transparent, #000 60%) }
   .signpane h1 { font-size: 32px }
 }
 .notice { color: var(--danger) }
