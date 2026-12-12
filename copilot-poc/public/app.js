@@ -1129,11 +1129,31 @@ async function createSubmit(event) {
 }
 
 // ---------- router: Replica's routes, one page ----------
+// Look closer at the prototype: hide the conversation, or let the canvas take the whole window (Escape leaves).
+function setChatHidden(on) {
+  document.querySelector(".shell").classList.toggle("hide-chat", on)
+  const b = $("chatbtn"), label = on ? "Show conversation" : "Hide conversation"
+  b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", label); b.title = label
+}
+function setCanvasFull(on) {
+  const canvas = document.querySelector(".canvas")
+  // The browser's own full screen: covers everything, and Escape leaves it. The class mirrors it for styling.
+  if (on && !document.fullscreenElement) canvas.requestFullscreen?.().catch(() => {})
+  if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+  syncFull()
+}
+function syncFull() {
+  const on = document.fullscreenElement === document.querySelector(".canvas")
+  document.querySelector(".shell").classList.toggle("canvas-full", on)
+  const b = $("fullbtn"), label = on ? "Exit full screen" : "Full screen"
+  b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", label); b.title = label
+}
 function show(id) {
   if (id !== "v-welcome") window.stopWelcome?.()
   document.querySelectorAll("#page > .view").forEach((v) => { v.hidden = v.id !== id })
   // The theme hides only behind an open conversation; every other page keeps it, wherever you came from.
   document.querySelector(".shell").classList.toggle("on-session", id === "v-session")
+  if (id !== "v-session") { setChatHidden(false); setCanvasFull(false) }
   const view = $(id)
   motion.enter(view, { from: 6 })
   view.querySelector("h1, .title")?.setAttribute("tabindex", "-1")
@@ -1211,6 +1231,7 @@ async function boot() {
       $("signin-notice").hidden = false
     }
     $("signedout").hidden = false
+    window.ditherBand?.($("signfield"), "signin")
     return
   }
   window.__me = me
@@ -1267,6 +1288,9 @@ async function boot() {
   wireFeedback()
   $("memcount").textContent = String(memoryCount())
   $("collapse").addEventListener("click", () => setCollapsed(!document.querySelector(".shell").classList.contains("collapsed")))
+  $("chatbtn").addEventListener("click", () => setChatHidden(!document.querySelector(".shell").classList.contains("hide-chat")))
+  $("fullbtn").addEventListener("click", () => setCanvasFull(!document.fullscreenElement))
+  document.addEventListener("fullscreenchange", syncFull)
   let collapsed = false; try { collapsed = Boolean(localStorage.getItem("replica-poc-collapsed")) } catch {}
   setCollapsed(collapsed)
   setWelcomeHidden(welcomeHidden())
