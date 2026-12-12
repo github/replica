@@ -105,7 +105,7 @@
   function cell(value, col) {
     if (col.kind === "status") return h("td", null, label(value))
     if (col.kind === "person") return h("td", null, h("span", "person", avatar(value), value))
-    return h("td", end(col.kind) ? "end num" : col.kind === "date" ? "muted" : null, value)
+    return h("td", end(col.kind) ? "end num" : col.kind === "date" ? "muted" : "wrap", value)
   }
   let selected = 0
   screen.table.rows.forEach((row, r) => {

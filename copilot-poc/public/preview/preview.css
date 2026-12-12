@@ -90,6 +90,7 @@ kbd { font: 11px/16px var(--fontStack-monospace); padding: 0 5px; border: 1px so
 .datatable tbody tr:hover { background: var(--bgColor-muted) }
 .datatable tbody tr[aria-selected="true"] { background: var(--bgColor-accent-muted) }
 .datatable td:first-child { font-weight: 500 }
+.datatable td.wrap { white-space: normal; min-width: 9em; overflow-wrap: anywhere }
 .end { text-align: right }
 .num { font-variant-numeric: tabular-nums }
 .muted { color: var(--fgColor-muted) }
