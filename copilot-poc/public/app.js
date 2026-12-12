@@ -1188,17 +1188,93 @@ function wireFeedback() {
 }
 
 // ---------- notifications ----------
-function renderNotes() {
-  const notes = builtSessions().slice(-5).reverse().map((id) => ({ href: `#/s/${id}`, title: "Build ready", text: `copilot/${id.slice(0, 8)} is ready to review and share.` }))
-  if (agent()) notes.push({ href: "#/settings/copilot", title: "Copilot connected", text: AGENTS[agent()].name })
-  $("notes").replaceChildren(...notes.map((n) => el("li", {}, el("a", { className: "note", href: n.href }, svgUse("#copilot"), el("div", {}, el("strong", { textContent: n.title }), el("small", { textContent: n.text }))))))
-  if (!notes.length) $("notes").append(el("li", { className: "muted", textContent: "Nothing new." }))
+// ---------- Notifications: an inbox grouped by project; read, archive, forward ----------
+let noteBox = "inbox", noteProject = "all", noteData = null
+const NOTE_ICON = { build: "#copilot", pr: "#copilot", prd: "#copilot", agent: "#copilot", forward: "#copilot" }
+async function loadNotes() {
+  const r = await fetch("api/notes").catch(() => null)
+  noteData = r?.ok ? await r.json() : null
   const link = $("notelink")
   link.querySelector(".badge")?.remove()
-  let seen = 0; try { seen = Number(localStorage.getItem("replica-poc-seen") || 0) } catch {}
-  if (location.hash.startsWith("#/notifications")) { seen = builtSessions().length; try { localStorage.setItem("replica-poc-seen", String(seen)) } catch {} }
-  const unread = Math.max(0, builtSessions().length - seen)
-  if (unread) link.append(el("span", { className: "badge", textContent: String(unread) }))
+  if (noteData?.unread) link.append(el("span", { className: "badge", textContent: String(noteData.unread), title: `${noteData.unread} unread` }))
+  return noteData
+}
+async function noteUpdate(ids, change) {
+  const r = await fetch("api/notes/update", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids, ...change }) }).catch(() => null)
+  if (r?.ok) { noteData = await r.json(); drawNotes(); await loadNotes() }
+}
+async function renderNotes() {
+  if (!location.hash.startsWith("#/notifications")) return loadNotes()
+  $("notes").replaceChildren(el("li", { className: "muted", textContent: "Loading…" }))
+  await loadNotes()
+  drawNotes()
+}
+function drawNotes() {
+  if (!noteData) { $("notes").replaceChildren(el("li", { className: "muted", textContent: "Couldn't load notifications." })); return }
+  document.querySelectorAll("#notetabs [data-box]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.box === noteBox)))
+  const inBox = noteData.notes.filter((n) => (noteBox === "archived" ? n.archived : !n.archived))
+  const shown = noteProject === "all" ? inBox : noteProject === "none" ? inBox.filter((n) => !n.project) : inBox.filter((n) => n.project?.id === noteProject)
+  const proj = (id, title, count, unread) => {
+    const b = el("button", { type: "button", className: "nproj", onclick: () => { noteProject = id; drawNotes() } }, el("span", { textContent: title }), unread ? el("span", { className: "badge", textContent: String(unread) }) : el("span", { className: "faint", textContent: String(count) }))
+    b.setAttribute("aria-current", String(noteProject === id))
+    return el("li", {}, b)
+  }
+  const unreadAll = noteData.notes.filter((n) => !n.archived && !n.read).length
+  const loose = noteData.notes.filter((n) => !n.archived && !n.project)
+  $("noteprojects").replaceChildren(proj("all", "All", noteData.notes.filter((n) => !n.archived).length, unreadAll),
+    ...noteData.projects.map((p) => proj(p.id, p.title || "Untitled", p.count, p.unread)),
+    ...(loose.length ? [proj("none", "From your team", loose.length, loose.filter((n) => !n.read).length)] : []))
+  $("notecount").textContent = `${shown.length} ${noteBox === "archived" ? "archived" : "notification"}${shown.length === 1 ? "" : "s"}`
+  $("notesread").hidden = noteBox === "archived" || !shown.some((n) => !n.read)
+  $("notesarchive").hidden = noteBox === "archived" || !shown.some((n) => n.read)
+  const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  $("notes").replaceChildren(...(shown.length ? shown.map((n) => {
+    const external = /^https?:/.test(n.href ?? "")
+    const body = el("a", { className: "notebody", href: n.href || "#/notifications", ...(external ? { target: "_blank", rel: "noopener" } : {}), onclick: () => { if (!n.read) noteUpdate([n.id], { read: true }) } },
+      el("strong", { textContent: n.title }), el("small", { textContent: n.text }),
+      el("span", { className: "notemeta" }, n.project ? el("span", { className: "chip", textContent: n.project.title || "Untitled" }) : null, el("span", { className: "faint", textContent: when(n.at) })))
+    const act = (label, fn, cls = "") => el("button", { type: "button", className: `btn small ${cls}`, textContent: label, onclick: fn })
+    return el("li", { className: `note${n.read ? "" : " unread"}` },
+      el("span", { className: "notedot", "aria-hidden": "true" }), svgUse(NOTE_ICON[n.kind] ?? "#copilot"), body,
+      el("div", { className: "noteacts" },
+        noteBox === "archived" ? act("Restore", () => noteUpdate([n.id], { archived: false })) : act(n.read ? "Mark unread" : "Mark read", () => noteUpdate([n.id], { read: !n.read })),
+        noteBox === "archived" ? null : act("Forward", () => openForward(n)),
+        noteBox === "archived" ? null : act("Archive", () => noteUpdate([n.id], { archived: true }))))
+  }) : [el("li", { className: "emptynote", textContent: noteBox === "archived" ? "Nothing archived." : "You're all caught up." })]))
+}
+// A short confirmation, announced politely to screen readers.
+function toast(text) {
+  let t = document.getElementById("toast")
+  if (!t) { t = el("div", { id: "toast", className: "toast", role: "status" }); t.setAttribute("aria-live", "polite"); document.body.append(t) }
+  t.textContent = text; t.classList.add("on")
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 3200)
+}
+function openForward(n) {
+  const people = el("input", { type: "text", id: "fwdto", placeholder: "octocat", autocomplete: "off", maxLength: 40 })
+  const msg = el("textarea", { id: "fwdmsg", rows: 3, maxLength: 500, placeholder: "Add a note (optional)" })
+  const err = el("p", { className: "kerr", role: "alert", hidden: true })
+  const what = n.kind === "prd" ? "They'll get a copy of the PRD in their Documents." : n.kind === "pr" ? "They'll get the pull request link." : n.kind === "build" ? "They'll get a view-only link to the prototype." : "They'll get this notification."
+  const dialog = el("dialog", { className: "sheet fwdsheet", "aria-labelledby": "fwdtitle" },
+    el("h2", { id: "fwdtitle", textContent: "Forward to a team member" }),
+    el("p", { className: "muted", textContent: `"${n.title}". ${what} They need to have signed in to Replica.` }),
+    el("label", { className: "fblabel", htmlFor: "fwdto", textContent: "GitHub username" }), people,
+    el("label", { className: "fblabel", htmlFor: "fwdmsg", textContent: "Message" }), msg, err,
+    el("div", { className: "actions" },
+      el("button", { type: "button", className: "btn small", textContent: "Cancel", onclick: () => dialog.close() }),
+      el("button", { type: "button", className: "btn small primary", textContent: "Forward", onclick: async (e) => {
+        const button = e.currentTarget
+        button.disabled = true
+        const r = await fetch("api/notes/forward", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: n.id, to: people.value, message: msg.value }) }).catch(() => null)
+        const body = r ? await r.json().catch(() => ({})) : {}
+        button.disabled = false
+        if (r?.ok) { dialog.close(); toast(`Forwarded to @${body.to}`); return }
+        err.textContent = { "bad-login": "Enter a GitHub username.", self: "That's you.", "not-a-member": `@${people.value.replace(/^@/, "")} hasn't signed in to Replica yet. Share a link with them instead.`, rate: "You've forwarded 30 notifications this hour. Try again later." }[body.error] ?? "Couldn't forward that. Try again."
+        err.hidden = false
+      } })))
+  dialog.addEventListener("close", () => dialog.remove())
+  document.body.append(dialog)
+  dialog.showModal()
+  people.focus()
 }
 
 // The sign-in kicker types itself, holds, deletes and types again, with the cursor following the text.
@@ -1913,7 +1989,11 @@ async function boot() {
   setCollapsed(collapsed)
   setWelcomeHidden(welcomeHidden())
   followThread()
+  loadNotes()
   $("createform").addEventListener("submit", createSubmit)
+  document.querySelectorAll("#notetabs [data-box]").forEach((b) => b.addEventListener("click", () => { noteBox = b.dataset.box; drawNotes() }))
+  $("notesread").addEventListener("click", () => noteUpdate(noteData.notes.filter((n) => !n.archived && !n.read && (noteProject === "all" || n.project?.id === noteProject || (noteProject === "none" && !n.project))).map((n) => n.id), { read: true }))
+  $("notesarchive").addEventListener("click", () => noteUpdate(noteData.notes.filter((n) => !n.archived && n.read && (noteProject === "all" || n.project?.id === noteProject || (noteProject === "none" && !n.project))).map((n) => n.id), { archived: true }))
   ;["docupload", "docsupload"].forEach((id) => $(id).addEventListener("click", () => $("docfile").click()))
   $("docfile").addEventListener("change", (e) => { uploadDoc(e.target.files?.[0]); e.target.value = "" })
   $("docnew").addEventListener("click", () => {

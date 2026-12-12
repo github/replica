@@ -231,6 +231,30 @@ export default {
       if (request.method === "GET" && path === "/api/copilot-check") return json(200, await seat(env, login).checkCopilot())
       // The repository picker: names only, through the person's own sign-in (no repository scope, so public repositories).
       if (request.method === "GET" && path === "/api/repo-info") return json(200, await seat(env, login).repoInfo(url.searchParams.get("repo") ?? ""))
+      // Notifications: an inbox per person, grouped by project; read, archive, forward to someone who uses Replica.
+      if (path === "/api/notes" && request.method === "GET") return json(200, await seat(env, login).listNotes())
+      if ((path === "/api/notes/update" || path === "/api/notes/forward") && request.method === "POST") {
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => ({}))) as { ids?: unknown; read?: unknown; archived?: unknown; id?: unknown; to?: unknown; message?: unknown }
+        if (path === "/api/notes/update") {
+          const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string").slice(0, 200) : []
+          return json(200, await seat(env, login).updateNotes(ids, typeof body.read === "boolean" ? body.read : undefined, typeof body.archived === "boolean" ? body.archived : undefined))
+        }
+        const to = typeof body.to === "string" ? body.to.trim().replace(/^@/, "") : ""
+        if (!/^[A-Za-z0-9-]{1,39}$/.test(to)) return json(400, { error: "bad-login" })
+        if (to.toLowerCase() === login.toLowerCase()) return json(400, { error: "self" })
+        // Only people who use Replica (on the invite list, and signed in at least once) can receive a forward.
+        if (!allowed(env, to) || (await seat(env, to).ownerId()) === null) return json(404, { error: "not-a-member" })
+        const message = typeof body.message === "string" ? body.message.trim().slice(0, 500) : ""
+        const out = await seat(env, login).prepareForward(typeof body.id === "string" ? body.id : "", `${url.origin}${base}`)
+        if ("error" in out) return json(out.error === "rate" ? 429 : 404, out)
+        const recipient = seat(env, to)
+        let href = out.href
+        if (out.doc) { const copy = await recipient.saveDoc({ ...out.doc, id: undefined, kind: out.doc.kind, title: `${out.doc.title} (from @${login})`.slice(0, 120) }); if (copy) href = `#/docs/${copy.id}` }
+        await recipient.addNote({ kind: "forward", title: `@${login} forwarded: ${out.title}`.slice(0, 140), text: message || out.text, href, project: null, from: login })
+        return json(200, { forwarded: true, to })
+      }
+
       // Documents: PRDs and uploaded documents, saved with the person's projects. Copilot can draft sections.
       if (path === "/api/docs" && request.method === "GET") return json(200, { docs: await seat(env, login).listDocs() })
       const docPath = /^\/api\/docs\/([\w-]{8,64})(?:\/(delete|draft))?$/.exec(path)
@@ -266,6 +290,7 @@ export default {
         const result = await openPullRequest({ appId: env.GITHUB_APP_ID, slug: env.GITHUB_APP_SLUG, privateKey: env.GITHUB_APP_PRIVATE_KEY }, repo, pr.branch, pr.title, pr.body, pr.files, pr.message)
         if (!result.ok) { console.log("create-pr:", result.error, result.detail ?? ""); return json(result.error === "not-installed" ? 409 : 502, result) }
         await seat(env, login).setSessionPr(sessionId, { repo, url: result.url, number: result.number })
+        if (!result.reused) await seat(env, login).addNote({ kind: "pr", title: `Pull request #${result.number} opened`, text: `In ${repo}. Review and merge it on GitHub.`, href: result.url, project: { id: sessionId, title: session.title } })
         return json(200, { repo, url: result.url, number: result.number, reused: result.reused })
       }
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
@@ -381,7 +406,7 @@ export class CopilotSeat extends Container<Env> {
   // earlier hold do not, so an unused seat can't be locked by being touched.
   async hasUserData() {
     const keys = [...(await this.ctx.storage.list()).keys()]
-    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs"].includes(k))
+    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs", "notes"].includes(k))
   }
 
   // ---- Owner-only maintenance (reached only through /admin with ADMIN_TOKEN) ----
@@ -462,6 +487,66 @@ export class CopilotSeat extends Container<Env> {
     return (await this.ctx.storage.get<Session>(`session:${id}`)) ?? null
   }
 
+  // ---- Notifications ----
+  async addNote(input: { kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; from?: string }) {
+    const notes = await this.notes()
+    notes.unshift({ id: crypto.randomUUID().slice(0, 12), at: Date.now(), read: false, archived: false, ...input, title: input.title.slice(0, 140), text: input.text.slice(0, 600) })
+    await this.ctx.storage.put("notes", notes.slice(0, NOTE_LIMIT))
+  }
+  private async notes(): Promise<Note[]> {
+    const stored = await this.ctx.storage.get<Note[]>("notes")
+    if (stored) return stored
+    // First visit: earlier builds become notes, so the inbox doesn't start empty for people who already built things.
+    const seeded: Note[] = []
+    for (const summary of (await this.listSessions()).slice(0, 30)) {
+      const session = await this.getSession(summary.id)
+      if ((session as { screen?: unknown } | null)?.screen) seeded.push({ id: crypto.randomUUID().slice(0, 12), kind: "build", title: "Build ready", text: `copilot/${summary.id.slice(0, 8)} is ready to review and share.`, href: `#/s/${summary.id}`, project: { id: summary.id, title: summary.title }, at: summary.updatedAt, read: true, archived: false })
+    }
+    await this.ctx.storage.put("notes", seeded)
+    return seeded
+  }
+  async listNotes() {
+    const notes = await this.notes()
+    const projects = new Map<string, { id: string; title: string; count: number; unread: number }>()
+    for (const n of notes) {
+      if (!n.project || n.archived) continue
+      const p = projects.get(n.project.id) ?? { id: n.project.id, title: n.project.title, count: 0, unread: 0 }
+      p.count++; if (!n.read) p.unread++
+      projects.set(n.project.id, p)
+    }
+    return { notes, projects: [...projects.values()], unread: notes.filter((n) => !n.read && !n.archived).length }
+  }
+  async updateNotes(ids: string[], read?: boolean, archived?: boolean) {
+    const notes = await this.notes()
+    const set = new Set(ids)
+    for (const n of notes) if (set.has(n.id)) { if (read !== undefined) n.read = read; if (archived !== undefined) { n.archived = archived; if (archived) n.read = true } }
+    await this.ctx.storage.put("notes", notes)
+    return this.listNotes()
+  }
+  // What a forward carries: a link the recipient can open (a view-only preview or the pull request), or a PRD copy.
+  async prepareForward(id: string, appBase: string): Promise<{ title: string; text: string; href: string | null; doc?: Doc } | { error: string }> {
+    const note = (await this.notes()).find((n) => n.id === id)
+    if (!note) return { error: "not-found" }
+    const hour = Math.floor(Date.now() / 3_600_000)
+    const used = (await this.ctx.storage.get<{ hour: number; n: number }>("forwards")) ?? { hour, n: 0 }
+    const count = used.hour === hour ? used.n : 0
+    if (count >= 30) return { error: "rate" }
+    await this.ctx.storage.put("forwards", { hour, n: count + 1 })
+    let href: string | null = /^https:\/\/github\.com\//.test(note.href ?? "") ? note.href : null
+    let doc: Doc | undefined
+    if (note.kind === "prd" && note.project) doc = (await this.getDoc(note.project.id)) ?? undefined
+    if (!href && note.project && note.kind !== "prd") {
+      const session = await this.getSession(note.project.id)
+      const screen = (session as { screen?: unknown } | null)?.screen
+      if (session && screen) {
+        const planned = [...session.messages].reverse().find((m) => m.plan)?.plan
+        href = `${appBase}/preview/#${encodeURIComponent(JSON.stringify({ built: true, title: session.title, items: planned?.willBuild ?? [], branch: `copilot/${session.id.slice(0, 8)}`, screen }))}`
+      }
+    }
+    const title = note.project ? note.project.title : note.title
+    return { title, text: note.text, href, ...(doc ? { doc } : {}) }
+  }
+
   async listDocs(): Promise<DocSummary[]> {
     return (await this.ctx.storage.get<DocSummary[]>("docs")) ?? []
   }
@@ -519,6 +604,7 @@ export class CopilotSeat extends Container<Env> {
       if (only ? k === only : !(doc.sections[k] ?? "").trim()) doc.sections[k] = v.slice(0, DOC_SECTION_MAX)
     }
     await this.putDoc(doc)
+    await this.addNote({ kind: "prd", title: only ? "Copilot rewrote a PRD section" : "Copilot drafted your PRD", text: only ? `"${PRD.find((p) => p.key === only)?.title}" in ${doc.title}.` : `Empty sections of ${doc.title} are filled in. Review and edit them.`, href: `#/docs/${doc.id}`, project: { id: doc.id, title: doc.title } })
     return json(200, doc)
   }
 
@@ -728,6 +814,7 @@ export class CopilotSeat extends Container<Env> {
       const screen = (await reply.json()) as Record<string, unknown>
       ;(session as { screen?: unknown }).screen = screen
       await this.saveSession(session)
+      await this.addNote({ kind: "build", title: "Build ready", text: `copilot/${session.id.slice(0, 8)} is ready to review and share.`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       return json(200, { screen })
     }
 
@@ -745,6 +832,7 @@ export class CopilotSeat extends Container<Env> {
         if (doc) { (session as { docId?: string }).docId = doc.id; doc.sessionId = session.id; await this.putDoc(doc) }
       }
       if (firstMessage || replan) session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
+      if (firstMessage && via) await this.addNote({ kind: "agent", title: `${via} started a prototype`, text: `Through Agent access (MCP): "${shortTitle(message)}".`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       const team = customPrompt(await this.getCustom()).slice(0, 4000)
       const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
       const lensBlock = lensPrompt(await this.getLenses(), lenses)
@@ -930,3 +1018,7 @@ function docMarkdown(doc: Doc) {
   const parts = PRD.filter((p) => (doc.sections[p.key] ?? "").trim()).map((p) => `## ${p.title}\n\n${doc.sections[p.key].trim()}`)
   return `# ${doc.title}\n\n${parts.join("\n\n") || "_No sections written yet._"}\n`
 }
+
+const NOTE_LIMIT = 200
+type NoteKind = "build" | "pr" | "prd" | "agent" | "forward"
+interface Note { id: string; kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; at: number; read: boolean; archived: boolean; from?: string }
