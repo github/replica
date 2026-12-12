@@ -24,6 +24,7 @@ import { ReviewCommentError } from "../../../../domains/review-comments/errors.t
 import type { GitHubReviewDirectory } from "../../../../integrations/github/create-review-directory/types.ts"
 import { logger } from "../../../../integrations/pino/index.ts"
 import { prisma } from "../../../../integrations/prisma/index.ts"
+import { shareRepositoryPermissionLookups } from "../../../../integrations/github/share-repository-permission-lookups/index.ts"
 import { readRepositoryPermission } from "../../../../integrations/github/read-repository-permission/index.ts"
 import type {
   RepositoryPermission,
@@ -120,6 +121,8 @@ export function createProductRouteDependencies({
   getRepositoryPermission: permissionOverride,
   withReviewCommentDeleteLock,
 }: CreateProductRouteDependenciesOptions = {}): WorkspaceProductRouteDependencies {
+  // The requests of one page navigation check the same permission together; ask GitHub once.
+  const readSharedRepositoryPermission = shareRepositoryPermissionLookups()
   let localRepositoryRegistration: Promise<void> | null = null
   async function registerLocalRepositoriesForViewer(viewer: ProductViewer) {
     if (
@@ -230,14 +233,16 @@ export function createProductRouteDependencies({
       viewer.membershipId,
     )
     if (!identity) return denied
-    const permission = await readRepositoryPermission(
-      {
-        ...identity,
-        credentials: githubRepositoryCredentials,
-        githubRepositoryId: repository.githubRepositoryId,
-        branchName,
-      },
-      requestGitHub,
+    const input = {
+      ...identity,
+      githubRepositoryId: repository.githubRepositoryId,
+      branchName,
+    }
+    const permission = await readSharedRepositoryPermission(input, revision, () =>
+      readRepositoryPermission(
+        { ...input, credentials: githubRepositoryCredentials },
+        requestGitHub,
+      ),
     )
     if (
       !permission ||

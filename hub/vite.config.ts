@@ -29,6 +29,13 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: apiProxy,
+    // Compile pages at startup so the first visit to each one does not wait for it.
+    warmup: {
+      clientFiles: [
+        "./client/application/hub/root.tsx",
+        "./client/application/hub/routes/*/index.tsx",
+      ],
+    },
     // Local prototypes and artifacts are separate apps and data, not Hub source.
     watch: {
       ignored: [".local", "storage"].map(
