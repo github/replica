@@ -14,6 +14,8 @@ const REFUSALS = {
   "bad-origin": ["That request was refused.", "Reload the page and try again."],
   unreadable: ["Copilot answered in a form we couldn't read.", "Try again, or say it another way."],
   failed: ["Copilot couldn't answer just now.", "Try again in a moment."],
+  "local-offline": ["Your Local agent isn't running.", "Start replica-local on your computer (Settings → Copilot connection shows how), or switch to the Cloud agent."],
+  "local-timeout": ["Your Local agent didn't answer in time.", "Check the replica-local window on your computer, then try again."],
 }
 
 // Demo memories show the memory pattern (owner, source, expiry, actions). They are not stored anywhere.
@@ -230,17 +232,19 @@ function suggestionPicker(plan, active) {
   return box
 }
 
+// On Copilot's replies to an agent's input: which Copilot agent did the work.
+const byCopilot = (message) => (message.agent ? el("small", { className: "via by", textContent: `GitHub Copilot · ${message.agent === "local" ? "Local agent" : "Cloud agent"}` }) : null)
 function renderTurn(message, active = false) {
   if (message.role === "user") return el("div", { className: "turn me" }, el("div", { className: "bubble", textContent: message.text }), message.via ? el("small", { className: "via", textContent: `via ${message.via} (MCP)` }) : null)
   if (message.plan) {
     return el("div", { className: "turn" },
       parts.group(memoryTool(false), briefTool(message.lenses, false, message.ms ?? 0)),
-      el("div", { className: "body" }, markdown(planMarkdown(message.plan))), suggestionPicker(message.plan, active))
+      el("div", { className: "body" }, markdown(planMarkdown(message.plan))), byCopilot(message), suggestionPicker(message.plan, active))
   }
   if (message.steps) {
     return el("div", { className: "turn" }, parts.group(...message.steps.map((step) => parts.tool({ ...step, running: false }))), el("div", { className: "body" }, markdown(message.text)))
   }
-  return el("div", { className: "turn" }, el("div", { className: "body" }, markdown(message.text)))
+  return el("div", { className: "turn" }, el("div", { className: "body" }, markdown(message.text)), byCopilot(message))
 }
 function refusalTurn(code) {
   const [title, detail] = REFUSALS[code] ?? REFUSALS.failed
@@ -340,19 +344,66 @@ async function loadSessions() {
   const { sessions } = await fetch("api/sessions").then((r) => r.json()).catch(() => ({ sessions: [] }))
   return sessions
 }
+// Prototypes: grouped by project, active or archived; deleting removes the conversation and its screen.
+let protoBox = "active"
+async function protoMeta(id, body) {
+  const r = await fetch(`api/sessions/${id}/meta`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null)
+  if (!r?.ok) toast("That didn't save. Try again.")
+}
+function protoProject(s, projects) {
+  const input = el("input", { type: "text", id: "protoproj", maxLength: 60, value: s.project ?? "", placeholder: "e.g. Checkout redesign", autocomplete: "off" })
+  input.setAttribute("list", "protoprojlist")
+  const save = async () => { await protoMeta(s.id, { project: input.value }); dialog.close(); renderPrototypes() }
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); save() } })
+  const dialog = el("dialog", { className: "sheet fwdsheet", "aria-labelledby": "protoprojtitle" },
+    el("h2", { id: "protoprojtitle", textContent: "Add to a project" }),
+    el("p", { className: "muted", textContent: `"${s.title || "Untitled"}". Pick an existing project or type a new name. Leave it empty to take it out of its project.` }),
+    el("label", { className: "fblabel", htmlFor: "protoproj", textContent: "Project" }), input,
+    el("datalist", { id: "protoprojlist" }, ...projects.map((p) => el("option", { value: p }))),
+    el("div", { className: "actions" },
+      el("button", { type: "button", className: "btn small", textContent: "Cancel", onclick: () => dialog.close() }),
+      el("button", { type: "button", className: "btn small primary", textContent: "Save", onclick: save })))
+  dialog.addEventListener("close", () => dialog.remove())
+  document.body.append(dialog); dialog.showModal(); input.focus()
+}
 async function renderPrototypes() {
   const sessions = await loadSessions()
   const query = $("protosearch").value.trim().toLowerCase()
-  const shown = sessions.filter((s) => (s.title || "Untitled").toLowerCase().includes(query))
+  document.querySelectorAll("#prototabs [data-box]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.box === protoBox)))
+  const archivedCount = sessions.filter((s) => s.archived).length
+  $("prototabs").querySelector('[data-box="archived"]').textContent = archivedCount ? `Archived (${archivedCount})` : "Archived"
+  const shown = sessions.filter((s) => (protoBox === "archived" ? s.archived : !s.archived) && `${s.title || "Untitled"} ${s.project ?? ""}`.toLowerCase().includes(query))
   $("nosessions").hidden = sessions.length > 0
+  const projects = [...new Set(sessions.map((s) => s.project).filter(Boolean))].sort((a, b) => a.localeCompare(b))
   const built = builtSessions()
-  $("protogrid").replaceChildren(...shown.map((s, i) => {
-    const card = el("a", { className: "card", href: `#/s/${s.id}` },
-      thumbFor(templateBy(s.template)), el("strong", { textContent: s.title || "Untitled" }),
-      el("small", { textContent: built.includes(s.id) ? `Built · copilot/${s.id.slice(0, 8)}` : "Conversation · not built yet" }))
-    return card
-  }))
-  motion.stagger?.($("protogrid").children)
+  const card = (s) => {
+    const name = s.title || "Untitled"
+    return el("div", { className: "protocard" },
+      el("a", { className: "card", href: `#/s/${s.id}` },
+        thumbFor(templateBy(s.template)), el("strong", { textContent: name }),
+        el("small", { textContent: built.includes(s.id) ? `Built · copilot/${s.id.slice(0, 8)}` : "Conversation · not built yet" })),
+      el("div", { className: "protoactions" },
+        protoBox === "active" ? el("button", { type: "button", className: "btn small", textContent: s.project ? "Move" : "Add to project", onclick: () => protoProject(s, projects) }) : null,
+        el("button", { type: "button", className: "btn small", textContent: s.archived ? "Restore" : "Archive", onclick: async () => { await protoMeta(s.id, { archived: !s.archived }); renderPrototypes() } }),
+        el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
+          if (!confirm(`Delete "${name}"? Its conversation and screen are removed. A pull request already opened stays on GitHub. This can't be undone.`)) return
+          const r = await fetch(`api/sessions/${s.id}/delete`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null)
+          if (!r?.ok) { toast("Couldn't delete it. Try again."); return }
+          toast(`Deleted "${name}"`); renderPrototypes()
+        } })))
+  }
+  if (!shown.length) {
+    $("protogrid").replaceChildren(sessions.length ? el("p", { className: "emptynote", textContent: query ? "No prototypes match that search." : protoBox === "archived" ? "Nothing archived." : "Everything is archived. Open the Archived tab to restore one." }) : "")
+    return
+  }
+  const groups = new Map()
+  for (const s of shown) { const k = s.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s) }
+  const order = [...groups.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
+  const single = order.length === 1 && order[0] === ""
+  $("protogrid").replaceChildren(...order.map((k) => el("section", { className: "protogroup" },
+    single ? null : el("h2", { className: "specgrouphead" }, el("span", { textContent: k || "No project" }), el("span", { className: "faint", textContent: String(groups.get(k).length) })),
+    el("div", { className: "cards" }, ...groups.get(k).map(card)))))
+  motion.stagger?.($("protogrid").querySelectorAll(".protocard"))
 }
 async function openSession(id) {
   const response = await fetch(`api/sessions/${encodeURIComponent(id)}`)
@@ -1011,6 +1062,8 @@ const AGENT_KEY = "replica-poc-agent"
 function agent() { try { return localStorage.getItem(AGENT_KEY) } catch { return null } }
 function setAgent(value) {
   try { value ? localStorage.setItem(AGENT_KEY, value) : localStorage.removeItem(AGENT_KEY) } catch {}
+  // The server keeps the same choice, so agents using MCP get the same Copilot agent.
+  if (value) fetch("api/agent-mode", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode: value }) }).catch(() => {})
   const label = { cloud: "Cloud agent", local: "Local agent · Copilot app" }[value]
   $("agentchip").hidden = !value
   $("agentchiplabel").textContent = label ?? ""
@@ -1021,8 +1074,8 @@ function setAgent(value) {
 const AGENTS = {
   cloud: { name: "Cloud agent", icon: "#copilot", tag: "Recommended", lede: "Copilot works on a branch in GitHub and Replica shows the preview here. Nothing to install.",
     points: ["Uses your Copilot seat. You're already signed in.", "Nothing to install. No dev server, no tokens to paste.", "Builds, Changes and PRs stay in this page."] },
-  local: { name: "Local agent", icon: "#copilot", lede: "Copilot works on your computer in the GitHub Copilot app, with the Replica canvas. For people who want to run the prototype themselves.",
-    points: ["Needs the Copilot app and Node 24.", "Install the replica-prototype plugin once.", "Your conversation stays here; Builds publish back here."] },
+  local: { name: "Local agent", icon: "#copilot", lede: "Copilot works on your computer, signed in as you, through the replica-local connector. For people who want Copilot to run on their own machine.",
+    points: ["Needs Node 24 and a Copilot login on your computer.", "Run the replica-local connector with an agent token.", "Your conversation stays here; Copilot's work happens on your machine."] },
 }
 function agentCard(kind, onPick) {
   const a = AGENTS[kind]
@@ -1155,6 +1208,36 @@ function renderAgentSettings() {
         el("button", { type: "button", className: "btn small primary", textContent: "Connect Copilot", onclick: () => connect().then(() => renderAgentSettings()) })))
   const pick = (kind) => connect(kind).then(() => renderAgentSettings())
   $("agentcards").replaceChildren(agentCard("cloud", pick), agentCard("local", pick))
+  renderLocalSetup()
+}
+// The Local agent: live connector status and the three setup steps.
+async function renderLocalSetup() {
+  const box = $("localsetup")
+  if (!box) return
+  box.hidden = agent() !== "local"
+  if (box.hidden) return
+  const r = await fetch("api/local-status").catch(() => null)
+  const st = r?.ok ? await r.json() : null
+  const code = (t) => el("pre", { className: "tcode", textContent: t })
+  const tokOut = el("input", { className: "mono", readOnly: true, hidden: true, "aria-label": "Your connector token" })
+  const tokBtn = el("button", { type: "button", className: "btn small", textContent: "Create connector token", onclick: async () => {
+    const r = await fetch("api/agent-tokens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "replica-local", purpose: "local" }) }).catch(() => null)
+    const body = r ? await r.json().catch(() => ({})) : {}
+    if (!r?.ok) { tokBtn.textContent = body.error === "too-many" ? "You have five tokens: revoke one" : "Couldn't create it, try again"; return }
+    tokOut.value = body.token; tokOut.hidden = false; tokOut.select(); tokBtn.textContent = "Copy"
+    tokBtn.onclick = () => copyText(tokOut.value, tokBtn)
+  } })
+  box.replaceChildren(
+    el("h3", { textContent: "Local agent connector" }),
+    el("div", { className: "status" }, el("span", { className: st?.online ? "dotok" : "dotoff" }),
+      el("span", { textContent: st?.online ? `Connected · replica-local (token "${st.via}")` : "Not running. Until you start it, Copilot steps stop with a message instead of using the cloud." }), el("span", { className: "grow" }),
+      el("button", { type: "button", className: "btn small", textContent: "Check again", onclick: renderLocalSetup })),
+    el("ol", { className: "localsteps" },
+      el("li", {}, "Create a connector token (it only works for replica-local, and a new one replaces the old) and put it in your shell:",
+        el("div", { className: "localtok" }, tokBtn, tokOut), code("export REPLICA_TOKEN=<your connector token>")),
+      el("li", {}, "Make sure Copilot is signed in on this computer (run ", el("code", { textContent: "copilot" }), " once), and install the runtime from the copilot-poc folder:", code("npm install --prefix container")),
+      el("li", {}, "Start the connector and leave it running:", code("node connector/replica-local.mjs"))),
+    el("p", { className: "muted small", textContent: "It only makes outgoing requests to Replica, accepts only Replica's Copilot steps, and runs nothing else. Stop it with Ctrl+C." }))
 }
 
 // ---------- feedback ----------
@@ -1263,12 +1346,12 @@ async function openForwarded(n) {
     el("div", { className: "row" },
       item.preview ? el("a", { className: "btn small primary", href: `preview/#${encodeURIComponent(JSON.stringify(item.preview))}`, target: "_blank", rel: "noopener", textContent: "Open preview" }) : null,
       n.href ? el("a", { className: "btn small primary", href: n.href, target: "_blank", rel: "noopener", textContent: "Open on GitHub" }) : null,
-      item.doc ? el("button", { type: "button", className: "btn small primary", textContent: "Save to my Documents", onclick: async (e) => {
+      item.doc ? el("button", { type: "button", className: "btn small primary", textContent: "Save to my Specifications", onclick: async (e) => {
         e.currentTarget.disabled = true
         const s = await fetch(`api/forwards/${n.forwardId}/save`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null)
         const body = s ? await s.json().catch(() => ({})) : {}
         if (s?.ok) { dialog.close(); location.hash = `#/docs/${body.docId}`; return }
-        out.textContent = body.error === "full" ? "You have 50 documents. Delete one first." : "Couldn't save it. Try again."
+        out.textContent = body.error === "full" ? "You have 50 specs. Delete one first." : "Couldn't save it. Try again."
         e.currentTarget.disabled = false
       } }) : null),
     out,
@@ -1284,25 +1367,32 @@ async function openForwarded(n) {
   dialog.showModal()
 }
 function openForward(n) {
+  const what = n.kind === "prd" ? "They can save a copy of the PRD's sections (not your notes or uploaded text)." : n.kind === "pr" ? "They'll get the pull request link." : n.kind === "build" ? "They'll get a view-only link to the prototype." : "They'll get this notification."
+  forwardDialog({ heading: "Forward to a team member", lede: `"${n.title}". ${what}`, action: "Forward", self: "is you, so this is already in your inbox.",
+    send: (to, message) => ({ url: "api/notes/forward", body: { id: n.id, to, message } }), done: (to) => `Forwarded to @${to}` })
+}
+// One dialog for every forward: a GitHub username, an optional message, and the same errors everywhere.
+function forwardDialog({ heading, lede, action, self, send, done, after }) {
   const people = el("input", { type: "text", id: "fwdto", placeholder: "octocat", autocomplete: "off", maxLength: 40 })
   const msg = el("textarea", { id: "fwdmsg", rows: 3, maxLength: 500, placeholder: "Add a note (optional)" })
   const err = el("p", { className: "kerr", role: "alert", hidden: true })
-  const what = n.kind === "prd" ? "They can save a copy of the PRD's sections (not your notes or uploaded text)." : n.kind === "pr" ? "They'll get the pull request link." : n.kind === "build" ? "They'll get a view-only link to the prototype." : "They'll get this notification."
+  const who = () => people.value.trim().replace(/^@/, "")
   const dialog = el("dialog", { className: "sheet fwdsheet", "aria-labelledby": "fwdtitle" },
-    el("h2", { id: "fwdtitle", textContent: "Forward to a team member" }),
-    el("p", { className: "muted", textContent: `"${n.title}". ${what} They need to have signed in to Replica.` }),
+    el("h2", { id: "fwdtitle", textContent: heading }),
+    el("p", { className: "muted", textContent: `${lede} They need to have signed in to Replica.` }),
     el("label", { className: "fblabel", htmlFor: "fwdto", textContent: "GitHub username" }), people,
     el("label", { className: "fblabel", htmlFor: "fwdmsg", textContent: "Message" }), msg, err,
     el("div", { className: "actions" },
       el("button", { type: "button", className: "btn small", textContent: "Cancel", onclick: () => dialog.close() }),
-      el("button", { type: "button", className: "btn small primary", textContent: "Forward", onclick: async (e) => {
+      el("button", { type: "button", className: "btn small primary", textContent: action, onclick: async (e) => {
         const button = e.currentTarget
         button.disabled = true
-        const r = await fetch("api/notes/forward", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: n.id, to: people.value, message: msg.value }) }).catch(() => null)
+        const req = send(people.value, msg.value)
+        const r = await fetch(req.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req.body) }).catch(() => null)
         const body = r ? await r.json().catch(() => ({})) : {}
         button.disabled = false
-        if (r?.ok) { dialog.close(); toast(`Forwarded to @${body.to}`); return }
-        err.textContent = { "bad-login": "Enter a GitHub username.", self: `@${people.value.trim().replace(/^@/, "")} is you, so this is already in your inbox. Enter a teammate's GitHub username.`, "not-a-member": `@${people.value.replace(/^@/, "")} hasn't signed in to Replica yet. Share a link with them instead.`, rate: "You've forwarded 30 notifications this hour. Try again later.", "recipient-full": "Their inbox can't take more forwards right now. Try again tomorrow." }[body.error] ?? "Couldn't forward that. Try again."
+        if (r?.ok) { dialog.close(); toast(done(body.to)); after?.(); return }
+        err.textContent = { "bad-login": "Enter a GitHub username.", self: `@${who()} ${self} Enter a teammate's GitHub username.`, "not-a-member": `@${who()} hasn't signed in to Replica yet. Share a link with them instead.`, rate: "You've forwarded 30 things this hour. Try again later.", "recipient-full": "Their inbox can't take more forwards right now. Try again tomorrow." }[body.error] ?? "Couldn't forward that. Try again."
         err.hidden = false
       } })))
   dialog.addEventListener("close", () => dialog.remove())
@@ -1367,6 +1457,7 @@ const MCP_TOOLS = [
   ["start_prototype", "Start a prototype from a brief, a template and lenses; returns Copilot's plan and questions."],
   ["reply", "Answer Copilot's questions, or keep the conversation going."],
   ["build_screen", "Build it: Copilot designs the first screen; returns a view-only preview link."],
+  ["show_screen", "Show a built screen: a picture of it (desktop or phone width) and a link to the view-only rendering. 30 an hour."],
   ["list_sessions · get_session", "Read your prototype conversations, plans and screens."],
   ["list_templates", "The low-fidelity starting layouts."],
   ["get_lens_files · update_lens_file", "Read and edit product.md, engineering.md, design.md and content.md."],
@@ -1392,7 +1483,7 @@ async function renderAgentAccess() {
     return tab
   }))
   $("mcpsnippet").textContent = MCP_CLIENTS[mcpClient].snippet(data.url)
-  $("mcpsnippetnote").textContent = MCP_CLIENTS[mcpClient].note
+  $("mcpsnippetnote").textContent = `${MCP_CLIENTS[mcpClient].note} Then ask by name, e.g. "Use the replica-copilot tools to show my latest prototype."`
   $("mcptools").replaceChildren(...MCP_TOOLS.map(([n, d]) => el("li", {}, el("code", { textContent: n }), el("span", { textContent: d }))))
   if (mcpBound) return
   mcpBound = true
@@ -1651,6 +1742,9 @@ async function createSubmit(event) {
 // ---------- Documents: PRDs and uploaded documents, saved with your projects ----------
 const PRD = window.REPLICA_PRD || []
 let doc = null, docTimer = null, docSaving = null
+// A spec's own sections: the template's, minus removed ones, under the names the person gave them.
+const secTitle = (d, p) => d.names?.[p.key] || p.title
+const docSections = (d) => PRD.filter((p) => !d.removed?.includes(p.key))
 async function docApi(path, body) {
   const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined).catch(() => null)
   return { ok: Boolean(r?.ok), status: r?.status ?? 0, body: r ? await r.json().catch(() => ({})) : {} }
@@ -1658,18 +1752,59 @@ async function docApi(path, body) {
 const DOC_ERRORS = { capped: "You've used your 20 Copilot asks this hour. Try again later.", "signed-out": "Sign in again to use Copilot.", unreadable: "Copilot's draft didn't come through. Try again.", "bad-doc": "That document couldn't be saved. You can keep up to 50." }
 function docError(text) { $("docerr").textContent = text; $("docerr").hidden = !text }
 
+// Specifications: grouped by project, active or archived, each one can go to a teammate for review.
+let specBox = "active"
+function specReview(d, after) {
+  forwardDialog({ heading: "Forward for review", lede: `"${d.title}". They get the spec's sections to read and can save a copy (not your notes or uploaded text).`, action: "Send for review", self: "is you.",
+    send: (to, message) => ({ url: `api/docs/${d.id}/review`, body: { to, message } }), done: (to) => `Sent to @${to} for review`, after })
+}
+function specProject(d, projects, after) {
+  const input = el("input", { type: "text", id: "specproj", maxLength: 60, value: d.project ?? "", placeholder: "e.g. Checkout redesign", autocomplete: "off" })
+  input.setAttribute("list", "specprojlist")
+  const dialog = el("dialog", { className: "sheet fwdsheet", "aria-labelledby": "specprojtitle" },
+    el("h2", { id: "specprojtitle", textContent: "Group into a project" }),
+    el("p", { className: "muted", textContent: `"${d.title}". Pick an existing project or type a new name. Leave it empty to ungroup.` }),
+    el("label", { className: "fblabel", htmlFor: "specproj", textContent: "Project" }), input,
+    el("datalist", { id: "specprojlist" }, ...projects.map((p) => el("option", { value: p }))),
+    el("div", { className: "actions" },
+      el("button", { type: "button", className: "btn small", textContent: "Cancel", onclick: () => dialog.close() }),
+      el("button", { type: "button", className: "btn small primary", textContent: "Save", onclick: async () => {
+        await docApi(`api/docs/${d.id}`, { project: input.value }); dialog.close(); after()
+      } })))
+  dialog.addEventListener("close", () => dialog.remove())
+  document.body.append(dialog); dialog.showModal(); input.focus()
+}
 async function renderDocs() {
   const { ok, body } = await docApi("api/docs")
   const list = $("doclist")
-  if (!ok) { list.replaceChildren(el("li", { className: "faint", textContent: "Couldn't load your documents." })); return }
+  document.querySelectorAll("#spectabs [data-box]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.box === specBox)))
+  if (!ok) { list.replaceChildren(el("li", { className: "faint", textContent: "Couldn't load your specs." })); return }
   const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-  list.replaceChildren(...(body.docs.length ? body.docs.map((d) => el("li", { className: "docrow" },
-    el("a", { className: "docname", href: `#/docs/${d.id}` }, el("b", { textContent: d.title }), el("small", { className: "faint", textContent: `${d.kind === "upload" ? "Uploaded document" : "PRD"} · edited ${when(d.updatedAt)}` })),
-    d.sessionId ? el("a", { className: "btn small", href: `#/s/${d.sessionId}`, textContent: "Open prototype" }) : null,
-    el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
-      if (!confirm(`Delete "${d.title}"? This can't be undone.`)) return
-      await docApi(`api/docs/${d.id}/delete`, {}); renderDocs()
-    } }))) : [el("li", { className: "emptynote", textContent: "No documents yet. Write a PRD from the template, or upload one you already have." })]))
+  const shown = body.docs.filter((d) => (specBox === "archived" ? d.archived : !d.archived))
+  const projects = [...new Set(body.docs.map((d) => d.project).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+  const archivedCount = body.docs.filter((d) => d.archived).length
+  $("spectabs").querySelector('[data-box="archived"]').textContent = archivedCount ? `Archived (${archivedCount})` : "Archived"
+  const row = (d) => {
+    const sent = d.reviews?.length ? d.reviews[d.reviews.length - 1] : null
+    return el("li", { className: "docrow" },
+      el("a", { className: "docname", href: `#/docs/${d.id}` }, el("b", { textContent: d.title }),
+        el("small", { className: "faint", textContent: `${d.kind === "upload" ? "Uploaded spec" : "PRD"} · edited ${when(d.updatedAt)}${sent ? ` · sent to @${sent.to} for review` : ""}` })),
+      d.sessionId ? el("a", { className: "btn small", href: `#/s/${d.sessionId}`, textContent: "Open prototype" }) : null,
+      specBox === "active" ? el("button", { type: "button", className: "btn small", textContent: "Forward for review", onclick: () => specReview(d, renderDocs) }) : null,
+      specBox === "active" ? el("button", { type: "button", className: "btn small", textContent: d.project ? "Move" : "Group", title: "Group into a project", onclick: () => specProject(d, projects, renderDocs) }) : null,
+      el("button", { type: "button", className: "btn small", textContent: d.archived ? "Restore" : "Archive", onclick: async () => { await docApi(`api/docs/${d.id}`, { archived: !d.archived }); renderDocs() } }),
+      d.archived ? el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
+        if (!confirm(`Delete "${d.title}"? This can't be undone.`)) return
+        await docApi(`api/docs/${d.id}/delete`, {}); renderDocs()
+      } }) : null)
+  }
+  if (!shown.length) { list.replaceChildren(el("li", { className: "emptynote", textContent: specBox === "archived" ? "Nothing archived." : "No specs yet. Build one from the PRD template, or upload one you already have." })); return }
+  const groups = new Map()
+  for (const d of shown) { const k = d.project || ""; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(d) }
+  const order = [...groups.keys()].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
+  list.replaceChildren(...order.map((k) => el("li", { className: "specgroup" },
+    el("h2", { className: "specgrouphead" }, el("span", { textContent: k || "No project" }), el("span", { className: "faint", textContent: String(groups.get(k).length) })),
+    el("ul", { className: "speclist" }, ...groups.get(k).map(row)))))
 }
 
 async function createDoc(fields) {
@@ -1718,19 +1853,49 @@ async function openDoc(id) {
 }
 function renderDocEditor() {
   $("doctitle").value = doc.title
+  $("docproject").value = doc.project ?? ""
+  docApi("api/docs").then(({ ok, body }) => { if (ok) $("docprojlist").replaceChildren(...[...new Set(body.docs.map((d) => d.project).filter(Boolean))].map((p) => el("option", { value: p }))) })
   $("docsource").value = doc.source ?? ""
   $("docsourcecount").textContent = doc.source ? `· ${doc.source.length.toLocaleString()} characters` : ""
   $("docsourcebox").open = Boolean(doc.source) && !Object.values(doc.sections ?? {}).some((v) => v.trim())
   $("doclinked").hidden = !doc.sessionId
   if (doc.sessionId) $("doclinked").replaceChildren("Prototyped in ", el("a", { href: `#/s/${doc.sessionId}`, textContent: "this conversation" }), ". Its pull request includes this PRD.")
-  $("docsections").replaceChildren(...PRD.map((p) => {
+  doc.names ??= {}; doc.removed ??= []
+  const removed = PRD.filter((p) => doc.removed.includes(p.key))
+  $("docsections").replaceChildren(...docSections(doc).map((p) => {
+    const name = secTitle(doc, p)
     const area = el("textarea", { id: `docsec-${p.key}`, rows: 4, maxLength: 2000, value: doc.sections?.[p.key] ?? "", placeholder: p.hint })
     area.addEventListener("input", () => { doc.sections[p.key] = area.value; queueDocSave() })
+    const heading = el("label", { htmlFor: `docsec-${p.key}` }, el("h2", { textContent: name }))
+    const rename = () => {
+      const input = el("input", { type: "text", className: "secname", maxLength: 60, value: name, "aria-label": `Rename "${name}"` })
+      let done = false
+      const finish = (keep) => {
+        if (done) return
+        done = true
+        const v = input.value.replace(/\s+/g, " ").trim()
+        if (keep && v && v !== p.title) doc.names[p.key] = v; else if (keep) delete doc.names[p.key]
+        if (keep) saveDocNow()
+        renderDocEditor()
+        $(`docsec-${p.key}`)?.closest(".docsec")?.querySelector(".secrename")?.focus()
+      }
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true) } if (e.key === "Escape") finish(false) })
+      input.addEventListener("blur", () => finish(true))
+      heading.replaceWith(input); input.select()
+    }
     return el("section", { className: "docsec" },
-      el("div", { className: "docsechead" }, el("label", { htmlFor: `docsec-${p.key}` }, el("h2", { textContent: p.title })),
-        el("button", { type: "button", className: "btn small", textContent: "Ask Copilot", title: `Copilot writes or improves "${p.title}"`, onclick: () => draftDoc(p.key) })),
+      el("div", { className: "docsechead" }, heading,
+        el("span", { className: "secactions" },
+          el("button", { type: "button", className: "btn small secrename", textContent: "Rename", title: `Rename "${name}"`, onclick: rename }),
+          el("button", { type: "button", className: "btn small", textContent: "Remove", title: `Remove "${name}" from this spec (you can restore it)`, onclick: () => {
+            doc.removed = [...doc.removed, p.key]; saveDocNow(); renderDocEditor(); toast(`Removed "${name}". Restore it at the bottom of the spec.`)
+          } }),
+          el("button", { type: "button", className: "btn small", textContent: "Ask Copilot", title: `Copilot writes or improves "${name}"`, onclick: () => draftDoc(p.key) }))),
       el("p", { className: "muted small", textContent: p.hint }), area)
-  }))
+  }), ...(removed.length ? [el("p", { className: "secremoved muted small" }, "Removed sections: ", ...removed.map((p) =>
+    el("button", { type: "button", className: "btn small", textContent: `Restore "${secTitle(doc, p)}"`, onclick: () => {
+      doc.removed = doc.removed.filter((k) => k !== p.key); saveDocNow(); renderDocEditor(); $(`docsec-${p.key}`)?.focus()
+    } })))] : []))
   $("docstatus").textContent = `Saved ${new Date(doc.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
 }
 function queueDocSave() {
@@ -1741,7 +1906,7 @@ function queueDocSave() {
 async function saveDocNow() {
   clearTimeout(docTimer)
   if (!doc) return
-  docSaving = docApi(`api/docs/${doc.id}`, { title: $("doctitle").value, source: $("docsource").value, sections: doc.sections })
+  docSaving = docApi(`api/docs/${doc.id}`, { title: $("doctitle").value, source: $("docsource").value, sections: doc.sections, names: doc.names ?? {}, removed: doc.removed ?? [] })
   const { ok, body } = await docSaving
   docSaving = null
   if (!ok) { docError(DOC_ERRORS[body.error] ?? "Couldn't save. Your text is still here; try again."); return }
@@ -1751,15 +1916,15 @@ async function saveDocNow() {
 async function draftDoc(only = null) {
   if (!doc || busy) return
   if (!agent() && !(await connect())) return
-  const empty = PRD.filter((p) => !(doc.sections[p.key] ?? "").trim())
+  const empty = docSections(doc).filter((p) => !(doc.sections[p.key] ?? "").trim())
   if (!only && !empty.length) { docError("Every section has text. Use Ask Copilot on a section to improve it."); return }
-  if (!only && !$("docsource").value.trim() && empty.length === PRD.length && !$("doctitle").value.trim()) { docError("Give the PRD a title, or add some notes, so Copilot has something to work from."); return }
+  if (!only && !$("docsource").value.trim() && empty.length === docSections(doc).length && !$("doctitle").value.trim()) { docError("Give the PRD a title, or add some notes, so Copilot has something to work from."); return }
   docError("")
   await saveDocNow()
   busy = true
   const buttons = document.querySelectorAll("#v-doc button")
   buttons.forEach((b) => { b.disabled = true })
-  const title = only ? PRD.find((p) => p.key === only)?.title : null
+  const title = only ? secTitle(doc, PRD.find((p) => p.key === only) ?? { key: only, title: only }) : null
   $("docstatus").textContent = only ? `Copilot is writing "${title}"…` : `Copilot is drafting ${empty.length} section${empty.length === 1 ? "" : "s"}…`
   const targets = only ? [$(`docsec-${only}`)] : empty.map((p) => $(`docsec-${p.key}`))
   targets.forEach((t) => t?.classList.add("drafting"))
@@ -1778,26 +1943,62 @@ async function draftDoc(only = null) {
   }
 }
 function docMarkdownClient(d) {
-  const parts = PRD.filter((p) => (d.sections?.[p.key] ?? "").trim()).map((p) => `## ${p.title}\n\n${d.sections[p.key].trim()}`)
+  const parts = docSections(d).filter((p) => (d.sections?.[p.key] ?? "").trim()).map((p) => `## ${secTitle(d, p)}\n\n${d.sections[p.key].trim()}`)
   return `# ${d.title}\n\n${parts.join("\n\n")}\n`
 }
 // Prototype this: the PRD becomes the brief (the parts that shape a first screen, within the 4,000-character limit).
-async function prototypeFromDoc() {
-  await saveDocNow()
+// The brief Copilot gets from a spec: its title and filled sections, up to 3,800 characters.
+function specBrief(d) {
   const order = ["overview", "problem", "users", "goals", "requirements", "experience", "nongoals", "content"]
-  const parts = order.map((k) => [PRD.find((p) => p.key === k)?.title, (doc.sections[k] ?? "").trim()]).filter(([, t]) => t)
-  if (!parts.length) { docError("Write or draft at least one section first."); return }
-  let brief = `${doc.title}\n`
+  const parts = order.filter((k) => !d.removed?.includes(k)).map((k) => [secTitle(d, PRD.find((p) => p.key === k) ?? { key: k, title: k }), (d.sections?.[k] ?? "").trim()]).filter(([, t]) => t)
+  if (!parts.length) return null
+  let brief = `${d.title}\n`
   for (const [t, text] of parts) { const piece = `\n${t}: ${text}\n`; if (brief.length + piece.length > 3800) { brief += `\n${t}: ${text.slice(0, Math.max(0, 3800 - brief.length - t.length - 4))}`; break } brief += piece }
-  if (!agent() && !(await connect())) return
+  return brief.trim()
+}
+async function prototypeFromSpec(d) {
+  const brief = specBrief(d)
+  if (!brief) return false
+  if (!agent() && !(await connect())) return true
   newSession(createTemplate)
-  current.docId = doc.id
+  current.docId = d.id
   routeMarks("prototypes")
   history.pushState(null, "", `#/t/${createTemplate}`)
   show("v-session")
   renderSession()
-  $("msg").value = brief.trim()
+  $("msg").value = brief
   $("composer").requestSubmit()
+  return true
+}
+async function prototypeFromDoc() {
+  await saveDocNow()
+  if (!(await prototypeFromSpec(doc))) docError("Write or draft at least one section first.")
+}
+// Import a document on the Create page: one of your Specifications, or a file from your computer.
+async function openImport() {
+  const list = el("ul", { className: "importlist" }, el("li", { className: "faint small", textContent: "Loading your specs…" }))
+  const err = el("p", { className: "kerr", role: "alert", hidden: true })
+  const dialog = el("dialog", { className: "sheet fwdsheet importsheet", "aria-labelledby": "importtitle" },
+    el("h2", { id: "importtitle", textContent: "Import a document" }),
+    el("h3", { className: "importhead", textContent: "From Specifications" }),
+    el("p", { className: "muted small", textContent: "Copilot starts a prototype from the spec's sections, and the prototype stays linked to it." }),
+    list, err,
+    el("h3", { className: "importhead", textContent: "From your computer" }),
+    el("p", { className: "muted small", textContent: "A spec, PRD, brief or notes as .md or .txt, up to 200 KB. It's saved to Specifications." }),
+    el("div", { className: "actions" },
+      el("button", { type: "button", className: "btn small", textContent: "Cancel", onclick: () => dialog.close() }),
+      el("button", { type: "button", className: "btn small primary", textContent: "Choose a file…", onclick: () => { dialog.close(); $("docfile").click() } })))
+  dialog.addEventListener("close", () => dialog.remove())
+  document.body.append(dialog); dialog.showModal()
+  const { ok, body } = await docApi("api/docs")
+  const specs = ok ? body.docs.filter((d) => !d.archived) : []
+  list.replaceChildren(...(specs.length ? specs.map((d) => el("li", {}, el("button", { type: "button", className: "importspec", onclick: async (e) => {
+    e.currentTarget.disabled = true
+    const full = await docApi(`api/docs/${d.id}`)
+    if (!full.ok) { err.textContent = "Couldn't open that spec. Try again."; err.hidden = false; e.currentTarget.disabled = false; return }
+    dialog.close()
+    if (!(await prototypeFromSpec(full.body))) location.hash = `#/docs/${d.id}`
+  } }, el("b", { textContent: d.title }), el("small", { className: "faint", textContent: [d.project, d.kind === "upload" ? "Uploaded spec" : "PRD"].filter(Boolean).join(" · ") })))) : [el("li", { className: "faint small", textContent: ok ? "No specs yet. Build one, or import a file below." : "Couldn't load your specs." })]))
 }
 
 // ---------- router: Replica's routes, one page ----------
@@ -2044,9 +2245,14 @@ async function boot() {
   loadNotes()
   $("createform").addEventListener("submit", createSubmit)
   document.querySelectorAll("#notetabs [data-box]").forEach((b) => b.addEventListener("click", () => { noteBox = b.dataset.box; drawNotes() }))
+  document.querySelectorAll("#spectabs [data-box]").forEach((b) => b.addEventListener("click", () => { specBox = b.dataset.box; renderDocs() }))
+  document.querySelectorAll("#prototabs [data-box]").forEach((b) => b.addEventListener("click", () => { protoBox = b.dataset.box; renderPrototypes() }))
+  $("docreview").addEventListener("click", async () => { await saveDocNow(); specReview(doc, () => {}) })
+  $("docproject").addEventListener("change", async () => { doc.project = $("docproject").value; await docApi(`api/docs/${doc.id}`, { project: doc.project }); $("docstatus").textContent = doc.project ? `In ${doc.project}` : "Ungrouped" })
   $("notesread").addEventListener("click", () => noteUpdate(noteData.notes.filter((n) => !n.archived && !n.read && (noteProject === "all" || n.project?.id === noteProject || (noteProject === "none" && !n.project))).map((n) => n.id), { read: true }))
   $("notesarchive").addEventListener("click", () => noteUpdate(noteData.notes.filter((n) => !n.archived && n.read && (noteProject === "all" || n.project?.id === noteProject || (noteProject === "none" && !n.project))).map((n) => n.id), { archived: true }))
-  ;["docupload", "docsupload"].forEach((id) => $(id).addEventListener("click", () => $("docfile").click()))
+  $("docupload").addEventListener("click", openImport)
+  $("docsupload").addEventListener("click", () => $("docfile").click())
   $("docfile").addEventListener("change", (e) => { uploadDoc(e.target.files?.[0]); e.target.value = "" })
   $("docnew").addEventListener("click", () => {
     const notes = $("createmsg").value.trim()

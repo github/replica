@@ -1,7 +1,7 @@
 FROM node:22-slim
 # Durable Objects for container classes follow the container rollout, so bump this when seat methods change and the
 # image doesn't (otherwise the seats keep running the previous Worker code).
-LABEL seat-api-revision="2026-12-12.5"
+LABEL seat-api-revision="2026-12-12.10"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json ./
