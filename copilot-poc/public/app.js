@@ -5422,10 +5422,6 @@ function renderCreate() {
         thumbFor(t),
         el("strong", { textContent: t.name }),
         el("small", { textContent: t.blurb }),
-        el("small", {
-          className: "uses",
-          textContent: `Primer React 37 · ${t.uses}`,
-        }),
       )
       return card
     }),
@@ -7112,10 +7108,7 @@ function figmaTag() {
 const figmaBackfilled = new Set()
 async function backfillFigmaOutlines(templates, redraw) {
   const missing = templates.filter(
-    (t) =>
-      t.source === "link" &&
-      (!t.outline || !t.outline.some((b) => b.texts)) &&
-      !figmaBackfilled.has(t.id),
+    (t) => t.source === "link" && t.outlineV !== 2 && !figmaBackfilled.has(t.id),
   )
   if (!missing.length) return
   missing.forEach((t) => figmaBackfilled.add(t.id))

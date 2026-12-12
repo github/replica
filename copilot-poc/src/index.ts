@@ -1867,6 +1867,7 @@ export class CopilotSeat extends Container<Env> {
         x.structure = frame.structure
         x.regions = frame.regions
         x.outline = frame.outline
+        x.outlineV = 2
         x.ratio = frame.ratio
         x.brief = templateBrief(x)
       })) as FigmaTemplate,
@@ -1938,6 +1939,7 @@ export class CopilotSeat extends Container<Env> {
       x.structure = frame.structure
       if (!x.regionsEdited) x.regions = frame.regions
       x.outline = frame.outline
+      x.outlineV = 2
       x.ratio = frame.ratio
       x.refreshedAt = Date.now()
     })) as FigmaTemplate
@@ -3512,6 +3514,7 @@ interface FigmaTemplate extends FigmaRef {
   regions?: string[] // top-level layers read from the frame; editable
   regionsEdited?: boolean
   outline?: FigmaBox[] // the frame's layout as blocks, for the outline thumbnail
+  outlineV?: number // 2: stacked layers joined and kinds read from contents
   ratio?: number // frame width / height
   briefEdited?: boolean
   structure?: string // outline read from Figma (names, text), refreshed with the frame
@@ -3564,6 +3567,7 @@ interface FigmaNode {
   characters?: string
   children?: FigmaNode[]
   absoluteBoundingBox?: { x: number; y: number; width: number; height: number } | null
+  arcData?: { startingAngle?: number; endingAngle?: number; innerRadius?: number } | null
 }
 // One block of the frame's outline, in percent of the frame, with the kind of content it holds.
 interface FigmaBox {
@@ -3615,12 +3619,12 @@ function figmaBoxes(doc: FigmaNode): { outline: FigmaBox[]; ratio: number } {
         w,
         h,
         name,
-        kind: figmaKind(name, n.type ?? "", x, y, w, h),
+        kind: figmaContentKind(n) ?? figmaKind(name, n.type ?? "", x, y, w, h),
         texts: figmaTexts(n),
       }
     })
     .filter((b) => b.w >= 2 && b.h >= 2)
-  return { outline, ratio: Math.round((f.width / f.height) * 1000) / 1000 }
+  return { outline: figmaRegions(outline), ratio: Math.round((f.width / f.height) * 1000) / 1000 }
 }
 function figmaTexts(node: FigmaNode, out: string[] = []): string[] {
   if (out.length >= 16 || node.visible === false) return out
@@ -3630,6 +3634,37 @@ function figmaTexts(node: FigmaNode, out: string[] = []): string[] {
   }
   for (const child of node.children ?? []) figmaTexts(child, out)
   return out
+}
+// What a layer holds decides its kind: ring arcs make a donut, many strokes with axis numbers a line chart,
+// many bars with numbers a bar chart, rows of cells a table. Null when the contents don't say.
+function figmaContentKind(node: FigmaNode): string | null {
+  const c = { arcs: 0, vectors: 0, rects: 0, texts: 0, numbers: 0, cells: 0 }
+  const walk = (n: FigmaNode, d: number) => {
+    if (n.visible === false || d > 8) return
+    const arc = n.arcData
+    if (
+      n.type === "ELLIPSE" &&
+      arc &&
+      ((arc.innerRadius ?? 0) > 0 ||
+        Math.abs((arc.endingAngle ?? 0) - (arc.startingAngle ?? 0)) < 6.2)
+    )
+      c.arcs++
+    if (n.type === "VECTOR" || n.type === "LINE" || n.type === "BOOLEAN_OPERATION") c.vectors++
+    if (n.type === "RECTANGLE") c.rects++
+    if (n.type === "TEXT") {
+      c.texts++
+      const t = n.characters ?? ""
+      if (/^[\s$€£%.,:+0-9kKmM-]+$/.test(t) && /\d/.test(t)) c.numbers++
+    }
+    if (/\b(row|cell|column header|table header)\b/i.test(n.name ?? "")) c.cells++
+    for (const k of n.children ?? []) walk(k, d + 1)
+  }
+  walk(node, 0)
+  if (c.arcs >= 2 || (c.arcs >= 1 && c.texts <= 12)) return "donut"
+  if (c.cells >= 4) return "table"
+  if (c.numbers >= 2 && c.rects >= 4 && c.rects >= c.vectors) return "stackbar"
+  if (c.numbers >= 2 && c.vectors >= 2) return "area"
+  return null
 }
 // The frame's regions as Copilot sees them for a replica: fixed ids, kinds, positions and their own words.
 function figmaFrameFor(t: { outline?: FigmaBox[]; ratio?: number }) {
@@ -3666,9 +3701,11 @@ function figmaRegions(outline: FigmaBox[]): FigmaBox[] {
   const inside = (b: FigmaBox, a: FigmaBox) => {
     const w = Math.min(b.x + b.w, a.x + a.w) - Math.max(b.x, a.x)
     const h = Math.min(b.y + b.h, a.y + a.h) - Math.max(b.y, a.y)
-    return w > 0 && h > 0 && (w * h) / Math.max(area(b), 0.01) >= 0.6
+    return w > 0 && h > 0 && (w * h) / Math.max(area(b), 0.01) >= 0.25
   }
+  // Slivers under 3% of the frame can't hold readable content; they are dropped.
   let boxes = [...outline]
+    .filter((b) => b.w >= 3 && b.h >= 3)
     .sort((a, b) => area(b) - area(a))
     .map((b) => ({ ...b, texts: [...(b.texts ?? [])] }))
   for (let changed = true; changed;) {

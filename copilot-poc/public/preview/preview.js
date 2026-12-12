@@ -178,9 +178,15 @@
     }
     const frame = h("div", "fr-frame")
     frame.style.aspectRatio = String(sc.ratio || 1.6)
-    for (const r of sc.regions || []) {
+    // Screens saved before stacked layers were joined still carry them; drop the covered ones when drawing.
+    const regions = window.replicaJoinRegions
+      ? window.replicaJoinRegions(sc.regions || [])
+      : sc.regions || []
+    const label = (r) =>
+      window.replicaRegionLabel ? window.replicaRegionLabel(r.name, r.kind) : r.name || r.kind
+    for (const r of regions) {
       const box = h("section", `fr-r fr-${r.kind}`)
-      box.setAttribute("aria-label", r.name || r.kind)
+      box.setAttribute("aria-label", label(r))
       Object.assign(box.style, {
         left: `${r.x}%`,
         top: `${r.y}%`,
@@ -190,7 +196,7 @@
       if (r.w < 40) box.classList.add("fr-narrow")
       const c = r.content
       let inner = null
-      if (!c) inner = h("p", "fr-empty", r.name || r.kind)
+      if (!c) inner = h("p", "fr-empty", label(r))
       else if (["head", "toolbar"].includes(r.kind)) inner = draw.bar(c)
       else if (["nav", "tree", "tabs", "segmented", "steps"].includes(r.kind))
         inner = draw.items(c, r.kind)
