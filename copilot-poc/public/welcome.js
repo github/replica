@@ -8,7 +8,7 @@
     heading: "Getting started with Replica × Agents and Humans",
     headingLead: "Getting started with",
     headingName: "Replica",
-    description: "Collaborate with your agentic, developer and product partners. Turn an idea into an interactive prototype.",
+    description: "Collaborate to turn an idea into an interactive prototype.",
     video: { title: "Learn how Replica works", description: "Watch how product ideas become interactive prototypes your team can try, discuss, and refine.", id: "J2Z28CwIfsA", url: "https://www.youtube.com/watch?v=J2Z28CwIfsA" },
     cards: [
       { title: "Learn about Replica", description: "See how Replica connects prototypes and team feedback.", href: "https://github.com/github/replica#readme", external: true },

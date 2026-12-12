@@ -1,13 +1,117 @@
+```text
+   ____    _____   ____    _       ___    ____      _
+  |  _ \  | ____| |  _ \  | |     |_ _|  / ___|    / \
+  | |_) | |  _|   | |_) | | |      | |  | |       / _ \
+  |  _ <  | |___  |  __/  | |___   | |  | |___   / ___ \
+  |_| \_\ |_____| |_|     |_____| |___|  \____| /_/   \_\
+
+          x   A G E N T S   &   H U M A N S
+
+     [o_o]  <~~~ brief ~~~ plan ~~~ screen ~~~ PR ~~~>  (^_^)
+     agent                                              human
+
+  ░░░▒▒▒▓▓▓███  collaborate to turn an idea into an  ███▓▓▓▒▒▒░░░
+  ░░░▒▒▒▓▓▓███        interactive prototype          ███▓▓▓▒▒▒░░░
+```
+
 # Replica · Copilot proof of concept
 
-Copilot as a prototyping advisor in the browser. Each person signs in with GitHub and Copilot answers on **their own Copilot seat**. Nothing here can read or change repositories.
+GitHub Copilot as a prototyping partner, in the browser. Each person signs in with GitHub and Copilot works on
+**their own Copilot seat**. You describe an idea, Copilot checks the brief through your team's lenses, builds a first
+screen from a low-fidelity template, and opens a pull request when you ask it to. People and agents (Claude Code,
+Codex, Kiro, any MCP client) work in the same conversations.
+
+**Live:** https://replica.agentsandhumans.ai/copilot/
+
+Replica is an open-source project from a GitHub team. This proof of concept is powered by GitHub Copilot and
+enhanced by Agents and Humans. It is not an official GitHub product.
+
+---
+
+## What you can do
+
+| Area | What it does |
+| --- | --- |
+| **Sign in** | GitHub sign-in that asks for **no repository access**. Copilot runs on your own seat, 20 asks an hour. |
+| **Copilot connection** | A cloud agent (works on a branch, preview here) or a local agent (the Copilot app on your machine). |
+| **Templates** | 12 low-fidelity starting layouts (dashboard, issue tracker, board, settings, docs and more), so there's never a blank canvas. Pastel accents: lavender for actions, mint for data, peach for people. |
+| **Lenses** | Product, Engineering, Design and Content. Each lens has an editable file (`product.md`, `engineering.md`, `design.md`, `content.md`) in **Customize**; ticked lenses shape every brief. |
+| **The + menu** | Attach files or a folder, pick repository files (`@`), issues (`#`) or past sessions (`&`), and start a document, spreadsheet, deck or Markdown file. |
+| **Documents and PRDs** | Upload a `.md` or `.txt` document or write a PRD from a nine-section template. **Draft with Copilot** fills empty sections from your notes; **Ask Copilot** rewrites one. Saved as project files; **Prototype this** starts a prototype from the PRD. |
+| **Build it** | Once the scope is clear, Copilot designs the first screen with Primer layouts. The newest step always stays in view above the message box. |
+| **Create PR** | An explicit click opens a pull request through the Replica GitHub App: the brief, Copilot's plan, the screen and the PRD. Off until the app is configured (see below). |
+| **Pick & polish** | Point at anything in the preview and leave a note; Copilot fixes the notes in one pass. |
+| **Share** | A view-only canvas link, an invite issue that @-mentions developers, and a link to manage repository access. Only links that work for the chosen repository are shown. |
+| **Agent access (MCP)** | Settings > Agent access. Personal tokens and setup for Claude Code, Codex, Kiro or any MCP client. |
+
+### Agent access (MCP)
+
+Server: `https://replica.agentsandhumans.ai/copilot/mcp` (Streamable HTTP, bearer token).
+
+```sh
+# Claude Code
+export REPLICA_TOKEN=<your token>
+claude mcp add --transport http replica-copilot https://replica.agentsandhumans.ai/copilot/mcp \
+  --header "Authorization: Bearer ${REPLICA_TOKEN}"
+```
+
+```toml
+# Codex: ~/.codex/config.toml
+[mcp_servers.replica-copilot]
+url = "https://replica.agentsandhumans.ai/copilot/mcp"
+bearer_token_env_var = "REPLICA_TOKEN"
+```
+
+| Tool | What it does |
+| --- | --- |
+| `start_prototype` | Start a prototype from a brief, a template and lenses; returns Copilot's plan and questions. |
+| `reply` | Answer Copilot's questions, or keep the conversation going. |
+| `build_screen` | Copilot designs the first screen; returns a view-only preview link. |
+| `list_sessions` · `get_session` | Read your prototype conversations, plans and screens. |
+| `list_templates` | The low-fidelity starting layouts. |
+| `get_lens_files` · `update_lens_file` | Read and edit the four lens files. |
+
+Messages an agent sends appear in the conversation as "via *token name* (MCP)".
+
+---
 
 ## How it works
 
-- **Worker** (`src/index.ts`): GitHub sign-in, a signed session cookie, an invite list, and same-origin checks on every write.
-- **CopilotSeat** Durable Object, one per person. It holds that person's GitHub token, encrypted with AES-GCM, and a 20-asks-an-hour cap. It also owns one container.
-- **Container** (`container/server.mjs`): the Copilot SDK. The token arrives only as an environment variable. Each session has no tools. Replies stream to the browser as Server-Sent Events.
-- **Page** (`public/`): the start page (brief check, then the Delegation hand-off), demo memory cards, and a streaming chat.
+```text
+  browser ──► Worker  (route: replica.agentsandhumans.ai/copilot*)
+               │  GitHub sign-in · signed session cookie · same-origin checks · /mcp
+               ▼
+             CopilotSeat  (Durable Object, one per person)
+               │  encrypted GitHub token · conversations · documents · lens files
+               │  agent tokens · 20 asks an hour
+               ▼
+             Container  (container/server.mjs, @github/copilot-sdk)
+                  brief check · first screen · PRD drafts · streaming chat
+                  no tools, no repository access
+
+  Create PR ──► Replica GitHub App ──► one repository, one short-lived token
+```
+
+| Path | What's there |
+| --- | --- |
+| `src/index.ts` | Worker routes, sign-in, the `CopilotSeat` Durable Object |
+| `src/mcp.ts` | The MCP server |
+| `src/github-app.ts` | Create PR through the GitHub App |
+| `container/server.mjs` | Copilot SDK runtime: brief, screen, PRD and chat jobs |
+| `public/` | The app: `app.js`, `templates.js` + `template-data.js`, `prd-template.js`, `preview/` |
+| `PRODUCT.md` | Product context and design principles |
+| `docs/intro-video-script.md` | Script for the intro video |
+
+## Security model
+
+- **Sign-in asks for no repository scope.** The GitHub token is sealed with AES-GCM in the person's own Durable Object.
+- **Sessions are bound to the permanent GitHub id**, not just the login. If an account's owner can't be confirmed,
+  sign-in is **held**; nothing is ever cleared automatically.
+- **Agent tokens** are stored only as SHA-256 hashes, at most five, last 90 days, are bound to the account that made
+  them, and work only while that person's sign-in is current.
+- **Create PR** runs only after an explicit click, only on a repository you can push to yourself (checked with your
+  own sign-in), only where the app is installed, with a token scoped to that one repository for about an hour.
+- Every write checks the request origin. User text in pull requests can't @-mention anyone.
 
 ## Run locally (needs Docker)
 
@@ -18,18 +122,33 @@ npx wrangler dev --port 8799 --env-file .dev.vars --env-file /tmp/devtoken.env
 rm /tmp/devtoken.env             # after the server is up
 ```
 
-Open http://127.0.0.1:8799 and choose **Local sign-in (dev)**. That route only works on localhost, and only when `DEV_LOGIN=true`.
+Open http://127.0.0.1:8799 and choose **Local sign-in (dev)**. That route works only on localhost with `DEV_LOGIN=true`.
 
 ## Deploy
 
-1. Create a GitHub OAuth app. The callback URL is `https://<worker-url>/auth/callback`.
-2. Set `GITHUB_CLIENT_ID` and `ALLOWED_LOGINS` in `wrangler.jsonc` under `vars`.
-3. Store the client secret: `pbpaste | npx wrangler secret put GITHUB_CLIENT_SECRET`.
-4. Store the two generated keys:
-   ```sh
-   openssl rand -base64 32 | npx wrangler secret put SESSION_SECRET
-   openssl rand -base64 32 | npx wrangler secret put TOKEN_KEY
-   ```
-5. Run `npx wrangler deploy`. Containers need the Workers Paid plan.
+```sh
+SHA=$(git rev-parse HEAD)
+npx wrangler deploy --containers-rollout immediate --tag "${SHA:0:12}" --message "git $SHA"
+```
 
-Removing someone from `ALLOWED_LOGINS` signs them out on their next request. **Sign out** deletes that person's stored token and stops their container.
+- Each person's Durable Object only picks up new code when the **container image** rolls out. When `CopilotSeat`
+  methods change but the image doesn't, bump `seat-api-revision` in `container/Dockerfile`.
+- `wrangler deployments list` shows which commit is live.
+- Containers need the Workers Paid plan.
+
+| Setting | Kind | Notes |
+| --- | --- | --- |
+| `GITHUB_CLIENT_ID`, `ALLOWED_LOGINS`, `FEEDBACK_READERS` | vars | `ALLOWED_LOGINS="*"` opens sign-in to anyone with Copilot |
+| `GITHUB_CLIENT_SECRET`, `SESSION_SECRET`, `TOKEN_KEY` | secrets | `pbpaste \| npx wrangler secret put NAME` |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG` | vars | Create PR is on only when these and the key are set |
+| `GITHUB_APP_PRIVATE_KEY` | secret | PKCS#8 PEM (`openssl pkcs8 -topk8 -nocrypt`) |
+| `ADMIN_TOKEN` | secret | Owner-only `/admin/audit`, `/admin/backup`, `/admin/adopt`; unset means off |
+
+The GitHub App needs only **Contents: read and write**, **Pull requests: read and write** and **Metadata: read**,
+with no webhooks.
+
+---
+
+```text
+  people bring the judgment · agents bring the hands · Copilot brings the seat
+```

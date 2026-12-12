@@ -125,7 +125,8 @@ button, textarea, input, select { font: inherit; color: inherit }
 .composer { grid-column: 2; grid-row: 2; width: min(736px, 100%); justify-self: center; padding-top: 14px }
 .shell.session .stage { grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 0 18px; padding-left: 8px }
 .shell.session .copilot { visibility: visible; grid-row: 1 }
-.shell.session .thread { padding-bottom: 16px; mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent) }
+/* The fade sits at the top, so the newest step (thinking, progress) is never faded just above Build it and the box. */
+.shell.session .thread { padding-bottom: 28px; mask-image: linear-gradient(to bottom, transparent, #000 14px) }
 .shell.session .composer { grid-column: 1; grid-row: 2; width: 100%; padding: 10px 6px 0 14px }
 .shell.session .canvas { grid-row: 1 / 3 }
 .chead { display: flex; align-items: center; gap: 8px; padding: 4px 14px 10px; font-weight: 600; font-size: 13px }
@@ -779,3 +780,45 @@ button.branch { cursor: pointer } button.branch:hover { background: var(--hover)
 .turn.me .via { display: block; text-align: right; margin-top: 4px; font-size: 12px; color: var(--muted) }
 .rw-heading .rw-partner { margin-left: .3em; white-space: nowrap }
 .rw-heading { text-wrap: balance }
+
+/* The lens and agent controls under the message box: larger, and drawn as pills so they read as controls. */
+.under { font-size: 14px; gap: 10px; padding-top: 10px; color: var(--fg) }
+.under .lenses summary, .under .agentchip { padding: 5px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); color: var(--fg); min-height: 32px; box-sizing: border-box }
+.under .lenses summary:hover, .under .agentchip:hover { background: var(--hover) }
+.under .lenses summary .ic, .under .lenses summary svg { width: 16px; height: 16px }
+.under .agentchip i { width: 8px; height: 8px }
+
+/* Settings copy always sits on a solid panel, never on the dither pattern, so text keeps full contrast
+   (body text uses --fg / --muted, both over 4.5:1 on --bg in light and dark). */
+.setbody > section { position: relative; z-index: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px 24px; box-shadow: 0 1px 0 rgb(0 0 0 / .03) }
+.setbody > section .mcpblock:first-of-type { border-top: 0 }
+@media (max-width: 640px) { .setbody > section { padding: 16px } }
+
+/* Documents: list and PRD editor. Copy sits on solid panels, never on the dither pattern. */
+.docintro { max-width: 760px; margin: 0 0 12px; padding: 0 24px }
+.doclist { list-style: none; margin: 0; padding: 0 24px 40px; display: grid; gap: 10px; max-width: 900px }
+.docrow { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px }
+.docname { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--fg); text-decoration: none }
+.docname:hover b { text-decoration: underline }
+.doclist .emptynote { position: relative; z-index: 1; background: var(--bg); border: 1px dashed var(--border); border-radius: 10px; padding: 20px }
+.docwrap { position: relative; z-index: 1; max-width: 860px; margin: 24px; padding: 20px 28px 32px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; display: grid; gap: 14px }
+.docbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.docbar .grow { flex: 1 }
+.docstatus { font-size: 13px }
+.doctitle { font: 600 28px/1.25 inherit; border: 0; border-bottom: 1px solid transparent; padding: 4px 0; background: transparent; color: var(--fg); width: 100% }
+.doctitle:focus { outline: none; border-bottom-color: var(--border) }
+.doclinked { margin: -6px 0 0 }
+.docsource { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; background: var(--bgColor-muted, var(--hover)) }
+.docsource summary { cursor: pointer; font-weight: 600 }
+.docsource textarea, .docsec textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: 14px/1.55 inherit; color: var(--fg); background: var(--bg); resize: vertical }
+.docsource textarea { margin-top: 8px }
+.docsec { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--border) }
+.docsechead { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.docsechead h2 { margin: 0; font-size: 16px }
+.docsec p { margin: 0 }
+.docsec textarea.drafting { background: linear-gradient(90deg, var(--bg), var(--hover), var(--bg)); background-size: 200% 100%; animation: docshimmer 1.4s linear infinite }
+@keyframes docshimmer { to { background-position: -200% 0 } }
+@media (prefers-reduced-motion: reduce) { .docsec textarea.drafting { animation: none; background: var(--hover) } }
+.doclink { font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--fg); text-decoration: none }
+.doclink:hover { background: var(--hover) }
+@media (max-width: 640px) { .docwrap { margin: 12px; padding: 16px } .doctitle { font-size: 22px } }

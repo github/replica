@@ -17,6 +17,7 @@
   <script src="welcome.js" defer></script>
   <script src="template-data.js" defer></script>
   <script src="templates.js" defer></script>
+  <script src="prd-template.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -52,6 +53,7 @@
       <a class="nav" href="#/welcome" data-route="welcome" id="welcomelink"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.906.664a1.749 1.749 0 0 1 2.187 0l5.25 4.2c.415.332.657.835.657 1.367v7.019A1.75 1.75 0 0 1 13.25 15h-3.5a.75.75 0 0 1-.75-.75V9H7v5.25a.75.75 0 0 1-.75.75h-3.5A1.75 1.75 0 0 1 1 13.25V6.23c0-.531.242-1.034.657-1.366l5.25-4.2Zm1.25 1.171a.25.25 0 0 0-.312 0l-5.25 4.2a.25.25 0 0 0-.094.196v7.019c0 .138.112.25.25.25H5.5V8.25a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 .75.75v5.25h2.75a.25.25 0 0 0 .25-.25V6.23a.25.25 0 0 0-.094-.195Z"/></svg><span class="lbl">Welcome</span></a>
       <a class="nav" href="#/create" data-route="create"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"/></svg><span class="lbl">Create</span></a>
       <a class="nav" href="#/prototypes" data-route="prototypes"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 5.782V2.5h-.25a.75.75 0 0 1 0-1.5h6.5a.75.75 0 0 1 0 1.5H11v3.282l3.666 5.76C15.619 13.04 14.543 15 12.767 15H3.233c-1.776 0-2.852-1.96-1.899-3.458Zm-2.4 6.565a.75.75 0 0 0 .633 1.153h9.534a.75.75 0 0 0 .633-1.153L12.225 10.5h-8.45ZM9.5 2.5h-3V6c0 .143-.04.283-.117.403L4.73 9h6.54L9.617 6.403A.746.746 0 0 1 9.5 6Z"/></svg><span class="lbl">Prototypes</span></a>
+      <a class="nav" href="#/docs" data-route="docs"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011ZM5 8.75A.75.75 0 0 1 5.75 8h4.5a.75.75 0 0 1 0 1.5h-4.5A.75.75 0 0 1 5 8.75Zm0 3a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Z"/></svg> Documents</a>
       <a class="nav" href="#/notifications" data-route="notifications" id="notelink"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2.8 2.06A1.75 1.75 0 0 1 4.41 1h7.18c.7 0 1.333.417 1.61 1.06l2.74 6.395c.04.093.06.194.06.295v4.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25v-4.5c0-.101.02-.202.06-.295Zm1.61.44a.25.25 0 0 0-.23.152L1.887 8H4.75a.75.75 0 0 1 .6.3L6.625 10h2.75l1.275-1.7a.75.75 0 0 1 .6-.3h2.863L11.82 2.652a.25.25 0 0 0-.23-.152Zm10.09 7h-2.875l-1.275 1.7a.75.75 0 0 1-.6.3h-3.5a.75.75 0 0 1-.6-.3L4.375 9.5H1.5v3.75c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25Z"/></svg><span class="lbl">Notifications</span></a>
       <a class="nav" href="#/customize" data-route="customize"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.75 7.5a.75.75 0 0 1 .75.75v1.5h7.75a.75.75 0 0 1 0 1.5H6.5v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H5v-1.5a.75.75 0 0 1 .75-.75Zm4.5-6a.75.75 0 0 1 .75.75v1.5h3.25a.75.75 0 0 1 0 1.5H11v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H9.5v-1.5a.75.75 0 0 1 .75-.75Z"/></svg><span class="lbl">Customize</span></a>
       <span class="grow"></span>
@@ -86,6 +88,9 @@
             <div class="bigbar">
               <button class="outline" id="tplpick" type="button" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.75 7.5a.75.75 0 0 1 .75.75v1.5h7.75a.75.75 0 0 1 0 1.5H6.5v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H5v-1.5a.75.75 0 0 1 .75-.75Zm4.5-6a.75.75 0 0 1 .75.75v1.5h3.25a.75.75 0 0 1 0 1.5H11v1.5a.75.75 0 0 1-1.5 0v-1.5H1.75a.75.75 0 0 1 0-1.5H9.5v-1.5a.75.75 0 0 1 .75-.75Z"/></svg> Template: <span id="tplname">Default</span> <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.749.749 0 0 1 1.06 0Z"/></svg></button>
               <div class="pop below" id="tplmenu" role="menu" hidden></div>
+              <button class="outline" id="docupload" type="button" title="Start from a PRD, brief or notes (.md or .txt)"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14Zm-1.97-8.03 4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8.75 4.31v5.94a.75.75 0 0 1-1.5 0V4.31L4.72 7.03a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734Z" transform="translate(0 0)"/></svg> Upload document</button>
+              <input type="file" id="docfile" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+              <button class="outline" id="docnew" type="button" title="Write a PRD from the template, with Copilot's help"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 1.75C2 .784 2.784 0 3.75 0h6.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 13.25 16h-9.5A1.75 1.75 0 0 1 2 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h9.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 9 4.25V1.5Zm6.75.062V4.25c0 .138.112.25.25.25h2.688l-.011-.013-2.914-2.914-.013-.011Z"/></svg> Write a PRD</button>
               <span class="faint agentnote" id="agentnote"></span>
               <button class="send" type="submit" aria-label="Create"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3.47 7.78a.75.75 0 0 1 0-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018L9 4.81v7.44a.75.75 0 0 1-1.5 0V4.81L4.53 7.78a.75.75 0 0 1-1.06 0Z"/></svg></button>
             </div>
@@ -99,6 +104,36 @@
         <header class="viewhead"><h1 id="prototitle">Prototypes</h1><input class="search" id="protosearch" type="search" placeholder="Search prototypes" aria-label="Search prototypes"></header>
         <div class="cards pad" id="protogrid"></div>
         <p class="emptynote" id="nosessions">No prototypes yet. <a href="#/create">Create one</a>.</p>
+      </section>
+
+      <section class="view" id="v-docs" aria-labelledby="docstitle" hidden>
+        <header class="viewhead"><h1 id="docstitle">Documents</h1><button class="btn small" type="button" id="docsupload">Upload document</button><button class="btn small primary" type="button" id="docsnew">Write a PRD</button></header>
+        <p class="muted pad docintro">PRDs and documents for your prototypes. Copilot can draft from your notes, and a prototype made from a PRD carries it into its pull request.</p>
+        <ul class="doclist pad" id="doclist"></ul>
+      </section>
+
+      <section class="view" id="v-doc" aria-labelledby="doctitle" hidden>
+        <div class="docwrap">
+          <div class="docbar">
+            <a class="link" href="#/docs">Documents</a>
+            <span class="faint docstatus" id="docstatus" role="status" aria-live="polite"></span>
+            <span class="grow"></span>
+            <button class="btn small" type="button" id="docdownload">Download .md</button>
+            <button class="btn small" type="button" id="docdraft">Draft with Copilot</button>
+            <button class="btn small primary" type="button" id="docproto">Prototype this</button>
+          </div>
+          <label class="sr" for="doctitle">Title</label>
+          <input class="doctitle" id="doctitle" maxlength="120" placeholder="Untitled PRD" autocomplete="off">
+          <p class="faint doclinked" id="doclinked" hidden></p>
+          <details class="docsource" id="docsourcebox">
+            <summary>Notes and uploaded text <span class="faint" id="docsourcecount"></span></summary>
+            <p class="muted small">Copilot drafts from these. Paste research, a brief, meeting notes or an existing document.</p>
+            <label class="sr" for="docsource">Notes and uploaded text</label>
+            <textarea id="docsource" rows="8" maxlength="8000"></textarea>
+          </details>
+          <div id="docsections"></div>
+          <p class="kerr" id="docerr" role="alert" hidden></p>
+        </div>
       </section>
 
       <section class="view" id="v-notifications" aria-labelledby="notetitle" hidden>
@@ -195,6 +230,7 @@
       <header class="top">
         <button class="tiny" id="menu" type="button" aria-label="Show prototypes"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 1.75C0 .78.78 0 1.75 0h12.5C15.22 0 16 .78 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .14.11.25.25.25H5v-13Zm4.75 0v13h7.75a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25Z"/></svg></button>
         <h1 id="title" class="title">Welcome</h1>
+        <a class="doclink" id="doclink" hidden></a>
         <button class="outline" id="viewpreview" type="button" aria-pressed="false" hidden><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 2c1.981 0 3.671.992 4.933 2.078 1.27 1.091 2.187 2.345 2.637 3.023a1.62 1.62 0 0 1 0 1.798c-.45.678-1.367 1.932-2.637 3.023C11.67 13.008 9.981 14 8 14c-1.981 0-3.671-.992-4.933-2.078C1.797 10.83.88 9.576.43 8.898a1.62 1.62 0 0 1 0-1.798c.45-.677 1.367-1.931 2.637-3.022C4.33 2.992 6.019 2 8 2ZM1.679 7.932a.12.12 0 0 0 0 .136c.411.622 1.241 1.75 2.366 2.717C5.176 11.758 6.527 12.5 8 12.5c1.473 0 2.825-.742 3.955-1.715 1.124-.967 1.954-2.096 2.366-2.717a.12.12 0 0 0 0-.136c-.412-.621-1.242-1.75-2.366-2.717C10.824 4.242 9.473 3.5 8 3.5c-1.473 0-2.825.742-3.955 1.715-1.124.967-1.954 2.096-2.366 2.717ZM8 10a2 2 0 1 1-.001-3.999A2 2 0 0 1 8 10Z"/></svg> Preview</button>
         <button type="button" class="btn small sharebtn" id="sharebtn" aria-haspopup="dialog"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 5.5a3.5 3.5 0 1 1 5.898 2.549 5.508 5.508 0 0 1 3.034 4.084.75.75 0 1 1-1.482.235 4 4 0 0 0-7.9 0 .75.75 0 0 1-1.482-.236A5.507 5.507 0 0 1 3.102 8.05 3.493 3.493 0 0 1 2 5.5ZM11 4a3.001 3.001 0 0 1 2.22 5.018 5.01 5.01 0 0 1 2.56 3.012.749.749 0 0 1-.885.954.752.752 0 0 1-.549-.514 3.507 3.507 0 0 0-2.522-2.372.75.75 0 0 1-.574-.73v-.352a.75.75 0 0 1 .416-.672A1.5 1.5 0 0 0 11 5.5.75.75 0 0 1 11 4Zm-5.5-.5a2 2 0 1 0-.001 3.999A2 2 0 0 0 5.5 3.5Z"/></svg>Share</button>
         <button type="button" class="branch" id="branch" title="Copy branch name" hidden><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M9.5 3.25a2.25 2.25 0 1 1 3 2.122V6A2.5 2.5 0 0 1 10 8.5H6a1 1 0 0 0-1 1v1.128a2.251 2.251 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.5 0v1.836A2.493 2.493 0 0 1 6 7h4a1 1 0 0 0 1-1v-.628A2.25 2.25 0 0 1 9.5 3.25Zm-6 0a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Zm8.25-.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5ZM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Z"/></svg><span id="branchname">main</span></button>
