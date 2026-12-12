@@ -195,7 +195,7 @@ function cleanList(value) {
 
 async function checkBrief(req) {
   const { brief, lenses } = await readJson(req)
-  if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 4000) throw Object.assign(new Error("bad-brief"), { status: 400 })
+  if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000) throw Object.assign(new Error("bad-brief"), { status: 400 })
   const session = await (await client()).createSession({
     model: "auto", availableTools: [], systemMessage: { mode: "replace", content: BRIEF },
     onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),

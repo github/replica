@@ -35,11 +35,12 @@
   <div id="app" class="shell" hidden>
     <nav class="sidebar" id="sidebar" aria-label="Replica">
       <div class="repowrap">
-        <button class="repobtn" id="repobtn" type="button" aria-haspopup="menu" aria-expanded="false" title="github/prototype"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg><span class="lbl">github/prototype</span><span class="lbl end"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.749.749 0 0 1 1.06 0Z"/></svg></span></button>
-        <div class="pop below" id="repomenu" role="menu" hidden>
+        <button class="repobtn" id="repobtn" type="button" aria-haspopup="menu" aria-expanded="false" title="github/prototype" data-repo-title><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg><span class="lbl" data-repo>github/prototype</span><span class="lbl end"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.94l3.72-3.72a.749.749 0 0 1 1.06 0Z"/></svg></span></button>
+        <div class="pop below repopop" id="repomenu" role="dialog" aria-label="Choose a repository" hidden>
           <div class="poph">Repositories</div>
-          <button class="mi" role="menuitemradio" aria-checked="true" type="button"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg> github/prototype</button>
-          <button class="mi" role="menuitemradio" aria-checked="false" type="button" aria-disabled="true" title="Not in this proof of concept"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z"/></svg> github/empty</button>
+          <input class="reposearch" id="reposearch" type="search" placeholder="Find a repository" aria-label="Find a repository" autocomplete="off" spellcheck="false">
+          <div class="repolist" id="repolist" aria-live="polite"></div>
+          <p class="repohint">Lists your repositories and public ones by name. Copilot doesn't read their code.</p>
         </div>
       </div>
       <a class="nav" href="#/welcome" data-route="welcome" id="welcomelink"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M6.906.664a1.749 1.749 0 0 1 2.187 0l5.25 4.2c.415.332.657.835.657 1.367v7.019A1.75 1.75 0 0 1 13.25 15h-3.5a.75.75 0 0 1-.75-.75V9H7v5.25a.75.75 0 0 1-.75.75h-3.5A1.75 1.75 0 0 1 1 13.25V6.23c0-.531.242-1.034.657-1.366l5.25-4.2Zm1.25 1.171a.25.25 0 0 0-.312 0l-5.25 4.2a.25.25 0 0 0-.094.196v7.019c0 .138.112.25.25.25H5.5V8.25a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 .75.75v5.25h2.75a.25.25 0 0 0 .25-.25V6.23a.25.25 0 0 0-.094-.195Z"/></svg><span class="lbl">Welcome</span></a>
@@ -131,7 +132,7 @@
       </section>
 
       <section class="view" id="v-customize" aria-labelledby="customtitle" hidden>
-        <header class="viewhead"><h1 id="customtitle">Customize Copilot</h1><span class="faint">github/prototype</span></header>
+        <header class="viewhead"><h1 id="customtitle">Customize Copilot</h1><span class="faint" data-repo>github/prototype</span></header>
         <div class="custombody">
         <section class="custom" id="customize" aria-label="Customize Copilot">
         <div class="cwrap">

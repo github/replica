@@ -325,8 +325,8 @@ function setPreview(state, { flash = false } = {}) {
   }
   frame.src = src
   $("url").textContent = state.built
-    ? `replica.agentsandhumans.ai/repositories/prototype/builds/${state.branch}`
-    : `replica.agentsandhumans.ai/repositories/prototype/templates/${state.template.slug}`
+    ? `replica.agentsandhumans.ai/repositories/${repoShort()}/builds/${state.branch}`
+    : `replica.agentsandhumans.ai/repositories/${repoShort()}/templates/${state.template.slug}`
   // The branch only exists once Copilot has built something; then the chip copies its name.
   $("branch").hidden = !state.built
   if (state.built) {
@@ -678,7 +678,7 @@ function renderMemoriesPanel() {
     const width = Math.max(320, panel.clientWidth - 32)
     const height = Math.max(320, panel.clientHeight - 120)
     panel.replaceChildren(
-      el("p", { className: "memhead", textContent: "What Copilot remembers for github/prototype. Search, zoom, or select a dot to see a memory and what links to it." }),
+      el("p", { className: "memhead", textContent: `What Copilot remembers for ${currentRepo}. Search, zoom, or select a dot to see a memory and what links to it.` }),
       memoryList({ prefer: "graph", fill: true, size: { width, height }, onChange: () => { $("memcount").textContent = String(memoryCount()) } }))
   }
   draw()
@@ -960,7 +960,7 @@ async function runCloudChecks(into) {
   const result = await fetch("api/copilot-check").then((r) => (r.ok ? r.json() : { ok: false, reason: r.status === 401 ? "signed-out" : "unavailable" })).catch(() => ({ ok: false, reason: "unavailable" }))
   if (!result.ok) { seat.fail(result.reason === "no-copilot" ? "No Copilot yet" : "Couldn't check"); return result }
   seat.done(Math.round(performance.now() - started))
-  const repo = row({ icon: "branch", title: "Choose repository", detail: "github/prototype" })
+  const repo = row({ icon: "branch", title: "Choose repository", detail: currentRepo })
   await new Promise((r) => setTimeout(r, 300)); repo.done(300)
   return result
 }
@@ -1186,11 +1186,51 @@ async function route() {
 }
 
 // ---------- sidebar: repository menu, account menu, theme, collapse ----------
+// ---------- Repository picker: your repositories, or any public one by name ----------
+const REPO_KEY = "replica-poc-repo", DEMO_REPO = "github/prototype"
+let currentRepo = DEMO_REPO
+try { currentRepo = localStorage.getItem(REPO_KEY) || DEMO_REPO } catch {}
+const repoShort = () => currentRepo.split("/")[1] || "prototype"
+function setRepo(name) {
+  currentRepo = name
+  try { name === DEMO_REPO ? localStorage.removeItem(REPO_KEY) : localStorage.setItem(REPO_KEY, name) } catch {}
+  document.querySelectorAll("[data-repo]").forEach((n) => { n.textContent = name })
+  document.querySelectorAll("[data-repo-title]").forEach((n) => { n.title = name })
+  if (current) setPreview(previewState())
+  if (!$("memoriespanel").hidden) renderMemoriesPanel()
+}
+let repoCache = null, repoTimer, repoSeq = 0
+async function loadRepos(q) {
+  const seq = ++repoSeq, list = $("repolist")
+  if (!q && repoCache) return drawRepos(repoCache)
+  list.replaceChildren(el("p", { className: "repostate", textContent: q ? "Searching…" : "Loading your repositories…" }))
+  let data = { repos: [], error: "unavailable" }
+  try { data = await (await fetch(`api/repos?q=${encodeURIComponent(q)}`, { credentials: "same-origin" })).json() } catch {}
+  if (seq !== repoSeq) return // a newer search already answered
+  if (!q && !data.error) repoCache = data.repos
+  drawRepos(data.repos, data.error, q)
+}
+function drawRepos(repos, error, q) {
+  const names = [DEMO_REPO, ...repos.map((r) => r.name).filter((n) => n !== DEMO_REPO)]
+  const shown = q ? repos.map((r) => r.name) : names
+  const desc = new Map(repos.map((r) => [r.name, r.description]))
+  const items = shown.map((name) => {
+    const b = el("button", { type: "button", className: "mi repoitem" }, el("span", { className: "reponame", textContent: name }), desc.get(name) ? el("span", { className: "repodesc", textContent: desc.get(name) }) : null)
+    if (name === currentRepo) b.setAttribute("aria-current", "true")
+    b.addEventListener("click", () => { setRepo(name); popover("repomenu", false); $("repobtn").focus() })
+    return b
+  })
+  const note = error === "rate-limited" ? "GitHub is limiting searches for a minute. Try again shortly."
+    : error ? "Couldn't reach GitHub. Showing the demo repository."
+    : q && !items.length ? `No repositories named “${q}”.` : ""
+  $("repolist").replaceChildren(...items, note ? el("p", { className: "repostate", textContent: note }) : "")
+}
 function popover(id, open) {
   const pop = $(id)
   const button = { repomenu: "repobtn", accountmenu: "accountbtn", tplmenu: "tplpick" }[id]
   pop.hidden = !open
   $(button).setAttribute("aria-expanded", String(open))
+  if (id === "repomenu" && open) { $("reposearch").value = ""; loadRepos(""); requestAnimationFrame(() => $("reposearch").focus()) }
   if (open) motion.enter(pop, { from: id === "accountmenu" ? 6 : -6 })
 }
 const THEME_KEY = "replica-poc-theme"
@@ -1278,6 +1318,14 @@ async function boot() {
   })
   ;["send", "build", "changeschip", "closechanges"].forEach((id) => motion.press($(id)))
   $("changeschip").addEventListener("click", () => setChanges(true))
+  $("reposearch").addEventListener("input", () => { clearTimeout(repoTimer); const q = $("reposearch").value.trim(); repoTimer = setTimeout(() => loadRepos(q), q ? 350 : 0) })
+  $("reposearch").addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); document.querySelector("#repolist .repoitem")?.focus() } })
+  $("repolist").addEventListener("keydown", (e) => {
+    const items = [...document.querySelectorAll("#repolist .repoitem")], i = items.indexOf(document.activeElement)
+    if (e.key === "ArrowDown" && i < items.length - 1) { e.preventDefault(); items[i + 1].focus() }
+    if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? items[i - 1] : $("reposearch")).focus() }
+  })
+  setRepo(currentRepo)
   $("closechanges").addEventListener("click", () => setChanges(false))
   for (const [id, pop] of [["repobtn", "repomenu"], ["accountbtn", "accountmenu"], ["tplpick", "tplmenu"]]) {
     $(id).addEventListener("click", (e) => { e.stopPropagation(); popover(pop, $(pop).hidden) })
