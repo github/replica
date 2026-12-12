@@ -1237,9 +1237,10 @@ function drawNotes() {
     return el("li", { className: `note${n.read ? "" : " unread"}` },
       el("span", { className: "notedot", "aria-hidden": "true" }), svgUse(NOTE_ICON[n.kind] ?? "#copilot"), body,
       el("div", { className: "noteacts" },
+        n.forwardId && noteBox !== "archived" ? act("Open", () => openForwarded(n)) : null,
         noteBox === "archived" ? act("Restore", () => noteUpdate([n.id], { archived: false })) : act(n.read ? "Mark unread" : "Mark read", () => noteUpdate([n.id], { read: !n.read })),
-        noteBox === "archived" ? null : act("Forward", () => openForward(n)),
-        noteBox === "archived" ? null : act("Archive", () => noteUpdate([n.id], { archived: true }))))
+        noteBox === "archived" || n.forwardId ? null : act("Forward", () => openForward(n)),
+        noteBox === "archived" ? act("Delete", () => { if (confirm("Delete this notification? This can't be undone.")) noteUpdate([n.id], { delete: true }) }, "danger") : act("Archive", () => noteUpdate([n.id], { archived: true }))))
   }) : [el("li", { className: "emptynote", textContent: noteBox === "archived" ? "Nothing archived." : "You're all caught up." })]))
 }
 // A short confirmation, announced politely to screen readers.
@@ -1249,11 +1250,44 @@ function toast(text) {
   t.textContent = text; t.classList.add("on")
   clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 3200)
 }
+// A forward someone sent you: open its view-only preview, save its PRD to your Documents, or block the sender.
+async function openForwarded(n) {
+  if (!n.read) noteUpdate([n.id], { read: true })
+  const r = await fetch(`api/forwards/${n.forwardId}`).catch(() => null)
+  const item = r?.ok ? await r.json() : null
+  if (!item) { toast("That forward is no longer available."); return }
+  const out = el("p", { className: "muted", role: "status" })
+  const dialog = el("dialog", { className: "sheet fwdsheet", "aria-labelledby": "fwdopen" },
+    el("h2", { id: "fwdopen", textContent: item.title }),
+    el("p", { className: "muted", textContent: `Forwarded by @${item.from}. Nothing is added to your account until you choose.` }),
+    el("div", { className: "row" },
+      item.preview ? el("a", { className: "btn small primary", href: `preview/#${encodeURIComponent(JSON.stringify(item.preview))}`, target: "_blank", rel: "noopener", textContent: "Open preview" }) : null,
+      n.href ? el("a", { className: "btn small primary", href: n.href, target: "_blank", rel: "noopener", textContent: "Open on GitHub" }) : null,
+      item.doc ? el("button", { type: "button", className: "btn small primary", textContent: "Save to my Documents", onclick: async (e) => {
+        e.currentTarget.disabled = true
+        const s = await fetch(`api/forwards/${n.forwardId}/save`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null)
+        const body = s ? await s.json().catch(() => ({})) : {}
+        if (s?.ok) { dialog.close(); location.hash = `#/docs/${body.docId}`; return }
+        out.textContent = body.error === "full" ? "You have 50 documents. Delete one first." : "Couldn't save it. Try again."
+        e.currentTarget.disabled = false
+      } }) : null),
+    out,
+    el("div", { className: "actions" },
+      el("button", { type: "button", className: "btn small danger", textContent: `Block @${item.from}`, onclick: async () => {
+        if (!confirm(`Stop receiving forwards from @${item.from}?`)) return
+        await fetch(`api/forwards/${n.forwardId}/block`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+        dialog.close(); toast(`You won't get forwards from @${item.from}`)
+      } }),
+      el("button", { type: "button", className: "btn small", textContent: "Close", onclick: () => dialog.close() })))
+  dialog.addEventListener("close", () => dialog.remove())
+  document.body.append(dialog)
+  dialog.showModal()
+}
 function openForward(n) {
   const people = el("input", { type: "text", id: "fwdto", placeholder: "octocat", autocomplete: "off", maxLength: 40 })
   const msg = el("textarea", { id: "fwdmsg", rows: 3, maxLength: 500, placeholder: "Add a note (optional)" })
   const err = el("p", { className: "kerr", role: "alert", hidden: true })
-  const what = n.kind === "prd" ? "They'll get a copy of the PRD in their Documents." : n.kind === "pr" ? "They'll get the pull request link." : n.kind === "build" ? "They'll get a view-only link to the prototype." : "They'll get this notification."
+  const what = n.kind === "prd" ? "They can save a copy of the PRD's sections (not your notes or uploaded text)." : n.kind === "pr" ? "They'll get the pull request link." : n.kind === "build" ? "They'll get a view-only link to the prototype." : "They'll get this notification."
   const dialog = el("dialog", { className: "sheet fwdsheet", "aria-labelledby": "fwdtitle" },
     el("h2", { id: "fwdtitle", textContent: "Forward to a team member" }),
     el("p", { className: "muted", textContent: `"${n.title}". ${what} They need to have signed in to Replica.` }),
@@ -1268,7 +1302,7 @@ function openForward(n) {
         const body = r ? await r.json().catch(() => ({})) : {}
         button.disabled = false
         if (r?.ok) { dialog.close(); toast(`Forwarded to @${body.to}`); return }
-        err.textContent = { "bad-login": "Enter a GitHub username.", self: "That's you.", "not-a-member": `@${people.value.replace(/^@/, "")} hasn't signed in to Replica yet. Share a link with them instead.`, rate: "You've forwarded 30 notifications this hour. Try again later." }[body.error] ?? "Couldn't forward that. Try again."
+        err.textContent = { "bad-login": "Enter a GitHub username.", self: `@${people.value.trim().replace(/^@/, "")} is you, so this is already in your inbox. Enter a teammate's GitHub username.`, "not-a-member": `@${people.value.replace(/^@/, "")} hasn't signed in to Replica yet. Share a link with them instead.`, rate: "You've forwarded 30 notifications this hour. Try again later.", "recipient-full": "Their inbox can't take more forwards right now. Try again tomorrow." }[body.error] ?? "Couldn't forward that. Try again."
         err.hidden = false
       } })))
   dialog.addEventListener("close", () => dialog.remove())
@@ -1301,6 +1335,24 @@ function typeKicker() {
 }
 
 // ---------- Settings: agent access over MCP ----------
+// Tab icons. Claude Code and MCP use their marks from Simple Icons (CC0, simple-icons 16.40.0); Simple Icons has
+// no OpenAI/Codex or Kiro mark, so those two get neutral glyphs (a terminal prompt, an editor) rather than redrawn logos.
+const MCP_ICONS = {
+  "Claude Code": { box: "0 0 24 24", fill: true, d: "M21 10.5h3v3h-3v3h-1.5v3H18v-3h-1.5v3H15v-3H9v3H7.5v-3H6v3H4.5v-3H3v-3H0v-3h3v-6h18Zm-15 0h1.5v-3H6Zm10.5 0H18v-3h-1.5z" },
+  Codex: { box: "0 0 16 16", d: "M2.5 3.5h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1ZM4.5 6.5 6.5 8l-2 1.5M8 10h3.5" },
+  Kiro: { box: "0 0 16 16", d: "M2.5 2.5h11a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM1.5 5.5h13M6 8 4.5 9.5 6 11M10 8l1.5 1.5L10 11" },
+  "Any agent": { box: "0 0 24 24", fill: true, d: "M13.85 0a4.16 4.16 0 0 0-2.95 1.217L1.456 10.66a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l9.442-9.442a2.49 2.49 0 0 1 3.541 0 2.49 2.49 0 0 1 0 3.541L8.59 12.97l-.1.1a.835.835 0 0 0 0 1.18.835.835 0 0 0 1.18 0l.1-.098 7.03-7.034a2.49 2.49 0 0 1 3.542 0l.049.05a2.49 2.49 0 0 1 0 3.54l-8.54 8.54a1.96 1.96 0 0 0 0 2.755l1.753 1.753a.835.835 0 0 0 1.18 0 .835.835 0 0 0 0-1.18l-1.753-1.753a.266.266 0 0 1 0-.394l8.54-8.54a4.185 4.185 0 0 0 0-5.9l-.05-.05a4.16 4.16 0 0 0-2.95-1.218c-.2 0-.401.02-.6.048a4.17 4.17 0 0 0-1.17-3.552A4.16 4.16 0 0 0 13.85 0m0 3.333a.84.84 0 0 0-.59.245L6.275 10.56a4.186 4.186 0 0 0 0 5.902 4.186 4.186 0 0 0 5.902 0L19.16 9.48a.835.835 0 0 0 0-1.18.835.835 0 0 0-1.18 0l-6.985 6.984a2.49 2.49 0 0 1-3.54 0 2.49 2.49 0 0 1 0-3.54l6.983-6.985a.835.835 0 0 0 0-1.18.84.84 0 0 0-.59-.245" },
+}
+function mcpIcon(name) {
+  const i = MCP_ICONS[name], ns = "http://www.w3.org/2000/svg"
+  const svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path")
+  svg.setAttribute("viewBox", i.box); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("class", "mcpicon")
+  path.setAttribute("d", i.d)
+  if (i.fill) path.setAttribute("fill", "currentColor")
+  else { path.setAttribute("fill", "none"); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.4"); path.setAttribute("stroke-linecap", "round"); path.setAttribute("stroke-linejoin", "round") }
+  svg.append(path)
+  return svg
+}
 const MCP_CLIENTS = {
   "Claude Code": { note: "Run once in a terminal. Claude Code reads REPLICA_TOKEN from your shell.",
     snippet: (url) => `export REPLICA_TOKEN=<your token>\nclaude mcp add --transport http replica-copilot ${url} \\\n  --header "Authorization: Bearer \${REPLICA_TOKEN}"` },
@@ -1335,7 +1387,7 @@ async function renderAgentAccess() {
     } }))) : [el("li", { className: "faint small", textContent: "No tokens yet." })]))
   $("mcpform").hidden = data.tokens.length >= 5
   $("mcptabs").replaceChildren(...Object.keys(MCP_CLIENTS).map((name) => {
-    const tab = el("button", { type: "button", role: "tab", className: "ktab", textContent: name, onclick: () => { mcpClient = name; renderAgentAccess() } })
+    const tab = el("button", { type: "button", role: "tab", className: "ktab mcptab", onclick: () => { mcpClient = name; renderAgentAccess() } }, mcpIcon(name), el("span", { textContent: name }))
     tab.setAttribute("aria-selected", String(name === mcpClient))
     return tab
   }))

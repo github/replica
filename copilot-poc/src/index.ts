@@ -111,7 +111,7 @@ const FEEDBACK_KEPT_PER_LOGIN = 20
 const FEEDBACK_KEPT_TOTAL = 1000
 interface FeedbackNote { login: string; kind: string; text: string; page: string | null; at: number }
 import { handleMcp } from "./mcp"
-import { openPullRequest, type PrFile } from "./github-app"
+import { appCanPush, appReposFor, openPullRequest, type AppConfig, type PrFile } from "./github-app"
 import "../public/prd-template.js"
 const PRD = (globalThis as unknown as { REPLICA_PRD: { key: string; title: string; hint: string }[] }).REPLICA_PRD
 
@@ -235,10 +235,10 @@ export default {
       if (path === "/api/notes" && request.method === "GET") return json(200, await seat(env, login).listNotes())
       if ((path === "/api/notes/update" || path === "/api/notes/forward") && request.method === "POST") {
         if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
-        const body = (await request.json().catch(() => ({}))) as { ids?: unknown; read?: unknown; archived?: unknown; id?: unknown; to?: unknown; message?: unknown }
+        const body = (await request.json().catch(() => ({}))) as { ids?: unknown; read?: unknown; archived?: unknown; delete?: unknown; id?: unknown; to?: unknown; message?: unknown }
         if (path === "/api/notes/update") {
           const ids = Array.isArray(body.ids) ? body.ids.filter((x): x is string => typeof x === "string").slice(0, 200) : []
-          return json(200, await seat(env, login).updateNotes(ids, typeof body.read === "boolean" ? body.read : undefined, typeof body.archived === "boolean" ? body.archived : undefined))
+          return json(200, await seat(env, login).updateNotes(ids, typeof body.read === "boolean" ? body.read : undefined, typeof body.archived === "boolean" ? body.archived : undefined, (body as { delete?: unknown }).delete === true))
         }
         const to = typeof body.to === "string" ? body.to.trim().replace(/^@/, "") : ""
         if (!/^[A-Za-z0-9-]{1,39}$/.test(to)) return json(400, { error: "bad-login" })
@@ -246,13 +246,22 @@ export default {
         // Only people who use Replica (on the invite list, and signed in at least once) can receive a forward.
         if (!allowed(env, to) || (await seat(env, to).ownerId()) === null) return json(404, { error: "not-a-member" })
         const message = typeof body.message === "string" ? body.message.trim().slice(0, 500) : ""
-        const out = await seat(env, login).prepareForward(typeof body.id === "string" ? body.id : "", `${url.origin}${base}`)
-        if ("error" in out) return json(out.error === "rate" ? 429 : 404, out)
-        const recipient = seat(env, to)
-        let href = out.href
-        if (out.doc) { const copy = await recipient.saveDoc({ ...out.doc, id: undefined, kind: out.doc.kind, title: `${out.doc.title} (from @${login})`.slice(0, 120) }); if (copy) href = `#/docs/${copy.id}` }
-        await recipient.addNote({ kind: "forward", title: `@${login} forwarded: ${out.title}`.slice(0, 140), text: message || out.text, href, project: null, from: login })
+        const prepared = (await seat(env, login).prepareForward(typeof body.id === "string" ? body.id : "", `${url.origin}${base}`)) as unknown as { title: string; text: string; href: string | null; preview?: unknown; doc?: ForwardDoc } | { error: string }
+        if ("error" in prepared) return json(prepared.error === "rate" ? 429 : 404, prepared)
+        const out = prepared
+        // Delivered as a pending item the recipient opens or saves themselves; their own limits and blocks apply.
+        const delivered = await seat(env, to).receiveForward(login, { title: out.title, text: message || out.text, href: out.href, preview: out.preview ?? null, doc: out.doc ?? null })
+        if (delivered !== "ok") return json(delivered === "blocked" ? 404 : 429, { error: delivered === "blocked" ? "not-a-member" : "recipient-full" })
         return json(200, { forwarded: true, to })
+      }
+      const fwd = /^\/api\/forwards\/([\w-]{8,40})(?:\/(save|block))?$/.exec(path)
+      if (fwd) {
+        if (request.method === "GET" && !fwd[2]) { const item = await seat(env, login).getForward(fwd[1]); return item ? json(200, item) : json(404, { error: "not-found" }) }
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        if (fwd[2] === "save") { const r = await seat(env, login).saveForwardDoc(fwd[1]); return "error" in r ? json(r.error === "full" ? 409 : 404, r) : json(200, r) }
+        if (fwd[2] === "block") return json(200, await seat(env, login).blockForwardSender(fwd[1]))
+        return json(400, { error: "action" })
       }
 
       // Documents: PRDs and uploaded documents, saved with the person's projects. Copilot can draft sections.
@@ -276,9 +285,18 @@ export default {
         if (!env.GITHUB_APP_ID || !env.GITHUB_APP_SLUG || !env.GITHUB_APP_PRIVATE_KEY) return json(501, { error: "not-enabled" })
         const input = (await request.json().catch(() => ({}))) as { sessionId?: string; repo?: string }
         const repo = String(input.repo ?? ""), sessionId = String(input.sessionId ?? "")
+        if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return json(404, { error: "no-repo" })
         const access = await seat(env, login).repoInfo(repo)
-        if (!access.exists) return json(404, { error: "no-repo" })
-        if (!access.push) return json(403, { error: "no-push" })
+        if (access.error === "signed-out") return json(401, { error: "signed-out" })
+        if (access.error && access.error !== "not-found") return json(502, { error: "github" })
+        if (!access.exists || !access.push) {
+          // Sign-in has no repository access, so private repositories are checked through the app instead,
+          // and only while the person is signed in right now. Without push, the answer doesn't reveal whether
+          // a private repository exists.
+          const id = (await seat(env, login).signedInNow()) ? await seat(env, login).ownerId() : null
+          const viaApp = id === null ? null : await appCanPush(appConfig(env)!, repo, login, id).catch(() => null)
+          if (!viaApp?.push) return access.exists ? json(403, { error: "no-push" }) : json(404, { error: "no-repo" })
+        }
         const session = /^[\w-]{8,64}$/.test(sessionId) ? await seat(env, login).getSession(sessionId) : null
         const screen = (session as { screen?: unknown } | null)?.screen
         if (!session || !screen) return json(400, { error: "not-built" })
@@ -287,14 +305,26 @@ export default {
         const docId = (session as { docId?: string }).docId
         const doc = docId ? await seat(env, login).getDoc(docId) : null
         const pr = prContent(session, screen, login, `${url.origin}${base}`, doc)
-        const result = await openPullRequest({ appId: env.GITHUB_APP_ID, slug: env.GITHUB_APP_SLUG, privateKey: env.GITHUB_APP_PRIVATE_KEY }, repo, pr.branch, pr.title, pr.body, pr.files, pr.message)
+        const result = await openPullRequest(appConfig(env)!, repo, pr.branch, pr.title, pr.body, pr.files, pr.message)
         if (!result.ok) { console.log("create-pr:", result.error, result.detail ?? ""); return json(result.error === "not-installed" ? 409 : 502, result) }
         await seat(env, login).setSessionPr(sessionId, { repo, url: result.url, number: result.number })
         if (!result.reused) await seat(env, login).addNote({ kind: "pr", title: `Pull request #${result.number} opened`, text: `In ${repo}. Review and merge it on GitHub.`, href: result.url, project: { id: sessionId, title: session.title } })
         return json(200, { repo, url: result.url, number: result.number, reused: result.reused })
       }
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
-      if (request.method === "GET" && path === "/api/repos") return json(200, await seat(env, login).listRepos(url.searchParams.get("q") ?? ""))
+      if (request.method === "GET" && path === "/api/repos") {
+        const q = url.searchParams.get("q") ?? ""
+        const listed = await seat(env, login).listRepos(q)
+        // Private repositories come from the Create PR app: the ones it's installed on where this person can push.
+        const cfg = appConfig(env)
+        if (!cfg || listed.error || !(await seat(env, login).signedInNow())) return json(200, listed)
+        const id = await seat(env, login).ownerId()
+        if (id === null) return json(200, listed)
+        const viaApp = await cachedAppRepos(cfg, login, id).catch(() => [])
+        const needle = q.trim().toLowerCase()
+        const extra = viaApp.filter((r) => !needle || r.name.toLowerCase().includes(needle)).filter((r) => !listed.repos.some((x) => x.name.toLowerCase() === r.name.toLowerCase()))
+        return json(200, { ...listed, repos: [...extra, ...listed.repos] })
+      }
       // Lens files: how Copilot reads a brief through each lens. Only the ticked lenses' files go into a brief.
       if (path === "/api/lenses") {
         if (request.method === "GET") return json(200, await seat(env, login).getLenses())
@@ -451,6 +481,11 @@ export class CopilotSeat extends Container<Env> {
     return { adopted: true }
   }
 
+  // Signed in right now: a stored GitHub token and an unexpired sign-in window (logout clears both).
+  async signedInNow(): Promise<boolean> {
+    const until = await this.ctx.storage.get<number>("signed-in-until")
+    return Boolean(await this.ctx.storage.get("token")) && typeof until === "number" && until > Date.now()
+  }
   async ownerId(): Promise<number | null> {
     return (await this.ctx.storage.get<number>("github-id")) ?? null
   }
@@ -488,10 +523,18 @@ export class CopilotSeat extends Container<Env> {
   }
 
   // ---- Notifications ----
-  async addNote(input: { kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; from?: string }) {
-    const notes = await this.notes()
-    notes.unshift({ id: crypto.randomUUID().slice(0, 12), at: Date.now(), read: false, archived: false, ...input, title: input.title.slice(0, 140), text: input.text.slice(0, 600) })
-    await this.ctx.storage.put("notes", notes.slice(0, NOTE_LIMIT))
+  // Best-effort: a notification can never break the build, draft, pull request or message that caused it.
+  async addNote(input: { kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; from?: string; forwardId?: string }) {
+    try {
+      const notes = await this.notes()
+      const href = input.href && input.href.length <= 500 ? input.href : null
+      notes.unshift({ ...input, id: crypto.randomUUID().slice(0, 12), at: Date.now(), read: false, archived: false, title: input.title.slice(0, 140), text: input.text.slice(0, 600), href,
+        project: input.project ? { id: input.project.id.slice(0, 64), title: input.project.title.slice(0, 140) } : null })
+      const evicted = notes.slice(NOTE_LIMIT)
+      await this.ctx.storage.put("notes", notes.slice(0, NOTE_LIMIT))
+      const gone = evicted.map((n) => n.forwardId).filter((x): x is string => Boolean(x)).map((id) => `fwd:${id}`)
+      if (gone.length) await this.ctx.storage.delete(gone)
+    } catch (error) { console.log("note: not saved", (error as Error)?.name ?? "error") }
   }
   private async notes(): Promise<Note[]> {
     const stored = await this.ctx.storage.get<Note[]>("notes")
@@ -516,15 +559,55 @@ export class CopilotSeat extends Container<Env> {
     }
     return { notes, projects: [...projects.values()], unread: notes.filter((n) => !n.read && !n.archived).length }
   }
-  async updateNotes(ids: string[], read?: boolean, archived?: boolean) {
-    const notes = await this.notes()
+  async updateNotes(ids: string[], read?: boolean, archived?: boolean, remove = false) {
+    let notes = await this.notes()
     const set = new Set(ids)
-    for (const n of notes) if (set.has(n.id)) { if (read !== undefined) n.read = read; if (archived !== undefined) { n.archived = archived; if (archived) n.read = true } }
+    if (remove) {
+      // Only archived notes can be deleted; a deleted forward takes its pending item with it.
+      const dropping = notes.filter((n) => set.has(n.id) && n.archived)
+      notes = notes.filter((n) => !dropping.includes(n))
+      const fwds = dropping.map((n) => n.forwardId).filter((x): x is string => Boolean(x)).map((id) => `fwd:${id}`)
+      if (fwds.length) await this.ctx.storage.delete(fwds)
+    } else for (const n of notes) if (set.has(n.id)) { if (read !== undefined) n.read = read; if (archived !== undefined) { n.archived = archived; if (archived) n.read = true } }
     await this.ctx.storage.put("notes", notes)
     return this.listNotes()
   }
+  // Forwards arrive as pending items, under the recipient's own limits: 50 waiting, 10 a day from one sender, 60 KB each.
+  async receiveForward(from: string, item: { title: string; text: string; href: string | null; preview: unknown; doc: ForwardDoc | null }): Promise<"ok" | "blocked" | "full"> {
+    const blocked = (await this.ctx.storage.get<string[]>("blocked-senders")) ?? []
+    if (blocked.includes(from.toLowerCase())) return "blocked"
+    const waiting = await this.ctx.storage.list({ prefix: "fwd:" })
+    if (waiting.size >= 50) return "full"
+    const day = Math.floor(Date.now() / 86_400_000)
+    const counts = (await this.ctx.storage.get<{ day: number; by: Record<string, number> }>("forward-counts")) ?? { day, by: {} }
+    const by = counts.day === day ? counts.by : {}
+    if ((by[from.toLowerCase()] ?? 0) >= 10) return "full"
+    const id = crypto.randomUUID().slice(0, 16)
+    const record = { id, from, at: Date.now(), title: item.title.slice(0, 140), preview: item.preview ?? null, doc: item.doc }
+    if (JSON.stringify(record).length > 60_000) return "full"
+    await this.ctx.storage.put(`fwd:${id}`, record)
+    await this.ctx.storage.put("forward-counts", { day, by: { ...by, [from.toLowerCase()]: (by[from.toLowerCase()] ?? 0) + 1 } })
+    await this.addNote({ kind: "forward", title: `@${from} forwarded: ${item.title}`, text: item.text, href: item.href, project: null, from, forwardId: id })
+    return "ok"
+  }
+  async getForward(id: string) {
+    return (await this.ctx.storage.get<{ id: string; from: string; at: number; title: string; preview: unknown; doc: ForwardDoc | null }>(`fwd:${id}`)) ?? null
+  }
+  async saveForwardDoc(id: string): Promise<{ docId: string } | { error: string }> {
+    const item = await this.getForward(id)
+    if (!item?.doc) return { error: "not-found" }
+    const copy = await this.saveDoc({ kind: item.doc.kind, title: `${item.doc.title} (from @${item.from})`.slice(0, 120), sections: item.doc.sections, source: "" })
+    return copy ? { docId: copy.id } : { error: "full" }
+  }
+  async blockForwardSender(id: string) {
+    const item = await this.getForward(id)
+    if (!item) return { blocked: null }
+    const blocked = (await this.ctx.storage.get<string[]>("blocked-senders")) ?? []
+    if (!blocked.includes(item.from.toLowerCase())) await this.ctx.storage.put("blocked-senders", [...blocked, item.from.toLowerCase()].slice(-200))
+    return { blocked: item.from }
+  }
   // What a forward carries: a link the recipient can open (a view-only preview or the pull request), or a PRD copy.
-  async prepareForward(id: string, appBase: string): Promise<{ title: string; text: string; href: string | null; doc?: Doc } | { error: string }> {
+  async prepareForward(id: string, _appBase: string): Promise<{ title: string; text: string; href: string | null; preview?: unknown; doc?: ForwardDoc } | { error: string }> {
     const note = (await this.notes()).find((n) => n.id === id)
     if (!note) return { error: "not-found" }
     const hour = Math.floor(Date.now() / 3_600_000)
@@ -532,19 +615,24 @@ export class CopilotSeat extends Container<Env> {
     const count = used.hour === hour ? used.n : 0
     if (count >= 30) return { error: "rate" }
     await this.ctx.storage.put("forwards", { hour, n: count + 1 })
-    let href: string | null = /^https:\/\/github\.com\//.test(note.href ?? "") ? note.href : null
-    let doc: Doc | undefined
-    if (note.kind === "prd" && note.project) doc = (await this.getDoc(note.project.id)) ?? undefined
+    const href: string | null = /^https:\/\/github\.com\//.test(note.href ?? "") ? note.href : null
+    // Only the PRD's title, kind and sections travel: never the source notes, uploaded text or file name.
+    let doc: ForwardDoc | undefined
+    if (note.kind === "prd" && note.project) {
+      const full = await this.getDoc(note.project.id)
+      if (full) doc = { title: full.title, kind: full.kind, sections: full.sections }
+    }
+    let preview: unknown
     if (!href && note.project && note.kind !== "prd") {
       const session = await this.getSession(note.project.id)
       const screen = (session as { screen?: unknown } | null)?.screen
       if (session && screen) {
         const planned = [...session.messages].reverse().find((m) => m.plan)?.plan
-        href = `${appBase}/preview/#${encodeURIComponent(JSON.stringify({ built: true, title: session.title, items: planned?.willBuild ?? [], branch: `copilot/${session.id.slice(0, 8)}`, screen }))}`
+        preview = { built: true, title: session.title, items: planned?.willBuild ?? [], branch: `copilot/${session.id.slice(0, 8)}`, screen }
       }
     }
     const title = note.project ? note.project.title : note.title
-    return { title, text: note.text, href, ...(doc ? { doc } : {}) }
+    return { title, text: note.text, href, ...(preview ? { preview } : {}), ...(doc ? { doc } : {}) }
   }
 
   async listDocs(): Promise<DocSummary[]> {
@@ -672,6 +760,7 @@ export class CopilotSeat extends Container<Env> {
     if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return { exists: false, error: "bad-repo" }
     const r = await fetch(`https://api.github.com/repos/${repo}`, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" } })
     if (r.status === 404) return { exists: false, error: "not-found" }
+    if (r.status === 401) return { exists: false, error: "signed-out" }
     if (!r.ok) return { exists: false, error: r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
     const b = (await r.json()) as { html_url?: string; has_issues?: boolean; private?: boolean; permissions?: { admin?: boolean; push?: boolean } }
     return { exists: true, url: b.html_url, hasIssues: b.has_issues !== false, admin: Boolean(b.permissions?.admin), push: Boolean(b.permissions?.push), private: Boolean(b.private) }
@@ -709,7 +798,7 @@ export class CopilotSeat extends Container<Env> {
       ? `https://api.github.com/search/repositories?q=${encodeURIComponent(`${query} in:name`)}&per_page=20`
       : "https://api.github.com/user/repos?per_page=30&sort=pushed"
     const r = await fetch(api, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" } })
-    if (!r.ok) return { repos: [], error: r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
+    if (!r.ok) return { repos: [], error: r.status === 401 ? "signed-out" : r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
     const body = (await r.json()) as unknown
     const items = (query ? (body as { items?: unknown[] }).items : body) ?? []
     const repos = (Array.isArray(items) ? items : []).slice(0, 30).map((x) => x as { full_name?: unknown; description?: unknown })
@@ -1021,4 +1110,21 @@ function docMarkdown(doc: Doc) {
 
 const NOTE_LIMIT = 200
 type NoteKind = "build" | "pr" | "prd" | "agent" | "forward"
-interface Note { id: string; kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; at: number; read: boolean; archived: boolean; from?: string }
+interface Note { id: string; kind: NoteKind; title: string; text: string; href: string | null; project: { id: string; title: string } | null; at: number; read: boolean; archived: boolean; from?: string; forwardId?: string }
+interface ForwardDoc { title: string; kind: "prd" | "upload"; sections: Record<string, string> }
+
+function appConfig(env: Env): AppConfig | null {
+  return env.GITHUB_APP_ID && env.GITHUB_APP_SLUG && env.GITHUB_APP_PRIVATE_KEY ? { appId: env.GITHUB_APP_ID, slug: env.GITHUB_APP_SLUG, privateKey: env.GITHUB_APP_PRIVATE_KEY } : null
+}
+// Per-isolate cache so opening the repository menu doesn't call GitHub for every installation each time.
+// One lookup in flight per person; results last 5 minutes, failures 1 minute.
+type AppRepos = { name: string; description: string }[]
+const appRepoCache = new Map<string, { at: number; ttl: number; repos: Promise<AppRepos> }>()
+function cachedAppRepos(cfg: AppConfig, login: string, id: number): Promise<AppRepos> {
+  const key = `${id}`, hit = appRepoCache.get(key)
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.repos
+  const entry = { at: Date.now(), ttl: 300_000, repos: appReposFor(cfg, login, id).catch(() => { entry.ttl = 60_000; return [] as AppRepos }) }
+  appRepoCache.set(key, entry)
+  if (appRepoCache.size > 500) appRepoCache.delete(appRepoCache.keys().next().value!)
+  return entry.repos
+}

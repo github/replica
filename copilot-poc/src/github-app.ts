@@ -72,3 +72,46 @@ export async function openPullRequest(cfg: AppConfig, repo: string, branch: stri
   if (!pr.data.html_url || !pr.data.number) return { ok: false, error: "github", detail: `pull ${pr.status} ${pr.data.message ?? ""}`.trim() }
   return { ok: true, url: pr.data.html_url, number: pr.data.number, reused: false }
 }
+
+// ---- Private repositories, without asking sign-in for repository access ----
+// The app can see the repositories it is installed on. For each, GitHub tells it the person's permission there;
+// a repository counts only when they can push. The person is matched by numeric GitHub id, not just login, so a
+// renamed or recycled username can't borrow someone else's access.
+const PUSH = new Set(["admin", "maintain", "write"])
+async function personCanPush(api: ReturnType<typeof gh>, repo: string, login: string, githubId: number) {
+  const perm = await api<{ permission?: string; role_name?: string; user?: { id?: number } }>(`/repos/${repo}/collaborators/${encodeURIComponent(login)}/permission`)
+  if (perm.status !== 200 || perm.data.user?.id !== githubId) return false
+  return PUSH.has(perm.data.permission ?? "") || PUSH.has(perm.data.role_name ?? "")
+}
+
+export async function appCanPush(cfg: AppConfig, repo: string, login: string, githubId: number): Promise<{ installed: boolean; push: boolean; private?: boolean }> {
+  const asApp = gh(await appJwt(cfg), "Bearer")
+  const install = await asApp<{ id?: number }>(`/repos/${repo}/installation`)
+  if (!install.data.id) return { installed: false, push: false }
+  const minted = await asApp<{ token?: string }>(`/app/installations/${install.data.id}/access_tokens`, { method: "POST", body: { repositories: [repo.split("/")[1]], permissions: { metadata: "read" } } })
+  if (!minted.data.token) return { installed: true, push: false }
+  const api = gh(minted.data.token)
+  const meta = await api<{ private?: boolean }>(`/repos/${repo}`)
+  return { installed: true, push: await personCanPush(api, repo, login, githubId), private: meta.data.private }
+}
+
+// Repositories the app is installed on where this person can push (at most 50), for the repository menu.
+export async function appReposFor(cfg: AppConfig, login: string, githubId: number): Promise<{ name: string; description: string }[]> {
+  const asApp = gh(await appJwt(cfg), "Bearer")
+  const installs = await asApp<{ id: number }[]>("/app/installations?per_page=50")
+  if (installs.status !== 200 || !Array.isArray(installs.data)) return []
+  const out: { name: string; description: string }[] = []
+  let checks = 0 // a hard cap on GitHub calls per lookup, however many repositories the app is installed on
+  for (const inst of installs.data.slice(0, 20)) {
+    const minted = await asApp<{ token?: string }>(`/app/installations/${inst.id}/access_tokens`, { method: "POST", body: { permissions: { metadata: "read" } } })
+    if (!minted.data.token) continue
+    const api = gh(minted.data.token)
+    const list = await api<{ repositories?: { full_name: string; description: string | null }[] }>("/installation/repositories?per_page=100")
+    for (const r of list.data.repositories ?? []) {
+      if (out.length >= 50 || checks >= 100) return out
+      checks++
+      if (await personCanPush(api, r.full_name, login, githubId)) out.push({ name: r.full_name, description: r.description ?? "" })
+    }
+  }
+  return out
+}

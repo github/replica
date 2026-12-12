@@ -114,9 +114,6 @@ button, textarea, input, select { font: inherit; color: inherit }
 .top #menu { display: none }
 .title { font-size: 16px; font-weight: 500; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .branch { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font: 12px var(--fontStack-monospace), ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted) }
-.split { display: inline-flex }
-.split .btn { border-radius: 8px 0 0 8px }
-.split .caret-btn { border-radius: 0 8px 8px 0; padding: 0 8px; border-left: 1px solid rgba(255,255,255,.35) }
 
 /* stage: template mode = canvas + centered composer; session mode = Copilot panel | canvas */
 .stage { flex: 1; min-height: 0; display: grid; grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; padding: 0 24px 16px; gap: 0 }
@@ -258,7 +255,6 @@ button, textarea, input, select { font: inherit; color: inherit }
   .top { padding: 0 10px }
   .stage { padding: 0 12px 12px }
   .branch { display: none }
-  .split .caret-btn { display: none }
 }
 
 /* Customize */
@@ -867,3 +863,19 @@ button.branch { cursor: pointer } button.branch:hover { background: var(--hover)
 .notemeta .chip { max-width: 100% }
 #notetabs { flex: none; width: auto }
 #notetabs button { flex: none }
+
+/* Agent access: each client is a button with its icon. */
+#mcptabs { gap: 8px; border-bottom: 0; flex-wrap: wrap }
+.mcptab { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: none }
+.mcptab:hover { background: var(--hover) }
+.mcptab[aria-selected="true"] { border-color: var(--fgColor-accent, #0969da); background: var(--bgColor-accent-muted, var(--hover)); box-shadow: inset 0 0 0 1px var(--fgColor-accent, #0969da) }
+.mcptab::after { display: none }
+.mcpicon { width: 18px; height: 18px; flex: none }
+.mcptab { margin: 0; cursor: pointer }
+
+/* Suggested answers: rounded rectangles (not stadiums) so wrapped text sits well, and a quieter hairline. */
+.sugg { border-radius: 10px; padding: 7px 12px; line-height: 1.4; border-width: 1px; border-color: color-mix(in srgb, var(--border) 85%, transparent) }
+.sugg > span:first-child { flex: 1; min-width: 0 }
+.sugg .recbadge { flex: none; align-self: center }
+.sugg.rec { border-color: color-mix(in srgb, var(--success-fg) 45%, var(--border)) }
+.sugg[aria-pressed="true"] { border-color: color-mix(in srgb, var(--success-fg) 70%, var(--border)) }
