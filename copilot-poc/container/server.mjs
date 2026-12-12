@@ -223,8 +223,217 @@ function cleanScreen(j) {
     throw Object.assign(new Error("unreadable"), { status: 502 })
   return screen
 }
+// ---- Replica of a Figma frame: the frame's regions are fixed; Copilot only writes what goes in each. ----
+const REGION_KINDS = [
+  "head",
+  "title",
+  "nav",
+  "tree",
+  "metrics",
+  "chart",
+  "donut",
+  "stackbar",
+  "area",
+  "table",
+  "list",
+  "form",
+  "cards",
+  "text",
+  "toolbar",
+  "segmented",
+  "steps",
+  "footer",
+  "aside",
+  "column",
+  "tabs",
+  "timeline",
+  "hero",
+]
+const FIGMA_SCREEN = `${PRODUCT_CONTEXT}
+You are recreating a screen a designer drew in Figma, as closely as possible, in GitHub's Primer design system. The
+layout is fixed: you get the frame's regions (id, layer name, kind, position in percent, and the exact words found in
+that region). Do not add, remove, merge or move regions. Fill every region with content for the brief. Reuse the
+region's own words exactly (titles, labels, column names, button text, nav items) and invent only what the frame
+leaves as placeholders (numbers, rows, dates). Reply with ONLY a JSON object, no prose, no code fences:
+{"app": string, "regions": {"<id>": <content>}}
+Content by kind:
+- head / toolbar: {"title": string, "items": [{"label": string, "count": null}], "search": string|null, "actions": string[]}
+  (items = the header's top navigation tabs, first is current, [] if none; actions = 0 to 3 buttons, never nav words)
+- nav / tree / tabs / segmented / steps: {"items": [{"label": string, "count": number|null}]}  (first item is current)
+- title / text / hero / footer / aside / column: {"title": string|null, "text": string|null}
+- metrics: {"items": [{"label": string, "value": string, "change": string|null, "trend": "up"|"down"|"flat"|null}]}
+- chart / donut / stackbar / area: {"type": "donut"|"bar"|"stacked"|"line", "title": string, "summary": string,
+  "unit": string|null, "labels": string[], "series": [{"name": string, "values": number[]}]}
+  (donut kind -> donut, stackbar -> stacked, area -> line, chart -> whichever the region's name says; summary is the
+  one-sentence takeaway with the key number)
+- table / list / timeline / cards: {"title": string|null, "columns": [{"label": string, "kind": "text"|"number"|"money"|"status"|"person"|"date"}],
+  "rows": string[][], "statuses": {"<status word>": "success"|"attention"|"danger"|"done"|"accent"|"secondary"}}
+  (3 to 6 columns, 3 to 8 rows sized to the region)
+- form: {"title": string|null, "fields": [{"label": string, "value": string}], "action": string|null}
+app is the product name shown in the frame, or a short invented one if the frame has none. Realistic, specific sample
+data in the brief's domain; never real people's names, lorem ipsum or placeholder text.`
+
+function cleanRegion(kind, c) {
+  if (!c || typeof c !== "object") return null
+  const items = (max) =>
+    (Array.isArray(c.items) ? c.items : [])
+      .slice(0, max)
+      .map((i) => ({ label: str(typeof i === "string" ? i : i?.label, 32), count: num(i?.count) }))
+      .filter((i) => i.label)
+  if (["head", "toolbar"].includes(kind))
+    return {
+      title: str(c.title, 48),
+      items: items(8),
+      search: str(c.search, 40) || null,
+      actions: (Array.isArray(c.actions) ? c.actions : [])
+        .slice(0, 3)
+        .map((a) => str(a, 28))
+        .filter(Boolean),
+    }
+  if (["nav", "tree", "tabs", "segmented", "steps"].includes(kind)) return { items: items(10) }
+  if (kind === "metrics")
+    return {
+      items: (Array.isArray(c.items) ? c.items : [])
+        .slice(0, 6)
+        .map((m) => ({
+          label: str(m?.label, 28),
+          value: str(m?.value, 16),
+          change: str(m?.change, 16) || null,
+          trend: ["up", "down", "flat"].includes(m?.trend) ? m.trend : null,
+        }))
+        .filter((m) => m.label && m.value),
+    }
+  if (["chart", "donut", "stackbar", "area"].includes(kind)) {
+    const want = { donut: "donut", stackbar: "stacked", area: "line" }[kind]
+    const [chart] = cleanCharts([{ ...c, type: want ?? c.type }])
+    return chart ?? null
+  }
+  if (["table", "list", "timeline", "cards"].includes(kind)) {
+    const columns = (Array.isArray(c.columns) ? c.columns : [])
+      .slice(0, 6)
+      .map((x) => ({ label: str(x?.label, 24), kind: KINDS.includes(x?.kind) ? x.kind : "text" }))
+      .filter((x) => x.label)
+    const rows = (Array.isArray(c.rows) ? c.rows : [])
+      .slice(0, 10)
+      .filter((r) => Array.isArray(r))
+      .map((r) => columns.map((_, i) => str(String(r[i] ?? ""), 48)))
+    const statuses = {}
+    for (const [k, v] of Object.entries(
+      c.statuses && typeof c.statuses === "object" ? c.statuses : {},
+    ).slice(0, 8))
+      if (str(k, 24) && STATUS_VARIANTS.includes(v)) statuses[str(k, 24)] = v
+    return columns.length && rows.length
+      ? { title: str(c.title, 48) || null, columns, rows, statuses }
+      : null
+  }
+  if (kind === "form")
+    return {
+      title: str(c.title, 48) || null,
+      fields: (Array.isArray(c.fields) ? c.fields : [])
+        .slice(0, 8)
+        .map((f) => ({ label: str(f?.label, 28), value: str(f?.value, 60) }))
+        .filter((f) => f.label),
+      action: str(c.action, 28) || null,
+    }
+  return { title: str(c.title, 60) || null, text: str(c.text, 280) || null }
+}
+function cleanFigmaFrame(f) {
+  const ratio = Number(f?.ratio)
+  const regions = (Array.isArray(f?.regions) ? f.regions : [])
+    .slice(0, 14)
+    .map((r) => ({
+      id: /^r\d{1,2}$/.test(r?.id) ? r.id : null,
+      name: str(r?.name, 60),
+      kind: REGION_KINDS.includes(r?.kind) ? r.kind : "text",
+      x: Number(r?.x),
+      y: Number(r?.y),
+      w: Number(r?.w),
+      h: Number(r?.h),
+      texts: (Array.isArray(r?.texts) ? r.texts : [])
+        .slice(0, 16)
+        .map((t) => str(t, 60))
+        .filter(Boolean),
+    }))
+    .filter(
+      (r) => r.id && [r.x, r.y, r.w, r.h].every((v) => Number.isFinite(v) && v >= 0 && v <= 100),
+    )
+  return regions.length && ratio > 0.2 && ratio < 6 ? { ratio, regions } : null
+}
+function cleanFigmaScreen(j, frame) {
+  const content = j?.regions && typeof j.regions === "object" ? j.regions : {}
+  const regions = frame.regions.map(({ texts, ...r }) => ({
+    ...r,
+    content: cleanRegion(r.kind, content[r.id]),
+  }))
+  if (regions.filter((r) => r.content).length < Math.ceil(regions.length / 2))
+    throw Object.assign(new Error("unreadable"), { status: 502 })
+  return { layout: "figma", app: str(j?.app, 32) || "Prototype", ratio: frame.ratio, regions }
+}
+async function writeFigmaScreen({ brief, frame, base, ask }) {
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: FIGMA_SCREEN },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
+  })
+  try {
+    const regions = frame.regions.map((r) => ({
+      id: r.id,
+      name: r.name,
+      kind: r.kind,
+      at: `x ${r.x}% y ${r.y}% w ${r.w}% h ${r.h}%`,
+      words: r.texts,
+    }))
+    const current = base
+      ? Object.fromEntries(base.regions.map((r) => [r.id, r.content]).filter(([, c]) => c))
+      : null
+    const reply = await session.sendAndWait(
+      {
+        prompt:
+          `Brief:\n<<<\n${brief}\n>>>\nFrame regions (fixed):\n<<<\n${JSON.stringify(regions)}\n>>>` +
+          (current
+            ? `\n\nCurrent content (JSON). Keep everything the change doesn't touch:\n<<<\n${JSON.stringify({ app: base.app, regions: current })}\n>>>`
+            : "") +
+          (ask ? `\n\nRequested change (content only; the layout stays):\n<<<\n${ask}\n>>>` : ""),
+      },
+      120_000,
+    )
+    const text = String(reply?.data?.content ?? "")
+    return cleanFigmaScreen(
+      JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)),
+      frame,
+    )
+  } catch (error) {
+    if (error?.status) throw error
+    throw Object.assign(new Error("unreadable"), { status: 502 })
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
+}
+
 async function writeScreen(req) {
-  const { brief, plan, current, change } = await readJson(req)
+  const { brief, plan, current, change, figma } = await readJson(req)
+  const frame = cleanFigmaFrame(figma)
+  if (frame) {
+    if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
+      throw Object.assign(new Error("bad-brief"), { status: 400 })
+    // The current content survives only if it was made for this same frame.
+    const base =
+      current?.layout === "figma" && Array.isArray(current.regions)
+        ? {
+            app: str(current.app, 32),
+            regions: current.regions.filter((r) =>
+              frame.regions.some((f) => f.id === r?.id && f.kind === r?.kind),
+            ),
+          }
+        : null
+    const ask = typeof change === "string" ? change.trim().slice(0, 1000) : ""
+    return writeFigmaScreen({ brief, frame, base, ask })
+  }
   // Revising: the current screen (validated again here) plus one requested change.
   let base = null
   if (current && typeof current === "object") {
