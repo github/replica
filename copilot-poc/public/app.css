@@ -47,6 +47,7 @@ button, textarea, input, select { font: inherit; color: inherit }
 .lockx { color: var(--muted); font-weight: 400 }
 .lockpartner { font-weight: 500 }
 .signpane h1 { margin: 0; font-size: 40px; line-height: 1.15; font-weight: 500; letter-spacing: -.02em; text-wrap: balance }
+.signpane h1 .byline { display: block; margin-top: 10px; font-size: .5em; line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--muted) }
 .signpane .muted { margin: 0; font-size: 16px; line-height: 1.55; max-width: 42ch }
 .signpane .row { margin-top: 8px; gap: 8px; flex-wrap: wrap }
 .btn.large { height: 40px; padding: 0 16px; font-size: 15px; gap: 8px }
