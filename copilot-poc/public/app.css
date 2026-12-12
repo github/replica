@@ -7060,3 +7060,23 @@ button.card.figmacard {
 .view > .pageintro {
   margin-left: max(var(--page-gutter), calc((100% - var(--page-max)) / 2 + var(--page-gutter)));
 }
+/* An imported template's card with its Delete button in the top corner. */
+.figmawrap {
+  position: relative;
+  display: grid;
+}
+.figmawrap > button.card {
+  height: 100%;
+}
+.figmadel {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--bgColor-default, var(--bg));
+  border: 1px solid var(--borderColor-default);
+  color: var(--fgColor-muted);
+}
+.figmadel:hover,
+.figmadel:focus-visible {
+  color: var(--fgColor-danger);
+}

@@ -5442,22 +5442,37 @@ function renderCreate() {
       backfillFigmaOutlines(mine, () => location.hash === "#/create" && renderCreate())
       $("tplcount").textContent = `${shown.length + mine.length} templates`
       $("tplgrid").prepend(
-        ...mine.map((t) =>
-          el(
-            "button",
-            {
-              type: "button",
-              className: "card figmacard",
-              onclick: () => startFromFigma(t),
-            },
-            figmaOutlineThumb(t),
-            el("strong", { textContent: t.name }),
-            el("small", {
-              textContent: t.description || "Create a prototype from this frame.",
-            }),
-            figmaTag(),
-          ),
-        ),
+        ...mine.map((t) => {
+          // The card is one button; Delete sits beside it (a button can't hold another button).
+          const del = el("button", {
+            type: "button",
+            className: "iconbtn figmadel",
+            "aria-label": `Delete template ${t.name}`,
+            title: "Delete template",
+            onclick: () =>
+              deleteFigmaTemplate(t, () => location.hash === "#/create" && renderCreate()),
+          })
+          del.innerHTML = TRASH_SVG
+          return el(
+            "div",
+            { className: "figmacard figmawrap" },
+            el(
+              "button",
+              {
+                type: "button",
+                className: "card figmacard",
+                onclick: () => startFromFigma(t),
+              },
+              figmaOutlineThumb(t),
+              el("strong", { textContent: t.name }),
+              el("small", {
+                textContent: t.description || "Create a prototype from this frame.",
+              }),
+              figmaTag(),
+            ),
+            del,
+          )
+        }),
       )
     })
     .catch(() => {})
@@ -7041,29 +7056,32 @@ async function figmaTemplatesSection() {
               type: "button",
               className: "btn small danger",
               textContent: "Remove",
-              onclick: async () => {
-                if (
-                  !(await confirmDialog({
-                    title: `Remove “${t.name}”?`,
-                    body: "The template goes from Prototypes. Prototypes already started from it keep their frame.",
-                    confirmLabel: "Remove template",
-                  }))
-                )
-                  return
-                const d = await fetch(`api/figma/templates/${t.id}/delete`, {
-                  method: "POST",
-                  headers: { "content-type": "application/json" },
-                  body: "{}",
-                }).catch(() => null)
-                toast(d?.ok ? `Removed "${t.name}"` : "Couldn't remove it. Try again.")
-                renderPrototypes()
-              },
+              onclick: () => deleteFigmaTemplate(t, renderPrototypes),
             }),
           ),
         ),
       ),
     ),
   )
+}
+// Deleting an imported template: asked first; prototypes already started from it keep their frame.
+async function deleteFigmaTemplate(t, after) {
+  if (
+    !(await confirmDialog({
+      title: `Delete “${t.name}”?`,
+      body: "The template is removed from Create and Prototypes. Prototypes already started from it keep their frame. This can't be undone.",
+      confirmLabel: "Delete template",
+    }))
+  )
+    return
+  const d = await fetch(`api/figma/templates/${t.id}/delete`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{}",
+  }).catch(() => null)
+  toast(d?.ok ? `Deleted "${t.name}"` : "Couldn't delete it. Try again.")
+  if (d?.ok && pendingFigma?.imageId === t.imageId) setPendingFigma(null)
+  after()
 }
 // Figma templates on Create are drawn like the built-in ones: an outline of the frame's layout in grey blocks.
 // Frames without layout data (sent by an agent) show a muted copy of the frame instead.
@@ -7083,6 +7101,8 @@ function figmaOutlineThumb(t) {
     el("img", { src: figmaImg(t.imageId), alt: "", loading: "lazy" }),
   )
 }
+const TRASH_SVG =
+  '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></svg>'
 function figmaTag() {
   const tag = el("span", { className: "figmatag" }, "Figma import")
   tag.insertAdjacentHTML("afterbegin", FIGMA_MARK)
