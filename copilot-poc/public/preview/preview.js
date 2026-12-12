@@ -19,7 +19,9 @@
   if (!state.built) {
     const t = state.template || { slug: "welcome", name: "Welcome to the prototype", blurb: "This is your team's starter. Tell Copilot what to change, and the preview updates here." }
     document.getElementById("crumb").textContent = `templates/${t.slug}`
-    page.append(h("h1", null, t.name), h("p", "lede", t.blurb), h("div", "art"))
+    const shape = (window.REPLICA_TEMPLATES || []).find((x) => x.slug === t.slug) || (window.REPLICA_TEMPLATES || [])[0]
+    page.append(h("h1", null, t.name), h("p", "lede", `${t.blurb} A low-fidelity starter: tell Copilot what your product is, and Build it fills these blocks.`))
+    if (shape) page.append(h("div", "art", window.replicaWireframe(shape, { captions: true })))
     return
   }
 
@@ -151,7 +153,7 @@
   const layer = document.createElement("div")
   layer.className = "pp-pins"
   document.body.append(outline, layer)
-  const PICKABLE = "button, a, input, h1, h2, tr, th, .banner, .summary .fig, .seg, .filterbar, .inspector, .appbar, .navlist, .lede, .art, .bar"
+  const PICKABLE = "button, a, input, h1, h2, tr, th, .wf-b, .banner, .summary .fig, .seg, .filterbar, .inspector, .appbar, .navlist, .lede, .art, .bar"
   const targetOf = (node) => (node instanceof Element && (node.closest(PICKABLE) || node.closest("main, .content"))) || null
   function describe(t) {
     const text = (n) => (n?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40)
@@ -162,6 +164,7 @@
     if (t.matches("th")) return `${text(t)} column`
     if (t.matches("tr")) return `${text(t.firstElementChild)} row`
     if (t.matches(".fig")) return `${text(t.querySelector("dt"))} figure`
+    if (t.classList.contains("wf-b")) return `${t.dataset.cap} block`
     return { banner: "Banner", seg: "Saved views", filterbar: "Filter bar", inspector: "Details pane", appbar: "App header", navlist: "Navigation", lede: "Intro text", art: "Hero art", bar: "Header" }[[...t.classList].find((c) => ["banner", "seg", "filterbar", "inspector", "appbar", "navlist", "lede", "art", "bar"].includes(c))] || "Page"
   }
   function place(box, r) {

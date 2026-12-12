@@ -45,7 +45,7 @@
   const PRESETS = {
     edge: { start: 0.3, background: null },          // the strip down the right of each page
     poster: { start: 0, background: "tint" },        // the video card, on a light tint of the palette showing
-    signin: { start: 0.05, background: "tint" },     // the sign-in page: the whole right half, on a light tint
+    signin: { start: 0.08, background: null },       // the sign-in page: across the right, straight onto the page like Replica Hub
   }
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const hover = matchMedia("(hover: hover) and (pointer: fine)")

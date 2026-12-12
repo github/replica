@@ -26,24 +26,10 @@ const MEMORIES = [
   { text: "Kids' accounts need a guardian to approve changes.", owner: "Jordan", source: "review of prototype #398", days: 30, topics: ["legal", "kids"] },
 ]
 
-// Replica's templates (names and blurbs as in the Hub's Create page).
-// Templates a software or SaaS company would start from. Each lists the Primer React 37 components it is built
-// from, and its card shows a miniature of that layout. ("Default" is the repository's own starter.)
-const TEMPLATES = [
-  { slug: "default", name: "Default", blurb: "Start with the repository's default layout.", tint: "#ddf4ff", layout: "page", uses: "PageLayout" },
-  { slug: "saas-dashboard", name: "SaaS dashboard", blurb: "Usage, revenue and incidents at a glance, with a date range and drill-down.", tint: "#ddf4ff", layout: "dash", uses: "PageHeader · DataTable · Banner" },
-  { slug: "settings", name: "Account settings", blurb: "Profile, billing, notifications and team settings in a sidebar layout.", tint: "#fbefff", layout: "settings", uses: "PageLayout · NavList · FormControl" },
-  { slug: "issue-tracker", name: "Issue tracker", blurb: "Triage, label and assign work, with filters and saved views.", tint: "#dafbe1", layout: "table", uses: "DataTable · Label · ActionMenu" },
-  { slug: "pricing", name: "Pricing and checkout", blurb: "Plans, seat count and a checkout that confirms the order.", tint: "#fff8c5", layout: "pricing", uses: "Box · SegmentedControl · Button" },
-  { slug: "onboarding", name: "Team onboarding", blurb: "First-run setup that invites a team and connects a repository.", tint: "#fff1e5", layout: "steps", uses: "ProgressBar · FormControl · Timeline" },
-  { slug: "docs", name: "Docs and changelog", blurb: "Product documentation with a tree of pages and a release changelog.", tint: "#ddf4ff", layout: "docs", uses: "TreeView · NavList · Heading" },
-  { slug: "admin", name: "Admin and audit log", blurb: "Members, roles and an audit log an admin can filter and export.", tint: "#ffebe9", layout: "list", uses: "DataTable · Timeline · Avatar" },
-]
-// A small wireframe of the template's layout, drawn with spans and styled in app.css (.thumb.<layout>).
+// The templates that ship with the standard version, drawn as low-fidelity blocks (templates.js, wireframe.css).
+const TEMPLATES = window.REPLICA_TEMPLATES
 function thumbFor(t) {
-  const n = { dash: 7, settings: 6, table: 6, pricing: 3, steps: 4, docs: 6, list: 5, page: 2 }[t.layout] ?? 2
-  const thumb = el("div", { className: `thumb ${t.layout}${t.layout === "page" ? "" : " wire"}` }, ...Array.from({ length: n }, () => el("span")))
-  thumb.style.setProperty(t.layout === "page" ? "--tint" : "--tint-raw", t.tint)
+  const thumb = el("div", { className: "thumb wfthumb" }, window.replicaWireframe(t))
   thumb.setAttribute("aria-hidden", "true")
   return thumb
 }
@@ -325,8 +311,8 @@ function setPreview(state, { flash = false } = {}) {
   }
   frame.src = src
   $("url").textContent = state.built
-    ? `replica.agentsandhumans.ai/repositories/prototype/builds/${state.branch}`
-    : `replica.agentsandhumans.ai/repositories/prototype/templates/${state.template.slug}`
+    ? `replica.agentsandhumans.ai/repositories/${repoShort()}/builds/${state.branch}`
+    : `replica.agentsandhumans.ai/repositories/${repoShort()}/templates/${state.template.slug}`
   // The branch only exists once Copilot has built something; then the chip copies its name.
   $("branch").hidden = !state.built
   if (state.built) {
@@ -348,9 +334,8 @@ async function renderPrototypes() {
   const built = builtSessions()
   $("protogrid").replaceChildren(...shown.map((s, i) => {
     const card = el("a", { className: "card", href: `#/s/${s.id}` },
-      el("div", { className: "thumb" }), el("strong", { textContent: s.title || "Untitled" }),
+      thumbFor(templateBy(s.template)), el("strong", { textContent: s.title || "Untitled" }),
       el("small", { textContent: built.includes(s.id) ? `Built · copilot/${s.id.slice(0, 8)}` : "Conversation · not built yet" }))
-    card.querySelector(".thumb").style.setProperty("--tint", TEMPLATES[i % TEMPLATES.length].tint)
     return card
   }))
   motion.stagger?.($("protogrid").children)
@@ -382,9 +367,10 @@ function setBusy(value) {
 
 async function send(event) {
   event.preventDefault()
-  const text = $("msg").value.trim()
-  if (!text || busy) return
+  const typed = $("msg").value.trim()
+  if ((!typed && !attachments.length) || busy) return
   if (!agent() && !(await connect())) return
+  const text = withAttachments(typed || "Here are some files for context.")
   $("msg").value = ""
   autosize()
   setBusy(true)
@@ -402,7 +388,7 @@ async function send(event) {
     if (first || replan) {
       // Copilot's steps run in front of you: read memories, then check the brief through the lenses.
       const lenses = lensesNow()
-      const request = post("api/message", { sessionId: current.id, message: text, lenses, replan })
+      const request = post("api/message", { sessionId: current.id, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses, replan })
       await new Promise((r) => setTimeout(r, 350))
       await thinking.stop()
       const team = await customization()
@@ -435,14 +421,14 @@ async function send(event) {
       brief.done(ms)
       const message = { role: "copilot", plan, lenses, ms }
       current.messages.push(message)
-      if (first) current.title = text.replace(/\s+/g, " ").slice(0, 60)
+      if (first) current.title = (typed || text).replace(/\s+/g, " ").slice(0, 60)
       const body = el("div", { className: "body" })
       turn.append(body)
       await typeInto(body, planMarkdown(plan))
       const picker = suggestionPicker(plan, true)
       if (picker) { turn.append(picker); motion.enter(picker, { from: 6 }); picker.querySelectorAll(".sugg").forEach((b, i) => motion.enter(b, { from: 4, delay: i * 40 })) }
     } else {
-      const response = await post("api/message", { sessionId: current.id, message: text, lenses: lensesNow() })
+      const response = await post("api/message", { sessionId: current.id, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses: lensesNow() })
       await stream(response, turn, thinking)
     }
   } catch (error) {
@@ -678,7 +664,7 @@ function renderMemoriesPanel() {
     const width = Math.max(320, panel.clientWidth - 32)
     const height = Math.max(320, panel.clientHeight - 120)
     panel.replaceChildren(
-      el("p", { className: "memhead", textContent: "What Copilot remembers for github/prototype. Search, zoom, or select a dot to see a memory and what links to it." }),
+      el("p", { className: "memhead", textContent: `What Copilot remembers for ${currentRepo}. Search, zoom, or select a dot to see a memory and what links to it.` }),
       memoryList({ prefer: "graph", fill: true, size: { width, height }, onChange: () => { $("memcount").textContent = String(memoryCount()) } }))
   }
   draw()
@@ -787,7 +773,70 @@ function setupList(on) {
   return el("div", { className: "mems" }, ...on.filter((i) => i.kind !== "hook").map((i) =>
     el("div", { className: "mem" }, el("div", { textContent: i.kind === "env" ? `${i.name}=${i.text}` : i.name }), i.kind === "env" ? null : el("small", { textContent: i.text }))))
 }
+// Lenses: four ways Copilot reads a brief, each backed by a team file in Customize (product.md and so on).
+const LENS_GUIDE = [
+  { lens: "Product", icon: "person", asks: "Who is this for, what job are they doing, and how will we know it worked?", when: "Start here for any new idea." },
+  { lens: "Engineering", icon: "code", asks: "What data and permissions does it touch, what could break, how small can the change be?", when: "Add it when the plan touches data, roles or integrations." },
+  { lens: "Design", icon: "layout", asks: "Which Primer layout, which states (empty, error, long), is it accessible?", when: "Add it before Build it, so the first screen is right." },
+  { lens: "Content", icon: "note", asks: "Are the words plain, are buttons and errors clear, is the sample content real?", when: "Add it before sharing a prototype for feedback." },
+]
+const LENS_INTRO_KEY = "replica-poc-lens-intro"
+function openLensIntro() {
+  try { localStorage.setItem(LENS_INTRO_KEY, "1") } catch {}
+  $("lenses").open = false
+  const back = document.activeElement
+  const scrim = el("div", { className: "scrim" })
+  const close = () => { scrim.remove(); document.removeEventListener("keydown", onKey); back?.focus?.() }
+  const onKey = (e) => { if (e.key === "Escape") close() }
+  const chosen = new Set(lensesNow())
+  const sheet = el("div", { className: "sheet lenssheet", role: "dialog", "ariaModal": "true", "ariaLabelledBy": "lenstitle" },
+    el("h2", { id: "lenstitle", textContent: "Lenses: how Copilot reads your brief" }),
+    el("p", { className: "muted", textContent: "Tick one or more lenses under the message box. Before it plans, Copilot checks your brief through each one, using your team's lens file, and asks about anything the lens finds missing." }),
+    el("ol", { className: "lensguide" }, ...LENS_GUIDE.map((g) => {
+      const box = el("input", { type: "checkbox", value: g.lens, checked: chosen.has(g.lens) })
+      box.addEventListener("change", () => {
+        const menu = document.querySelector(`#lenses input[value="${g.lens}"]`)
+        menu.checked = box.checked; updateLensLabel()
+      })
+      return el("li", {}, el("label", { className: "lenshead" }, box, el("b", { textContent: g.lens }), el("code", { textContent: `${g.lens.toLowerCase()}.md` })),
+        el("p", { textContent: g.asks }), el("small", { className: "faint", textContent: g.when }))
+    })),
+    el("p", { className: "lenstip", textContent: "Quick start: Product on its own for a first pass. Add Design and Content before Build it. Add Engineering when the plan touches data or permissions." }),
+    el("div", { className: "actions" },
+      el("a", { className: "btn small", href: "#/customize/lenses", textContent: "Edit lens files", onclick: close }),
+      el("button", { type: "button", className: "btn small primary", textContent: "Got it", onclick: close })))
+  scrim.append(sheet)
+  scrim.addEventListener("click", (e) => { if (e.target === scrim) close() })
+  document.addEventListener("keydown", onKey)
+  document.body.append(scrim)
+  motion.enter(sheet, { from: 12 })
+  sheet.querySelector("input")?.focus()
+}
+let lensFiles = null
+async function renderLensFiles() {
+  lensFiles = lensFiles ?? (await fetch("api/lenses").then((r) => (r.ok ? r.json() : null)).catch(() => null))
+  if (!lensFiles) { $("klist").replaceChildren(el("p", { className: "kdesc", textContent: "Lens files couldn't be loaded. Try again in a moment." })); return }
+  $("klist").replaceChildren(el("p", { className: "kdesc" }, "How Copilot reads a brief through each lens. Only the lenses ticked under the message box are used. ",
+    el("button", { type: "button", className: "link", textContent: "How lenses work", onclick: openLensIntro })),
+  ...LENS_GUIDE.map((g) => {
+    const file = `${g.lens.toLowerCase()}.md`
+    const area = el("textarea", { className: "lensfile", rows: 8, maxLength: 1500, value: lensFiles[g.lens] ?? "", spellcheck: true })
+    area.setAttribute("aria-label", file)
+    const status = el("span", { className: "faint", role: "status" })
+    const save = el("button", { type: "button", className: "btn small primary", textContent: "Save", onclick: async () => {
+      save.disabled = true; status.textContent = "Saving…"
+      const r = await fetch("api/lenses", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ [g.lens]: area.value }) }).catch(() => null)
+      save.disabled = false
+      if (r?.ok) { lensFiles = await r.json(); area.value = lensFiles[g.lens]; status.textContent = `Saved. Used in the next brief with the ${g.lens} lens.` }
+      else status.textContent = "That couldn't be saved. Keep it under 1,500 characters."
+    } })
+    return el("li", { className: "kitem lensitem" }, el("div", { className: "kmain" },
+      el("div", { className: "kname" }, el("code", { textContent: file }), el("span", { className: "faint", textContent: g.asks })),
+      area, el("div", { className: "row" }, save, status)))
+  }))
+}
 const KIND_COPY = {
+  lens: { tab: "Lenses", desc: "" },
   guardrail: { tab: "Guardrails", add: "Add a guardrail", desc: "Rules Copilot follows in every brief and build. Design-system and accessibility rules belong here.", text: "The rule" },
   skill: { tab: "Skills", add: "Add a skill", desc: "Commands anyone can use in the conversation, like /prototype-controls. Copilot can also pick one when it fits.", text: "What the skill does" },
   hook: { tab: "Hooks", add: "Add a hook", desc: "Steps that run automatically at a set moment. They show up as steps in the conversation.", text: "What runs" },
@@ -798,8 +847,10 @@ async function renderCustom(enter = false) {
   const items = await customization()
   $("ktabs").replaceChildren(...Object.entries(KIND_COPY).map(([kind, copy]) => el("button", {
     type: "button", role: "tab", className: "ktab", onclick: () => { customKind = kind; renderCustom(true) },
-  }, copy.tab, el("span", { className: "n", textContent: String(items.filter((i) => i.kind === kind).length) }))))
+  }, copy.tab, el("span", { className: "n", textContent: String(kind === "lens" ? 4 : items.filter((i) => i.kind === kind).length) }))))
   $("ktabs").querySelectorAll(".ktab").forEach((tab, i) => tab.setAttribute("aria-selected", String(Object.keys(KIND_COPY)[i] === customKind)))
+  $("kadd").hidden = customKind === "lens"
+  if (customKind === "lens") { await renderLensFiles(); if (enter) motion.enter($("klist"), { from: 6 }); return }
   const copy = KIND_COPY[customKind]
   const list = items.filter((i) => i.kind === customKind)
   $("klist").replaceChildren(el("p", { className: "kdesc", textContent: copy.desc }), ...list.map((item) => {
@@ -960,7 +1011,7 @@ async function runCloudChecks(into) {
   const result = await fetch("api/copilot-check").then((r) => (r.ok ? r.json() : { ok: false, reason: r.status === 401 ? "signed-out" : "unavailable" })).catch(() => ({ ok: false, reason: "unavailable" }))
   if (!result.ok) { seat.fail(result.reason === "no-copilot" ? "No Copilot yet" : "Couldn't check"); return result }
   seat.done(Math.round(performance.now() - started))
-  const repo = row({ icon: "branch", title: "Choose repository", detail: "github/prototype" })
+  const repo = row({ icon: "branch", title: "Choose repository", detail: currentRepo })
   await new Promise((r) => setTimeout(r, 300)); repo.done(300)
   return result
 }
@@ -1096,6 +1147,217 @@ function renderNotes() {
   if (unread) link.append(el("span", { className: "badge", textContent: String(unread) }))
 }
 
+// The sign-in kicker types itself, holds, deletes and types again, with the cursor following the text.
+// Screen readers get the words once (a hidden copy); people who reduce motion see the text still.
+let kickerRunning = false
+function typeKicker() {
+  const out = $("kickertext"), caret = document.querySelector(".signcaret")
+  if (!out || kickerRunning || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  kickerRunning = true
+  const words = "Built for feedback"
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  ;(async () => {
+    while (!$("signedout").hidden) {
+      caret.classList.add("typing")
+      for (let i = 1; i <= words.length; i++) { out.textContent = words.slice(0, i); await wait(70 + Math.random() * 60) }
+      caret.classList.remove("typing"); await wait(2400)
+      caret.classList.add("typing")
+      for (let i = words.length - 1; i >= 0; i--) { out.textContent = words.slice(0, i); await wait(32) }
+      caret.classList.remove("typing"); await wait(700)
+    }
+    out.textContent = words
+    kickerRunning = false
+  })()
+}
+
+// ---------- Share with developers ----------
+// A view-only link to the prototype: the preview page carries its whole state in the link, so it opens for anyone.
+const shareLink = () => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}preview/#${encodeURIComponent(JSON.stringify(previewState()))}`
+async function copyText(text, button, done = "Copied") {
+  try { await navigator.clipboard.writeText(text) } catch { return false }
+  if (button) { const was = button.getAttribute("aria-label") || button.textContent; button.dataset.was ??= was; if (button.classList.contains("tiny")) button.title = done; else button.textContent = done; setTimeout(() => { if (button.classList.contains("tiny")) button.title = "Copy a view-only link to this prototype"; else button.textContent = button.dataset.was }, 1600) }
+  return true
+}
+function openShare() {
+  if (!current) return
+  const back = document.activeElement
+  const scrim = el("div", { className: "scrim" })
+  const close = () => { scrim.remove(); document.removeEventListener("keydown", onKey); back?.focus?.() }
+  const onKey = (e) => { if (e.key === "Escape") close() }
+  const built = builtSessions().includes(current.id)
+  const link = shareLink()
+  const repo = currentRepo
+  const people = el("input", { type: "text", id: "sharepeople", placeholder: "octocat, hubot", autocomplete: "off", spellcheck: false })
+  const err = el("p", { className: "kerr", role: "alert", hidden: true })
+  const handles = () => {
+    const list = people.value.split(/[\s,]+/).map((x) => x.replace(/^@/, "")).filter(Boolean)
+    const bad = list.filter((x) => !/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(x))
+    err.hidden = !bad.length
+    err.textContent = bad.length ? `Not a GitHub username: ${bad.join(", ")}` : ""
+    return bad.length ? null : list.slice(0, 10)
+  }
+  const plan = latestPlan()
+  const message = (list) => [
+    `${list.length ? list.map((x) => `@${x}`).join(" ") + " " : ""}I'd like your eyes on a prototype: **${current.title || "Untitled"}**.`,
+    "", `View it (sample data only): ${link}`,
+    built ? `Branch: \`${branchName()}\` in ${repo}` : `Not built yet; it's the ${templateBy(current.template).name} starter.`,
+    ...(plan?.willBuild?.length ? ["", "What Copilot planned to build:", ...plan.willBuild.map((x) => `- ${x}`)] : []),
+    "", "Made with Replica and GitHub Copilot.",
+  ].join("\n")
+  const copyMsg = el("button", { type: "button", className: "btn small", textContent: "Copy invite message", onclick: () => { const l = handles(); if (l) copyText(message(l), copyMsg) } })
+  const issue = el("a", { className: "btn small primary", target: "_blank", rel: "noopener", textContent: "Open an issue for them" })
+  const syncIssue = () => {
+    const l = handles() ?? []
+    issue.href = `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: `Prototype review: ${current.title || "Untitled"}`, body: message(l) })}`
+  }
+  people.addEventListener("input", syncIssue)
+  issue.addEventListener("click", (e) => { if (!handles()) e.preventDefault() })
+  syncIssue()
+  const copyLink = el("button", { type: "button", className: "btn small", textContent: "Copy link", onclick: () => copyText(link, copyLink) })
+  const sheet = el("div", { className: "sheet sharesheet", role: "dialog", "ariaModal": "true", "ariaLabelledBy": "sharetitle" },
+    el("h2", { id: "sharetitle", textContent: "Share with developers" }),
+    el("section", { className: "sharepart" },
+      el("h3", { textContent: "Invite to the canvas" }),
+      el("p", { className: "muted", textContent: built ? "A view-only link to this prototype. Anyone with it can open the screen Copilot built; it holds sample data only." : "A view-only link to this starter. Build it first to share the screen Copilot designs." }),
+      el("div", { className: "sharelink" }, el("input", { type: "text", readOnly: true, value: link, "ariaLabel": "Prototype link", onfocus: (e) => e.target.select() }), copyLink)),
+    el("section", { className: "sharepart" },
+      el("h3", { textContent: "Invite developers on GitHub" }),
+      el("label", { className: "fblabel", htmlFor: "sharepeople", textContent: "GitHub usernames" }), people, err,
+      el("p", { className: "muted small", textContent: `Opens a new issue in ${repo} that mentions them, with the link${built ? ", the branch" : ""} and the plan. You review it on GitHub before it's posted.` }),
+      el("div", { className: "row" }, issue, copyMsg)),
+    el("section", { className: "sharepart" },
+      el("h3", { textContent: `Give access to ${repo}` }),
+      el("p", { className: "muted", textContent: "Developers need access to the repository to check out the branch and review the pull request. You need admin rights on the repository to add them." }),
+      el("div", { className: "row" }, el("a", { className: "btn small", href: `https://github.com/${repo}/settings/access`, target: "_blank", rel: "noopener", textContent: "Manage access on GitHub" }))),
+    el("div", { className: "actions" }, el("button", { type: "button", className: "btn small primary", textContent: "Done", onclick: close })))
+  scrim.append(sheet)
+  scrim.addEventListener("click", (e) => { if (e.target === scrim) close() })
+  document.addEventListener("keydown", onKey)
+  document.body.append(scrim)
+  motion.enter(sheet, { from: 12 })
+  copyLink.focus()
+}
+
+// ---------- The + menu: context pickers, attachments, Create and connected apps ----------
+const CREATE_ASKS = {
+  document: "Draft a one-page document for this prototype: the problem, who it's for, the core flow and open questions.",
+  spreadsheet: "Make a table of realistic sample data for this prototype as CSV, with a header row and 10 rows.",
+  presentation: "Outline a 5-slide review deck for this prototype: problem, users, the flow, what we built, what we need from reviewers.",
+  markdown: "Write a README.md for this prototype: what it is, how to run it, what's simulated, and how to give feedback.",
+}
+function insertText(text) {
+  const box = $("msg")
+  box.focus()
+  box.setRangeText(text, box.selectionStart, box.selectionEnd, "end")
+  autosize()
+}
+let pickKind = null, pickTimer, pickSeq = 0, pickTrigger = false, pickItems = [], pickIndex = 0
+function openPicker(kind, typed = false) {
+  pickKind = kind; pickTrigger = typed
+  $("picker").hidden = false
+  $("pickq").value = ""
+  $("pickq").placeholder = { files: `Search files in ${currentRepo}`, issues: `Search issues and pull requests in ${currentRepo}`, sessions: "Search your sessions" }[kind]
+  motion.enter($("picker"), { from: 6 })
+  $("pickq").focus()
+  loadPicks()
+}
+function closePicker(refocus = true) { $("picker").hidden = true; pickKind = null; if (refocus) $("msg").focus() }
+async function loadPicks() {
+  const seq = ++pickSeq, q = $("pickq").value.trim(), kind = pickKind
+  $("pickhint").textContent = "Loading…"
+  let items = [], error = null
+  if (kind === "sessions") {
+    items = (await loadSessions()).filter((x) => (x.title || "Untitled").toLowerCase().includes(q.toLowerCase())).slice(0, 30)
+      .map((x) => ({ label: x.title || "Untitled", detail: builtSessions().includes(x.id) ? "built" : "conversation" }))
+  } else {
+    const r = await fetch(`api/repo-context?kind=${kind}&repo=${encodeURIComponent(currentRepo)}&q=${encodeURIComponent(q)}`).then((x) => x.json()).catch(() => ({ items: [], error: "unavailable" }))
+    items = r.items ?? []; error = r.error
+  }
+  if (seq !== pickSeq || kind !== pickKind) return
+  pickItems = items; pickIndex = 0
+  drawPicks()
+  $("pickhint").textContent = error ? { "not-found": `${currentRepo} isn't public, or doesn't exist.`, "rate-limited": "GitHub is rate-limiting searches. Try again in a minute.", "signed-out": "Sign in again to search GitHub." }[error] || "GitHub didn't answer. Try again."
+    : !items.length ? "Nothing matches." : kind === "sessions" ? "Links another session's brief for Copilot to read." : "Copilot sees the name and title only, not the code."
+}
+function drawPicks() {
+  $("picklist").replaceChildren(...pickItems.map((it, i) => {
+    const li = el("li", { role: "option", className: `pickitem${i === pickIndex ? " on" : ""}`, onclick: () => choosePick(i) }, el("span", { textContent: it.label }), el("small", { className: "faint", textContent: it.detail }))
+    li.setAttribute("aria-selected", String(i === pickIndex))
+    return li
+  }))
+}
+function pickKeys(e) {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); pickIndex = (pickIndex + (e.key === "ArrowDown" ? 1 : -1) + pickItems.length) % Math.max(1, pickItems.length); drawPicks(); $("picklist").children[pickIndex]?.scrollIntoView({ block: "nearest" }) }
+  else if (e.key === "Enter") { e.preventDefault(); if (pickItems.length) choosePick(pickIndex) }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePicker() }
+}
+function choosePick(i) {
+  const it = pickItems[i], kind = pickKind
+  closePicker(false)
+  const box = $("msg")
+  if (pickTrigger) { const at = box.selectionStart; box.setSelectionRange(at - 1, at) } // replace the typed trigger
+  insertText(`${{ files: "@", issues: "", sessions: "&" }[kind]}${kind === "sessions" ? `"${it.label}"` : it.label} `)
+}
+// Local files go with the next message as text (up to 1,500 characters each); a folder goes as its list of files.
+let attachments = []
+const TEXTY = /\.(md|mdx|txt|csv|json|ya?ml|tsx?|jsx?|css|html|svg)$/i
+async function attachFiles(files, folder) {
+  if (!files.length) return
+  if (folder) {
+    const root = (files[0].webkitRelativePath || files[0].name).split("/")[0]
+    const names = files.map((f) => f.webkitRelativePath || f.name).filter((n) => !/(^|\/)(node_modules|\.git)\//.test(n)).slice(0, 80)
+    attachments.push({ name: `${root}/`, text: names.join("\n"), note: `${names.length} files` })
+  } else {
+    for (const f of files.slice(0, 5)) {
+      if (!TEXTY.test(f.name) || f.size > 200_000) { attachments.push({ name: f.name, text: "", note: "not text, name only" }); continue }
+      const text = (await f.text()).slice(0, 1500)
+      attachments.push({ name: f.name, text, note: f.size > 1500 ? "first 1,500 characters" : `${f.size} bytes` })
+    }
+  }
+  attachments = attachments.slice(-6)
+  drawAttachments()
+  $("msg").focus()
+}
+function drawAttachments() {
+  $("attachments").hidden = !attachments.length
+  $("attachments").replaceChildren(...attachments.map((a, i) => el("span", { className: "achip" }, el("span", { textContent: a.name }), el("small", { className: "faint", textContent: a.note }),
+    el("button", { type: "button", className: "x", "ariaLabel": `Remove ${a.name}`, textContent: "×", onclick: () => { attachments.splice(i, 1); drawAttachments() } }))))
+}
+// Folds attachments into the message, keeping it under the 4,000-character limit.
+function withAttachments(text) {
+  if (!attachments.length) return text
+  let out = text
+  for (const a of attachments) {
+    const block = a.text ? `\n\nAttached ${a.name}:\n\`\`\`\n${a.text}\n\`\`\`` : `\n\nAttached ${a.name} (name only)`
+    if (out.length + block.length > 3990) break
+    out += block
+  }
+  attachments = []; drawAttachments()
+  return out
+}
+function openConnectedApps() {
+  const back = document.activeElement
+  const scrim = el("div", { className: "scrim" })
+  const close = () => { scrim.remove(); document.removeEventListener("keydown", onKey); back?.focus?.() }
+  const onKey = (e) => { if (e.key === "Escape") close() }
+  const row = (name, state, detail, on) => el("li", { className: "approw" }, el("i", { className: `dot${on ? " on" : ""}` }), el("div", {}, el("b", { textContent: name }), el("small", { className: "faint", textContent: detail })), el("span", { className: "faint", textContent: state }))
+  const sheet = el("div", { className: "sheet", role: "dialog", "ariaModal": "true", "ariaLabel": "Connected apps" },
+    el("h2", { textContent: "Connected apps" }),
+    el("p", { className: "muted", textContent: "Apps Copilot can use while it plans. Your GitHub sign-in is the only connection this site needs." }),
+    el("ul", { className: "applist" },
+      row("GitHub", "Connected", `Signed in as @${window.__me?.login}. Public repositories, issues and pull requests, read only.`, true),
+      row("GitHub Copilot", agent() ? "Connected" : "Not set up", agent() === "local" ? "Local agent: the Copilot app on your machine." : "Cloud agent, on your own Copilot seat.", Boolean(agent())),
+      row("Other apps (Slack, Figma, Linear…)", "In the Copilot app", "Connect them in the Copilot app with MCP servers; switch to the local agent to use them here.", false)),
+    el("div", { className: "actions" },
+      el("a", { className: "btn small", href: LINKS.app, target: "_blank", rel: "noopener", textContent: "Open the Copilot app" }),
+      el("button", { type: "button", className: "btn small primary", textContent: "Done", onclick: close })))
+  scrim.append(sheet)
+  scrim.addEventListener("click", (e) => { if (e.target === scrim) close() })
+  document.addEventListener("keydown", onKey)
+  document.body.append(scrim)
+  motion.enter(sheet, { from: 12 })
+}
+
 // ---------- Create page ----------
 let createTemplate = "default"
 function renderCreate() {
@@ -1173,7 +1435,7 @@ async function route() {
   }
   if (head === "prototypes") { routeMarks("prototypes"); show("v-prototypes"); return renderPrototypes() }
   if (head === "notifications") { routeMarks("notifications"); show("v-notifications"); renderNotes(); return }
-  if (head === "customize") { routeMarks("customize"); show("v-customize"); return renderCustom(true) }
+  if (head === "customize") { if (arg === "lenses") customKind = "lens"; routeMarks("customize"); show("v-customize"); return renderCustom(true) }
   if (head === "settings") {
     const section = arg === "appearance" ? "appearance" : "copilot"
     routeMarks("settings"); show("v-settings")
@@ -1186,11 +1448,51 @@ async function route() {
 }
 
 // ---------- sidebar: repository menu, account menu, theme, collapse ----------
+// ---------- Repository picker: your repositories, or any public one by name ----------
+const REPO_KEY = "replica-poc-repo", DEMO_REPO = "github/prototype"
+let currentRepo = DEMO_REPO
+try { currentRepo = localStorage.getItem(REPO_KEY) || DEMO_REPO } catch {}
+const repoShort = () => currentRepo.split("/")[1] || "prototype"
+function setRepo(name) {
+  currentRepo = name
+  try { name === DEMO_REPO ? localStorage.removeItem(REPO_KEY) : localStorage.setItem(REPO_KEY, name) } catch {}
+  document.querySelectorAll("[data-repo]").forEach((n) => { n.textContent = name })
+  document.querySelectorAll("[data-repo-title]").forEach((n) => { n.title = name })
+  if (current) setPreview(previewState())
+  if (!$("memoriespanel").hidden) renderMemoriesPanel()
+}
+let repoCache = null, repoTimer, repoSeq = 0
+async function loadRepos(q) {
+  const seq = ++repoSeq, list = $("repolist")
+  if (!q && repoCache) return drawRepos(repoCache)
+  list.replaceChildren(el("p", { className: "repostate", textContent: q ? "Searching…" : "Loading your repositories…" }))
+  let data = { repos: [], error: "unavailable" }
+  try { data = await (await fetch(`api/repos?q=${encodeURIComponent(q)}`, { credentials: "same-origin" })).json() } catch {}
+  if (seq !== repoSeq) return // a newer search already answered
+  if (!q && !data.error) repoCache = data.repos
+  drawRepos(data.repos, data.error, q)
+}
+function drawRepos(repos, error, q) {
+  const names = [DEMO_REPO, ...repos.map((r) => r.name).filter((n) => n !== DEMO_REPO)]
+  const shown = q ? repos.map((r) => r.name) : names
+  const desc = new Map(repos.map((r) => [r.name, r.description]))
+  const items = shown.map((name) => {
+    const b = el("button", { type: "button", className: "mi repoitem" }, el("span", { className: "reponame", textContent: name }), desc.get(name) ? el("span", { className: "repodesc", textContent: desc.get(name) }) : null)
+    if (name === currentRepo) b.setAttribute("aria-current", "true")
+    b.addEventListener("click", () => { setRepo(name); popover("repomenu", false); $("repobtn").focus() })
+    return b
+  })
+  const note = error === "rate-limited" ? "GitHub is limiting searches for a minute. Try again shortly."
+    : error ? "Couldn't reach GitHub. Showing the demo repository."
+    : q && !items.length ? `No repositories named “${q}”.` : ""
+  $("repolist").replaceChildren(...items, note ? el("p", { className: "repostate", textContent: note }) : "")
+}
 function popover(id, open) {
   const pop = $(id)
   const button = { repomenu: "repobtn", accountmenu: "accountbtn", tplmenu: "tplpick" }[id]
   pop.hidden = !open
   $(button).setAttribute("aria-expanded", String(open))
+  if (id === "repomenu" && open) { $("reposearch").value = ""; loadRepos(""); requestAnimationFrame(() => $("reposearch").focus()) }
   if (open) motion.enter(pop, { from: id === "accountmenu" ? 6 : -6 })
 }
 const THEME_KEY = "replica-poc-theme"
@@ -1232,6 +1534,7 @@ async function boot() {
     }
     $("signedout").hidden = false
     window.ditherBand?.($("signfield"), "signin")
+    typeKicker()
     return
   }
   window.__me = me
@@ -1253,17 +1556,32 @@ async function boot() {
   const setPlus = (open) => { plusMenu.hidden = !open; plus.setAttribute("aria-expanded", String(open)); if (open) motion.enter(plusMenu, { from: 6 }) }
   plus.addEventListener("click", () => setPlus(plusMenu.hidden))
   plusMenu.addEventListener("click", (e) => {
-    const item = e.target.closest("[data-insert]")
+    const item = e.target.closest("[data-pick], [data-create], [data-action]")
     if (!item) return
-    const box = $("msg")
-    box.setRangeText(item.dataset.insert, box.selectionStart, box.selectionEnd, "end")
     setPlus(false)
-    box.focus()
+    if (item.dataset.pick) return openPicker(item.dataset.pick)
+    if (item.dataset.create) return insertText(CREATE_ASKS[item.dataset.create])
+    if (item.dataset.action === "files") return $("attachfiles").click()
+    if (item.dataset.action === "folder") return $("attachfolder").click()
+    if (item.dataset.action === "apps") return openConnectedApps()
+  })
+  $("attachfiles").addEventListener("change", (e) => { attachFiles([...e.target.files], false); e.target.value = "" })
+  $("attachfolder").addEventListener("change", (e) => { attachFiles([...e.target.files], true); e.target.value = "" })
+  $("pickq").addEventListener("input", () => { clearTimeout(pickTimer); pickTimer = setTimeout(loadPicks, 300) })
+  $("pickq").addEventListener("keydown", pickKeys)
+  document.addEventListener("click", (e) => { if (!$("picker").hidden && !$("picker").contains(e.target) && !plusMenu.contains(e.target)) closePicker() })
+  // Typing @, # or & at the start of a word opens the same picker.
+  $("msg").addEventListener("input", (e) => {
+    const box = $("msg"), before = box.value.slice(0, box.selectionStart)
+    const m = /(^|\s)([@#&])$/.exec(before)
+    if (e.inputType === "insertText" && m) openPicker({ "@": "files", "#": "issues", "&": "sessions" }[m[2]], true)
   })
   document.addEventListener("click", (e) => { if (!plus.contains(e.target) && !plusMenu.contains(e.target)) setPlus(false) })
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !plusMenu.hidden) { setPlus(false); plus.focus() } })
   document.querySelectorAll('[aria-disabled="true"]').forEach((b) => b.addEventListener("click", (e) => e.preventDefault()))
   $("build").addEventListener("click", build)
+  $("sharebtn").addEventListener("click", openShare)
+  $("copylink").addEventListener("click", () => copyText(shareLink(), $("copylink"), "Link copied"))
   // Copies Copilot's branch name. The real name lives in data-branch, so a second click during "Copied" can't lose it.
   let copiedTimer
   $("branch").addEventListener("click", async () => {
@@ -1278,6 +1596,14 @@ async function boot() {
   })
   ;["send", "build", "changeschip", "closechanges"].forEach((id) => motion.press($(id)))
   $("changeschip").addEventListener("click", () => setChanges(true))
+  $("reposearch").addEventListener("input", () => { clearTimeout(repoTimer); const q = $("reposearch").value.trim(); repoTimer = setTimeout(() => loadRepos(q), q ? 350 : 0) })
+  $("reposearch").addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); document.querySelector("#repolist .repoitem")?.focus() } })
+  $("repolist").addEventListener("keydown", (e) => {
+    const items = [...document.querySelectorAll("#repolist .repoitem")], i = items.indexOf(document.activeElement)
+    if (e.key === "ArrowDown" && i < items.length - 1) { e.preventDefault(); items[i + 1].focus() }
+    if (e.key === "ArrowUp") { e.preventDefault(); (i > 0 ? items[i - 1] : $("reposearch")).focus() }
+  })
+  setRepo(currentRepo)
   $("closechanges").addEventListener("click", () => setChanges(false))
   for (const [id, pop] of [["repobtn", "repomenu"], ["accountbtn", "accountmenu"], ["tplpick", "tplmenu"]]) {
     $(id).addEventListener("click", (e) => { e.stopPropagation(); popover(pop, $(pop).hidden) })
@@ -1310,6 +1636,14 @@ async function boot() {
     $("viewpreview").setAttribute("aria-pressed", String(on))
   })
   document.querySelectorAll("#lenses input").forEach((i) => i.addEventListener("change", updateLensLabel))
+  // The first time someone opens the lens menu, introduce lenses; "How lenses work" brings the guide back.
+  $("lenses").addEventListener("toggle", () => {
+    let seen = false
+    try { seen = localStorage.getItem(LENS_INTRO_KEY) === "1" } catch {}
+    if ($("lenses").open && !seen) openLensIntro()
+  })
+  $("lensabout").addEventListener("click", openLensIntro)
+  $("lensedit").addEventListener("click", () => { $("lenses").open = false })
   document.addEventListener("click", (e) => { if (!$("lenses").contains(e.target)) $("lenses").open = false })
   $("signout").addEventListener("click", async () => { await fetch("auth/logout", { method: "POST" }); location.href = "./" })
   updateLensLabel()

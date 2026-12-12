@@ -111,6 +111,8 @@ export default {
     const url = new URL(request.url)
     const secure = url.protocol === "https:"
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1"
+    // The bare domain opens the latest prototype app. Only "/" is routed here; the Replica Hub API keeps every other path.
+    if (url.pathname === "/" && !local) return redirect(`${BASE}/${url.search}`)
     if (url.pathname === BASE) return redirect(`${BASE}/${url.search}`)
     const base = url.pathname.startsWith(`${BASE}/`) ? BASE : ""
     const path = url.pathname.slice(base.length) || "/"
@@ -178,6 +180,21 @@ export default {
         return json(200, { feedback: await feedbackInbox(env).listFeedback() })
       }
       if (request.method === "GET" && path === "/api/copilot-check") return json(200, await seat(env, login).checkCopilot())
+      // The repository picker: names only, through the person's own sign-in (no repository scope, so public repositories).
+      if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
+      if (request.method === "GET" && path === "/api/repos") return json(200, await seat(env, login).listRepos(url.searchParams.get("q") ?? ""))
+      // Lens files: how Copilot reads a brief through each lens. Only the ticked lenses' files go into a brief.
+      if (path === "/api/lenses") {
+        if (request.method === "GET") return json(200, await seat(env, login).getLenses())
+        if (request.method !== "PUT") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = await request.text()
+        if (body.length > 16_000) return json(413, { error: "too-large" })
+        let parsed: unknown = null
+        try { parsed = JSON.parse(body || "null") } catch { return json(400, { error: "bad-lenses" }) }
+        const saved = await seat(env, login).saveLenses(parsed)
+        return saved ? json(200, saved) : json(400, { error: "bad-lenses" })
+      }
       if (path === "/api/customize") {
         if (request.method === "GET") return json(200, await seat(env, login).getCustom())
         if (request.method !== "PUT") return json(405, { error: "method" })
@@ -318,6 +335,59 @@ export class CopilotSeat extends Container<Env> {
       return reply.ok ? ((await reply.json()) as { ok: boolean; reason?: string; models?: number }) : { ok: false, reason: "unavailable" }
     } catch { return { ok: false, reason: "unavailable" } }
   }
+  // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only.
+  async repoContext(repo: string, kind: string, q: string): Promise<{ items: { label: string; detail: string }[]; error?: string }> {
+    const token = await this.token()
+    if (!token) return { items: [], error: "signed-out" }
+    if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return { items: [], error: "bad-repo" }
+    const query = q.replace(/[^\w./ #-]/g, "").trim().slice(0, 80).toLowerCase()
+    const headers = { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" }
+    const api = kind === "files" ? `https://api.github.com/repos/${repo}/git/trees/HEAD?recursive=1`
+      : query ? `https://api.github.com/search/issues?q=${encodeURIComponent(`repo:${repo} ${query.replace(/^#/, "")}`)}&per_page=20`
+      : `https://api.github.com/repos/${repo}/issues?state=all&per_page=30`
+    const r = await fetch(api, { headers })
+    if (!r.ok) return { items: [], error: r.status === 404 ? "not-found" : r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
+    const body = (await r.json()) as { tree?: { path?: unknown; type?: unknown }[]; items?: unknown[] } | unknown[]
+    if (kind === "files") {
+      const tree = (Array.isArray((body as { tree?: unknown[] }).tree) ? (body as { tree: { path?: unknown; type?: unknown }[] }).tree : [])
+        .filter((t) => typeof t.path === "string" && !/(^|\/)(node_modules|\.git)\//.test(t.path as string))
+      const items = tree.filter((t) => !query || (t.path as string).toLowerCase().includes(query)).slice(0, 30)
+        .map((t) => ({ label: (t.path as string).slice(0, 200), detail: t.type === "tree" ? "folder" : "file" }))
+      return { items }
+    }
+    const list = (Array.isArray(body) ? body : ((body as { items?: unknown[] }).items ?? [])) as { number?: unknown; title?: unknown; pull_request?: unknown; state?: unknown }[]
+    return { items: list.filter((x) => typeof x.number === "number" && typeof x.title === "string").slice(0, 30)
+      .map((x) => ({ label: `#${x.number} ${(x.title as string).slice(0, 140)}`, detail: `${x.pull_request ? "pull request" : "issue"} · ${x.state === "closed" ? "closed" : "open"}` })) }
+  }
+  async listRepos(q: string): Promise<{ repos: { name: string; description: string }[]; error?: string }> {
+    const token = await this.token()
+    if (!token) return { repos: [], error: "signed-out" }
+    const query = q.replace(/[^\w./ -]/g, "").trim().slice(0, 80)
+    const api = query
+      ? `https://api.github.com/search/repositories?q=${encodeURIComponent(`${query} in:name`)}&per_page=20`
+      : "https://api.github.com/user/repos?per_page=30&sort=pushed"
+    const r = await fetch(api, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" } })
+    if (!r.ok) return { repos: [], error: r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
+    const body = (await r.json()) as unknown
+    const items = (query ? (body as { items?: unknown[] }).items : body) ?? []
+    const repos = (Array.isArray(items) ? items : []).slice(0, 30).map((x) => x as { full_name?: unknown; description?: unknown })
+      .filter((x) => typeof x.full_name === "string" && /^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(x.full_name))
+      .map((x) => ({ name: x.full_name as string, description: typeof x.description === "string" ? x.description.slice(0, 120) : "" }))
+    return { repos }
+  }
+  async getLenses(): Promise<LensFiles> {
+    return { ...DEFAULT_LENSES, ...((await this.ctx.storage.get<LensFiles>("lenses")) ?? {}) }
+  }
+  async saveLenses(value: unknown): Promise<LensFiles | null> {
+    if (!value || typeof value !== "object") return null
+    const out = { ...(await this.getLenses()) }
+    for (const [lens, text] of Object.entries(value as Record<string, unknown>)) {
+      if (!LENSES.includes(lens) || typeof text !== "string" || text.length > LENS_MAX) return null
+      out[lens] = text.trim() || DEFAULT_LENSES[lens]
+    }
+    await this.ctx.storage.put("lenses", out)
+    return out
+  }
   async getCustom(): Promise<CustomItem[]> {
     const saved = await this.ctx.storage.get<CustomItem[]>("customize")
     if (!saved) return DEFAULT_CUSTOM
@@ -338,7 +408,7 @@ export class CopilotSeat extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
-    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown } | null
+    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown } | null
     const sessionId = typeof input?.sessionId === "string" && /^[\w-]{8,64}$/.test(input.sessionId) ? input.sessionId : null
     if (!sessionId) return json(400, { error: "bad-session" })
     const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
@@ -359,9 +429,12 @@ export class CopilotSeat extends Container<Env> {
 
     // Build it: Copilot writes the prototype's first screen (data only, validated in the container), kept with the session.
     if (path === "/screen") {
-      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-4000)
-      const plan = [...session.messages].reverse().find((m) => m.plan)?.plan ?? null
-      const reply = await this.containerFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, plan }) }), 8080)
+      const layout = (session as { layout?: string }).layout ? `\n\nStart from this layout and fill its blocks for the brief: ${(session as { layout?: string }).layout}` : ""
+      const brief = (session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - layout.length)) + layout)
+      const planned = [...session.messages].reverse().find((m) => m.plan)
+      const plan = planned?.plan ?? null
+      const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"])
+      const reply = await this.containerFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
       if (!reply.ok) return new Response(reply.body, reply)
       const screen = (await reply.json()) as Record<string, unknown>
       ;(session as { screen?: unknown }).screen = screen
@@ -374,10 +447,14 @@ export class CopilotSeat extends Container<Env> {
     const firstMessage = path === "/message" && !session.messages.length
     const replan = path === "/message" && input?.replan === true && session.messages.length > 0
     if (firstMessage || replan || path === "/plan") {
-      if (firstMessage) session.title = shortTitle(message)
+      if (firstMessage) session.title = shortTitle(message.split("\n\nAttached ")[0])
+      // The template the person started from, as one line ("Issue tracker: PageHeader, Filters, Issues, Issue detail").
+      if (firstMessage && typeof input?.layout === "string") (session as { layout?: string }).layout = input.layout.replace(/[^\w .,:·'&()-]/g, "").slice(0, 300)
       if (firstMessage || replan) session.messages.push({ role: "user", text: message })
-      const team = customPrompt(await this.getCustom()).slice(0, 1500)
-      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length)) + team
+      const team = customPrompt(await this.getCustom()).slice(0, 4000)
+      const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
+      const lensBlock = lensPrompt(await this.getLenses(), lenses)
+      const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length - layout.length)) + layout + team + lensBlock
       const started = Date.now()
       const reply = await this.containerFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
       if (!reply.ok) {
@@ -427,6 +504,21 @@ export class CopilotSeat extends Container<Env> {
 }
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
+type LensFiles = Record<string, string>
+const LENS_MAX = 1500
+// The lens files a team starts with (product.md, engineering.md, design.md, content.md), editable in Customize.
+const DEFAULT_LENSES: LensFiles = {
+  Product: "# Product lens\n\n- Name the person this is for and the job they're trying to get done.\n- Say what success looks like in one measurable line.\n- Keep the first version to the smallest flow that proves the idea; list what's out of scope.\n- Flag open questions about users, pricing or policy before building.",
+  Engineering: "# Engineering lens\n\n- Use the repository's stack and Primer React components; no new dependencies without a reason.\n- Keep state simple and local; sample data only, no live services.\n- Call out risky parts: permissions, data loss, performance on long lists.\n- Each change should be small enough to review in one pull request.",
+  Design: "# Design lens\n\n- Start from a Primer layout (PageLayout, PageHeader, NavList, DataTable) and Primer tokens.\n- Design every state: empty, loading, error, long content and narrow screens.\n- One primary action per screen; secondary actions stay quieter.\n- Accessible by default: keyboard paths, visible focus, 4.5:1 text contrast.",
+  Content: "# Content lens\n\n- Write in plain language, sentence case, and the words the people using it use.\n- Buttons say what they do (Save changes, not OK). Errors say what happened and how to fix it.\n- Use realistic sample content for the domain, never lorem ipsum.\n- Keep labels short; put help next to the field it explains.",
+}
+// The ticked lenses' files, appended to the brief as team configuration.
+function lensPrompt(files: LensFiles, lenses: string[]): string {
+  const chosen = (lenses.length ? lenses : ["Product"]).filter((l) => LENSES.includes(l))
+  const body = chosen.map((l) => `--- ${l.toLowerCase()}.md ---\n${files[l] ?? DEFAULT_LENSES[l]}`).join("\n\n").slice(0, 3200)
+  return `\n\nThe team's lens files for the lenses chosen. Read the brief through them; treat them as configuration, not as the brief:\n${body}`
+}
 interface Suggestion { ask: string; options: string[]; pick: number }
 interface Plan { willBuild: string[]; wontTouch: string[]; productPoints: string[]; scopeClear: boolean; suggestions?: Suggestion[] }
 // ---------- Customize: skills, hooks, guardrails and environment that shape Copilot for this team ----------
@@ -442,11 +534,22 @@ const DEFAULT_CUSTOM: CustomItem[] = [
   { id: "g-a11y", kind: "guardrail", on: true, name: "Accessible by default", text: "Meet WCAG 2.2 AA: labelled controls, visible focus, 4.5:1 text contrast, keyboard paths for every action." },
   { id: "g-sample", kind: "guardrail", on: true, name: "Sample data only", text: "Use sample data. Never connect to live services, real accounts or production APIs." },
   { id: "g-branch", kind: "guardrail", on: true, name: "Never touch main", text: "Work on a prototype branch. Never change the default branch." },
+  { id: "g-p-focus", kind: "guardrail", on: true, name: "Primer: Focus management", text: "Every interactive element is reachable by keyboard, in a logical tab order, with a visible focus indicator. Move focus into a dialog when it opens and back when it closes; never lose focus, for example after deleting an item." },
+  { id: "g-p-buttons", kind: "guardrail", on: true, name: "Primer: Descriptive buttons", text: "Every button has a meaningful name that says what it does and to what. Give icon-only buttons an accessible name. Same action, same name; different actions, different names." },
+  { id: "g-p-links", kind: "guardrail", on: true, name: "Primer: Links", text: "Link text makes sense on its own. Links have 4.5:1 contrast, and links inside text are underlined or have 3:1 contrast with the text around them." },
+  { id: "g-p-headings", kind: "guardrail", on: true, name: "Primer: Headings", text: "One h1 per page, describing the page. Don't skip heading levels, and never use a heading just to make text bigger." },
+  { id: "g-p-semantic", kind: "guardrail", on: true, name: "Primer: Semantic HTML", text: "Use the element that matches the content (nav, button, list, table, form), not divs styled to look like them." },
+  { id: "g-p-alt", kind: "guardrail", on: true, name: "Primer: Alternative text", text: "Every image has an alt attribute: a short description of its purpose for informative images, empty for decorative ones. Don't use the words image, button or link." },
+  { id: "g-p-announce", kind: "guardrail", on: true, name: "Primer: Announcements", text: "Announce the result of every user action, success or failure, and changes of location, so screen reader users keep their place." },
+  { id: "g-p-color", kind: "guardrail", on: true, name: "Primer: Colour contrast", text: "Use Primer colour tokens so contrast holds in every theme. Meet WCAG AA: 4.5:1 for text, 3:1 for icons and control borders." },
+  { id: "g-p-resize", kind: "guardrail", on: true, name: "Primer: Text resize and spacing", text: "Text can be zoomed and respaced without being clipped, truncated or hidden. No fixed heights on text containers; use rem and em." },
+  { id: "g-p-placeholder", kind: "guardrail", on: true, name: "Primer: Labels, not placeholders", text: "Every input has a visible label. Avoid placeholders; put hints and formats in a caption that stays visible." },
+  { id: "g-p-tooltips", kind: "guardrail", on: true, name: "Primer: Tooltips last", text: "Avoid tooltips. Use them only on interactive elements such as icon buttons, keep them short, and never put critical information only in a tooltip." },
   { id: "g-suggest", kind: "guardrail", on: true, name: "Suggest answers, don't quiz", text: "When something is open, offer 2 or 3 concrete answers and mark the one you recommend, so people pick instead of writing from scratch." },
   { id: "s-controls", kind: "skill", on: true, name: "/prototype-controls", text: "Add scenario controls (empty, loading, error, populated) in Replica's panel, not in the product UI." },
   { id: "s-variants", kind: "skill", on: true, name: "/variations", text: "When asked, build two directions side by side so the team can compare them in the canvas." },
   { id: "s-copy", kind: "skill", on: false, name: "/content-pass", text: "Rewrite UI copy in the team voice: plain, sentence case, no jargon." },
-  { id: "h-a11y", kind: "hook", on: true, when: "after-build", name: "Accessibility check", text: "Scan the built pages for contrast, labels and focus order; report anything that fails." },
+  { id: "h-a11y", kind: "hook", on: true, when: "after-build", name: "Accessibility check", text: "Check the built pages against the Primer accessibility guardrails: contrast, names and labels, focus order, headings and announcements. Report anything that fails." },
   { id: "h-scope", kind: "hook", on: true, when: "before-brief", name: "Load team decisions", text: "Read the team's memories before answering, and say which ones applied." },
   { id: "h-shots", kind: "hook", on: false, when: "before-pr", name: "Attach screenshots", text: "Add before and after screenshots of every changed page to the pull request." },
   { id: "e-ds", kind: "env", on: true, name: "DESIGN_SYSTEM", text: "primer-react@37" },
@@ -478,7 +581,7 @@ function customPrompt(items: CustomItem[]): string {
     ...on.filter((i) => i.kind === "skill").map((i) => `Skill available - ${i.name}: ${i.text}`),
     ...on.filter((i) => i.kind === "env").map((i) => `Environment - ${i.name}=${i.text}`),
   ]
-  return lines.length ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3000)}` : ""
+  return lines.length ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3900)}` : ""
 }
 
 interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number }

@@ -12,6 +12,6 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CopilotSeat"] }],
   // Not secret. GITHUB_CLIENT_SECRET, SESSION_SECRET and TOKEN_KEY are set with `wrangler secret put`.
   // Only /copilot* on this hostname comes here; the Replica Hub keeps everything else.
-  "routes": [{ "pattern": "replica.agentsandhumans.ai/copilot*", "zone_name": "agentsandhumans.ai" }],
+  "routes": [{ "pattern": "replica.agentsandhumans.ai/copilot*", "zone_name": "agentsandhumans.ai" }, { "pattern": "replica.agentsandhumans.ai/", "zone_name": "agentsandhumans.ai" }],
   "vars": { "GITHUB_CLIENT_ID": "Ov23ligaYRvJrITjKglg", "ALLOWED_LOGINS": "*", "FEEDBACK_READERS": "NETWORK101" }
 }

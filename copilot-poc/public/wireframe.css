@@ -1,0 +1,53 @@
+/* Low-fidelity template wireframes: grey blocks sized in em, so one drawing scales from a card thumbnail to full size. */
+.wf { --wf-ink: var(--bgColor-neutral-muted, #818b981f); --wf-ink-strong: color-mix(in srgb, var(--fgColor-muted, #59636e) 32%, transparent); --wf-line: var(--borderColor-default, #d1d9e0);
+  display: grid; gap: 1em; height: 100%; font-size: 16px }
+.wf-b { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .7em; padding: 1em; border-radius: .6em; border: 1px dashed var(--wf-line); background: var(--bgColor-default, #fff); position: relative }
+.wf i { display: block; flex: none }
+.wf-l { height: .55em; border-radius: .3em; background: var(--wf-ink-strong); opacity: .55 }
+.wf-l.wf-xl { height: .9em; opacity: .8 }
+.wf-l.wf-xxl { height: 1.6em; opacity: .8 }
+.wf-l.wf-faint { opacity: .3 }
+.wf-l.wf-on { opacity: 1 }
+.wf-l.wf-in { margin-left: 1.2em }
+.wf-row { display: flex; align-items: center; gap: .6em; min-width: 0 }
+.wf-center { justify-content: center }
+.wf-grow { flex: 1 1 auto !important }
+.wf-gap { height: .4em }
+.wf-btn { width: 4.5em; height: 1.8em; border-radius: .4em; border: 1px solid var(--wf-line); background: var(--wf-ink) }
+.wf-btn.wf-primary { background: var(--wf-ink-strong); border-color: transparent }
+.wf-pill { width: 3.2em; height: 1.3em; border-radius: 1em; background: var(--wf-ink) }
+.wf-count { width: 1.6em; height: 1.1em; border-radius: 1em; background: var(--wf-ink) }
+.wf-dot { width: 1.4em; height: 1.4em; border-radius: 50%; background: var(--wf-ink) }
+.wf-dot.wf-on { background: var(--wf-ink-strong) }
+.wf-input { height: 2em; border-radius: .4em; border: 1px solid var(--wf-line) }
+.wf-search { width: 34%; flex: none }
+.wf-field { display: flex; flex-direction: column; gap: .45em }
+.wf-stack { display: flex; flex-direction: column; gap: .4em; flex: 1; min-width: 0 }
+.wf-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .8em; flex: 1; min-height: 0 }
+.wf-card { display: flex; flex-direction: column; gap: .5em; padding: .8em; border-radius: .5em; background: var(--wf-ink); min-width: 0 }
+.wf-card.wf-pick { outline: 2px solid var(--wf-ink-strong) }
+.wf-bars { flex: 1; min-height: 3em; display: flex; align-items: flex-end; gap: 4%; border-bottom: 1px solid var(--wf-line) }
+.wf-bars i { flex: 1; border-radius: .25em .25em 0 0; background: var(--wf-ink) }
+.wf-tr { display: grid; grid-template-columns: 3fr 1.5fr 1.5fr 1fr; gap: 1em; padding-bottom: .55em; border-bottom: 1px solid var(--wf-line) }
+.wf-th .wf-l { opacity: .9 }
+.wf-li { display: flex; gap: .7em; align-items: flex-start; padding-bottom: .6em; border-bottom: 1px solid var(--wf-line) }
+.wf-tl { border-bottom: 0 }
+.wf-progress { height: .5em; border-radius: 1em; background: var(--wf-ink) }
+.wf-progress i { width: 45%; height: 100%; border-radius: inherit; background: var(--wf-ink-strong) }
+.wf-seg { width: 6em; height: 2em; border-radius: .4em; background: var(--wf-ink) }
+.wf-seg.wf-on { background: var(--wf-ink-strong) }
+.wf-tabs { gap: 1.4em; border-bottom: 1px solid var(--wf-line); padding-bottom: .5em }
+.wf-tab { width: 4.5em; height: .7em; border-radius: .3em; background: var(--wf-ink) }
+.wf-tab.wf-on { background: var(--wf-ink-strong) }
+.wf-hero { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8em; flex: 1 }
+.wf-hero .wf-row { margin-top: .6em }
+.wf-head, .wf-toolbar, .wf-tabs-b, .wf-footer, .wf-segmented, .wf-title { justify-content: center }
+.wf-title { background: transparent; border-color: transparent }
+
+/* Full size: each block names the Primer component it stands for. */
+.wf-cap { position: absolute; top: .45em; right: .6em; font: 11px/1.4 var(--fontStack-monospace, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--fgColor-muted, #59636e); background: var(--bgColor-default, #fff); padding: 0 .3em }
+.wf-captioned .wf-b { padding-top: 1.7em }
+@media (max-width: 640px) {
+  .wf-captioned { display: flex; flex-direction: column }
+  .wf-captioned .wf-b { min-height: 8em }
+}
