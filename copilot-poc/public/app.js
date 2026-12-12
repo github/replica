@@ -1329,9 +1329,12 @@ const BUILD_INTENT =
   /^\s*(please\s+)?(re-?build|build|create|make|generate)(\s+(it|this|that|again|now|the\s+(prototype|screen|app|page)))*\s*(please)?\s*[.!]*\s*$/i
 async function send(event) {
   event.preventDefault()
+  const target = current
+  const routeAtStart = location.hash
   const typed = $("msg").value.trim()
   if ((!typed && !attachments.length) || busy) return
   if (!agent() && !(await connect())) return
+  if (current !== target || location.hash !== routeAtStart) return
   // "build it", "create the prototype", "rebuild"…: do the build, don't chat about it.
   if (
     current.messages.length &&
@@ -1422,8 +1425,8 @@ async function send(event) {
       const { plan, ms } = await response.json()
       brief.done(ms)
       const message = { role: "copilot", plan, lenses, ms }
-      current.messages.push(message)
-      if (first) current.title = (typed || text).replace(/\s+/g, " ").slice(0, 60)
+      target.messages.push(message)
+      if (first) target.title = (typed || text).replace(/\s+/g, " ").slice(0, 60)
       const body = el("div", { className: "body" })
       turn.append(body)
       await typeInto(body, planMarkdown(plan))
@@ -1443,7 +1446,7 @@ async function send(event) {
         layout: window.replicaLayoutLine(templateBy(current.template)),
         lenses: lensesNow(),
       })
-      await stream(response, turn, thinking)
+      await stream(response, turn, thinking, target)
     }
   } catch (error) {
     await thinking.stop()
@@ -1451,17 +1454,19 @@ async function send(event) {
     if (error.message === "signed-out") setTimeout(() => location.reload(), 1500)
   } finally {
     setBusy(false)
-    $("title").textContent = current.title || templateBy(current.template).name
-    refreshBuild()
-    history.replaceState(null, "", `#/s/${current.id}`)
-    routeMarks("prototypes")
-    scrollDown()
-    $("msg").focus()
+    if (current === target && location.hash === routeAtStart) {
+      $("title").textContent = target.title || templateBy(target.template).name
+      refreshBuild()
+      history.replaceState(null, "", `#/s/${target.id}`)
+      routeMarks("prototypes")
+      scrollDown()
+      $("msg").focus()
+    }
   }
 }
 
 // Streams a chat reply into `turn`: "Thinking" until the first words, then text with the caret.
-async function stream(response, turn, thinking) {
+async function stream(response, turn, thinking, target = current) {
   const body = el("div", { className: "body" })
   const caret = parts.caret()
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -1501,7 +1506,7 @@ async function stream(response, turn, thinking) {
   // An empty reply means the answer was cut off (for example the container restarted); say so and offer a retry.
   if (!text.trim()) throw new Error("empty-reply")
   body.replaceChildren(markdown(text))
-  current.messages.push({ role: "copilot", text })
+  target.messages.push({ role: "copilot", text })
 }
 
 // ---------- build + Changes pane (sample) ----------
@@ -5516,7 +5521,8 @@ async function createSubmit(event) {
 const PRD = window.REPLICA_PRD || []
 let doc = null,
   docTimer = null,
-  docSaving = null
+  pendingDocSave = null,
+  docSaving = Promise.resolve(true)
 // A spec's own sections: the template's, minus removed ones, under the names the person gave them.
 const secTitle = (d, p) => d.names?.[p.key] || p.title
 const docSections = (d) => PRD.filter((p) => !d.removed?.includes(p.key))
@@ -5542,6 +5548,7 @@ const DOC_ERRORS = {
   "signed-out": "Sign in again to use Copilot.",
   unreadable: "Copilot's draft didn't come through. Try again.",
   "bad-doc": "That document couldn't be saved. You can keep up to 50.",
+  "stale-draft": "This section changed while Copilot was writing. Your edits were kept. Try again.",
 }
 function docError(text) {
   $("docerr").textContent = text
@@ -5830,8 +5837,12 @@ async function uploadDoc(file) {
 }
 
 async function openDoc(id) {
+  const routeAtStart = location.hash
+  await flushDocSave()
+  if (location.hash !== routeAtStart) return
   docError("")
   const { ok, body } = await docApi(`api/docs/${id}`)
+  if (location.hash !== routeAtStart) return
   if (!ok) {
     location.hash = "#/docs"
     return
@@ -5982,35 +5993,60 @@ function renderDocEditor() {
   $("docstatus").textContent =
     `Saved ${new Date(doc.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
 }
+function captureDocSave() {
+  if (!doc) return null
+  return {
+    target: doc,
+    payload: structuredClone({
+      title: $("doctitle").value,
+      source: $("docsource").value,
+      sections: doc.sections,
+      names: doc.names ?? {},
+      removed: doc.removed ?? [],
+    }),
+  }
+}
 function queueDocSave() {
   $("docstatus").textContent = "Editing…"
   clearTimeout(docTimer)
-  docTimer = setTimeout(saveDocNow, 700)
+  pendingDocSave = captureDocSave()
+  docTimer = setTimeout(flushDocSave, 700)
+}
+function flushDocSave() {
+  clearTimeout(docTimer)
+  const save = pendingDocSave
+  pendingDocSave = null
+  if (!save) return docSaving
+  docSaving = docSaving.catch(() => false).then(async () => {
+    const { target, payload } = save
+    const { ok, body } = await docApi(`api/docs/${target.id}`, payload)
+    if (!ok) {
+      if (doc === target) docError(DOC_ERRORS[body.error] ?? "Couldn't save. Your text is still here; try again.")
+      else toast("A specification could not be saved. Reopen it to retry.")
+      return false
+    }
+    target.updatedAt = body.updatedAt
+    if (doc === target && !pendingDocSave) {
+      target.title = body.title
+      $("docstatus").textContent =
+        `Saved ${new Date(body.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    }
+    return true
+  })
+  return docSaving
 }
 async function saveDocNow() {
-  clearTimeout(docTimer)
-  if (!doc) return
-  docSaving = docApi(`api/docs/${doc.id}`, {
-    title: $("doctitle").value,
-    source: $("docsource").value,
-    sections: doc.sections,
-    names: doc.names ?? {},
-    removed: doc.removed ?? [],
-  })
-  const { ok, body } = await docSaving
-  docSaving = null
-  if (!ok) {
-    docError(DOC_ERRORS[body.error] ?? "Couldn't save. Your text is still here; try again.")
-    return
-  }
-  doc.updatedAt = body.updatedAt
-  doc.title = body.title
-  $("docstatus").textContent =
-    `Saved ${new Date(body.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+  if (!doc) return false
+  if (pendingDocSave && pendingDocSave.target !== doc) await flushDocSave()
+  pendingDocSave = captureDocSave()
+  return flushDocSave()
 }
 async function draftDoc(only = null) {
   if (!doc || busy) return
+  const target = doc
+  const routeAtStart = location.hash
   if (!agent() && !(await connect())) return
+  if (doc !== target || location.hash !== routeAtStart) return
   const empty = docSections(doc).filter((p) => !(doc.sections[p.key] ?? "").trim())
   if (!only && !empty.length) {
     docError("Every section has text. Use Ask Copilot on a section to improve it.")
@@ -6026,9 +6062,9 @@ async function draftDoc(only = null) {
     return
   }
   docError("")
-  await saveDocNow()
+  if (!(await saveDocNow()) || doc !== target || location.hash !== routeAtStart) return
   busy = true
-  const buttons = document.querySelectorAll("#v-doc button")
+  const buttons = document.querySelectorAll("#v-doc button, #v-doc textarea, #v-doc input")
   buttons.forEach((b) => {
     b.disabled = true
   })
@@ -6041,10 +6077,11 @@ async function draftDoc(only = null) {
   const targets = only ? [$(`docsec-${only}`)] : empty.map((p) => $(`docsec-${p.key}`))
   targets.forEach((t) => t?.classList.add("drafting"))
   try {
-    const { ok, body } = await docApi(`api/docs/${doc.id}/draft`, {
+    const { ok, body } = await docApi(`api/docs/${target.id}/draft`, {
       only,
       lenses: lensesNow(),
     })
+    if (doc !== target || location.hash !== routeAtStart) return
     if (!ok) {
       docError(DOC_ERRORS[body.error] ?? "Copilot couldn't draft that. Try again.")
       $("docstatus").textContent = ""

@@ -90,42 +90,53 @@ export async function openPullRequest(
   const api = gh(minted.data.token)
 
   const meta = await api<{ default_branch?: string; owner?: { login: string } }>(`/repos/${repo}`)
-  if (!meta.data.default_branch) return { ok: false, error: "no-repo" }
+  if (meta.status !== 200 || !meta.data.default_branch || !meta.data.owner?.login)
+    return { ok: false, error: "no-repo" }
   const base = meta.data.default_branch
+  if (branch === base || !/^copilot\/[a-f0-9]{32}$/.test(branch))
+    return { ok: false, error: "github", detail: "unsafe proposal branch" }
   // One pull request per prototype branch: a second click returns the one already open.
   const open = await api<{ html_url: string; number: number }[]>(
     `/repos/${repo}/pulls?state=open&head=${meta.data.owner?.login}:${encodeURIComponent(branch)}`,
   )
-  if (open.status === 200 && open.data.length)
+  if (open.status !== 200 || !Array.isArray(open.data))
+    return { ok: false, error: "github", detail: `pull lookup ${open.status}` }
+  if (open.data.length)
     return { ok: true, url: open.data[0].html_url, number: open.data[0].number, reused: true }
 
   // Commit on top of the branch if it exists, otherwise on top of the default branch.
   const existing = await api<{ object?: { sha: string } }>(`/repos/${repo}/git/ref/heads/${branch}`)
   const head = await api<{ object?: { sha: string } }>(`/repos/${repo}/git/ref/heads/${base}`)
-  const parent = existing.data.object?.sha ?? head.data.object?.sha
-  if (!parent) return { ok: false, error: "github", detail: `ref ${head.status}` }
+  // Never update a pre-existing branch without a matching open proposal. A failed
+  // lookup is not proof that a branch does not exist.
+  if (existing.status !== 404)
+    return { ok: false, error: "github", detail: `proposal branch unavailable (${existing.status})` }
+  const parent = head.data.object?.sha
+  if (head.status !== 200 || !parent || !/^[a-f0-9]{40}$/.test(parent))
+    return { ok: false, error: "github", detail: `ref ${head.status}` }
   const parentCommit = await api<{ tree?: { sha: string } }>(`/repos/${repo}/git/commits/${parent}`)
+  const baseTree = parentCommit.data.tree?.sha
+  if (parentCommit.status !== 200 || !baseTree || !/^[a-f0-9]{40}$/.test(baseTree))
+    return { ok: false, error: "github", detail: `parent tree ${parentCommit.status}` }
   const tree = await api<{ sha?: string }>(`/repos/${repo}/git/trees`, {
     method: "POST",
     body: {
-      base_tree: parentCommit.data.tree?.sha,
+      base_tree: baseTree,
       tree: files.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.content })),
     },
   })
+  if (tree.status !== 201 || !tree.data.sha || !/^[a-f0-9]{40}$/.test(tree.data.sha))
+    return { ok: false, error: "github", detail: `tree ${tree.status}` }
   const commit = await api<{ sha?: string }>(`/repos/${repo}/git/commits`, {
     method: "POST",
     body: { message, tree: tree.data.sha, parents: [parent] },
   })
-  if (!commit.data.sha) return { ok: false, error: "github", detail: `commit ${commit.status}` }
-  const ref = existing.data.object
-    ? await api(`/repos/${repo}/git/refs/heads/${branch}`, {
-        method: "PATCH",
-        body: { sha: commit.data.sha },
-      })
-    : await api(`/repos/${repo}/git/refs`, {
-        method: "POST",
-        body: { ref: `refs/heads/${branch}`, sha: commit.data.sha },
-      })
+  if (commit.status !== 201 || !commit.data.sha || !/^[a-f0-9]{40}$/.test(commit.data.sha))
+    return { ok: false, error: "github", detail: `commit ${commit.status}` }
+  const ref = await api(`/repos/${repo}/git/refs`, {
+    method: "POST",
+    body: { ref: `refs/heads/${branch}`, sha: commit.data.sha },
+  })
   if (ref.status >= 300) return { ok: false, error: "github", detail: `ref ${ref.status}` }
 
   const pr = await api<{ html_url?: string; number?: number; message?: string }>(

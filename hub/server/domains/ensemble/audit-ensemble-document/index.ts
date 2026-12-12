@@ -57,7 +57,8 @@ export function auditEnsembleDocument(html: string): EnsembleDocumentAudit {
         })
       }
       const localName = attribute.slice(attribute.indexOf(":") + 1)
-      if (ensembleUrlAttributes.has(localName) && !isSealedUrl(value)) {
+      const listUrl = localName === "srcset" || localName === "ping" || localName === "imagesrcset"
+      if (listUrl ? value.trim() !== "" : ensembleUrlAttributes.has(localName) && !isSealedUrl(value)) {
         violations.push({
           code: "document_external_reference",
           message: `The ${attribute} attribute on <${tag.name}> must be a fragment or data URL.`,

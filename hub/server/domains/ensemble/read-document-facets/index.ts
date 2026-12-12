@@ -26,6 +26,7 @@ type Element = DefaultTreeAdapterMap["element"]
 export function readDocumentFacets(html: string): ReadDocumentFacetsResult {
   const errors: string[] = []
   const document = parse(html, {
+    scriptingEnabled: false,
     sourceCodeLocationInfo: true,
     onParseError: (error) => {
       errors.push(`${error.code} at line ${error.startLine}, column ${error.startCol}`)
@@ -41,7 +42,7 @@ export function readDocumentFacets(html: string): ReadDocumentFacetsResult {
     tags: [],
     styleSheets: [],
   }
-  visitChildren(document, "", 0, facets)
+  visitChildren(document, "", 0, facets, /white-space\s*:/i.test(html))
   return { ok: true, facets }
 }
 
@@ -50,10 +51,11 @@ function visitChildren(
   path: string,
   depth: number,
   facets: EnsembleDocumentFacets,
+  preserveWhitespace: boolean,
 ) {
   let elementIndex = 0
   for (const node of parent.childNodes) {
-    visitNode(node, path, depth, facets, () => `${path}/${elementIndex++}`)
+    visitNode(node, path, depth, facets, preserveWhitespace, () => `${path}/${elementIndex++}`)
   }
 }
 
@@ -62,6 +64,7 @@ function visitNode(
   parentPath: string,
   depth: number,
   facets: EnsembleDocumentFacets,
+  preserveWhitespace: boolean,
   nextPath: () => string,
 ) {
   if (node.nodeName === "#documentType") {
@@ -70,7 +73,11 @@ function visitNode(
   }
   if (node.nodeName === "#comment") return
   if (node.nodeName === "#text") {
-    const text = (node as { value: string }).value.replace(/\s+/g, " ").trim()
+    // Preserve significant whitespace; a presentation-only seat must not rewrite visible text.
+    const raw = (node as { value: string }).value
+    const text = preserveWhitespace || isWhitespaceSensitive(node.parentNode)
+      ? raw
+      : raw.replace(/\s+/g, " ").trim()
     if (!text) return
     if (isRawTextParent(node.parentNode)) return
     facets.content.push(`${parentPath}|${text}`)
@@ -122,8 +129,16 @@ function visitNode(
   }
 
   const template = (element as { content?: ParentNode }).content
-  visitChildren(element, path, depth + 1, facets)
-  if (template) visitChildren(template, `${path}#content`, depth + 1, facets)
+  visitChildren(element, path, depth + 1, facets, preserveWhitespace)
+  if (template) visitChildren(template, `${path}#content`, depth + 1, facets, preserveWhitespace)
+}
+
+function isWhitespaceSensitive(parent: ParentNode | null): boolean {
+  while (parent && "tagName" in parent) {
+    if (["pre", "textarea"].includes(parent.tagName)) return true
+    parent = parent.parentNode
+  }
+  return false
 }
 
 function isRawTextParent(parent: ParentNode | null) {

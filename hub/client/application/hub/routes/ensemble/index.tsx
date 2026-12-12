@@ -9,7 +9,7 @@ import {
 import type { EnsembleSessionsResponse } from "@utils/ensemble-session/types"
 import type { ProductActionResult } from "@application/hub/product-contracts/types"
 import { readRecordIdentifier } from "@application/hub/read-record-identifier"
-import { ApiRequestError } from "@application/hub/requests/api-request-error"
+import { workspaceResponseSchema } from "@application/hub/contracts"
 
 import { productActionError } from "../product-action-error"
 import { requestProductJson } from "../request-product-json"
@@ -36,20 +36,14 @@ export async function clientLoader({
   params,
 }: Pick<LoaderFunctionArgs, "request" | "params">): Promise<EnsembleLoaderData> {
   const repositoryId = readRecordIdentifier(params.repositoryId, "repository")
-  try {
-    const overview = await requestProductJson(
-      request,
-      `/api/repositories/${repositoryId}/ensemble/sessions`,
-      ensembleSessionsResponseSchema,
-    )
-    return { repositoryId, overview }
-  } catch (error) {
-    // A Hub without Ensemble has no such route.
-    if (error instanceof ApiRequestError && error.status === 404) {
-      return { repositoryId, overview: null }
-    }
-    throw error
-  }
+  const workspace = await requestProductJson(request, "/api/workspace", workspaceResponseSchema)
+  if (!workspace.ensembleAvailable) return { repositoryId, overview: null }
+  const overview = await requestProductJson(
+    request,
+    `/api/repositories/${repositoryId}/ensemble/sessions`,
+    ensembleSessionsResponseSchema,
+  )
+  return { repositoryId, overview }
 }
 
 export async function clientAction({

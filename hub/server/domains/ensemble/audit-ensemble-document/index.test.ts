@@ -54,6 +54,13 @@ describe("auditEnsembleDocument()", () => {
     },
   )
 
+  it.each([
+    '<img srcset="data:image/png;base64,AAAA 1x, https://example.invalid/a.png 2x">',
+    '<noscript><a href="https://example.invalid">Continue</a></noscript>',
+  ])("rejects a hidden external reference: %s", (body) => {
+    expect(violationCodes(page(body))).toContain("document_external_reference")
+  })
+
   it("rejects a data URL that is not an image", () => {
     expect(
       violationCodes(page('<a href="data:text/html,<script>alert(1)</script>">Go</a>')),

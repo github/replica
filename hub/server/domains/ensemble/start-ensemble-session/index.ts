@@ -107,7 +107,7 @@ export async function startEnsembleSession(input: {
       record({ type: "seat.failed", seat, detail: { message: describe(outcome.reason) } })
       continue
     }
-    for (const attempt of outcome.value) {
+    for (const attempt of outcome.value.attempts) {
       const id = randomUUID()
       const html = attempt.validation.admitted ? attempt.validation.html : baseline.html
       artifacts.push({
@@ -142,6 +142,9 @@ export async function startEnsembleSession(input: {
             : attempt.validation.violations.map((v) => v.code),
         },
       })
+    }
+    if (outcome.value.failure !== undefined) {
+      record({ type: "seat.failed", seat, detail: { message: outcome.value.failure } })
     }
   }
   record({ type: "round.completed", detail: {} })
@@ -200,13 +203,17 @@ async function proposeWithCorrection(
   let correction: { violations: EnsembleViolation[] } | undefined
   const budget = ensembleSeatContracts[seat].correctionBudget
   for (let attempt = 1; attempt <= budget + 1; attempt += 1) {
-    const proposal = await seats.proposeChange({ ...task, seat, baselineHtml, correction })
-    const validation = validateSeatProposal({ seat, baselineHtml, edits: proposal.edits })
-    attempts.push({ attempt, edits: proposal.edits, rationale: proposal.rationale, validation })
-    if (validation.admitted) break
-    correction = { violations: validation.violations }
+    try {
+      const proposal = await seats.proposeChange({ ...task, seat, baselineHtml, correction })
+      const validation = validateSeatProposal({ seat, baselineHtml, edits: proposal.edits })
+      attempts.push({ attempt, edits: proposal.edits, rationale: proposal.rationale, validation })
+      if (validation.admitted) break
+      correction = { violations: validation.violations }
+    } catch (error) {
+      return { attempts, failure: describe(error) }
+    }
   }
-  return attempts
+  return { attempts, failure: undefined }
 }
 
 function describe(error: unknown) {
