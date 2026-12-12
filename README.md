@@ -21,7 +21,7 @@ Explore Replica before setting anything up.
 
 [<img width="480" height="360" alt="Watch the Replica introduction on YouTube" src=".github/assets/replica-introduction-thumbnail.jpg" />](https://www.youtube.com/watch?v=J2Z28CwIfsA)
 
-Catch up with the December 2026 [live webinar recording](https://youtu.be/18TjSAGyh-g)
+Catch up with the December 2026 [live webinar recording](https://www.youtube.com/watch?v=x8mSJjbfLeo)
 
 ## Get started with Replica
 
