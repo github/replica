@@ -111,6 +111,8 @@ export default {
     const url = new URL(request.url)
     const secure = url.protocol === "https:"
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1"
+    // The bare domain opens the latest prototype app. Only "/" is routed here; the Replica Hub API keeps every other path.
+    if (url.pathname === "/" && !local) return redirect(`${BASE}/${url.search}`)
     if (url.pathname === BASE) return redirect(`${BASE}/${url.search}`)
     const base = url.pathname.startsWith(`${BASE}/`) ? BASE : ""
     const path = url.pathname.slice(base.length) || "/"

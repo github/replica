@@ -1147,6 +1147,29 @@ function renderNotes() {
   if (unread) link.append(el("span", { className: "badge", textContent: String(unread) }))
 }
 
+// The sign-in kicker types itself, holds, deletes and types again, with the cursor following the text.
+// Screen readers get the words once (a hidden copy); people who reduce motion see the text still.
+let kickerRunning = false
+function typeKicker() {
+  const out = $("kickertext"), caret = document.querySelector(".signcaret")
+  if (!out || kickerRunning || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  kickerRunning = true
+  const words = "Built for feedback"
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  ;(async () => {
+    while (!$("signedout").hidden) {
+      caret.classList.add("typing")
+      for (let i = 1; i <= words.length; i++) { out.textContent = words.slice(0, i); await wait(70 + Math.random() * 60) }
+      caret.classList.remove("typing"); await wait(2400)
+      caret.classList.add("typing")
+      for (let i = words.length - 1; i >= 0; i--) { out.textContent = words.slice(0, i); await wait(32) }
+      caret.classList.remove("typing"); await wait(700)
+    }
+    out.textContent = words
+    kickerRunning = false
+  })()
+}
+
 // ---------- Share with developers ----------
 // A view-only link to the prototype: the preview page carries its whole state in the link, so it opens for anyone.
 const shareLink = () => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}preview/#${encodeURIComponent(JSON.stringify(previewState()))}`
@@ -1511,6 +1534,7 @@ async function boot() {
     }
     $("signedout").hidden = false
     window.ditherBand?.($("signfield"), "signin")
+    typeKicker()
     return
   }
   window.__me = me

@@ -51,6 +51,9 @@ button, textarea, input, select { font: inherit; color: inherit }
 .signkicker { display: inline-flex; align-items: center; gap: 8px; margin: 0; font: 13px/1 var(--fontStack-monospace, ui-monospace, SFMono-Regular, Menlo, monospace); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
 .signcaret { display: inline-block; flex: none; width: 9px; height: 16px; background: var(--fgColor-success, #1a7f37); animation: signcaret 1.1s steps(1) infinite }
 @keyframes signcaret { 50% { opacity: 0 } }
+.signcaret.typing { animation: none }
+#kickertext { white-space: pre }
+.signkicker { min-height: 16px }
 .signpane h1 { margin: 0; font-size: clamp(36px, 4.4vw, 62px); line-height: 1.12; font-weight: 400; letter-spacing: -.01em; text-wrap: balance }
 .signlede { margin: 0; font-size: 17px; line-height: 1.6; color: var(--muted); max-width: 46ch }
 .signlede strong { color: var(--fg); font-weight: 600 }
