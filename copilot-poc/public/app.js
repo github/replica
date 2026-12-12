@@ -220,7 +220,7 @@ function suggestionPicker(plan, active) {
 }
 
 function renderTurn(message, active = false) {
-  if (message.role === "user") return el("div", { className: "turn me" }, el("div", { className: "bubble", textContent: message.text }))
+  if (message.role === "user") return el("div", { className: "turn me" }, el("div", { className: "bubble", textContent: message.text }), message.via ? el("small", { className: "via", textContent: `via ${message.via} (MCP)` }) : null)
   if (message.plan) {
     return el("div", { className: "turn" },
       parts.group(memoryTool(false), briefTool(message.lenses, false, message.ms ?? 0)),
@@ -363,6 +363,8 @@ async function post(path, body) {
 function setBusy(value) {
   busy = value
   $("send").disabled = value
+  // Whenever Copilot is working, its conversation is on screen: show it, and leave full-screen preview.
+  if (value) { setChatHidden(false); if (document.fullscreenElement) setCanvasFull(false) }
 }
 
 async function send(event) {
@@ -1170,6 +1172,66 @@ function typeKicker() {
   })()
 }
 
+// ---------- Settings: agent access over MCP ----------
+const MCP_CLIENTS = {
+  "Claude Code": { note: "Run once in a terminal. Claude Code reads REPLICA_TOKEN from your shell.",
+    snippet: (url) => `export REPLICA_TOKEN=<your token>\nclaude mcp add --transport http replica-copilot ${url} \\\n  --header "Authorization: Bearer \${REPLICA_TOKEN}"` },
+  Codex: { note: "Add to ~/.codex/config.toml, and export REPLICA_TOKEN in your shell.",
+    snippet: (url) => `[mcp_servers.replica-copilot]\nurl = "${url}"\nbearer_token_env_var = "REPLICA_TOKEN"` },
+  Kiro: { note: "Add to .kiro/settings/mcp.json (or ~/.kiro/settings/mcp.json for every workspace).",
+    snippet: (url) => JSON.stringify({ mcpServers: { "replica-copilot": { url, headers: { Authorization: "Bearer ${REPLICA_TOKEN}" } } } }, null, 2) },
+  "Any agent": { note: "Any MCP client that supports Streamable HTTP with a bearer token.",
+    snippet: (url) => JSON.stringify({ "replica-copilot": { type: "http", url, headers: { Authorization: "Bearer <your token>" } } }, null, 2) },
+}
+const MCP_TOOLS = [
+  ["start_prototype", "Start a prototype from a brief, a template and lenses; returns Copilot's plan and questions."],
+  ["reply", "Answer Copilot's questions, or keep the conversation going."],
+  ["build_screen", "Build it: Copilot designs the first screen; returns a view-only preview link."],
+  ["list_sessions · get_session", "Read your prototype conversations, plans and screens."],
+  ["list_templates", "The low-fidelity starting layouts."],
+  ["get_lens_files · update_lens_file", "Read and edit product.md, engineering.md, design.md and content.md."],
+]
+let mcpClient = "Claude Code", mcpBound = false
+async function renderAgentAccess() {
+  const data = await fetch("api/agent-tokens").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  if (!data) { $("mcperr").textContent = "Couldn't load your tokens. Try again."; $("mcperr").hidden = false; return }
+  $("mcperr").hidden = true
+  $("mcpurl").value = data.url
+  const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never")
+  $("mcptokens").replaceChildren(...(data.tokens.length ? data.tokens.map((t) => el("li", { className: "token" },
+    el("div", {}, el("b", { textContent: t.name }), el("small", { className: "faint", textContent: `Created ${when(t.created)} · last used ${when(t.lastUsed)}` })),
+    el("button", { type: "button", className: "btn small danger", textContent: "Revoke", onclick: async () => {
+      if (!confirm(`Revoke "${t.name}"? Agents using it stop working straight away.`)) return
+      await fetch("api/agent-tokens/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: t.id }) })
+      $("mcpnew").hidden = true; renderAgentAccess()
+    } }))) : [el("li", { className: "faint small", textContent: "No tokens yet." })]))
+  $("mcpform").hidden = data.tokens.length >= 5
+  $("mcptabs").replaceChildren(...Object.keys(MCP_CLIENTS).map((name) => {
+    const tab = el("button", { type: "button", role: "tab", className: "ktab", textContent: name, onclick: () => { mcpClient = name; renderAgentAccess() } })
+    tab.setAttribute("aria-selected", String(name === mcpClient))
+    return tab
+  }))
+  $("mcpsnippet").textContent = MCP_CLIENTS[mcpClient].snippet(data.url)
+  $("mcpsnippetnote").textContent = MCP_CLIENTS[mcpClient].note
+  $("mcptools").replaceChildren(...MCP_TOOLS.map(([n, d]) => el("li", {}, el("code", { textContent: n }), el("span", { textContent: d }))))
+  if (mcpBound) return
+  mcpBound = true
+  $("mcpurlcopy").addEventListener("click", () => copyText($("mcpurl").value, $("mcpurlcopy")))
+  $("mcptokencopy").addEventListener("click", () => copyText($("mcptoken").value, $("mcptokencopy")))
+  $("mcpsnippetcopy").addEventListener("click", () => copyText($("mcpsnippet").textContent, $("mcpsnippetcopy")))
+  $("mcpform").addEventListener("submit", async (e) => {
+    e.preventDefault()
+    const r = await fetch("api/agent-tokens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("mcpname").value }) }).catch(() => null)
+    const body = r ? await r.json().catch(() => ({})) : {}
+    if (!r?.ok) { $("mcperr").textContent = body.error === "too-many" ? "You have five tokens. Revoke one first." : "That token couldn't be created. Use letters, numbers and spaces."; $("mcperr").hidden = false; return }
+    $("mcpname").value = ""
+    $("mcptoken").value = body.token
+    $("mcpnew").hidden = false
+    await renderAgentAccess()
+    $("mcptoken").select()
+  })
+}
+
 // ---------- Share with developers ----------
 // A view-only link to the prototype: the preview page carries its whole state in the link, so it opens for anyone.
 const shareLink = () => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}preview/#${encodeURIComponent(JSON.stringify(previewState()))}`
@@ -1214,21 +1276,37 @@ function openShare() {
   issue.addEventListener("click", (e) => { if (!handles()) e.preventDefault() })
   syncIssue()
   const copyLink = el("button", { type: "button", className: "btn small", textContent: "Copy link", onclick: () => copyText(link, copyLink) })
+  // The GitHub half depends on the repository: only offer links that will open for this person.
+  const gh = el("div", {}, el("section", { className: "sharepart" }, el("p", { className: "muted", textContent: `Checking ${repo} on GitHub…` })))
+  fetch(`api/repo-info?repo=${encodeURIComponent(repo)}`).then((r) => r.json()).catch(() => ({ exists: false, error: "unavailable" })).then((info) => {
+    if (!info.exists) {
+      const why = repo === DEMO_REPO ? `${repo} is the built-in example, not a repository on GitHub.` : info.error === "not-found" ? `${repo} isn't public, or doesn't exist.` : "GitHub didn't answer, so the GitHub links are hidden for now."
+      gh.replaceChildren(el("section", { className: "sharepart" },
+        el("h3", { textContent: "Invite developers on GitHub" }),
+        el("p", { className: "muted", textContent: `${why} Choose one of your repositories to invite developers there. Until then, share the canvas link, or copy an invite message.` }),
+        el("div", { className: "row" },
+          el("button", { type: "button", className: "btn small primary", textContent: "Choose a repository", onclick: () => { close(); $("repobtn").click() } }),
+          el("button", { type: "button", className: "btn small", textContent: "Copy invite message", onclick: (e) => copyText(message([]), e.currentTarget) }))))
+      return
+    }
+    gh.replaceChildren(
+      el("section", { className: "sharepart" },
+        el("h3", { textContent: "Invite developers on GitHub" }),
+        el("label", { className: "fblabel", htmlFor: "sharepeople", textContent: "GitHub usernames" }), people, err,
+        el("p", { className: "muted small", textContent: info.hasIssues ? `Opens a new issue in ${repo} that mentions them, with the link${built ? ", the branch" : ""} and the plan. You review it on GitHub before it's posted.` : `Issues are turned off in ${repo}, so copy the invite message and send it however your team talks.` }),
+        el("div", { className: "row" }, info.hasIssues ? issue : null, copyMsg)),
+      el("section", { className: "sharepart" },
+        el("h3", { textContent: `Give access to ${repo}` }),
+        el("p", { className: "muted", textContent: info.admin ? "Developers need access to check out the branch and review the pull request. You're an admin, so you can add them." : `Only admins of ${repo} can add people. Ask one to give your developers access, or share the canvas link.` }),
+        info.admin ? el("div", { className: "row" }, el("a", { className: "btn small", href: `${info.url}/settings/access`, target: "_blank", rel: "noopener", textContent: "Manage access on GitHub" })) : null))
+  })
   const sheet = el("div", { className: "sheet sharesheet", role: "dialog", "ariaModal": "true", "ariaLabelledBy": "sharetitle" },
     el("h2", { id: "sharetitle", textContent: "Share with developers" }),
     el("section", { className: "sharepart" },
       el("h3", { textContent: "Invite to the canvas" }),
       el("p", { className: "muted", textContent: built ? "A view-only link to this prototype. Anyone with it can open the screen Copilot built; it holds sample data only." : "A view-only link to this starter. Build it first to share the screen Copilot designs." }),
       el("div", { className: "sharelink" }, el("input", { type: "text", readOnly: true, value: link, "ariaLabel": "Prototype link", onfocus: (e) => e.target.select() }), copyLink)),
-    el("section", { className: "sharepart" },
-      el("h3", { textContent: "Invite developers on GitHub" }),
-      el("label", { className: "fblabel", htmlFor: "sharepeople", textContent: "GitHub usernames" }), people, err,
-      el("p", { className: "muted small", textContent: `Opens a new issue in ${repo} that mentions them, with the link${built ? ", the branch" : ""} and the plan. You review it on GitHub before it's posted.` }),
-      el("div", { className: "row" }, issue, copyMsg)),
-    el("section", { className: "sharepart" },
-      el("h3", { textContent: `Give access to ${repo}` }),
-      el("p", { className: "muted", textContent: "Developers need access to the repository to check out the branch and review the pull request. You need admin rights on the repository to add them." }),
-      el("div", { className: "row" }, el("a", { className: "btn small", href: `https://github.com/${repo}/settings/access`, target: "_blank", rel: "noopener", textContent: "Manage access on GitHub" }))),
+    gh,
     el("div", { className: "actions" }, el("button", { type: "button", className: "btn small primary", textContent: "Done", onclick: close })))
   scrim.append(sheet)
   scrim.addEventListener("click", (e) => { if (e.target === scrim) close() })
@@ -1276,7 +1354,7 @@ async function loadPicks() {
   if (seq !== pickSeq || kind !== pickKind) return
   pickItems = items; pickIndex = 0
   drawPicks()
-  $("pickhint").textContent = error ? { "not-found": `${currentRepo} isn't public, or doesn't exist.`, "rate-limited": "GitHub is rate-limiting searches. Try again in a minute.", "signed-out": "Sign in again to search GitHub." }[error] || "GitHub didn't answer. Try again."
+  $("pickhint").textContent = error ? { "not-found": currentRepo === DEMO_REPO ? `${currentRepo} is the built-in example. Choose a real repository in the menu at the top left.` : `${currentRepo} isn't public, or doesn't exist.`, "rate-limited": "GitHub is rate-limiting searches. Try again in a minute.", "signed-out": "Sign in again to search GitHub." }[error] || "GitHub didn't answer. Try again."
     : !items.length ? "Nothing matches." : kind === "sessions" ? "Links another session's brief for Copilot to read." : "Copilot sees the name and title only, not the code."
 }
 function drawPicks() {
@@ -1437,10 +1515,11 @@ async function route() {
   if (head === "notifications") { routeMarks("notifications"); show("v-notifications"); renderNotes(); return }
   if (head === "customize") { if (arg === "lenses") customKind = "lens"; routeMarks("customize"); show("v-customize"); return renderCustom(true) }
   if (head === "settings") {
-    const section = arg === "appearance" ? "appearance" : "copilot"
+    const section = ["appearance", "agents"].includes(arg) ? arg : "copilot"
     routeMarks("settings"); show("v-settings")
     document.querySelectorAll(".snav[data-set]").forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "copilot"].forEach((k) => { $(`set-${k}`).hidden = k !== section })
+    ;["appearance", "copilot", "agents"].forEach((k) => { $(`set-${k}`).hidden = k !== section })
+    if (section === "agents") renderAgentAccess()
     if (section === "copilot") renderAgentSettings()
     return
   }

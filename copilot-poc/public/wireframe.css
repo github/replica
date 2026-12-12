@@ -51,3 +51,24 @@
   .wf-captioned { display: flex; flex-direction: column }
   .wf-captioned .wf-b { min-height: 8em }
 }
+
+/* Three pastels lift the wireframes without turning them into a design: lavender for primary actions and current
+   items, mint for data (charts, filters, tiles), peach for people and status dots. */
+.wf { --wf-a: #ece8ff; --wf-a-strong: #c8bcf6; --wf-b: #dcf4e8; --wf-b-strong: #a9dfc4; --wf-c: #ffeadc; --wf-c-strong: #f6c6a6 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-color-mode="light"]) .wf { --wf-a: #2a2547; --wf-a-strong: #5b4f9a; --wf-b: #1d3a2f; --wf-b-strong: #3f7d62; --wf-c: #3d2a20; --wf-c-strong: #8a5b3e } }
+:root[data-theme="dark"] .wf, :root[data-color-mode="dark"] .wf { --wf-a: #2a2547; --wf-a-strong: #5b4f9a; --wf-b: #1d3a2f; --wf-b-strong: #3f7d62; --wf-c: #3d2a20; --wf-c-strong: #8a5b3e }
+.wf-btn.wf-primary, .wf-seg.wf-on, .wf-tab.wf-on, .wf-progress i, .wf-dot.wf-on { background: var(--wf-a-strong) }
+.wf-l.wf-on { background: var(--wf-a-strong); opacity: 1 }
+.wf-progress, .wf-th { background: var(--wf-a) }
+.wf-th { border-radius: .3em; padding-top: .4em; padding-left: .4em }
+.wf-bars i { background: var(--wf-b-strong) }
+.wf-bars i:nth-child(3n+1) { background: var(--wf-b) }
+.wf-pill { background: var(--wf-b) }
+.wf-dot, .wf-count { background: var(--wf-c-strong) }
+.wf-tiles > .wf-card:nth-child(3n+1) { background: var(--wf-a) }
+.wf-tiles > .wf-card:nth-child(3n+2) { background: var(--wf-b) }
+.wf-tiles > .wf-card:nth-child(3n) { background: var(--wf-c) }
+.wf-card.wf-pick { outline-color: var(--wf-a-strong) }
+.wf-column .wf-card, .wf-timeline .wf-card { background: var(--wf-a) }
+.wf-column:nth-child(even) .wf-card { background: var(--wf-b) }
+.wf-hero { background: linear-gradient(160deg, var(--wf-a), var(--wf-c)); border-radius: .5em; margin: -.4em }

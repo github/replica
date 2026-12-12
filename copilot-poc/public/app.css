@@ -757,3 +757,25 @@ button.branch { cursor: pointer } button.branch:hover { background: var(--hover)
 .sharelink { display: flex; gap: 8px }
 .sharelink input { flex: 1; min-width: 0; font: 12px var(--fontStack-monospace, ui-monospace, monospace) !important; color: var(--muted) !important }
 .sharepart .row { display: flex; gap: 8px; flex-wrap: wrap }
+
+/* Settings: agent access (MCP) */
+.mcpblock { display: grid; gap: 8px; padding: 18px 0; border-top: 1px solid var(--border) }
+.mcpblock h3 { margin: 0; font-size: 14px }
+.mcpblock p { margin: 0 }
+.mcpblock .small, .small { font-size: 12px }
+.tokens { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px }
+.token { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px }
+.token > div { display: grid; gap: 2px; min-width: 0 }
+.btn.danger { color: var(--fgColor-danger, #d1242f) }
+.tokenform { display: flex; gap: 8px; flex-wrap: wrap }
+.tokenform input, .mcpblock .sharelink input { flex: 1; min-width: 200px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit }
+.newtoken { display: grid; gap: 8px; padding: 12px; border-radius: 8px; background: var(--bgColor-attention-muted, #fff8c5); border: 1px solid var(--borderColor-attention-muted, #d4a72c66) }
+.newtoken input { font: 12px var(--fontStack-monospace, ui-monospace, monospace) !important }
+.mcpsnippet { margin: 0; white-space: pre-wrap; word-break: break-all }
+.mcptools { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px }
+.mcptools li { display: grid; grid-template-columns: minmax(160px, 34%) 1fr; gap: 12px }
+@media (max-width: 640px) { .mcptools li { grid-template-columns: 1fr; gap: 2px } }
+
+.turn.me .via { display: block; text-align: right; margin-top: 4px; font-size: 12px; color: var(--muted) }
+.rw-heading .rw-partner { margin-left: .3em; white-space: nowrap }
+.rw-heading { text-wrap: balance }

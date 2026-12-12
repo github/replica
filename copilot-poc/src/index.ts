@@ -102,6 +102,8 @@ const FEEDBACK_PER_HOUR = 5
 const FEEDBACK_KEPT_PER_LOGIN = 20
 const FEEDBACK_KEPT_TOTAL = 1000
 interface FeedbackNote { login: string; kind: string; text: string; page: string | null; at: number }
+import { handleMcp } from "./mcp"
+
 function seat(env: Env, login: string) {
   return getContainer(env.COPILOT_SEAT, `seat:${login.toLowerCase()}`)
 }
@@ -164,6 +166,20 @@ export default {
       return json(200, { ok: true }, { "set-cookie": setCookie("cps", "", 0, secure, cookiePath) })
     }
 
+    // MCP: any agent (Claude Code, Codex, Kiro…) works with Copilot here using a personal token from Settings.
+    if (path === "/mcp") {
+      const origin = request.headers.get("origin")
+      if (origin && origin !== url.origin) return json(403, { error: "bad-origin" })
+      const m = /^Bearer (rpk_([A-Za-z0-9-]{1,39})_[0-9a-f]{64})$/.exec(request.headers.get("authorization") ?? "")
+      const unauthorized = () => json(401, { error: "Create a token in Replica: Settings, Agent access (MCP)." }, { "www-authenticate": 'Bearer realm="replica-copilot"' })
+      if (!m) return unauthorized()
+      const owner = m[2]
+      if (!allowed(env, owner)) return unauthorized()
+      const via = await seat(env, owner).checkAgentToken(await sha256Hex(m[1]))
+      if (!via) return unauthorized()
+      return handleMcp(request, seat(env, owner) as unknown as Parameters<typeof handleMcp>[1], via, url.origin)
+    }
+
     if (path.startsWith("/api/")) {
       const login = await readSession(env, request)
       if (!login) return json(401, { error: "signed-out" })
@@ -181,6 +197,7 @@ export default {
       }
       if (request.method === "GET" && path === "/api/copilot-check") return json(200, await seat(env, login).checkCopilot())
       // The repository picker: names only, through the person's own sign-in (no repository scope, so public repositories).
+      if (request.method === "GET" && path === "/api/repo-info") return json(200, await seat(env, login).repoInfo(url.searchParams.get("repo") ?? ""))
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
       if (request.method === "GET" && path === "/api/repos") return json(200, await seat(env, login).listRepos(url.searchParams.get("q") ?? ""))
       // Lens files: how Copilot reads a brief through each lens. Only the ticked lenses' files go into a brief.
@@ -194,6 +211,19 @@ export default {
         try { parsed = JSON.parse(body || "null") } catch { return json(400, { error: "bad-lenses" }) }
         const saved = await seat(env, login).saveLenses(parsed)
         return saved ? json(200, saved) : json(400, { error: "bad-lenses" })
+      }
+      if (path === "/api/agent-tokens" || path === "/api/agent-tokens/revoke") {
+        if (request.method === "GET" && path === "/api/agent-tokens") return json(200, { tokens: await seat(env, login).listAgentTokens(), url: `${url.origin}${base}/mcp` })
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const input = (await request.json().catch(() => null)) as { name?: unknown; id?: unknown } | null
+        if (path === "/api/agent-tokens/revoke") return json(200, { revoked: typeof input?.id === "string" && (await seat(env, login).revokeAgentToken(input.id)) })
+        const name = typeof input?.name === "string" ? input.name.replace(/[^\w .()-]/g, "").trim().slice(0, 40) : ""
+        if (!name) return json(400, { error: "bad-name" })
+        const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("")
+        const token = `rpk_${login}_${secret}`
+        const record = await seat(env, login).createAgentToken(name, await sha256Hex(token))
+        return record ? json(200, { token, record }) : json(409, { error: "too-many" })
       }
       if (path === "/api/customize") {
         if (request.method === "GET") return json(200, await seat(env, login).getCustom())
@@ -335,6 +365,19 @@ export class CopilotSeat extends Container<Env> {
       return reply.ok ? ((await reply.json()) as { ok: boolean; reason?: string; models?: number }) : { ok: false, reason: "unavailable" }
     } catch { return { ok: false, reason: "unavailable" } }
   }
+  // Whether a repository exists for this person, and what they may do there (GitHub includes permissions for the
+  // signed-in user), so Share only offers GitHub links that will open.
+  async repoInfo(repo: string): Promise<{ exists: boolean; error?: string; url?: string; hasIssues?: boolean; admin?: boolean; push?: boolean; private?: boolean }> {
+    const token = await this.token()
+    if (!token) return { exists: false, error: "signed-out" }
+    if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return { exists: false, error: "bad-repo" }
+    const r = await fetch(`https://api.github.com/repos/${repo}`, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" } })
+    if (r.status === 404) return { exists: false, error: "not-found" }
+    if (!r.ok) return { exists: false, error: r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
+    const b = (await r.json()) as { html_url?: string; has_issues?: boolean; private?: boolean; permissions?: { admin?: boolean; push?: boolean } }
+    return { exists: true, url: b.html_url, hasIssues: b.has_issues !== false, admin: Boolean(b.permissions?.admin), push: Boolean(b.permissions?.push), private: Boolean(b.private) }
+  }
+
   // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only.
   async repoContext(repo: string, kind: string, q: string): Promise<{ items: { label: string; detail: string }[]; error?: string }> {
     const token = await this.token()
@@ -375,6 +418,31 @@ export class CopilotSeat extends Container<Env> {
       .map((x) => ({ name: x.full_name as string, description: typeof x.description === "string" ? x.description.slice(0, 120) : "" }))
     return { repos }
   }
+  // ---------- agent access (MCP) tokens: stored as SHA-256 hashes, at most five ----------
+  async listAgentTokens(): Promise<Omit<AgentToken, "hash">[]> {
+    return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).map(({ hash: _h, ...t }) => t)
+  }
+  async createAgentToken(name: string, hash: string): Promise<Omit<AgentToken, "hash"> | null> {
+    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
+    if (tokens.length >= 5) return null
+    const record: AgentToken = { id: crypto.randomUUID().slice(0, 8), name, hash, created: Date.now(), lastUsed: null }
+    await this.ctx.storage.put("agent-tokens", [...tokens, record])
+    const { hash: _h, ...shown } = record
+    return shown
+  }
+  async revokeAgentToken(id: string): Promise<boolean> {
+    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
+    const left = tokens.filter((t) => t.id !== id)
+    await this.ctx.storage.put("agent-tokens", left)
+    return left.length < tokens.length
+  }
+  async checkAgentToken(hash: string): Promise<string | null> {
+    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
+    const hit = tokens.find((t) => t.hash === hash)
+    if (!hit) return null
+    if (!hit.lastUsed || Date.now() - hit.lastUsed > 60_000) { hit.lastUsed = Date.now(); await this.ctx.storage.put("agent-tokens", tokens) }
+    return hit.name
+  }
   async getLenses(): Promise<LensFiles> {
     return { ...DEFAULT_LENSES, ...((await this.ctx.storage.get<LensFiles>("lenses")) ?? {}) }
   }
@@ -408,11 +476,13 @@ export class CopilotSeat extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
-    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown } | null
+    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown; via?: unknown; template?: unknown } | null
     const sessionId = typeof input?.sessionId === "string" && /^[\w-]{8,64}$/.test(input.sessionId) ? input.sessionId : null
     if (!sessionId) return json(400, { error: "bad-session" })
     const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
     const session = (await this.getSession(sessionId)) ?? { id: sessionId, title: "", updatedAt: Date.now(), messages: [] }
+    // Messages an agent sends over MCP carry the token's name, so people see who wrote them.
+    const via = typeof input?.via === "string" ? input.via.replace(/[^\w .()-]/g, "").slice(0, 40) : ""
 
     let message = ""
     if (path === "/message") {
@@ -450,7 +520,8 @@ export class CopilotSeat extends Container<Env> {
       if (firstMessage) session.title = shortTitle(message.split("\n\nAttached ")[0])
       // The template the person started from, as one line ("Issue tracker: PageHeader, Filters, Issues, Issue detail").
       if (firstMessage && typeof input?.layout === "string") (session as { layout?: string }).layout = input.layout.replace(/[^\w .,:·'&()-]/g, "").slice(0, 300)
-      if (firstMessage || replan) session.messages.push({ role: "user", text: message })
+      if (firstMessage && typeof input?.template === "string" && /^[\w-]{1,40}$/.test(input.template)) (session as { template?: string }).template = input.template
+      if (firstMessage || replan) session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
       const team = customPrompt(await this.getCustom()).slice(0, 4000)
       const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
       const lensBlock = lensPrompt(await this.getLenses(), lenses)
@@ -469,7 +540,7 @@ export class CopilotSeat extends Container<Env> {
     }
 
     const history = session.messages.map((m) => ({ role: m.role, text: m.text }))
-    session.messages.push({ role: "user", text: message })
+    session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
     const reply = await this.containerFetch(new Request("https://seat/chat", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ conversationId: sessionId, message, history }),
@@ -504,6 +575,7 @@ export class CopilotSeat extends Container<Env> {
 }
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
+interface AgentToken { id: string; name: string; hash: string; created: number; lastUsed: number | null }
 type LensFiles = Record<string, string>
 const LENS_MAX = 1500
 // The lens files a team starts with (product.md, engineering.md, design.md, content.md), editable in Customize.
@@ -584,7 +656,7 @@ function customPrompt(items: CustomItem[]): string {
   return lines.length ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3900)}` : ""
 }
 
-interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number }
+interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number; via?: string }
 interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[] }
 interface SessionSummary { id: string; title: string; updatedAt: number }
 function planText(plan: Plan) {
@@ -599,4 +671,9 @@ function shortTitle(message: string): string {
   if (clause.length <= 60) return clause.replace(/[.:]$/, "")
   const cut = clause.slice(0, 60)
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 30)).replace(/[,;:]$/, "")}…`
+}
+
+async function sha256Hex(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
 }
