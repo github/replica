@@ -1,0 +1,197 @@
+/*
+ * Layout and states on top of Primer React's Table primitives. Colours and spacing come from Primer
+ * Primitives, so light, dark, and high-contrast themes follow the Primer theme.
+ */
+.hub-data-table {
+  min-width: 0;
+  color: var(--fgColor-default);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-data-table [data-component="Table.Container"] {
+  min-width: 0;
+  row-gap: var(--base-size-4);
+}
+
+.hub-data-table [data-component="Table.Subtitle"] {
+  color: var(--fgColor-muted);
+}
+
+/* Toolbar: the search field, or the batch action bar while rows are selected. */
+
+.hub-data-table__toolbar {
+  display: flex;
+  min-width: 0;
+  margin-block-start: var(--base-size-8);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-8);
+  grid-area: filter;
+}
+
+.hub-data-table__search {
+  width: min(100%, 20rem);
+}
+
+.hub-data-table__batch[data-active] {
+  min-height: var(--base-size-40);
+  padding: var(--base-size-4) var(--base-size-4) var(--base-size-4) var(--base-size-12);
+  flex: 1 1 100%;
+  border: var(--borderWidth-thin) solid var(--borderColor-accent-muted);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-accent-muted);
+}
+
+.hub-data-table__batch[data-active] > :first-child {
+  color: var(--fgColor-default);
+}
+
+/* Table */
+
+.hub-data-table__scroll {
+  min-width: 0;
+  margin-block-start: var(--base-size-8);
+  grid-area: table;
+  border-radius: var(--borderRadius-medium);
+}
+
+.hub-data-table__scroll [data-component="ScrollableRegion"]:focus-visible {
+  outline: var(--borderWidth-thick) solid var(--focus-outlineColor);
+  outline-offset: 2px;
+}
+
+.hub-data-table__number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hub-data-table--compact [data-component="Table"] {
+  --table-font-size: var(--text-body-size-small);
+}
+
+.hub-data-table--default [data-component="Table"],
+.hub-data-table--spacious [data-component="Table"] {
+  --table-font-size: var(--text-body-size-medium);
+}
+
+/* Sortable headers: the whole header label is the button. */
+
+.hub-data-table [data-component="Table.Header"] {
+  white-space: nowrap;
+}
+
+.hub-data-table__sort {
+  display: inline-flex;
+  margin: calc(var(--base-size-4) * -1);
+  padding: var(--base-size-4);
+  align-items: center;
+  gap: var(--base-size-4);
+  border: 0;
+  border-radius: var(--borderRadius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+[data-cell-align="end"] > .hub-data-table__sort {
+  flex-direction: row-reverse;
+}
+
+.hub-data-table__sort:hover {
+  background: var(--control-transparent-bgColor-hover);
+  color: var(--fgColor-default);
+}
+
+.hub-data-table__sort:focus-visible {
+  outline: var(--borderWidth-thick) solid var(--focus-outlineColor);
+  outline-offset: 0;
+}
+
+.hub-data-table__sort-icon {
+  flex: none;
+  color: var(--fgColor-muted);
+  opacity: 0.5;
+}
+
+.hub-data-table__sort[data-sorted] .hub-data-table__sort-icon {
+  color: var(--fgColor-default);
+  opacity: 1;
+}
+
+/* Expandable rows */
+
+.hub-data-table__expand-cell.hub-data-table__expand-cell {
+  padding-block: 0;
+}
+
+.hub-data-table__full-row.hub-data-table__full-row {
+  display: block;
+  grid-column: 1 / -1;
+  border-inline: var(--borderWidth-thin) solid var(--borderColor-default);
+}
+
+.hub-data-table__detail.hub-data-table__detail {
+  padding: var(--base-size-12) var(--base-size-16) var(--base-size-16)
+    calc(var(--base-size-16) + var(--base-size-32));
+  background: var(--bgColor-muted);
+  font-size: var(--text-body-size-medium);
+}
+
+[data-expanded] > [data-component="Table.Cell"] {
+  border-block-end-color: transparent;
+}
+
+/* Row states */
+
+[data-component="Table.Row"][data-selected] > [data-component] {
+  background: var(--bgColor-accent-muted);
+}
+
+.hub-data-table--zebra
+  [data-component="Table.Body"]
+  > [data-component="Table.Row"]:nth-child(even of :not(.hub-data-table__detail-row))
+  > [data-component]:not(.hub-data-table__full-row) {
+  background: var(--bgColor-muted);
+}
+
+.hub-data-table--zebra [data-component="Table.Row"][data-selected] > [data-component] {
+  background: var(--bgColor-accent-muted);
+}
+
+/* Sticky header: the region scrolls and the column headers stay in view. */
+
+.hub-data-table--sticky [data-component="ScrollableRegion"] {
+  max-height: var(--hub-data-table-max-height, 24rem);
+  border-block-end: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+}
+
+.hub-data-table--sticky [data-component="Table"] thead {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+}
+
+/* States */
+
+.hub-data-table__error {
+  margin-block-start: var(--base-size-8);
+  grid-area: table;
+}
+
+.hub-data-table__status {
+  position: absolute;
+}
+
+@media (forced-colors: active) {
+  [data-component="Table.Row"][data-selected] > [data-component] {
+    outline: var(--borderWidth-thin) solid Highlight;
+    outline-offset: -1px;
+  }
+
+  .hub-data-table__batch[data-active] {
+    border-color: CanvasText;
+  }
+}

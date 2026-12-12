@@ -13,7 +13,6 @@
   --hub-data-red: var(--data-red-color-emphasis, #df0c24);
   --hub-data-coral: var(--data-coral-color-emphasis, #d43511);
   --hub-data-gray: var(--data-gray-color-emphasis, #808fa3);
-  --hub-chart-ink: var(--hub-canvas-default);
   --hub-chart-grid: var(--hub-border-muted);
   --hub-chart-text: var(--hub-fg-muted);
   --hub-chart-skeleton: color-mix(in srgb, var(--hub-fg-default) 10%, var(--hub-canvas-default));
@@ -122,25 +121,17 @@
 
 /* Marks */
 
-.hub-chart__pattern-bg {
+/* Flat fills. A canvas-coloured edge separates neighbouring bars, segments, and bands. */
+
+.hub-chart__bar,
+.hub-chart__arc,
+.hub-chart__area-band,
+.hub-chart__swatch-area {
   fill: var(--hub-series-color);
 }
 
-.hub-chart__pattern-ink {
-  fill: none;
-  stroke: var(--hub-chart-ink);
-  stroke-opacity: 0.7;
-  stroke-width: 1.4;
-}
-
-.hub-chart__pattern-dot {
-  fill: var(--hub-chart-ink);
-  fill-opacity: 0.75;
-}
-
-.hub-chart__bar,
-.hub-chart__swatch-area {
-  stroke: var(--hub-series-color);
+.hub-chart__bar {
+  stroke: var(--hub-canvas-default);
   stroke-width: 1;
 }
 
@@ -586,19 +577,17 @@
   }
 }
 
-/* Windows High Contrast and other forced palettes: patterns and shapes carry the series. */
+/* Windows High Contrast and other forced palettes: marks keep their data colours and gain system edges. */
 @media (forced-colors: active) {
   .hub-data-viz svg {
     forced-color-adjust: none;
   }
 
-  .hub-chart__pattern-bg,
   .hub-chart__area,
   .hub-chart__hit-area {
     fill: Canvas;
   }
 
-  .hub-chart__pattern-ink,
   .hub-chart__bar,
   .hub-chart__arc,
   .hub-chart__swatch-area,
@@ -610,7 +599,6 @@
     stroke-opacity: 1;
   }
 
-  .hub-chart__pattern-dot,
   .hub-chart__marker,
   .hub-chart__tick,
   .hub-chart__axis-label,
@@ -645,5 +633,115 @@
 
   .hub-meter__target {
     background: CanvasText;
+  }
+}
+
+/* Area chart */
+
+.hub-chart__area-band {
+  fill-opacity: 0.32;
+}
+
+.hub-chart__area-band--stacked {
+  fill-opacity: 1;
+  stroke: var(--hub-canvas-default);
+  stroke-width: 1.5;
+}
+
+/* Gauge */
+
+.hub-gauge {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: var(--hub-space-16);
+  flex-direction: column;
+  gap: var(--hub-space-8);
+  border: var(--brand-borderWidth-thin) solid var(--hub-border-muted);
+  border-radius: var(--hub-radius-medium);
+  background: var(--hub-canvas-default);
+  color: var(--hub-fg-default);
+  font-size: var(--hub-text-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-gauge__dial {
+  position: relative;
+  width: 100%;
+  max-width: 16rem;
+  margin-inline: auto;
+}
+
+.hub-gauge__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.hub-gauge__track {
+  fill: var(--hub-canvas-subtle);
+  stroke: var(--hub-border-default);
+  stroke-width: 1;
+}
+
+.hub-gauge__fill {
+  fill: var(--hub-series-color);
+}
+
+.hub-gauge__target {
+  stroke: var(--hub-fg-default);
+  stroke-width: 3;
+}
+
+.hub-gauge__skeleton {
+  fill: var(--hub-chart-skeleton);
+}
+
+.hub-gauge__readout {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+}
+
+.hub-gauge__value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.hub-gauge__max {
+  color: var(--hub-fg-muted);
+}
+
+.hub-gauge > .hub-chart__heading {
+  flex: none;
+}
+
+.hub-gauge > .hub-meter__note {
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hub-gauge__skeleton {
+    animation: hub-chart-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@media (forced-colors: active) {
+  .hub-gauge__track {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .hub-gauge__fill {
+    fill: Highlight;
+  }
+
+  .hub-gauge__target {
+    stroke: CanvasText;
   }
 }

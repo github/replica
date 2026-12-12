@@ -28,7 +28,3 @@ export function hubMarkerPath(shape: HubDataVizMarker, cx: number, cy: number, r
 export function useHubChartId() {
   return `hub-chart-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
 }
-
-export function hubPatternId(prefix: string, index: number) {
-  return `${prefix}-pattern-${index}`
-}

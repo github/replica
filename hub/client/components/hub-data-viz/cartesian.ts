@@ -117,3 +117,57 @@ export function hubCartesianEmpty(
 ) {
   return categories.length === 0 || !series.some((item) => hubHasValues(item.values))
 }
+
+/**
+ * Layout for horizontal bars: categories run down the left edge and values along the bottom, so
+ * long category names stay readable without rotation.
+ */
+export function hubHorizontalLayout({
+  width,
+  categories,
+  maxValue,
+  format,
+  xAxisLabel,
+  bandHeight = 36,
+}: {
+  width: number
+  categories: readonly string[]
+  maxValue: number
+  format: (value: number) => string
+  xAxisLabel?: string
+  bandHeight?: number
+}) {
+  const ticks = hubNiceTicks(maxValue)
+  const longest = Math.max(0, ...categories.map((category) => category.length))
+  const left = Math.min(Math.round(width * 0.4), longest * CHARACTER_WIDTH + 12)
+  const lastTickWidth = format(ticks[ticks.length - 1] ?? 0).length * CHARACTER_WIDTH
+  const right = Math.max(12, Math.ceil(lastTickWidth / 2) + 4)
+  const top = 8
+  const plotWidth = Math.max(40, width - left - right)
+  const plotHeight = Math.max(bandHeight, categories.length * bandHeight)
+  const bottom = 26 + (xAxisLabel ? 20 : 0)
+  const domainMax = ticks[ticks.length - 1] ?? 1
+  // Thin out value labels so neighbouring ticks never overlap.
+  const tickSpacing = Math.max(...ticks.map((tick) => format(tick).length)) * CHARACTER_WIDTH + 16
+  const tickStep = Math.max(1, Math.ceil(((ticks.length - 1) * tickSpacing) / plotWidth))
+
+  function x(value: number) {
+    return left + (value / domainMax) * plotWidth
+  }
+
+  return {
+    width,
+    height: top + plotHeight + bottom,
+    left,
+    top,
+    plotWidth,
+    plotHeight,
+    bandHeight,
+    ticks,
+    tickStep,
+    maxLabelLength: Math.max(4, Math.floor((left - 12) / CHARACTER_WIDTH)),
+    x,
+  }
+}
+
+export type HubHorizontalLayout = ReturnType<typeof hubHorizontalLayout>

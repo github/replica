@@ -1,7 +1,9 @@
 /**
- * Categorical series styles. Each series gets a colour, a marker shape, a fill pattern, and a line
- * dash, so no series depends on colour alone. The colour order alternates warm and cool hues so
- * neighbouring series stay distinguishable for common colour-vision deficiencies.
+ * Categorical series styles. Fills are flat colours from Primer's data visualization tokens. Each
+ * series also gets a marker shape and a line dash for line charts, and every chart names its marks,
+ * labels its legend in words, and offers a table, so no reading depends on colour alone. The colour
+ * order alternates warm and cool hues so neighbouring series stay distinguishable for common
+ * colour-vision deficiencies.
  */
 export const HUB_DATA_VIZ_HUES = [
   "blue",
@@ -21,14 +23,10 @@ export type HubDataVizHue = (typeof HUB_DATA_VIZ_HUES)[number]
 export type HubDataVizMarker =
   "circle" | "square" | "triangle" | "diamond" | "triangle-down" | "cross"
 
-export type HubDataVizPattern =
-  "solid" | "diagonal" | "dots" | "crosshatch" | "horizontal" | "vertical"
-
 export interface HubDataVizSeriesStyle {
   hue: HubDataVizHue
   color: string
   marker: HubDataVizMarker
-  pattern: HubDataVizPattern
   dash: string | undefined
 }
 
@@ -50,14 +48,6 @@ const MARKERS: readonly HubDataVizMarker[] = [
   "triangle-down",
   "cross",
 ]
-const PATTERNS: readonly HubDataVizPattern[] = [
-  "solid",
-  "diagonal",
-  "dots",
-  "crosshatch",
-  "horizontal",
-  "vertical",
-]
 const DASHES: readonly (string | undefined)[] = [undefined, "6 3", "2 3", "8 3 2 3"]
 
 export function hubDataVizColor(hue: HubDataVizHue) {
@@ -72,7 +62,6 @@ export function hubSeriesStyle(index: number, hue?: HubDataVizHue): HubDataVizSe
     hue: resolvedHue,
     color: hubDataVizColor(resolvedHue),
     marker: MARKERS[index % MARKERS.length] ?? "circle",
-    pattern: PATTERNS[index % PATTERNS.length] ?? "solid",
     dash: DASHES[index % DASHES.length],
   }
 }

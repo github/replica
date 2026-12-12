@@ -95,4 +95,25 @@ describe("HubBarChart()", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading Flow health")
     expect(screen.getByRole("figure", { name: "Flow health" })).toHaveAttribute("aria-busy", "true")
   })
+
+  it("draws horizontal bars with categories as rows for the arrow keys", () => {
+    render(<HubBarChart {...data} orientation="horizontal" />)
+
+    expect(screen.getByRole("group", { name: "Flow health" })).toHaveAttribute(
+      "aria-roledescription",
+      "grouped bar chart",
+    )
+    const first = screen.getByRole("img", { name: "Flow health, January, Succeeded: 10" })
+    expect(first).toHaveAttribute("tabindex", "0")
+
+    first.focus()
+    fireEvent.keyDown(first, { key: "ArrowRight" })
+    expect(screen.getByRole("img", { name: "Flow health, January, Failed: 4" })).toHaveFocus()
+
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    // February has no Failed value, so focus lands on its nearest bar.
+    expect(
+      screen.getByRole("img", { name: "Flow health, February, Succeeded: 1,200" }),
+    ).toHaveFocus()
+  })
 })
