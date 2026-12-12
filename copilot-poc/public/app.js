@@ -1,0 +1,1293 @@
+// Replica · Copilot proof of concept: one conversation per prototype, one composer.
+// Everything Copilot says comes from the signed-in person's own seat and is rendered as text nodes, never HTML.
+const $ = (id) => document.getElementById(id)
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children.filter((c) => c !== null && c !== undefined && c !== false))
+  return node
+}
+
+const REFUSALS = {
+  "signed-out": ["You're signed out.", "Sign in again to keep working with Copilot."],
+  capped: ["Copilot is paused for now.", "You've used your 20 asks this hour. They come back gradually."],
+  "no-copilot": ["Your GitHub account doesn't have Copilot.", "Copilot answers on your own seat. Ask your organization for a Copilot seat, then sign in again."],
+  "bad-origin": ["That request was refused.", "Reload the page and try again."],
+  unreadable: ["Copilot answered in a form we couldn't read.", "Try again, or say it another way."],
+  failed: ["Copilot couldn't answer just now.", "Try again in a moment."],
+}
+
+// Demo memories show the memory pattern (owner, source, expiry, actions). They are not stored anywhere.
+const MEMORIES = [
+  { text: "Guest checkout must stay. Legal confirmed it on 3 Dec.", owner: "Priya", source: "review of prototype #412", days: 60, topics: ["checkout", "legal"] },
+  { text: "Use Primer components only; no custom date pickers.", owner: "Sam", source: "design review", days: 85, topics: ["design system"] },
+  { text: "Returning customers are 64% of desktop orders.", owner: "Alex", source: "analytics note", days: 12, topics: ["checkout", "desktop"] },
+  { text: "Saved cards need a visible way to remove them.", owner: "Priya", source: "design review", days: 40, topics: ["checkout", "accessibility"] },
+  { text: "Focus rings stay visible on every control.", owner: "Sam", source: "accessibility audit", days: 90, topics: ["accessibility", "design system"] },
+  { text: "Kids' accounts need a guardian to approve changes.", owner: "Jordan", source: "review of prototype #398", days: 30, topics: ["legal", "kids"] },
+]
+
+// Replica's templates (names and blurbs as in the Hub's Create page).
+// Templates a software or SaaS company would start from. Each lists the Primer React 37 components it is built
+// from, and its card shows a miniature of that layout. ("Default" is the repository's own starter.)
+const TEMPLATES = [
+  { slug: "default", name: "Default", blurb: "Start with the repository's default layout.", tint: "#ddf4ff", layout: "page", uses: "PageLayout" },
+  { slug: "saas-dashboard", name: "SaaS dashboard", blurb: "Usage, revenue and incidents at a glance, with a date range and drill-down.", tint: "#ddf4ff", layout: "dash", uses: "PageHeader · DataTable · Banner" },
+  { slug: "settings", name: "Account settings", blurb: "Profile, billing, notifications and team settings in a sidebar layout.", tint: "#fbefff", layout: "settings", uses: "PageLayout · NavList · FormControl" },
+  { slug: "issue-tracker", name: "Issue tracker", blurb: "Triage, label and assign work, with filters and saved views.", tint: "#dafbe1", layout: "table", uses: "DataTable · Label · ActionMenu" },
+  { slug: "pricing", name: "Pricing and checkout", blurb: "Plans, seat count and a checkout that confirms the order.", tint: "#fff8c5", layout: "pricing", uses: "Box · SegmentedControl · Button" },
+  { slug: "onboarding", name: "Team onboarding", blurb: "First-run setup that invites a team and connects a repository.", tint: "#fff1e5", layout: "steps", uses: "ProgressBar · FormControl · Timeline" },
+  { slug: "docs", name: "Docs and changelog", blurb: "Product documentation with a tree of pages and a release changelog.", tint: "#ddf4ff", layout: "docs", uses: "TreeView · NavList · Heading" },
+  { slug: "admin", name: "Admin and audit log", blurb: "Members, roles and an audit log an admin can filter and export.", tint: "#ffebe9", layout: "list", uses: "DataTable · Timeline · Avatar" },
+]
+// A small wireframe of the template's layout, drawn with spans and styled in app.css (.thumb.<layout>).
+function thumbFor(t) {
+  const n = { dash: 7, settings: 6, table: 6, pricing: 3, steps: 4, docs: 6, list: 5, page: 2 }[t.layout] ?? 2
+  const thumb = el("div", { className: `thumb ${t.layout}${t.layout === "page" ? "" : " wire"}` }, ...Array.from({ length: n }, () => el("span")))
+  thumb.style.setProperty(t.layout === "page" ? "--tint" : "--tint-raw", t.tint)
+  thumb.setAttribute("aria-hidden", "true")
+  return thumb
+}
+const templateBy = (slug) => TEMPLATES.find((t) => t.slug === slug) ?? TEMPLATES[1]
+
+let current = null // { id, title, messages, template }
+let busy = false
+
+// ---------- safe markdown (headings, lists, code, bold, inline code) ----------
+function inline(text) {
+  const parts = []
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*)/g
+  let last = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > last) parts.push(document.createTextNode(text.slice(last, match.index)))
+    const token = match[0]
+    parts.push(token.startsWith("`") ? el("code", { textContent: token.slice(1, -1) }) : el("strong", { textContent: token.slice(2, -2) }))
+    last = match.index + token.length
+  }
+  if (last < text.length) parts.push(document.createTextNode(text.slice(last)))
+  return parts
+}
+function markdown(source) {
+  const root = el("div", { className: "copilot" })
+  const lines = source.replace(/\r/g, "").split("\n")
+  let list = null
+  let para = []
+  const flush = () => { if (para.length) { root.append(el("p", {}, ...inline(para.join(" ")))); para = [] } }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (line.startsWith("```")) {
+      flush(); list = null
+      const code = []
+      while (++i < lines.length && !lines[i].startsWith("```")) code.push(lines[i])
+      root.append(el("pre", {}, el("code", { textContent: code.join("\n") })))
+      continue
+    }
+    const bullet = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/.exec(line)
+    if (bullet) {
+      flush()
+      const ordered = /^\s*\d/.test(line)
+      if (!list || (list.tagName === "OL") !== ordered) { list = el(ordered ? "ol" : "ul"); root.append(list) }
+      list.append(el("li", {}, ...inline(bullet[1])))
+      continue
+    }
+    const heading = /^#{1,6}\s+(.*)$/.exec(line)
+    if (heading) { flush(); list = null; root.append(el("h3", {}, ...inline(heading[1]))); continue }
+    if (!line.trim()) { flush(); list = null; continue }
+    list = null
+    para.push(line.trim())
+  }
+  flush()
+  return root
+}
+
+// ---------- rendering ----------
+function lensesNow() {
+  return [...document.querySelectorAll("#lenses input:checked")].map((i) => i.value)
+}
+function updateLensLabel() {
+  const chosen = lensesNow()
+  $("lens-label").textContent = chosen.length ? chosen.join(", ") : "none"
+}
+function scrollDown() { $("thread").scrollTop = $("thread").scrollHeight }
+
+// The team memories Copilot read, shown inside the "Read team memories" row. Demo data.
+// Team memories as a list (default) or as a graph of how they connect. The choice is remembered on this device.
+const MEMORY_VIEW_KEY = "replica-poc-memory-view"
+function memoryList({ prefer = "list", size = { width: 400, height: 300 }, onChange, fill = false } = {}) {
+  const box = el("div", { className: `mems${fill ? " fill" : ""}` })
+  let view = prefer; try { view = localStorage.getItem(MEMORY_VIEW_KEY) || prefer } catch {}
+  const memoryCard = (memory, redraw) => {
+    const meta = el("small", { textContent: memory.gone ? "Forgotten. Copilot won't use this." : `${memory.owner} · from ${memory.source} · expires in ${memory.days} days` })
+    const item = el("div", { className: `mem${memory.gone ? " gone" : ""}` }, el("div", { textContent: memory.text }), meta)
+    item.append(el("div", { className: "row" }, ...(memory.gone
+      ? [el("button", { type: "button", className: "link", textContent: "Undo", onclick: () => { memory.gone = false; redraw() } })]
+      : [el("button", { type: "button", className: "link", textContent: "Keep 90 more days", onclick: () => { memory.days = 90; redraw() } }),
+         el("button", { type: "button", className: "link", textContent: "Forget", onclick: () => { memory.gone = true; redraw() } })])))
+    return item
+  }
+  const toggle = el("div", { className: "mview", role: "group", "ariaLabel": "Memory view" })
+  const draw = () => {
+    toggle.replaceChildren(...["list", "graph"].map((v) => {
+      const b = el("button", { type: "button", textContent: v === "list" ? "List" : "Graph", onclick: () => { view = v; try { localStorage.setItem(MEMORY_VIEW_KEY, v) } catch {}; draw() } })
+      b.setAttribute("aria-pressed", String(view === v))
+      return b
+    }))
+    const expand = el("button", { type: "button", className: "link mexpand", textContent: "Expand", onclick: () => openMemoryGraph(memoryCard, draw) })
+    const head = el("div", { className: "mhead" }, el("span", { className: "demo", textContent: "demo data" }), el("span", { className: "grow" }), view === "graph" ? expand : null, toggle)
+    if (view === "list") { box.replaceChildren(head, ...MEMORIES.map((m) => memoryCard(m, draw))); onChange?.(); return }
+    const { graph, detail } = graphWithDetail(memoryCard, draw, size)
+    box.replaceChildren(head, ...(fill ? [el("div", { className: "gstage" }, graph, detail)] : [graph, detail]))
+    onChange?.()
+  }
+  draw()
+  return box
+}
+function graphWithDetail(memoryCard, redraw, size) {
+  const detail = el("div", { className: "mdetail" }, el("p", { className: "faint", textContent: "Select a dot to see the memory, or what links to it." }))
+  const graph = memoryGraph(MEMORIES, { ...size, onSelect: (n) => {
+    if (n.kind === "memory") detail.replaceChildren(memoryCard(n.data, redraw))
+    else {
+      const linked = MEMORIES.filter((m) => m.owner === n.label || m.source === n.label || m.topics?.includes(n.label))
+      detail.replaceChildren(el("small", { className: "faint", textContent: `${linked.length} ${linked.length === 1 ? "memory links" : "memories link"} to ${n.label}` }), ...linked.map((m) => memoryCard(m, redraw)))
+    }
+  } })
+  return { graph, detail }
+}
+// The full graph opens over the page, like Obsidian's graph view, and closes back to the conversation.
+function openMemoryGraph(memoryCard, redrawInline) {
+  const back = document.activeElement
+  const scrim = el("div", { className: "scrim" })
+  const close = () => { scrim.remove(); document.removeEventListener("keydown", onKey); redrawInline(); back?.focus?.() }
+  const onKey = (e) => { if (e.key === "Escape") close() }
+  const sheet = el("div", { className: "sheet gsheet", role: "dialog", "ariaModal": "true", "ariaLabel": "Team memory graph" })
+  const draw = () => {
+    const { graph, detail } = graphWithDetail(memoryCard, draw, { width: 820, height: 560 })
+    sheet.replaceChildren(el("h2", {}, el("span", { textContent: "Team memory graph" }), el("span", { className: "demo", textContent: "demo data" }),
+      el("button", { type: "button", className: "btn small", textContent: "Close", onclick: close })), graph, detail)
+  }
+  draw()
+  scrim.append(sheet)
+  scrim.addEventListener("click", (e) => { if (e.target === scrim) close() })
+  document.addEventListener("keydown", onKey)
+  document.body.append(scrim)
+  motion.enter(sheet, { from: 12 })
+  sheet.querySelector(".mgraph .node")?.focus()
+}
+const lensText = (lenses) => (lenses?.length ? lenses : ["Product"]).join(", ")
+function memoryTool(running) {
+  return parts.tool({ icon: "memory", title: "Read team memories", detail: `${MEMORIES.length} found`, running, ms: 120, body: memoryList() })
+}
+function briefTool(lenses, running, ms) {
+  return parts.tool({ icon: "check", title: "Check the brief", detail: lensText(lenses), running, ms })
+}
+
+// Copilot's plan, written the way the Copilot app writes: plain text in the thread, no card.
+function planMarkdown(plan) {
+  const list = (items) => items.map((t) => `- ${t}`).join("\n")
+  return [
+    plan.willBuild.length ? `Here's what I'd build:\n\n${list(plan.willBuild)}` : "I don't have enough to build from yet.",
+    plan.wontTouch.length ? `I'll leave alone:\n\n${list(plan.wontTouch)}` : "",
+    plan.suggestions?.length
+      ? `${plan.scopeClear ? "Worth deciding as we go" : "Before I start"}, pick an answer for each. I've marked the one I'd choose:`
+      : plan.productPoints.length ? `${plan.scopeClear ? "Worth deciding as we go" : "Before I start"}:\n\n${list(plan.productPoints)}` : "",
+    plan.scopeClear
+      ? "The scope is clear. Press **Build it** when you're ready, or tell me what to change."
+      : plan.suggestions?.length ? "" : "Answer here and I'll update the plan.",
+  ].filter(Boolean).join("\n\n")
+}
+
+// Suggested answers (from the "Suggest answers" guardrail): pick one per question, or take every recommendation at once.
+function suggestionPicker(plan, active) {
+  if (!plan.suggestions?.length) return null
+  const chosen = new Map()
+  const groups = plan.suggestions.map((s, qi) => {
+    const options = s.options.map((option, oi) => {
+      const b = el("button", { type: "button", className: `sugg${oi === s.pick ? " rec" : ""}`, disabled: !active },
+        el("span", { textContent: option }), oi === s.pick ? el("span", { className: "recbadge", textContent: "Recommended" }) : null)
+      b.setAttribute("aria-pressed", "false")
+      b.addEventListener("click", () => {
+        chosen.set(qi, option)
+        b.parentElement.querySelectorAll(".sugg").forEach((x) => x.setAttribute("aria-pressed", String(x === b)))
+        motion.pop?.(b)
+        if (chosen.size === plan.suggestions.length) answer()
+        else send_.textContent = `Send ${chosen.size} of ${plan.suggestions.length}`
+        send_.disabled = false
+      })
+      return b
+    })
+    return el("div", { className: "sgroup", role: "group", "ariaLabel": s.ask }, el("p", { className: "sask", textContent: s.ask }), el("div", { className: "sopts" }, ...options))
+  })
+  const answer = () => {
+    const lines = plan.suggestions.map((s, i) => chosen.has(i) ? `${s.ask} ${chosen.get(i)}` : null).filter(Boolean)
+    if (!lines.length || busy) return
+    box.querySelectorAll("button").forEach((b) => { b.disabled = true })
+    $("msg").value = lines.join("\n")
+    $("composer").requestSubmit()
+  }
+  const all = el("button", { type: "button", className: "btn small primary", textContent: "Use all recommended", disabled: !active, onclick: () => {
+    plan.suggestions.forEach((s, i) => chosen.set(i, s.options[s.pick]))
+    box.querySelectorAll(".sgroup").forEach((g, i) => g.querySelectorAll(".sugg").forEach((x, oi) => x.setAttribute("aria-pressed", String(oi === plan.suggestions[i].pick))))
+    answer()
+  } })
+  const send_ = el("button", { type: "button", className: "btn small", textContent: "Send answers", disabled: true, onclick: answer })
+  const box = el("div", { className: "suggest" }, ...groups, el("div", { className: "row" }, all, plan.suggestions.length > 1 ? send_ : null, el("span", { className: "faint", textContent: "or type your own answer" })))
+  return box
+}
+
+function renderTurn(message, active = false) {
+  if (message.role === "user") return el("div", { className: "turn me" }, el("div", { className: "bubble", textContent: message.text }))
+  if (message.plan) {
+    return el("div", { className: "turn" },
+      parts.group(memoryTool(false), briefTool(message.lenses, false, message.ms ?? 0)),
+      el("div", { className: "body" }, markdown(planMarkdown(message.plan))), suggestionPicker(message.plan, active))
+  }
+  if (message.steps) {
+    return el("div", { className: "turn" }, parts.group(...message.steps.map((step) => parts.tool({ ...step, running: false }))), el("div", { className: "body" }, markdown(message.text)))
+  }
+  return el("div", { className: "turn" }, el("div", { className: "body" }, markdown(message.text)))
+}
+function refusalTurn(code) {
+  const [title, detail] = REFUSALS[code] ?? REFUSALS.failed
+  return el("div", { className: "turn" }, el("div", { className: "refusal", role: "alert" }, el("strong", { textContent: title }), detail))
+}
+
+// Bring a freshly added turn on stage.
+function reveal(turn, delay = 0) {
+  motion.enter(turn, { delay })
+  return turn
+}
+
+// Types finished text into `body` as if it were streaming, with the caret riding the end.
+function typeInto(body, text) {
+  const caret = parts.caret()
+  const words = text.split(/(\s+)/)
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches
+  if (reduce) { body.replaceChildren(markdown(text)); return Promise.resolve() }
+  return new Promise((resolve) => {
+    let n = 0
+    const step = () => {
+      n = Math.min(words.length, n + 3)
+      const md = markdown(words.slice(0, n).join(""))
+      ;(md.lastElementChild ?? md).append(caret)
+      caret.bump()
+      body.replaceChildren(md)
+      scrollDown()
+      if (n < words.length) setTimeout(step, 28)
+      else { body.replaceChildren(markdown(text)); resolve() }
+    }
+    step()
+  })
+}
+
+function latestPlan() {
+  return [...(current?.messages ?? [])].reverse().find((m) => m.plan)?.plan ?? null
+}
+// Template mode is Replica's template page: the starter in the canvas and one composer. The first message turns the
+// same page into the session: Copilot's panel opens beside the canvas and the composer moves into it. No hand-off.
+function setMode(session, animate = true) {
+  const shell = document.querySelector(".shell")
+  if (shell.classList.contains("session") === session) return
+  const moving = [$("composer"), document.querySelector(".canvas")]
+  const before = moving.map((node) => node.getBoundingClientRect())
+  shell.classList.toggle("session", session)
+  if (animate) motion.flip(moving, before, [false, true])
+}
+function renderSession() {
+  const thread = $("thread")
+  thread.replaceChildren()
+  const session = Boolean(current?.messages.length)
+  setMode(session, false)
+  if (session) {
+    const turns = current.messages.map((m, i) => renderTurn(m, i === current.messages.length - 1))
+    thread.append(...turns)
+    turns.slice(-6).forEach((turn, i) => motion.enter(turn, { from: 6, delay: i * 40 }))
+  }
+  $("title").textContent = current?.title || templateBy(current?.template).name
+  refreshBuild()
+  scrollDown()
+}
+
+// ---------- canvas preview ----------
+let previewVersion = 0
+function previewState() {
+  const built = Boolean(current?.id) && builtSessions().includes(current.id)
+  if (!built) { const t = templateBy(current?.template); return { built: false, template: { slug: t.slug, name: t.name, blurb: t.blurb } } }
+  return { built: true, title: current.title, items: latestPlan()?.willBuild ?? [], branch: branchName(), screen: current.screen ?? null }
+}
+const branchName = () => `copilot/${current.id.slice(0, 8)}`
+function setPreview(state, { flash = false } = {}) {
+  const frame = $("preview")
+  const src = `preview/?v=${++previewVersion}#${encodeURIComponent(JSON.stringify(state))}`
+  if (frame.dataset.state === JSON.stringify(state) && !flash) return
+  frame.dataset.state = JSON.stringify(state)
+  if (flash) {
+    $("rebuild").hidden = false
+    frame.addEventListener("load", () => setTimeout(() => { $("rebuild").hidden = true }, 250), { once: true })
+  }
+  frame.src = src
+  $("url").textContent = state.built
+    ? `replica.agentsandhumans.ai/repositories/prototype/builds/${state.branch}`
+    : `replica.agentsandhumans.ai/repositories/prototype/templates/${state.template.slug}`
+  // The branch only exists once Copilot has built something; then the chip copies its name.
+  $("branch").hidden = !state.built
+  if (state.built) {
+    $("branchname").textContent = state.branch
+    $("branch").setAttribute("aria-label", `Copy branch name ${state.branch}`)
+    $("branch").title = "Copy branch name"
+  }
+}
+
+async function loadSessions() {
+  const { sessions } = await fetch("api/sessions").then((r) => r.json()).catch(() => ({ sessions: [] }))
+  return sessions
+}
+async function renderPrototypes() {
+  const sessions = await loadSessions()
+  const query = $("protosearch").value.trim().toLowerCase()
+  const shown = sessions.filter((s) => (s.title || "Untitled").toLowerCase().includes(query))
+  $("nosessions").hidden = sessions.length > 0
+  const built = builtSessions()
+  $("protogrid").replaceChildren(...shown.map((s, i) => {
+    const card = el("a", { className: "card", href: `#/s/${s.id}` },
+      el("div", { className: "thumb" }), el("strong", { textContent: s.title || "Untitled" }),
+      el("small", { textContent: built.includes(s.id) ? `Built · copilot/${s.id.slice(0, 8)}` : "Conversation · not built yet" }))
+    card.querySelector(".thumb").style.setProperty("--tint", TEMPLATES[i % TEMPLATES.length].tint)
+    return card
+  }))
+  motion.stagger?.($("protogrid").children)
+}
+async function openSession(id) {
+  const response = await fetch(`api/sessions/${encodeURIComponent(id)}`)
+  if (!response.ok) { location.hash = "#/create"; return }
+  current = await response.json()
+  renderSession()
+}
+function newSession(template = "welcome") {
+  current = { id: crypto.randomUUID(), title: "", messages: [], template }
+  renderSession()
+}
+
+// ---------- talking to Copilot ----------
+async function post(path, body) {
+  const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({ error: "failed" }))
+    throw new Error(error ?? "failed")
+  }
+  return response
+}
+function setBusy(value) {
+  busy = value
+  $("send").disabled = value
+}
+
+async function send(event) {
+  event.preventDefault()
+  const text = $("msg").value.trim()
+  if (!text || busy) return
+  if (!agent() && !(await connect())) return
+  $("msg").value = ""
+  autosize()
+  setBusy(true)
+  const first = !current.messages.length
+  if (first) { $("thread").replaceChildren(); setMode(true) }
+  current.messages.push({ role: "user", text })
+  $("thread").append(reveal(renderTurn({ role: "user", text })))
+  const turn = el("div", { className: "turn" })
+  const thinking = parts.thinking()
+  turn.append(thinking)
+  $("thread").append(turn)
+  scrollDown()
+  try {
+    const replan = !first && Boolean(latestPlan()) && !latestPlan().scopeClear
+    if (first || replan) {
+      // Copilot's steps run in front of you: read memories, then check the brief through the lenses.
+      const lenses = lensesNow()
+      const request = post("api/message", { sessionId: current.id, message: text, lenses, replan })
+      await new Promise((r) => setTimeout(r, 350))
+      await thinking.stop()
+      const team = await customization()
+      const on = team.filter((i) => i.on)
+      const setup = parts.tool({ icon: "tool", title: "Apply team setup", detail: setupDetail(on), running: true, body: setupList(on) })
+      const group = parts.group(setup)
+      turn.append(group)
+      reveal(group)
+      await new Promise((r) => setTimeout(r, 300))
+      setup.done()
+      for (const hook of on.filter((i) => i.kind === "hook" && i.when === "before-brief")) {
+        const row = parts.tool({ icon: "run", title: `Hook: ${hook.name}`, detail: "before the brief", running: true, body: el("p", { className: "tempty", textContent: hook.text }) })
+        group.append(row)
+        reveal(row)
+        await new Promise((r) => setTimeout(r, 250))
+        row.done()
+      }
+      const memories = memoryTool(true)
+      group.append(memories)
+      reveal(memories)
+      await new Promise((r) => setTimeout(r, 400))
+      memories.done()
+      const brief = briefTool(lenses, true)
+      group.append(brief)
+      reveal(brief)
+      scrollDown()
+      let response
+      try { response = await request } catch (error) { brief.fail(); throw error }
+      const { plan, ms } = await response.json()
+      brief.done(ms)
+      const message = { role: "copilot", plan, lenses, ms }
+      current.messages.push(message)
+      if (first) current.title = text.replace(/\s+/g, " ").slice(0, 60)
+      const body = el("div", { className: "body" })
+      turn.append(body)
+      await typeInto(body, planMarkdown(plan))
+      const picker = suggestionPicker(plan, true)
+      if (picker) { turn.append(picker); motion.enter(picker, { from: 6 }); picker.querySelectorAll(".sugg").forEach((b, i) => motion.enter(b, { from: 4, delay: i * 40 })) }
+    } else {
+      const response = await post("api/message", { sessionId: current.id, message: text, lenses: lensesNow() })
+      await stream(response, turn, thinking)
+    }
+  } catch (error) {
+    await thinking.stop()
+    turn.append(refusalTurn(error.message).firstChild)
+    if (error.message === "signed-out") setTimeout(() => location.reload(), 1500)
+  } finally {
+    setBusy(false)
+    $("title").textContent = current.title || templateBy(current.template).name
+    refreshBuild()
+    history.replaceState(null, "", `#/s/${current.id}`)
+    routeMarks("prototypes")
+    scrollDown()
+    $("msg").focus()
+  }
+}
+
+// Streams a chat reply into `turn`: "Thinking" until the first words, then text with the caret.
+async function stream(response, turn, thinking) {
+  const body = el("div", { className: "body" })
+  const caret = parts.caret()
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ""
+  let text = ""
+  let started = false
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    buffer += value
+    let cut
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const frame = buffer.slice(0, cut)
+      buffer = buffer.slice(cut + 2)
+      const type = /^event: (.+)$/m.exec(frame)?.[1]
+      const data = JSON.parse(/^data: (.+)$/m.exec(frame)?.[1] ?? "{}")
+      if (type === "delta") {
+        if (!started) { started = true; await thinking.stop(); turn.append(body) }
+        text += data.text
+        const md = markdown(text)
+        ;(md.lastElementChild ?? md).append(caret)
+        caret.bump()
+        body.replaceChildren(md)
+        scrollDown()
+      }
+      if (type === "error") throw new Error("failed")
+    }
+  }
+  if (!started) { await thinking.stop(); turn.append(body) }
+  body.replaceChildren(markdown(text || "Copilot had nothing to add."))
+  current.messages.push({ role: "copilot", text })
+}
+
+// ---------- build + Changes pane (sample) ----------
+// The real build happens on a branch in the Hub. Here "Build it" shows what the result looks like,
+// with a made-up diff that is clearly labelled as a sample.
+const BUILT_KEY = "replica-poc-built"
+function builtSessions() {
+  try { return JSON.parse(localStorage.getItem(BUILT_KEY) ?? "[]") } catch { return [] }
+}
+function markBuilt(id) {
+  try { localStorage.setItem(BUILT_KEY, JSON.stringify([...new Set([...builtSessions(), id])].slice(-30))) } catch {}
+}
+
+function sampleFiles() {
+  const plan = latestPlan() ?? { willBuild: [] }
+  const title = current.title || "New session"
+  return [
+    { path: "src/routes/home/home-page.tsx", text: [
+      "@@ -1 +1 @@",
+      ' import { Heading, Text } from "@primer/react"',
+      '+import { Stack } from "@primer/react"',
+      " ",
+      " export function HomePage() {",
+      "   return (",
+      "     <main>",
+      '-      <Heading as="h1">Replica Starter</Heading>',
+      "-      <Text>Edit src/routes/home to start.</Text>",
+      `+      <Heading as="h1">${title}</Heading>`,
+      "+      <Stack gap=\"normal\">",
+      ...plan.willBuild.map((item) => `+        {/* ${item} */}`),
+      "+      </Stack>",
+      "     </main>",
+      "   )",
+      " }",
+    ].join("\n") },
+    { path: "src/app/router.test.tsx", text: [
+      "@@ -21 +21 @@",
+      "     render(<RouterProvider router={router} />)",
+      " ",
+      '     await router.navigate({ to: "/" })',
+      '-    expect(await screen.findByRole("heading", { name: "Replica Starter" })).toBeInTheDocument()',
+      `+    expect(await screen.findByRole("heading", { name: "${title}" })).toBeInTheDocument()`,
+      " ",
+    ].join("\n") },
+  ]
+}
+
+function diffRows(text) {
+  const rows = []
+  let o = 0
+  let n = 0
+  for (const line of text.split("\n")) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line)
+    if (hunk) { o = Number(hunk[1]); n = Number(hunk[2]); rows.push({ kind: "hunk", text: line }); continue }
+    const sign = line[0]
+    const body = line.slice(1)
+    if (sign === "+") rows.push({ kind: "add", n: n++, sign, text: body })
+    else if (sign === "-") rows.push({ kind: "del", o: o++, sign, text: body })
+    else rows.push({ kind: "ctx", o: o++, n: n++, sign: " ", text: body })
+  }
+  return rows
+}
+
+// Word-level highlight for a removed line followed by its replacement: mark only the part that changed.
+function wordMarks(before, after) {
+  let start = 0
+  while (start < before.length && before[start] === after[start]) start++
+  let end = 0
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++
+  const cut = (text) => [text.slice(0, start), text.slice(start, text.length - end), text.slice(text.length - end)]
+  return [cut(before), cut(after)]
+}
+function codeCell(parts) {
+  if (!parts) return null
+  const [head, mid, tail] = parts
+  return [head, mid ? el("mark", { textContent: mid }) : "", tail]
+}
+
+// Copilot's revisions: each Build step is a revision. "All changes" shows them together, like the Copilot app's Changes.
+let revisionPick = "all"
+function revisionsFor() {
+  const files = sampleFiles()
+  const plan = latestPlan() ?? { willBuild: [] }
+  const t = templateBy(current?.template)
+  const feature = plan.willBuild[0] || "the first screen"
+  return [
+    { id: "r1", title: `Start from the ${t.name} template`, files: [files[0]] },
+    { id: "r2", title: `Add ${feature.charAt(0).toLowerCase()}${feature.slice(1)}`, files: [summaryFile(feature)] },
+    { id: "r3", title: "Update the tests", files: files.slice(1) },
+  ].map((r, i) => ({ ...r, n: i + 1, stat: r.files.reduce((acc, f) => { for (const line of f.text.split("\n")) { if (line.startsWith("+")) acc.add++; else if (line.startsWith("-")) acc.del++ } return acc }, { add: 0, del: 0 }) }))
+}
+function summaryFile(feature) {
+  return { path: "src/routes/home/summary-card.tsx", text: [
+    "@@ -0,0 +1,13 @@",
+    '+import { Box, Heading, Label, Text } from "@primer/react"',
+    "+",
+    "+// Sample data only. No live services.",
+    "+export function SummaryCard() {",
+    "+  return (",
+    '+    <Box borderWidth={1} borderStyle="solid" borderColor="border.default" borderRadius={2} p={3}>',
+    `+      <Heading as="h2" sx={{ fontSize: 2 }}>${feature.replace(/[<>{}]/g, "").slice(0, 60)}</Heading>`,
+    '+      <Text as="p" color="fg.muted">Updated a minute ago</Text>',
+    '+      <Label variant="success">Sample data</Label>',
+    "+    </Box>",
+    "+  )",
+    "+}",
+  ].join("\n") }
+}
+function renderRevisions() {
+  const revs = revisionsFor()
+  const pick = (id) => { revisionPick = id; renderRevisions() }
+  const item = (id, label, sub) => {
+    const b = el("button", { type: "button", className: "rev", onclick: () => pick(id) }, el("strong", { textContent: label }), sub ? el("small", { textContent: sub }) : null)
+    b.setAttribute("aria-pressed", String(revisionPick === id))
+    return b
+  }
+  $("revisions").replaceChildren(
+    item("all", "All changes", `${revs.length} revisions`),
+    ...revs.map((r) => item(r.id, `r${r.n} · ${r.title}`, `Copilot · +${r.stat.add} −${r.stat.del}`)))
+  const chosen = revisionPick === "all" ? revs : revs.filter((r) => r.id === revisionPick)
+  renderChanges(chosen.flatMap((r) => r.files), revisionPick === "all")
+}
+function renderChanges(files, totals = true) {
+  let adds = 0
+  let dels = 0
+  $("diff").replaceChildren(...files.map((file) => {
+    const rows = diffRows(file.text)
+    for (let i = 0; i < rows.length - 1; i++) {
+      if (rows[i].kind === "del" && rows[i + 1].kind === "add") {
+        const [d, a] = wordMarks(rows[i].text, rows[i + 1].text)
+        rows[i].marks = d
+        rows[i + 1].marks = a
+      }
+    }
+    const add = rows.filter((r) => r.kind === "add").length
+    const del = rows.filter((r) => r.kind === "del").length
+    adds += add
+    dels += del
+    const slash = file.path.lastIndexOf("/") + 1
+    return el("section", { className: "file" },
+      el("div", { className: "fhead" },
+        el("span", { className: "path" }, el("span", { className: "dir", textContent: file.path.slice(0, slash) }), el("strong", { textContent: file.path.slice(slash) })),
+        el("span", { className: "stat" }, el("span", { className: "add", textContent: `+${add}` }), el("span", { className: "del", textContent: `-${del}` }))),
+      el("table", {}, el("tbody", {}, ...rows.map((r) => {
+        if (r.kind === "hunk") {
+          const hidden = Number(/^@@ -(\d+)/.exec(r.text)?.[1] ?? 1) - 1
+          return hidden > 0 ? el("tr", { className: "fold" }, el("td", { colSpan: 4, textContent: `${hidden} unmodified lines` })) : null
+        }
+        const cell = el("td", { className: "code" })
+        cell.append(...(codeCell(r.marks) ?? [r.text]))
+        return el("tr", { className: r.kind },
+          el("td", { className: "num", textContent: r.o ?? "" }), el("td", { className: "num", textContent: r.n ?? "" }),
+          el("td", { className: "sign", textContent: r.kind === "ctx" ? "" : r.sign }), cell)
+      }).filter(Boolean))))
+  }))
+  $("filecount").textContent = String(adds + dels)
+  if (!totals) return
+  motion.count($("chipadd"), adds, "+")
+  motion.count($("chipdel"), dels, "-")
+}
+
+// The canvas has three tabs: the prototype preview, Copilot's changes and the team memories it can use.
+let canvas = "preview"
+function setCanvas(which) {
+  canvas = which
+  $("previewpanel").hidden = which !== "preview"
+  $("changes").hidden = which !== "changes"
+  $("memoriespanel").hidden = which !== "memories"
+  $("tabpreview").setAttribute("aria-selected", String(which === "preview"))
+  $("changeschip").setAttribute("aria-selected", String(which === "changes"))
+  $("changeschip").setAttribute("aria-expanded", String(which === "changes"))
+  $("tabmemories").setAttribute("aria-selected", String(which === "memories"))
+  if (which === "memories") renderMemoriesPanel()
+  motion.enter($({ preview: "previewpanel", changes: "changes", memories: "memoriespanel" }[which]), { from: 6 })
+}
+const setChanges = (open) => setCanvas(open ? "changes" : "preview")
+function memoryCount() { return MEMORIES.filter((m) => !m.gone).length }
+// The Memories tab is the graph, filling the pane: search, zoom and pan in place, details float over it.
+let memoriesResize = null
+function renderMemoriesPanel() {
+  const panel = $("memoriespanel")
+  const draw = () => {
+    const width = Math.max(320, panel.clientWidth - 32)
+    const height = Math.max(320, panel.clientHeight - 120)
+    panel.replaceChildren(
+      el("p", { className: "memhead", textContent: "What Copilot remembers for github/prototype. Search, zoom, or select a dot to see a memory and what links to it." }),
+      memoryList({ prefer: "graph", fill: true, size: { width, height }, onChange: () => { $("memcount").textContent = String(memoryCount()) } }))
+  }
+  draw()
+  memoriesResize?.disconnect()
+  let last = panel.clientWidth + "x" + panel.clientHeight, timer
+  memoriesResize = new ResizeObserver(() => {
+    const now = panel.clientWidth + "x" + panel.clientHeight
+    if (now === last || panel.hidden) return
+    last = now; clearTimeout(timer); timer = setTimeout(draw, 150)
+  })
+  memoriesResize.observe(panel)
+}
+
+function refreshBuild() {
+  const built = Boolean(current?.id) && builtSessions().includes(current.id)
+  const button = $("build")
+  const label = $("buildlabel")
+  const becameBuilt = built && label.textContent !== "Create PR"
+  label.textContent = built ? "Create PR" : "Build it"
+  // Build it / Create PR live just above the message box, and only when there's something to do: once the scope is
+  // clear (Build it) and after a build (Create PR, which needs a connected repository this proof of concept lacks).
+  const plan = latestPlan()
+  $("nextstep").hidden = !plan || (!built && !plan.scopeClear)
+  $("nextline").textContent = built
+    ? `Copilot's changes are on ${branchName()}. Review them in Changes, then open a pull request.`
+    : "The scope is clear. Copilot can build this now."
+  button.disabled = built || !latestPlan()?.scopeClear
+  button.title = built ? "Needs a connected repository. This proof of concept has none." : "Copilot lights this up when the scope is clear"
+  $("changeschip").hidden = !built
+  if (becameBuilt) { motion.pop(button); motion.pop($("changeschip")) }
+  if (built) renderRevisions()
+  setChanges(false)
+  setPreview(previewState())
+  $("viewpreview").hidden = !current?.messages.length
+  polish?.refresh()
+}
+
+// ---------- Pick & polish ----------
+// Notes picked in the preview go to Copilot on the person's own seat (a real reply), then a sample edit runs on the
+// branch like Build it does. If the turn stops, polish.js shows "Fix was interrupted" with Resume.
+let polish = null
+async function fixNotes(notes) {
+  if (busy) throw new Error("busy")
+  if (!agent() && !(await connect())) throw new Error("not-connected")
+  setBusy(true)
+  const list = notes.map((n, i) => `${i + 1}. ${n.body} (${n.target}, ${n.route})`).join("\n")
+  const text = `Fix ${notes.length === 1 ? "this improvement note" : `these ${notes.length} improvement notes`} from Pick & polish:\n${list}`
+  current.messages.push({ role: "user", text })
+  $("thread").append(reveal(renderTurn({ role: "user", text })))
+  const turn = el("div", { className: "turn" })
+  const thinking = parts.thinking()
+  turn.append(thinking)
+  $("thread").append(turn)
+  scrollDown()
+  try {
+    const response = await post("api/message", { sessionId: current.id, message: `${text}\n\nSay in a sentence or two what you will change for each note.`, lenses: lensesNow() })
+    await stream(response, turn, thinking)
+    const group = parts.group()
+    turn.append(group)
+    reveal(group)
+    const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "page"
+    const steps = [
+      ...notes.map((n) => ({ icon: "edit", title: "Edit file", detail: `src/components/${slug(n.target)}.tsx`, ms: 900, body: el("p", { className: "tempty", textContent: n.body }) })),
+      { icon: "run", title: "Run tests", detail: "npm test", ms: 1600, body: el("pre", { className: "tcode", textContent: "Test Files  4 passed (4)\n     Tests  23 passed (23)" }) },
+    ]
+    for (const step of steps) {
+      const row = parts.tool({ ...step, running: true })
+      group.append(row)
+      reveal(row)
+      scrollDown()
+      await new Promise((r) => setTimeout(r, Math.min(1200, step.ms)))
+      row.done(step.ms)
+    }
+    markBuilt(current.id)
+    setPreview(previewState(), { flash: true })
+    refreshBuild()
+  } catch (error) {
+    await thinking.stop()
+    turn.append(refusalTurn(error.message).firstChild)
+    throw error
+  } finally {
+    setBusy(false)
+    $("title").textContent = current.title || templateBy(current.template).name
+    history.replaceState(null, "", `#/s/${current.id}`)
+    routeMarks("prototypes")
+    scrollDown()
+  }
+}
+function showCanvasOnPhone() {
+  if (!matchMedia("(max-width: 900px)").matches) return
+  document.querySelector(".shell").classList.add("show-canvas")
+  $("viewpreview").setAttribute("aria-pressed", "true")
+}
+
+// ---------- Customize ----------
+let custom = null
+async function customization() {
+  if (!custom) custom = await fetch("api/customize").then((r) => (r.ok ? r.json() : [])).catch(() => [])
+  return custom
+}
+function setupDetail(on) {
+  const n = (kind) => on.filter((i) => i.kind === kind).length
+  return `${n("guardrail")} guardrails · ${n("skill")} skills · ${n("hook")} hooks`
+}
+function setupList(on) {
+  return el("div", { className: "mems" }, ...on.filter((i) => i.kind !== "hook").map((i) =>
+    el("div", { className: "mem" }, el("div", { textContent: i.kind === "env" ? `${i.name}=${i.text}` : i.name }), i.kind === "env" ? null : el("small", { textContent: i.text }))))
+}
+const KIND_COPY = {
+  guardrail: { tab: "Guardrails", add: "Add a guardrail", desc: "Rules Copilot follows in every brief and build. Design-system and accessibility rules belong here.", text: "The rule" },
+  skill: { tab: "Skills", add: "Add a skill", desc: "Commands anyone can use in the conversation, like /prototype-controls. Copilot can also pick one when it fits.", text: "What the skill does" },
+  hook: { tab: "Hooks", add: "Add a hook", desc: "Steps that run automatically at a set moment. They show up as steps in the conversation.", text: "What runs" },
+  env: { tab: "Environment", add: "Add a variable", desc: "Settings that describe this repository's environment. Secrets never go here; they live in Hub settings, where values are never shown.", text: "Value" },
+}
+let customKind = "guardrail"
+async function renderCustom(enter = false) {
+  const items = await customization()
+  $("ktabs").replaceChildren(...Object.entries(KIND_COPY).map(([kind, copy]) => el("button", {
+    type: "button", role: "tab", className: "ktab", onclick: () => { customKind = kind; renderCustom(true) },
+  }, copy.tab, el("span", { className: "n", textContent: String(items.filter((i) => i.kind === kind).length) }))))
+  $("ktabs").querySelectorAll(".ktab").forEach((tab, i) => tab.setAttribute("aria-selected", String(Object.keys(KIND_COPY)[i] === customKind)))
+  const copy = KIND_COPY[customKind]
+  const list = items.filter((i) => i.kind === customKind)
+  $("klist").replaceChildren(el("p", { className: "kdesc", textContent: copy.desc }), ...list.map((item) => {
+    const toggle = el("button", { type: "button", className: "switch", role: "switch", "ariaLabel": `${item.name} on` })
+    toggle.setAttribute("aria-checked", String(item.on))
+    toggle.setAttribute("aria-label", `Use ${item.name}`)
+    toggle.addEventListener("click", () => saveCustom(items.map((i) => (i.id === item.id ? { ...i, on: !i.on } : i))))
+    const remove = el("button", { type: "button", className: "link", textContent: "Remove", onclick: () => saveCustom(items.filter((i) => i.id !== item.id)) })
+    const name = item.kind === "skill" || item.kind === "env" ? el("code", { textContent: item.name }) : el("span", { textContent: item.name })
+    return el("li", { className: `kitem${item.on ? "" : " off"}` }, toggle,
+      el("div", { className: "kmain" },
+        el("div", { className: "kname" }, name, item.when ? el("span", { className: "kwhen", textContent: { "before-brief": "Before the brief", "after-build": "After a build", "before-pr": "Before a PR" }[item.when] }) : null),
+        el("div", { className: "ktext", textContent: item.text })), remove)
+  }))
+  $("kaddtitle").textContent = copy.add
+  $("ktextlabel").textContent = copy.text
+  $("kwhenlabel").hidden = customKind !== "hook"
+  $("kname").placeholder = { guardrail: "Use our spacing scale", skill: "/empty-states", hook: "Lint the copy", env: "LOCALE" }[customKind]
+  $("khint").textContent = customKind === "env" ? "Names like API_KEY or TOKEN are refused." : "Applies to the next brief."
+  if (enter) motion.enter($("klist"), { from: 6 })
+}
+async function saveCustom(items) {
+  const response = await fetch("api/customize", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(items) })
+  if (!response.ok) {
+    $("kerr").textContent = customKind === "env" ? "Use a new UPPER_CASE name, and keep secrets out: they belong in Hub settings." : "That couldn't be saved. Use a name that isn't already in the list."
+    $("kerr").hidden = false
+    return false
+  }
+  $("kerr").hidden = true
+  custom = await response.json()
+  renderCustom()
+  return true
+}
+async function addCustom(event) {
+  event.preventDefault()
+  const name = $("kname").value.trim()
+  const text = $("ktext").value.trim()
+  if (!name || !text) return
+  const item = { id: `u-${crypto.randomUUID().slice(0, 8)}`, kind: customKind, name: customKind === "env" ? name.toUpperCase() : name, text, on: true }
+  if (customKind === "hook") item.when = $("kwhen").value
+  if (await saveCustom([...(await customization()), item])) { $("kname").value = ""; $("ktext").value = "" }
+}
+
+async function build() {
+  if (!current?.messages.length || busy) return
+  setBusy(true)
+  $("build").disabled = true
+  const files = sampleFiles()
+  const branch = `copilot/${current.id.slice(0, 8)}`
+  const local = agent() === "local"
+  const steps = [
+    ...(local ? [{ icon: "tool", title: "Send to the Copilot app", detail: "local agent", ms: 900, body: el("p", { className: "tempty", textContent: "The brief, plan and your team setup go to the Copilot app on your machine. It builds with the replica-prototype plugin and publishes the Build back here." }) }] : []),
+    { icon: "branch", title: "Create branch", detail: local ? `${branch} · on your machine` : branch, ms: 640 },
+    ...files.map((file) => ({ icon: "edit", title: "Edit file", detail: file.path, ms: 900 + file.text.length, body: el("pre", { className: "tcode", textContent: file.text }) })),
+    { icon: "run", title: "Run tests", detail: "npm test", ms: 2300, body: el("pre", { className: "tcode", textContent: "Test Files  4 passed (4)\n     Tests  23 passed (23)" }) },
+    ...(await customization()).filter((i) => i.on && i.kind === "hook" && i.when === "after-build")
+      .map((hook) => ({ icon: "check", title: `Hook: ${hook.name}`, detail: "after the build", ms: 1200, body: el("p", { className: "tempty", textContent: `${hook.text} Sample result: no issues found.` }) })),
+  ]
+  // Copilot designs the first screen (app, navigation, table of domain data) while the build runs.
+  const screenRequest = post("api/screen", { sessionId: current.id }).then((r) => r.json()).then((j) => j.screen ?? null).catch(() => null)
+  const turn = el("div", { className: "turn" })
+  const group = parts.group()
+  turn.append(group)
+  $("thread").append(reveal(turn))
+  const design = parts.tool({ icon: "edit", title: "Design the first screen", detail: "Primer layout", running: true })
+  group.append(design)
+  reveal(design)
+  const started = Date.now()
+  current.screen = await screenRequest
+  if (current.screen) design.done(Date.now() - started)
+  else design.fail("Copilot couldn't design the screen, so the preview uses a starter layout.")
+  for (const step of steps) {
+    const row = parts.tool({ ...step, running: true })
+    group.append(row)
+    reveal(row)
+    scrollDown()
+    await new Promise((r) => setTimeout(r, Math.min(1400, step.ms)))
+    row.done(step.ms)
+  }
+  markBuilt(current.id)
+  showCanvasOnPhone()
+  setPreview(previewState(), { flash: true })
+  const text = (local
+    ? "The Copilot app built it on your machine and published the Build to `" + branch + "`. "
+    : "Built it in the cloud on `" + branch + "`. ") + "The preview beside this conversation is the prototype now, and the code is in **Changes**, ready for **Create PR**. This is a sample build: the preview and diff are made up so you can see the flow."
+  const body = el("div", { className: "body" })
+  turn.append(body)
+  await typeInto(body, text)
+  current.messages.push({ role: "copilot", text, steps: steps.map(({ body: _b, ...rest }) => rest) })
+  setBusy(false)
+  refreshBuild()
+  renderNotes()
+  scrollDown()
+}
+
+function autosize() {
+  const box = $("msg")
+  box.style.height = "auto"
+  box.style.height = `${Math.min(box.scrollHeight, 200)}px`
+}
+
+// ---------- agent connection: cloud (streamlined) or local (Copilot app) ----------
+const AGENT_KEY = "replica-poc-agent"
+function agent() { try { return localStorage.getItem(AGENT_KEY) } catch { return null } }
+function setAgent(value) {
+  try { value ? localStorage.setItem(AGENT_KEY, value) : localStorage.removeItem(AGENT_KEY) } catch {}
+  const label = { cloud: "Cloud agent", local: "Local agent · Copilot app" }[value]
+  $("agentchip").hidden = !value
+  $("agentchiplabel").textContent = label ?? ""
+  $("agentnote").textContent = value ? `Copilot · ${label}` : "You'll pick where Copilot works when you start"
+  renderAgentSettings()
+  renderNotes()
+}
+const AGENTS = {
+  cloud: { name: "Cloud agent", icon: "#copilot", tag: "Recommended", lede: "Copilot works on a branch in GitHub and Replica shows the preview here. Nothing to install.",
+    points: ["Uses your Copilot seat. You're already signed in.", "Nothing to install. No dev server, no tokens to paste.", "Builds, Changes and PRs stay in this page."] },
+  local: { name: "Local agent", icon: "#copilot", lede: "Copilot works on your computer in the GitHub Copilot app, with the Replica canvas. For people who want to run the prototype themselves.",
+    points: ["Needs the Copilot app and Node 24.", "Install the replica-prototype plugin once.", "Your conversation stays here; Builds publish back here."] },
+}
+function agentCard(kind, onPick) {
+  const a = AGENTS[kind]
+  const card = el("button", { type: "button", className: "agent", role: "radio", onclick: () => onPick(kind) },
+    el("h3", {}, el("span", { className: "ico" }, svgUse(a.icon)), a.name, a.tag ? el("span", { className: "tag", textContent: a.tag }) : null),
+    el("p", { textContent: a.lede }), el("ul", {}, ...a.points.map((t) => el("li", { textContent: t }))))
+  card.setAttribute("aria-checked", String(agent() === kind))
+  return card
+}
+function svgUse(href) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "ic"); svg.setAttribute("aria-hidden", "true")
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use"); use.setAttribute("href", href); svg.append(use)
+  return svg
+}
+function command(text) {
+  const copy = el("button", { type: "button", className: "link", textContent: "Copy" })
+  copy.addEventListener("click", async () => { try { await navigator.clipboard.writeText(text); copy.textContent = "Copied" } catch { copy.textContent = "Select and copy" } })
+  return el("div", { className: "cmd" }, el("code", { textContent: text }), copy)
+}
+// Connect is a short walkthrough: 1 choose, 2 set up, 3 ready. Cloud runs real checks; if the person has no
+// Copilot yet, it says so and links to Copilot Free, then lets them check again. Local lists the one-time installs,
+// each with a download link, and never blocks on them.
+const LINKS = {
+  getCopilot: "https://github.com/features/copilot/plans",
+  copilotSettings: "https://github.com/settings/copilot",
+  app: "https://github.com/github/app",
+  cli: "https://github.com/github/copilot-cli",
+}
+const ext = (href, text) => el("a", { href, target: "_blank", rel: "noopener noreferrer", textContent: `${text} ↗` })
+async function runCloudChecks(into) {
+  const me = window.__me
+  const group = parts.group()
+  into.replaceChildren(group)
+  const row = (step) => { const r = parts.tool({ ...step, running: true }); group.append(r); motion.enter(r, { from: 4 }); return r }
+  const signed = row({ icon: "check", title: `Signed in as @${me.login}`, detail: "your GitHub sign-in" })
+  await new Promise((r) => setTimeout(r, 250)); signed.done(250)
+  const started = performance.now()
+  const seat = row({ icon: "check", title: "Check Copilot", detail: "your Copilot plan and organization policy" })
+  const result = await fetch("api/copilot-check").then((r) => (r.ok ? r.json() : { ok: false, reason: r.status === 401 ? "signed-out" : "unavailable" })).catch(() => ({ ok: false, reason: "unavailable" }))
+  if (!result.ok) { seat.fail(result.reason === "no-copilot" ? "No Copilot yet" : "Couldn't check"); return result }
+  seat.done(Math.round(performance.now() - started))
+  const repo = row({ icon: "branch", title: "Choose repository", detail: "github/prototype" })
+  await new Promise((r) => setTimeout(r, 300)); repo.done(300)
+  return result
+}
+function noCopilotHelp(reason, onRetry) {
+  const box = el("div", { className: "helpbox", role: "alert" })
+  if (reason === "no-copilot") box.append(
+    el("strong", { textContent: `@${window.__me.login} doesn't have Copilot yet` }),
+    el("p", { textContent: "Copilot Free costs nothing and takes about a minute. Turn it on in GitHub, then come back and check again. If your company gives you Copilot, ask an admin to assign you a seat." }),
+    el("div", { className: "row" }, ext(LINKS.getCopilot, "Get Copilot Free"), ext(LINKS.copilotSettings, "Open your Copilot settings"),
+      el("button", { type: "button", className: "btn small", textContent: "Check again", onclick: onRetry })))
+  else box.append(
+    el("strong", { textContent: reason === "signed-out" ? "Your sign-in has expired" : "Copilot didn't answer" }),
+    el("p", { textContent: reason === "signed-out" ? "Sign in with GitHub again, then reconnect." : "It can take a few seconds to start the first time. Try again." }),
+    el("div", { className: "row" }, el("button", { type: "button", className: "btn small", textContent: "Try again", onclick: onRetry })))
+  return box
+}
+function localSteps(into, onDone) {
+  const done = el("button", { type: "button", className: "btn small primary", textContent: "I've done these", onclick: onDone })
+  into.replaceChildren(
+    el("ol", { className: "steplist" },
+      el("li", {}, el("div", {}, el("h4", { textContent: "Install the GitHub Copilot app" }),
+        el("p", { textContent: "macOS, Windows and Linux. It works on every Copilot plan, including Copilot Free." }),
+        el("div", { className: "row" }, ext(LINKS.app, "Download the Copilot app"), ext(LINKS.getCopilot, "No Copilot? Get Copilot Free")))),
+      el("li", {}, el("div", {}, el("h4", { textContent: "Add the Replica plugin" }),
+        el("p", {}, "In a terminal, run these two commands once. They need the ", ext(LINKS.cli, "Copilot CLI"), "."),
+        command("copilot plugin marketplace add github/replica"), el("div", { style: "height:8px" }),
+        command("copilot plugin install replica-prototype@replica"))),
+      el("li", {}, el("div", {}, el("h4", { textContent: "Come back here" }),
+        el("p", { textContent: "Keep talking to Copilot in this page. Each Build runs on your computer and publishes back here." })))),
+    el("div", { className: "actions" }, done))
+  done.focus()
+}
+function connect(startKind = null) {
+  return new Promise((resolve) => {
+    const scrim = $("connect"), body = $("connectbody"), actions = $("connectactions")
+    const finish = (ok) => { scrim.hidden = true; document.removeEventListener("keydown", onKey); resolve(ok) }
+    const onKey = (e) => { if (e.key === "Escape") finish(false) }
+    const stepTo = (n) => $("connectstepper").querySelectorAll("li").forEach((li, i) => {
+      li.classList.toggle("done", i < n); if (i === n) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current")
+    })
+    const notNow = el("button", { type: "button", className: "btn small", textContent: "Not now", onclick: () => finish(false) })
+    const choose = () => {
+      stepTo(0)
+      $("connecttitle").textContent = "How should Copilot build your prototypes?"
+      $("connectlede").textContent = "Pick one. You can switch any time in Settings, and your conversations stay here either way."
+      body.replaceChildren(el("div", { className: "agents" }, agentCard("cloud", setUp), agentCard("local", setUp)),
+        el("p", { className: "getcopilot" }, "Don't have Copilot yet? ", ext(LINKS.getCopilot, "Get Copilot Free"), " — it takes about a minute."))
+      actions.replaceChildren(notNow)
+      body.querySelector(".agent").focus()
+    }
+    const back = el("button", { type: "button", className: "btn small", textContent: "Back", onclick: () => choose() })
+    async function setUp(kind) {
+      stepTo(1)
+      $("connecttitle").textContent = kind === "cloud" ? "Setting up the cloud agent" : "Set up the local agent"
+      $("connectlede").textContent = kind === "cloud" ? "Nothing to install. Replica checks three things for you." : "Three one-time steps on your computer."
+      const steps = el("div")
+      body.replaceChildren(steps)
+      actions.replaceChildren(back, notNow)
+      if (kind === "local") { localSteps(steps, () => ready("local")); return }
+      const result = await runCloudChecks(steps)
+      if (result.ok) { ready("cloud"); return }
+      steps.append(noCopilotHelp(result.reason, () => setUp("cloud")))
+    }
+    function ready(kind) {
+      setAgent(kind)
+      stepTo(2)
+      $("connecttitle").textContent = "You're connected"
+      $("connectlede").textContent = kind === "cloud" ? "Copilot works on a branch in GitHub and shows the preview here." : "Copilot works on your computer and publishes each Build here."
+      const go = el("button", { type: "button", className: "btn small primary", textContent: "Start prototyping", onclick: () => finish(true) })
+      body.replaceChildren(el("div", { className: "readyline" }, el("span", { className: "dotok" }), el("strong", { textContent: `Connected · ${AGENTS[kind].name}` })))
+      actions.replaceChildren(go)
+      motion.pop?.(body.firstChild)
+      go.focus()
+    }
+    scrim.hidden = false
+    document.addEventListener("keydown", onKey)
+    motion.enter(scrim.querySelector(".sheet"), { from: 12 })
+    if (startKind) setUp(startKind); else choose()
+  })
+}
+function renderAgentSettings() {
+  const now = agent()
+  $("agentstatus").replaceChildren(now
+    ? el("div", { className: "status" }, el("span", { className: "dotok" }), el("span", { textContent: `Connected · ${AGENTS[now].name}` }), el("span", { className: "grow" }),
+        el("button", { type: "button", className: "link", textContent: "Disconnect", onclick: () => setAgent(null) }))
+    : el("div", { className: "status" }, el("span", { textContent: "Not connected. Pick an agent below, or Replica asks when you start a prototype." }), el("span", { className: "grow" }),
+        el("button", { type: "button", className: "btn small primary", textContent: "Connect Copilot", onclick: () => connect().then(() => renderAgentSettings()) })))
+  const pick = (kind) => connect(kind).then(() => renderAgentSettings())
+  $("agentcards").replaceChildren(agentCard("cloud", pick), agentCard("local", pick))
+}
+
+// ---------- feedback ----------
+function wireFeedback() {
+  const scrim = $("feedback"), form = $("feedbackform"), status = $("fbstatus"), send = $("fbsend")
+  let back = null
+  const close = () => { scrim.hidden = true; document.removeEventListener("keydown", onKey); back?.focus?.() }
+  const onKey = (e) => { if (e.key === "Escape") close() }
+  $("feedbackbtn").addEventListener("click", () => {
+    back = document.activeElement
+    form.reset(); status.textContent = ""; send.disabled = false; send.textContent = "Send feedback"
+    scrim.hidden = false
+    document.addEventListener("keydown", onKey)
+    motion.enter(form, { from: 12 })
+    $("fbtext").focus()
+  })
+  $("fbcancel").addEventListener("click", close)
+  scrim.addEventListener("click", (e) => { if (e.target === scrim) close() })
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    const text = $("fbtext").value.trim()
+    if (!text) { status.textContent = "Write a sentence or two first."; $("fbtext").focus(); return }
+    send.disabled = true; send.textContent = "Sending…"
+    const body = { kind: form.elements.kind.value, text, page: $("fbpage").checked ? location.hash.split("?")[0].slice(0, 80) : null }
+    const code = await fetch("api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.status).catch(() => 0)
+    if (code !== 200) { status.textContent = code === 429 ? "You've sent several notes this hour. Thank you! Please try again later." : "That didn't send. Check your connection and try again."; send.disabled = false; send.textContent = "Send feedback"; return }
+    status.textContent = "Thanks. The Replica team will read it."
+    send.textContent = "Sent"
+    setTimeout(close, 1200)
+  })
+}
+
+// ---------- notifications ----------
+function renderNotes() {
+  const notes = builtSessions().slice(-5).reverse().map((id) => ({ href: `#/s/${id}`, title: "Build ready", text: `copilot/${id.slice(0, 8)} is ready to review and share.` }))
+  if (agent()) notes.push({ href: "#/settings/copilot", title: "Copilot connected", text: AGENTS[agent()].name })
+  $("notes").replaceChildren(...notes.map((n) => el("li", {}, el("a", { className: "note", href: n.href }, svgUse("#copilot"), el("div", {}, el("strong", { textContent: n.title }), el("small", { textContent: n.text }))))))
+  if (!notes.length) $("notes").append(el("li", { className: "muted", textContent: "Nothing new." }))
+  const link = $("notelink")
+  link.querySelector(".badge")?.remove()
+  let seen = 0; try { seen = Number(localStorage.getItem("replica-poc-seen") || 0) } catch {}
+  if (location.hash.startsWith("#/notifications")) { seen = builtSessions().length; try { localStorage.setItem("replica-poc-seen", String(seen)) } catch {} }
+  const unread = Math.max(0, builtSessions().length - seen)
+  if (unread) link.append(el("span", { className: "badge", textContent: String(unread) }))
+}
+
+// ---------- Create page ----------
+let createTemplate = "default"
+function renderCreate() {
+  const q = $("tplsearch").value.trim().toLowerCase()
+  const shown = TEMPLATES.filter((t) => `${t.name} ${t.blurb} ${t.uses}`.toLowerCase().includes(q))
+  $("tplcount").textContent = `${shown.length} templates`
+  $("tplgrid").replaceChildren(...shown.map((t) => {
+    const card = el("a", { className: "card", href: `#/t/${t.slug}` }, thumbFor(t), el("strong", { textContent: t.name }), el("small", { textContent: t.blurb }),
+      el("small", { className: "uses", textContent: `Primer React 37 · ${t.uses}` }))
+    return card
+  }))
+  $("tplname").textContent = templateBy(createTemplate).name
+  $("tplmenu").replaceChildren(el("div", { className: "poph", textContent: "Template" }), ...TEMPLATES.map((t) => {
+    const item = el("button", { type: "button", className: "mi", role: "menuitemradio", textContent: t.name, onclick: () => { createTemplate = t.slug; popover("tplmenu", false); renderCreate() } })
+    item.setAttribute("aria-checked", String(t.slug === createTemplate))
+    return item
+  }))
+}
+async function createSubmit(event) {
+  event.preventDefault()
+  const text = $("createmsg").value.trim()
+  if (!text) return
+  if (!agent() && !(await connect())) return
+  $("createmsg").value = ""
+  newSession(createTemplate)
+  routeMarks("prototypes")
+  history.pushState(null, "", `#/t/${createTemplate}`)
+  show("v-session")
+  $("msg").value = text
+  $("composer").requestSubmit()
+}
+
+// ---------- router: Replica's routes, one page ----------
+function show(id) {
+  if (id !== "v-welcome") window.stopWelcome?.()
+  document.querySelectorAll("#page > .view").forEach((v) => { v.hidden = v.id !== id })
+  // The theme hides only behind an open conversation; every other page keeps it, wherever you came from.
+  document.querySelector(".shell").classList.toggle("on-session", id === "v-session")
+  const view = $(id)
+  motion.enter(view, { from: 6 })
+  view.querySelector("h1, .title")?.setAttribute("tabindex", "-1")
+}
+function routeMarks(name) {
+  document.querySelectorAll(".sidebar .nav[data-route]").forEach((a) => a.setAttribute("aria-current", a.dataset.route === name ? "page" : "false"))
+}
+async function route() {
+  const [, head = "create", arg = ""] = location.hash.split("/")
+  popover("repomenu", false); popover("accountmenu", false)
+  if (head === "s" && /^[\w-]{8,64}$/.test(arg)) { routeMarks("prototypes"); show("v-session"); if (current?.id !== arg) await openSession(arg); return }
+  if (head === "t") { routeMarks(arg === "welcome" ? "t" : "create"); show("v-session"); if (!current || current.messages.length || current.template !== arg) newSession(arg || "welcome"); $("msg").focus(); return }
+  if (head === "welcome") {
+    routeMarks("welcome"); show("v-welcome")
+    renderWelcome($("v-welcome"), { hidden: welcomeHidden(), onHide: () => { setWelcomeHidden(true); route() } })
+    return
+  }
+  if (head === "prototypes") { routeMarks("prototypes"); show("v-prototypes"); return renderPrototypes() }
+  if (head === "notifications") { routeMarks("notifications"); show("v-notifications"); renderNotes(); return }
+  if (head === "customize") { routeMarks("customize"); show("v-customize"); return renderCustom(true) }
+  if (head === "settings") {
+    const section = arg === "appearance" ? "appearance" : "copilot"
+    routeMarks("settings"); show("v-settings")
+    document.querySelectorAll(".snav[data-set]").forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
+    ;["appearance", "copilot"].forEach((k) => { $(`set-${k}`).hidden = k !== section })
+    if (section === "copilot") renderAgentSettings()
+    return
+  }
+  routeMarks("create"); show("v-create"); renderCreate(); $("createmsg").focus()
+}
+
+// ---------- sidebar: repository menu, account menu, theme, collapse ----------
+function popover(id, open) {
+  const pop = $(id)
+  const button = { repomenu: "repobtn", accountmenu: "accountbtn", tplmenu: "tplpick" }[id]
+  pop.hidden = !open
+  $(button).setAttribute("aria-expanded", String(open))
+  if (open) motion.enter(pop, { from: id === "accountmenu" ? 6 : -6 })
+}
+const THEME_KEY = "replica-poc-theme"
+function setTheme(theme) {
+  document.documentElement.dataset.colorMode = theme === "system" ? "auto" : theme
+  if (theme === "system") document.documentElement.removeAttribute("data-theme")
+  else document.documentElement.dataset.theme = theme
+  try { localStorage.setItem(THEME_KEY, theme) } catch {}
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themePick === theme)))
+}
+const WELCOME_KEY = "replica-poc-welcome-hidden"
+function welcomeHidden() { try { return Boolean(localStorage.getItem(WELCOME_KEY)) } catch { return false } }
+function setWelcomeHidden(on) {
+  try { on ? localStorage.setItem(WELCOME_KEY, "1") : localStorage.removeItem(WELCOME_KEY) } catch {}
+  $("welcomelink").hidden = on
+}
+function setCollapsed(on) {
+  document.querySelector(".shell").classList.toggle("collapsed", on)
+  $("collapse").setAttribute("aria-pressed", String(on))
+  $("collapselabel").textContent = on ? "Expand sidebar" : "Collapse sidebar"
+  $("collapse").setAttribute("aria-label", on ? "Expand sidebar" : "Collapse sidebar")
+  try { localStorage.setItem("replica-poc-collapsed", on ? "1" : "") } catch {}
+}
+
+async function boot() {
+
+  const me = await fetch("api/me").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  if (!me) {
+    const options = await fetch("auth/options").then((r) => r.json()).catch(() => ({}))
+    $("signin").hidden = !options.github
+    $("devsignin").hidden = !options.dev
+    const reason = new URLSearchParams(location.search).get("signin")
+    if (!options.github && !options.dev) {
+      $("signin-notice").textContent = "Sign-in isn't switched on yet. The site owner needs to connect a GitHub OAuth app."
+      $("signin-notice").hidden = false
+    } else if (reason) {
+      $("signin-notice").textContent = reason === "not-invited" ? "This proof of concept is invite-only, and your GitHub account isn't on the list yet." : "Sign-in didn't complete. Try again."
+      $("signin-notice").hidden = false
+    }
+    $("signedout").hidden = false
+    return
+  }
+  window.__me = me
+  polish = window.createPolish({
+    frame: $("preview"), viewport: document.querySelector(".viewport"), toolbar: document.querySelector(".urlbar"),
+    session: () => current, me: () => window.__me, enabled: () => Boolean(current?.messages.length) && !busy,
+    route: () => (current && builtSessions().includes(current.id) ? "/" : `/templates/${templateBy(current?.template).slug}`),
+    branch: () => (current ? branchName() : "copilot/prototype"), onFix: fixNotes,
+  })
+  $("login").textContent = me.name || `@${me.login}`
+  $("app").hidden = false
+  $("composer").addEventListener("submit", send)
+  $("msg").addEventListener("input", autosize)
+  $("msg").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit() } })
+  $("avatar").textContent = me.login.slice(0, 2).toUpperCase()
+  // The + menu: @ # & drop their trigger into the message; everything else is outside this proof of concept.
+  const plus = $("plus")
+  const plusMenu = $("plusmenu")
+  const setPlus = (open) => { plusMenu.hidden = !open; plus.setAttribute("aria-expanded", String(open)); if (open) motion.enter(plusMenu, { from: 6 }) }
+  plus.addEventListener("click", () => setPlus(plusMenu.hidden))
+  plusMenu.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-insert]")
+    if (!item) return
+    const box = $("msg")
+    box.setRangeText(item.dataset.insert, box.selectionStart, box.selectionEnd, "end")
+    setPlus(false)
+    box.focus()
+  })
+  document.addEventListener("click", (e) => { if (!plus.contains(e.target) && !plusMenu.contains(e.target)) setPlus(false) })
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !plusMenu.hidden) { setPlus(false); plus.focus() } })
+  document.querySelectorAll('[aria-disabled="true"]').forEach((b) => b.addEventListener("click", (e) => e.preventDefault()))
+  $("build").addEventListener("click", build)
+  $("branch").addEventListener("click", async () => {
+    const name = $("branchname").textContent
+    let ok = true
+    try { await navigator.clipboard.writeText(name) } catch { ok = false }
+    $("branchname").textContent = ok ? "Copied" : name
+    motion.pop?.($("branch"))
+    setTimeout(() => { $("branchname").textContent = name }, 1200)
+  })
+  ;["send", "build", "changeschip", "closechanges"].forEach((id) => motion.press($(id)))
+  $("changeschip").addEventListener("click", () => setChanges(true))
+  $("closechanges").addEventListener("click", () => setChanges(false))
+  for (const [id, pop] of [["repobtn", "repomenu"], ["accountbtn", "accountmenu"], ["tplpick", "tplmenu"]]) {
+    $(id).addEventListener("click", (e) => { e.stopPropagation(); popover(pop, $(pop).hidden) })
+  }
+  document.addEventListener("click", (e) => { for (const pop of ["repomenu", "accountmenu", "tplmenu"]) if (!$(pop).hidden && !$(pop).contains(e.target)) popover(pop, false) })
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const pop of ["repomenu", "accountmenu", "tplmenu"]) if (!$(pop).hidden) popover(pop, false) })
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themePick)))
+  let theme = "system"; try { theme = localStorage.getItem(THEME_KEY) || "system" } catch {}
+  setTheme(theme)
+  window.ditherBand?.($("pagedither"), "edge")
+  $("tabmemories").addEventListener("click", () => setCanvas("memories"))
+  wireFeedback()
+  $("memcount").textContent = String(memoryCount())
+  $("collapse").addEventListener("click", () => setCollapsed(!document.querySelector(".shell").classList.contains("collapsed")))
+  let collapsed = false; try { collapsed = Boolean(localStorage.getItem("replica-poc-collapsed")) } catch {}
+  setCollapsed(collapsed)
+  setWelcomeHidden(welcomeHidden())
+  $("createform").addEventListener("submit", createSubmit)
+  $("createmsg").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("createform").requestSubmit() } })
+  $("tplsearch").addEventListener("input", renderCreate)
+  $("protosearch").addEventListener("input", renderPrototypes)
+  window.addEventListener("hashchange", route)
+  $("kadd").addEventListener("submit", addCustom)
+  $("tabpreview").addEventListener("click", () => setChanges(false))
+  $("viewpreview").addEventListener("click", () => {
+    const on = document.querySelector(".shell").classList.toggle("show-canvas")
+    $("viewpreview").setAttribute("aria-pressed", String(on))
+  })
+  document.querySelectorAll("#lenses input").forEach((i) => i.addEventListener("change", updateLensLabel))
+  document.addEventListener("click", (e) => { if (!$("lenses").contains(e.target)) $("lenses").open = false })
+  $("signout").addEventListener("click", async () => { await fetch("auth/logout", { method: "POST" }); location.href = "./" })
+  updateLensLabel()
+  setAgent(agent())
+  const legacy = location.hash.slice(1)
+  if (/^[\w-]{8,64}$/.test(legacy)) history.replaceState(null, "", `#/s/${legacy}`)
+  await route()
+}
+boot()

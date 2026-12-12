@@ -1,0 +1,20 @@
+{
+  "name": "copilot-poc",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "animejs": "^4.5.0",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.172.1"
+  },
+  "dependencies": {
+    "@cloudflare/containers": "^0.3.7"
+  }
+}
