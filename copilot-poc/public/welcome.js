@@ -13,7 +13,7 @@
     cards: [
       { title: "Learn about Replica", description: "See how Replica connects prototypes and team feedback.", href: "https://github.com/github/replica#readme", external: true },
       { title: "Getting started", description: "Create, try, and share your first prototype step by step.", href: "https://github.com/github/replica/blob/main/docs/getting-started.md", external: true },
-      { title: "Agents and Humans", description: "The field guide to what happens when software starts acting: patterns and use cases for people and agents working together.", href: "https://agentsandhumans.ai/", external: true },
+      { title: "Agents and Humans", description: "Learn about Replica × Agents and Humans: its capabilities, the roadmap and the community backlog.", href: "https://agentsandhumans.ai/", external: true },
       { title: "Create prototype", description: "Turn an idea into a prototype with GitHub Copilot.", href: "#/create", external: false },
     ],
     hide: { label: "Hide welcome", description: "Hide Welcome from the sidebar. You can still visit /welcome." },
