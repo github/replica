@@ -12,12 +12,25 @@ export function handleReviewRequest<Result>(
   session: CurrentSessionDependencies,
   review: ReviewRouteDependencies,
   permission: "view" | "change",
-  run: (input: ReviewMutationScope, request: Request) => Promise<Result | null>,
+  run: (
+    input: ReviewMutationScope,
+    request: Request,
+    signal?: AbortSignal,
+  ) => Promise<Result | null>,
   status = 200,
+  cancelOnDisconnect = false,
 ): RequestHandler {
   return async (request, response, next) => {
+    const cancellation = cancelOnDisconnect ? new AbortController() : undefined
+    const signal = cancellation?.signal
+    function cancel() {
+      cancellation?.abort()
+    }
+    if (cancellation) response.once("close", cancel)
     try {
+      if (cancellation && response.destroyed) return
       const actor = await readReviewSession(request, session)
+      signal?.throwIfAborted()
       if (!actor) {
         response.status(401).json({ error: "Sign in to continue." })
         return
@@ -28,31 +41,51 @@ export function handleReviewRequest<Result>(
         return
       }
       if (
-        !(await requireReviewAccess(response, review, identifiers.repositoryId, actor, permission))
+        !(await requireReviewAccess(
+          response,
+          review,
+          identifiers.repositoryId,
+          actor,
+          permission,
+          signal,
+        ))
       )
         return
       const result = await run(
         { ...identifiers, sessionDigest: actor.sessionDigest, actor },
         request,
+        signal,
       )
+      signal?.throwIfAborted()
       if (result === null) {
         response.status(400).json({ error: "The review request is invalid." })
         return
       }
       if (permission === "view") {
         const current = await readReviewSession(request, session)
+        signal?.throwIfAborted()
         if (!current || current.userId !== actor.userId) {
           response.status(401).json({ error: "Sign in to continue." })
           return
         }
         if (
-          !(await requireReviewAccess(response, review, identifiers.repositoryId, current, "view"))
+          !(await requireReviewAccess(
+            response,
+            review,
+            identifiers.repositoryId,
+            current,
+            "view",
+            signal,
+          ))
         )
           return
       }
       response.status(status).json(result)
     } catch (error) {
+      if (cancellation && response.destroyed) return
       if (!respondReviewError(error, response)) next(error)
+    } finally {
+      if (cancellation) response.off("close", cancel)
     }
   }
 }

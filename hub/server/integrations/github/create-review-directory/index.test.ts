@@ -1,12 +1,14 @@
 import { generateKeyPairSync } from "node:crypto"
 import { describe, expect, it, vi } from "vitest"
 
+import { deferred } from "../../../../test/ws/deferred"
 import { GitHubProviderRequestError } from "../errors"
 
 import { createReviewDirectory } from "."
 
 const installationTokenPath = "/app/installations/17/access_tokens"
 const repositoryPath = "/repositories/42"
+const repositoryNodeId = "R_synthetic"
 const oldPermissionPath = "/repos/sandbox/renamed/collaborators/old-login/permission"
 const permissionPath = "/repos/sandbox/renamed/collaborators/reviewer/permission"
 
@@ -17,7 +19,8 @@ function signal() {
 }
 
 function directoryWith(
-  responseFor: (path: string, query: URLSearchParams) => Response | Promise<Response>,
+  responseFor: (path: string, options?: RequestInit) => Response | Promise<Response>,
+  nodeId?: string,
 ) {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
   const request = vi.fn<typeof fetch>((input, options) => {
@@ -31,11 +34,15 @@ function directoryWith(
         }),
       )
     }
-    expect(options?.method ?? (input instanceof Request ? input.method : "GET")).toBe("GET")
-    if (url.pathname === repositoryPath) {
-      return Promise.resolve(Response.json({ id: 42, full_name: "sandbox/renamed" }))
+    if (url.pathname !== "/graphql") {
+      expect(options?.method ?? (input instanceof Request ? input.method : "GET")).toBe("GET")
     }
-    return Promise.resolve(responseFor(url.pathname, url.searchParams))
+    if (url.pathname === repositoryPath) {
+      return Promise.resolve(
+        Response.json({ id: 42, full_name: "sandbox/renamed", node_id: nodeId }),
+      )
+    }
+    return Promise.resolve(responseFor(url.pathname, options))
   })
   return {
     directory: createReviewDirectory({ appId: "16", installationId: "17", privateKey }, request),
@@ -43,31 +50,164 @@ function directoryWith(
   }
 }
 
-it("returns the matches found when the search reaches the page limit", async () => {
-  const pages: number[] = []
-  const matchingLogins = new Map([
-    [1, "mona-reviewer"],
-    [2000, "mona"],
-  ])
-  const { directory } = directoryWith((path, query) => {
-    if (path !== "/repos/sandbox/renamed/collaborators") {
-      throw new Error(`Unexpected request: ${path}`)
-    }
-    const page = Number(query.get("page"))
-    const perPage = Number(query.get("per_page"))
-    expect(perPage).toBe(100)
-    pages.push(page)
-    return Response.json(
-      Array.from({ length: perPage }, (_, index) => {
-        const id = (page - 1) * perPage + index + 1
-        return { id, login: matchingLogins.get(id) ?? `reviewer-${id}` }
-      }),
-    )
-  })
+function collaboratorPage(
+  nodes: ({
+    id: string
+    login: string
+    name?: string
+  } | null)[],
+  endCursor: string | null = null,
+) {
+  return {
+    node: {
+      id: repositoryNodeId,
+      collaborators: {
+        nodes,
+        pageInfo: { endCursor, hasNextPage: endCursor !== null },
+      },
+    },
+  }
+}
 
+function searchDirectoryWith(
+  responseFor: (options?: RequestInit) => Response,
+  profileFor?: (login: string) => Response,
+) {
+  return directoryWith((path, options) => {
+    if (path.startsWith("/users/") && profileFor) {
+      expect(options?.method).toBe("GET")
+      expect(new Headers(options?.headers).get("authorization")).toBe("Bearer synthetic")
+      return profileFor(path.slice("/users/".length))
+    }
+    expect(path).toBe("/graphql")
+    expect(options?.method).toBe("POST")
+    expect(new Headers(options?.headers).get("authorization")).toBe("Bearer synthetic")
+    return responseFor(options)
+  }, repositoryNodeId)
+}
+
+function graphqlRequestBody(options?: RequestInit) {
+  if (typeof options?.body !== "string") throw new Error("Expected a JSON request body.")
+  const body: unknown = JSON.parse(options.body)
+  if (!body || typeof body !== "object" || !("query" in body) || typeof body.query !== "string") {
+    throw new Error("Expected a GraphQL query.")
+  }
+  return body
+}
+
+it("pages through scoped GitHub search results for unique logins and stops at twenty matches", async () => {
+  const first = {
+    id: "U_opaque_account_node",
+    numericId: Number.MAX_SAFE_INTEGER,
+    login: "Mona-reviewer",
+    avatarUrl: "https://avatars.example.com/mona",
+  }
+  const next = Array.from({ length: 22 }, (_, index) => ({
+    id: `U_test_cursor_${index}`,
+    numericId: index + 1,
+    login: `mona-${index + 1}`,
+    avatarUrl: null,
+  }))
+  const cursor = "next-collaborators"
+  const pages = [
+    {
+      after: null,
+      data: collaboratorPage(
+        [
+          first,
+          { id: "U_display_name_match", login: "only-name-matches", name: "Mona" },
+          { id: "U_stale_account", login: "mona-reassigned" },
+          null,
+        ],
+        cursor,
+      ),
+    },
+    {
+      after: cursor,
+      data: collaboratorPage([first, ...next], "unused-cursor"),
+    },
+  ]
+  const { directory } = searchDirectoryWith(
+    (options) => {
+      const page = pages.shift()
+      if (!page) throw new Error("GitHub was queried after the search had enough matches.")
+      const body = graphqlRequestBody(options)
+      expect(body.query).toMatch(/collaborators\s*\([^)]*\bquery:\s*\$query/)
+      expect(body.query).not.toContain("mona")
+      expect(body.query).toMatch(/nodes\s*\{\s*id\s+login\s*\}/)
+      expect(body.query).not.toMatch(/databaseId/i)
+      expect(body).toMatchObject({
+        variables: { repositoryId: repositoryNodeId, query: "mona", after: page.after },
+      })
+      return Response.json({ data: page.data })
+    },
+    (login) => {
+      if (login === "mona-reassigned")
+        return Response.json({ id: 200, node_id: "U_another-user", login })
+      const profile = [first, ...next].find((candidate) => candidate.login === login)
+      if (!profile) throw new Error(`Unexpected account lookup: ${login}`)
+      return Response.json({
+        id: profile.numericId,
+        node_id: profile.id,
+        login,
+        avatar_url: profile.avatarUrl,
+      })
+    },
+  )
   const matches = await directory.search(42n, "mona")
-  expect(matches.map(({ login }) => login).sort()).toEqual(["mona", "mona-reviewer"])
-  expect(pages).toEqual(Array.from({ length: 20 }, (_, index) => index + 1))
+  expect(matches).toEqual(
+    [first, ...next.slice(0, 19)].map(({ numericId, login, avatarUrl }) => ({
+      githubId: numericId,
+      login,
+      avatarUrl,
+    })),
+  )
+  expect(pages).toHaveLength(0)
+})
+
+it("returns the matches already found at the page limit", async () => {
+  let page = 0
+  const { directory } = searchDirectoryWith(
+    (options) => {
+      expect(graphqlRequestBody(options)).toMatchObject({
+        variables: {
+          repositoryId: repositoryNodeId,
+          query: null,
+          after: page ? `cursor-${page}` : null,
+        },
+      })
+      page += 1
+      const nodes =
+        page === 1 || page === 20 ? [{ id: `U_${page}`, login: `reviewer-${page}` }] : []
+      return Response.json({ data: collaboratorPage(nodes, `cursor-${page}`) })
+    },
+    (login) => {
+      const id = Number(login.split("-").at(-1))
+      return Response.json({ id, node_id: `U_${id}`, login })
+    },
+  )
+
+  const matches = await directory.search(42n, "")
+  expect(matches.map(({ login }) => login)).toEqual(["reviewer-1", "reviewer-20"])
+  expect(page).toBe(20)
+})
+
+it.each([
+  {
+    failure: "partial GraphQL errors",
+    body: {
+      data: collaboratorPage([{ id: "U_review_user", login: "reviewer" }]),
+      errors: [{ message: "Collaborators are unavailable." }],
+    },
+  },
+  { failure: "an unavailable repository", body: { data: { node: null } } },
+  {
+    failure: "an unrelated repository",
+    body: { data: { node: { ...collaboratorPage([]).node, id: "R_unrelated" } } },
+  },
+])("rejects HTTP 200 with $failure", async ({ body }) => {
+  const { directory } = searchDirectoryWith(() => Response.json(body))
+  await expect(directory.search(42n, "reviewer")).rejects.toBeInstanceOf(GitHubProviderRequestError)
 })
 
 it("uses the immutable repository ID when checking a collaborator after a rename", async () => {
@@ -91,6 +231,69 @@ it("uses the immutable repository ID when checking a collaborator after a rename
   request.mockClear()
   await expect(directory.find(42n, "reviewer", 501)).resolves.toBeNull()
   expect(request).toHaveBeenCalledTimes(1)
+})
+
+it("cancels a token request when its last caller aborts", async () => {
+  const { directory, request } = searchDirectoryWith(() =>
+    Response.json({ data: collaboratorPage([]) }),
+  )
+  const started = deferred<AbortSignal>()
+  request.mockImplementationOnce(async (_input, options) => {
+    const signal = options?.signal
+    if (!signal) throw new Error("Missing provider signal")
+    started.resolve(signal)
+    await new Promise<void>((resolve) =>
+      signal.addEventListener("abort", () => resolve(), { once: true }),
+    )
+    signal.throwIfAborted()
+    throw new Error("Expected cancellation")
+  })
+
+  const controller = new AbortController()
+  const search = directory.search(42n, "mona", controller.signal)
+  const rejected = expect(search).rejects.toThrow()
+  const signal = await started.promise
+  controller.abort()
+  await rejected
+  expect(signal.aborted).toBe(true)
+  expect(request).toHaveBeenCalledTimes(1)
+  await expect(directory.search(42n, "mona")).resolves.toEqual([])
+})
+
+it("keeps a shared token request running for another caller", async () => {
+  const { directory, request } = searchDirectoryWith(() =>
+    Response.json({ data: collaboratorPage([]) }),
+  )
+  const started = deferred<AbortSignal>()
+  const token = deferred<Response>()
+  request.mockImplementationOnce((_input, options) => {
+    const signal = options?.signal
+    if (!signal) return Promise.reject(new Error("Missing provider signal"))
+    started.resolve(signal)
+    return token.promise
+  })
+
+  const controller = new AbortController()
+  const cancelled = directory.search(42n, "mona", controller.signal)
+  const rejected = expect(cancelled).rejects.toThrow()
+  const signal = await started.promise
+  const active = directory.search(42n, "mona")
+  controller.abort()
+  await rejected
+  expect(signal.aborted).toBe(false)
+  token.resolve(
+    Response.json({
+      token: "synthetic",
+      expires_at: new Date(Date.now() + 600_000).toISOString(),
+    }),
+  )
+  await expect(active).resolves.toEqual([])
+  expect(
+    request.mock.calls.filter(
+      ([input]) =>
+        new URL(input instanceof Request ? input.url : input).pathname === installationTokenPath,
+    ),
+  ).toHaveLength(1)
 })
 
 describe("createReviewDirectory()", () => {
@@ -178,7 +381,9 @@ describe("createReviewDirectory()", () => {
           expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
         }),
       )
-      .mockResolvedValueOnce(Response.json({ id: 42, full_name: "sandbox/private" }))
+      .mockResolvedValueOnce(
+        Response.json({ id: 42, full_name: "sandbox/private", node_id: repositoryNodeId }),
+      )
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
     const directory = createReviewDirectory(
       { appId: "16", installationId: "17", privateKey },
