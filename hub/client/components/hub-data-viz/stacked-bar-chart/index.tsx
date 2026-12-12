@@ -11,8 +11,7 @@ import type { HubCartesianChartProps } from "../cartesian"
 import { HubCartesianAxes } from "../cartesian-axes"
 import { HubChartFrame } from "../chart-frame"
 import { HubChartTooltip } from "../chart-tooltip"
-import { hubPatternId, useHubChartId } from "../geometry"
-import { HubPatternDefs } from "../marks"
+import { useHubChartId } from "../geometry"
 import { hubSeriesStyle } from "../palette"
 import { useHubChartMarks } from "../use-chart-marks"
 import { useHubChartWidth } from "../use-chart-width"
@@ -85,9 +84,6 @@ export function HubStackedBarChart({
           aria-roledescription="stacked bar chart"
           aria-labelledby={`${id}-title`}
         >
-          <defs>
-            <HubPatternDefs prefix={id} styles={styles} />
-          </defs>
           <HubCartesianAxes
             layout={layout}
             categories={categories}
@@ -126,7 +122,6 @@ export function HubStackedBarChart({
                       y={top}
                       width={barWidth}
                       height={Math.max(0, layout.y(segment.start) - top)}
-                      fill={`url(#${hubPatternId(id, row)})`}
                     />
                   </g>
                 )

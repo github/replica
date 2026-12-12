@@ -78,3 +78,29 @@ export const launchChecklist = [
   { label: "Accessibility issues fixed", value: 31, max: 34, target: 34 },
   { label: "Copy approved", value: 9, max: 12, target: 10 },
 ] as const
+
+export const buildMinutesStacked = {
+  categories: weeks,
+  series: [
+    { name: "Preview", values: [212, 228, 240, 236, 251, 262, 270, 284] },
+    { name: "Production", values: [96, 102, 99, 110, 108, 115, 112, 120] },
+    { name: "Storybook", values: [41, 44, 40, 47, 45, 49, 52, 50] },
+  ],
+} as const
+
+export const queueMinutes = {
+  categories: weeks,
+  series: [{ name: "Median queue time", values: [3.2, 2.9, 4.1, 2.6, 2.2, 1.9, 2.4, 1.7] }],
+} as const
+
+export const reviewsByPrototypeLong = {
+  categories: [
+    "Checkout flow, guest path",
+    "Onboarding tour",
+    "Settings redesign",
+    "Search filters with saved views",
+    "Billing page",
+    "Notification preferences",
+  ],
+  series: [{ name: "Comments", values: [42, 28, 35, 17, 22, 9] }],
+} as const

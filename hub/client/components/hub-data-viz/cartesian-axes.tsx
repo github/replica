@@ -1,4 +1,4 @@
-import type { HubCartesianLayout } from "./cartesian"
+import type { HubCartesianLayout, HubHorizontalLayout } from "./cartesian"
 
 export function HubCartesianAxes({
   layout,
@@ -56,6 +56,69 @@ export function HubCartesianAxes({
           {yAxisLabel}
         </text>
       ) : null}
+      {xAxisLabel ? (
+        <text
+          className="hub-chart__axis-label"
+          x={left + plotWidth / 2}
+          y={layout.height - 4}
+          textAnchor="middle"
+        >
+          {xAxisLabel}
+        </text>
+      ) : null}
+    </g>
+  )
+}
+
+function truncate(label: string, length: number) {
+  return label.length > length ? `${label.slice(0, length - 1)}…` : label
+}
+
+/** Axes for horizontal bars. Category names that do not fit are shortened; marks keep the full name. */
+export function HubHorizontalAxes({
+  layout,
+  categories,
+  format,
+  xAxisLabel,
+}: {
+  layout: HubHorizontalLayout
+  categories: readonly string[]
+  format: (value: number) => string
+  xAxisLabel?: string
+}) {
+  const { left, top, plotWidth, plotHeight, bandHeight, ticks, tickStep, x } = layout
+  const bottom = top + plotHeight
+
+  return (
+    <g aria-hidden="true">
+      {ticks.map((tick, index) => (
+        <g key={tick}>
+          <line
+            className={tick === 0 ? "hub-chart__baseline" : "hub-chart__gridline"}
+            x1={x(tick)}
+            x2={x(tick)}
+            y1={top}
+            y2={bottom}
+          />
+          {index % tickStep === 0 ? (
+            <text className="hub-chart__tick" x={x(tick)} y={bottom + 18} textAnchor="middle">
+              {format(tick)}
+            </text>
+          ) : null}
+        </g>
+      ))}
+      {categories.map((category, index) => (
+        <text
+          key={category}
+          className="hub-chart__tick"
+          x={left - 8}
+          y={top + bandHeight * (index + 0.5)}
+          dy="0.32em"
+          textAnchor="end"
+        >
+          {truncate(category, layout.maxLabelLength)}
+        </text>
+      ))}
       {xAxisLabel ? (
         <text
           className="hub-chart__axis-label"

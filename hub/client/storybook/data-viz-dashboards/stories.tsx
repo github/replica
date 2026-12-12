@@ -1,19 +1,26 @@
+import { Button } from "@primer/react"
 import { Heading, Stack, Text } from "@primer/react-brand"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import type { ReactNode } from "react"
 
+import { HubDataTable } from "@/components/hub-data-table"
+import { PrimerScope } from "@/components/primer-scope"
 import {
+  HubAreaChart,
   HubBarChart,
   HubDashboardGrid,
   HubDashboardGridItem,
   HubDonutChart,
+  HubGauge,
   HubKpiTile,
   HubLineChart,
   HubProgressMeter,
   HubStackedBarChart,
 } from "@/components/hub-data-viz"
+import { errorColumns, flowColumns, flowErrors, flowRuns } from "@/storybook/fixtures/data-table"
 import {
   activeReviewers,
+  buildMinutesStacked,
   buildOutcomes,
   buildTriggers,
   launchChecklist,
@@ -311,6 +318,138 @@ export const LaunchReadiness: Story = {
         </HubDashboardGridItem>
       </HubDashboardGrid>
     </DashboardPage>
+  ),
+}
+
+/** Charts and data tables together: the tables use Primer React, so the page sits in PrimerScope. */
+export const FlowOperations: Story = {
+  render: ({ loading }) => (
+    <PrimerScope>
+      <DashboardPage
+        title="Flow operations"
+        description="github/prototype · Flows, outcomes, and errors over the last 8 weeks"
+      >
+        <HubDashboardGrid>
+          <HubDashboardGridItem span={3}>
+            <HubKpiTile
+              headingLevel={2}
+              label="Runs this week"
+              value={501}
+              loading={loading}
+              change={{ value: 38, comparison: "vs last week" }}
+              trend={{ values: weeklyBuilds, label: "Runs per week, last 8 weeks" }}
+            />
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={3}>
+            <HubKpiTile
+              headingLevel={2}
+              label="Failed runs"
+              value={26}
+              loading={loading}
+              change={{ value: -9, comparison: "vs last week", goodDirection: "down" }}
+            />
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={3}>
+            <HubKpiTile
+              headingLevel={2}
+              label="Open errors"
+              value={flowErrors.length}
+              loading={loading}
+              change={{ value: 1, comparison: "vs last week", goodDirection: "down" }}
+            />
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={3}>
+            <HubGauge
+              headingLevel={2}
+              label="Success rate"
+              description="Last 7 days"
+              value={0.92}
+              max={1}
+              target={0.95}
+              valueFormat={{ style: "percent" }}
+              hue="green"
+              loading={loading}
+            />
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={4}>
+            <HubDonutChart
+              title="Runs by trigger"
+              summary="Pushes start more than half of all runs."
+              headingLevel={2}
+              categoryLabel="Trigger"
+              centerLabel="Runs"
+              loading={loading}
+              segments={buildTriggers}
+            />
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={8}>
+            <HubStackedBarChart
+              title="Run outcomes per week"
+              summary="Failed runs fell from 9 to 3 a week while total runs grew."
+              headingLevel={2}
+              categoryLabel="Week"
+              yAxisLabel="Runs"
+              loading={loading}
+              {...buildOutcomes}
+            />
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={12}>
+            <HubAreaChart
+              title="Build minutes by environment"
+              summary="Preview builds use most minutes, and their share keeps growing."
+              headingLevel={2}
+              categoryLabel="Week"
+              yAxisLabel="Minutes"
+              stacked
+              loading={loading}
+              {...buildMinutesStacked}
+            />
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={12}>
+            <div className="hub-data-viz hub-chart">
+              <HubDataTable
+                title="Flows"
+                description="Every flow that ran this week. Select flows to run or cancel them together."
+                headingLevel={2}
+                columns={flowColumns}
+                rows={flowRuns}
+                getRowId={(row) => row.id}
+                searchable
+                selectable
+                pageSize={5}
+                loading={loading}
+                defaultSort={{ columnId: "runs", direction: "descending" }}
+                actions={<Button>Export</Button>}
+                batchActions={({ clearSelection }) => (
+                  <Button onClick={clearSelection}>Run again</Button>
+                )}
+                renderExpandedRow={(row) =>
+                  `${row.steps.length} ${row.steps.length === 1 ? "step" : "steps"}: ${row.steps
+                    .map((step) => `${step.name} (${step.status.toLowerCase()})`)
+                    .join(", ")}`
+                }
+              />
+            </div>
+          </HubDashboardGridItem>
+          <HubDashboardGridItem span={12}>
+            <div className="hub-data-viz hub-chart">
+              <HubDataTable
+                title="Errors"
+                description="Errors grouped by code, most severe first."
+                headingLevel={2}
+                columns={errorColumns}
+                rows={flowErrors}
+                getRowId={(row) => row.id}
+                size="compact"
+                zebra
+                loading={loading}
+                defaultSort={{ columnId: "severity", direction: "ascending" }}
+              />
+            </div>
+          </HubDashboardGridItem>
+        </HubDashboardGrid>
+      </DashboardPage>
+    </PrimerScope>
   ),
 }
 

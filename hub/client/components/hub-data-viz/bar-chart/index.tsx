@@ -6,16 +6,24 @@ import {
   hubCartesianLayout,
   hubCartesianLegend,
   hubCartesianTable,
+  hubHorizontalLayout,
 } from "../cartesian"
 import type { HubCartesianChartProps } from "../cartesian"
-import { HubCartesianAxes } from "../cartesian-axes"
+import { HubCartesianAxes, HubHorizontalAxes } from "../cartesian-axes"
 import { HubChartFrame } from "../chart-frame"
 import { HubChartTooltip } from "../chart-tooltip"
-import { hubPatternId, useHubChartId } from "../geometry"
-import { HubPatternDefs } from "../marks"
+import { useHubChartId } from "../geometry"
 import { hubSeriesStyle } from "../palette"
 import { useHubChartMarks } from "../use-chart-marks"
 import { useHubChartWidth } from "../use-chart-width"
+
+type Props = HubCartesianChartProps & {
+  /**
+   * Horizontal bars suit long category names or many categories. In a horizontal chart, Up and
+   * Down move between categories and Left and Right move between series.
+   */
+  orientation?: "vertical" | "horizontal"
+}
 
 /** Compares values across categories. Several series render as grouped bars. */
 export function HubBarChart({
@@ -27,15 +35,94 @@ export function HubBarChart({
   xAxisLabel,
   categoryLabel = "Category",
   height = 240,
+  orientation = "vertical",
   ...frameProps
-}: HubCartesianChartProps) {
+}: Props) {
   const id = useHubChartId()
   const [canvasRef, width] = useHubChartWidth()
   const format = hubCartesianFormatter(valueFormat, locale)
   const styles = series.map((item, index) => hubSeriesStyle(index, item.hue))
-  const grid = series.map((item) => categories.map((_, index) => item.values[index] != null))
+  const horizontal = orientation === "horizontal"
+  // Horizontal charts read top to bottom by category, so their rows are categories.
+  const grid = horizontal
+    ? categories.map((_, index) => series.map((item) => item.values[index] != null))
+    : series.map((item) => categories.map((_, index) => item.values[index] != null))
   const { markProps, tooltip } = useHubChartMarks(grid)
   const maxValue = Math.max(0, ...series.flatMap((item) => item.values.map((value) => value ?? 0)))
+  const roleDescription = series.length > 1 ? "grouped bar chart" : "bar chart"
+  const frame = {
+    ...frameProps,
+    id,
+    empty: hubCartesianEmpty(categories, series),
+    skeleton: "bars" as const,
+    legend: series.length > 1 ? hubCartesianLegend(series, "area") : undefined,
+    table: hubCartesianTable(categoryLabel, categories, series, format),
+  }
+
+  if (horizontal) {
+    const hLayout = hubHorizontalLayout({ width, categories, maxValue, format, xAxisLabel })
+    const barHeight = Math.min(24, (hLayout.bandHeight * 0.72) / Math.max(1, series.length))
+    const start = hLayout.x(0)
+
+    return (
+      <HubChartFrame {...frame}>
+        <div ref={canvasRef} className="hub-chart__canvas">
+          <svg
+            className="hub-chart__svg"
+            width={width}
+            height={hLayout.height}
+            role="group"
+            aria-roledescription={roleDescription}
+            aria-labelledby={`${id}-title`}
+          >
+            <HubHorizontalAxes
+              layout={hLayout}
+              categories={categories}
+              format={format}
+              xAxisLabel={xAxisLabel}
+            />
+            {categories.map((category, row) =>
+              series.map((item, col) => {
+                const value = item.values[row]
+                if (value == null) return null
+                const style = styles[col] ?? hubSeriesStyle(col)
+                const end = Math.max(hLayout.x(value), start + 1)
+                const middle = hLayout.top + hLayout.bandHeight * (row + 0.5)
+                const y = middle - (barHeight * series.length) / 2 + barHeight * col
+                const formatted = format(value)
+
+                return (
+                  <g
+                    key={`${row}:${col}`}
+                    {...markProps(row, col, {
+                      label: `${frameProps.title}, ${category}, ${item.name}: ${formatted}`,
+                      x: end,
+                      y,
+                      tooltip: {
+                        heading: category,
+                        rows: [{ label: item.name, value: formatted, style }],
+                      },
+                    })}
+                    style={{ "--hub-series-color": style.color } as CSSProperties}
+                  >
+                    <rect
+                      className="hub-chart__bar"
+                      x={start}
+                      y={y + 1}
+                      width={end - start}
+                      height={Math.max(1, barHeight - 2)}
+                    />
+                  </g>
+                )
+              }),
+            )}
+          </svg>
+          <HubChartTooltip tooltip={tooltip} width={width} />
+        </div>
+      </HubChartFrame>
+    )
+  }
+
   const layout = hubCartesianLayout({
     width,
     height,
@@ -54,26 +141,16 @@ export function HubBarChart({
   }
 
   return (
-    <HubChartFrame
-      {...frameProps}
-      id={id}
-      empty={hubCartesianEmpty(categories, series)}
-      skeleton="bars"
-      legend={series.length > 1 ? hubCartesianLegend(series, "area") : undefined}
-      table={hubCartesianTable(categoryLabel, categories, series, format)}
-    >
+    <HubChartFrame {...frame}>
       <div ref={canvasRef} className="hub-chart__canvas">
         <svg
           className="hub-chart__svg"
           width={width}
           height={height}
           role="group"
-          aria-roledescription="bar chart"
+          aria-roledescription={roleDescription}
           aria-labelledby={`${id}-title`}
         >
-          <defs>
-            <HubPatternDefs prefix={id} styles={styles} />
-          </defs>
           <HubCartesianAxes
             layout={layout}
             categories={categories}
@@ -112,7 +189,6 @@ export function HubBarChart({
                     y={top}
                     width={Math.max(1, barWidth - 2)}
                     height={baseline - top}
-                    fill={`url(#${hubPatternId(id, row)})`}
                   />
                 </g>
               )

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { reviewsByPrototype, sharesByPrototype } from "@/storybook/fixtures/data-viz"
+import { reviewsByPrototypeLong, sharesByPrototype } from "@/storybook/fixtures/data-viz"
 
 import { HubBarChart } from "."
 
@@ -28,12 +28,15 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
-export const MultipleSeries: Story = {
+/** Horizontal bars keep long category names readable. Grouped bars live in Grouped bar chart. */
+export const Horizontal: Story = {
   args: {
-    title: "Review activity by prototype",
-    summary: "Checkout flow has the most comments; Settings redesign has the most approvals.",
-    yAxisLabel: "Count",
-    ...reviewsByPrototype,
+    title: "Comments by prototype",
+    summary: "The guest checkout path drew the most comments.",
+    orientation: "horizontal",
+    xAxisLabel: "Comments",
+    yAxisLabel: undefined,
+    ...reviewsByPrototypeLong,
   },
 }
 

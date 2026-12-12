@@ -5,8 +5,7 @@ import type { HubChartCommonProps } from "../chart-frame"
 import { HubChartTooltip } from "../chart-tooltip"
 import { formatHubValue } from "../format"
 import type { HubValueFormat } from "../format"
-import { hubPatternId, useHubChartId } from "../geometry"
-import { HubPatternDefs } from "../marks"
+import { useHubChartId } from "../geometry"
 import { hubSeriesStyle } from "../palette"
 import type { HubDataVizHue } from "../palette"
 import { useHubChartMarks } from "../use-chart-marks"
@@ -117,9 +116,6 @@ export function HubDonutChart({
           aria-roledescription="donut chart"
           aria-labelledby={`${id}-title`}
         >
-          <defs>
-            <HubPatternDefs prefix={id} styles={styles} />
-          </defs>
           {segments.map((segment, index) => {
             const angle = angles[index]
             if (segment.value <= 0 || !angle) return null
@@ -145,7 +141,6 @@ export function HubDonutChart({
                 <path
                   className="hub-chart__arc"
                   d={arcPath(cx, cy, outer, inner, angle.start, angle.end)}
-                  fill={`url(#${hubPatternId(id, index)})`}
                 />
               </g>
             )
