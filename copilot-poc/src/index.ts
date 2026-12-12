@@ -3636,8 +3636,63 @@ function figmaFrameFor(t: { outline?: FigmaBox[]; ratio?: number }) {
   if (!t.outline?.length || !t.ratio) return null
   return {
     ratio: t.ratio,
-    regions: t.outline.map((b, i) => ({ id: `r${i}`, ...b, texts: b.texts ?? [] })),
+    regions: figmaRegions(t.outline).map((b, i) => ({ id: `r${i}`, ...b, texts: b.texts ?? [] })),
   }
+}
+// Figma frames often stack layers: a card shape with the chart drawn over it, row cards over a table.
+// A replica needs one region per part, so layers lying inside another are joined:
+// a plain container holding one specific part takes that part's kind; one holding several gives way to them;
+// a specific part (a table, a chart) absorbs whatever is drawn over it.
+const SPECIFIC_KINDS = new Set([
+  "head",
+  "nav",
+  "tree",
+  "metrics",
+  "chart",
+  "donut",
+  "stackbar",
+  "area",
+  "table",
+  "list",
+  "form",
+  "toolbar",
+  "segmented",
+  "steps",
+  "tabs",
+  "timeline",
+])
+function figmaRegions(outline: FigmaBox[]): FigmaBox[] {
+  const area = (b: FigmaBox) => b.w * b.h
+  const inside = (b: FigmaBox, a: FigmaBox) => {
+    const w = Math.min(b.x + b.w, a.x + a.w) - Math.max(b.x, a.x)
+    const h = Math.min(b.y + b.h, a.y + a.h) - Math.max(b.y, a.y)
+    return w > 0 && h > 0 && (w * h) / Math.max(area(b), 0.01) >= 0.6
+  }
+  let boxes = [...outline]
+    .sort((a, b) => area(b) - area(a))
+    .map((b) => ({ ...b, texts: [...(b.texts ?? [])] }))
+  for (let changed = true; changed;) {
+    changed = false
+    for (const a of boxes) {
+      const kids = boxes.filter((b) => b !== a && area(b) < area(a) && inside(b, a))
+      if (!kids.length) continue
+      const specificKids = kids.filter((k) => SPECIFIC_KINDS.has(k.kind))
+      if (!SPECIFIC_KINDS.has(a.kind) && specificKids.length > 1) {
+        boxes = boxes.filter((b) => b !== a) // a plain container of several parts: keep the parts
+      } else {
+        if (!SPECIFIC_KINDS.has(a.kind) && specificKids.length === 1) {
+          a.kind = specificKids[0].kind
+          a.name = specificKids[0].name || a.name
+        }
+        for (const k of kids)
+          for (const t of k.texts) if (a.texts.length < 16 && !a.texts.includes(t)) a.texts.push(t)
+        boxes = boxes.filter((b) => !kids.includes(b))
+      }
+      changed = true
+      break
+    }
+  }
+  return boxes
 }
 function figmaKind(name: string, type: string, x: number, y: number, w: number, h: number): string {
   const n = name.toLowerCase()
