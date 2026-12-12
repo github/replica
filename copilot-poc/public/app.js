@@ -1211,6 +1211,7 @@ async function boot() {
       $("signin-notice").hidden = false
     }
     $("signedout").hidden = false
+    window.ditherBand?.($("signfield"), "signin")
     return
   }
   window.__me = me

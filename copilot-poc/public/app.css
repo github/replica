@@ -36,8 +36,26 @@ button, textarea, input, select { font: inherit; color: inherit }
 .hero { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 14px; background: var(--hero); color: var(--hero-fg) }
 .hero svg { width: 34px; height: 34px }
 .demo { font-size: 11px; font-weight: 600; color: var(--attention); background: var(--attention-bg); border-radius: 999px; padding: 0 7px; justify-self: start }
-.signin { max-width: 520px; margin: 14vh auto 0; padding: 0 16px; text-align: center }
-.signin h1 { font-size: 26px; margin: 14px 0 4px }
+/* Sign-in: the Replica lockup and sign-in on the left, the AsciiGradient field filling the right */
+.signin { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); background: var(--bgColor-default) }
+.signin[hidden] { display: none }
+.signpane { align-self: center; justify-self: center; width: min(460px, 100%); padding: 48px 32px; display: grid; gap: 16px; justify-items: start }
+.lockup { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 24px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; color: var(--fg) }
+.lockup svg { width: 32px; height: 32px; fill: currentColor }
+.signpane h1 { margin: 0; font-size: 40px; line-height: 1.15; font-weight: 500; letter-spacing: -.02em; text-wrap: balance }
+.signpane .muted { margin: 0; font-size: 16px; line-height: 1.55; max-width: 42ch }
+.signpane .row { margin-top: 8px; gap: 8px; flex-wrap: wrap }
+.btn.large { height: 40px; padding: 0 16px; font-size: 15px; gap: 8px }
+.btn.large .ic { width: 18px; height: 18px }
+.signfoot { display: flex; align-items: center; gap: 6px; margin: 24px 0 0; font-size: 12px; color: var(--muted) }
+.signfoot .ic { width: 14px; height: 14px; flex: none }
+.signfield { position: relative; overflow: hidden; border-left: 1px solid var(--border) }
+.signfield .dithercanvas { position: absolute; inset: 0; width: 100%; height: 100% }
+@media (max-width: 800px) {
+  .signin { grid-template-columns: 1fr; grid-template-rows: 1fr 140px }
+  .signfield { border-left: 0; border-top: 1px solid var(--border) }
+  .signpane h1 { font-size: 32px }
+}
 .notice { color: var(--danger) }
 
 /* shell: Replica's sidebar · page. Expanded shows labels; collapsed (and phones) is a 64px icon rail. */

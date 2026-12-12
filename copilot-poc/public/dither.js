@@ -13,7 +13,9 @@
   ].map(([p, h]) => [hex(p), hex(h)])
   function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255] }
   // 85% of the way to white: light enough that the field reads against it, still clearly that palette.
-  const tint = ([r, g, b]) => [r, g, b].map((c) => Math.round(c + (255 - c) * 0.85))
+  // The tint leans toward the page: near-white in light mode, near the dark canvas (#0d1117) in dark mode.
+  const darkScheme = () => document.documentElement.dataset.colorMode === "dark" || (document.documentElement.dataset.colorMode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)
+  const tint = ([r, g, b]) => { const to = darkScheme() ? [13, 17, 23] : [255, 255, 255], k = darkScheme() ? 0.8 : 0.85; return [r, g, b].map((c, i) => Math.round(c + (to[i] - c) * k)) }
   const smooth = (t) => t * t * (3 - 2 * t)
   const clamp = (t) => Math.max(0, Math.min(1, t))
 
@@ -43,6 +45,7 @@
   const PRESETS = {
     edge: { start: 0.3, background: null },          // the strip down the right of each page
     poster: { start: 0, background: "tint" },        // the video card, on a light tint of the palette showing
+    signin: { start: 0.05, background: "tint" },     // the sign-in page: the whole right half, on a light tint
   }
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const hover = matchMedia("(hover: hover) and (pointer: fine)")
