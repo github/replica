@@ -954,3 +954,13 @@ dialog.sheet, .fwdsheet { height: fit-content; max-height: calc(100dvh - 32px); 
 #v-prototypes .viewhead { flex-wrap: wrap; gap: 12px }
 .protogroups { padding: 0 24px 32px; max-width: 1100px }
 @media (max-width: 640px) { .protogroups { padding: 0 12px 24px } }
+/* Import a document: the spec list is a framed window that scrolls, with edge shadows showing there's more. */
+.importlist { max-height: 228px; overflow-y: auto; overscroll-behavior: contain; align-content: start; grid-auto-rows: min-content;
+  padding: 6px; border: 1px solid var(--border); border-radius: 10px; scrollbar-gutter: stable; scrollbar-width: thin;
+  background:
+    linear-gradient(var(--bg), var(--bg)) top / 100% 14px no-repeat local,
+    linear-gradient(var(--bg), var(--bg)) bottom / 100% 14px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(0,0,0,.14), transparent) top / 100% 8px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.14), transparent) bottom / 100% 8px no-repeat scroll,
+    color-mix(in srgb, var(--bg) 60%, transparent) }
+.importlist:focus-visible { outline: 2px solid var(--accent, #0969da); outline-offset: 2px }

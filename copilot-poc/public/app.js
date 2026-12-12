@@ -1976,7 +1976,7 @@ async function prototypeFromDoc() {
 }
 // Import a document on the Create page: one of your Specifications, or a file from your computer.
 async function openImport() {
-  const list = el("ul", { className: "importlist" }, el("li", { className: "faint small", textContent: "Loading your specs…" }))
+  const list = el("ul", { className: "importlist", tabIndex: 0, "aria-label": "Your specs" }, el("li", { className: "faint small", textContent: "Loading your specs…" }))
   const err = el("p", { className: "kerr", role: "alert", hidden: true })
   const dialog = el("dialog", { className: "sheet fwdsheet importsheet", "aria-labelledby": "importtitle" },
     el("h2", { id: "importtitle", textContent: "Import a document" }),
