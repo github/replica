@@ -94,6 +94,17 @@ function updateLensLabel() {
   $("lens-label").textContent = chosen.length ? chosen.join(", ") : "none"
 }
 function scrollDown() { $("thread").scrollTop = $("thread").scrollHeight }
+// While Copilot works, keep its newest step in view just above Build it and the message box. If you've scrolled up to
+// read (more than ~200px from the end), the thread stays where you are.
+function followThread() {
+  const thread = $("thread")
+  let pinned = true
+  thread.addEventListener("scroll", () => { pinned = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 200 }, { passive: true })
+  const follow = () => { if (pinned) requestAnimationFrame(scrollDown) }
+  new MutationObserver(follow).observe(thread, { childList: true, subtree: true, characterData: true })
+  // Build it / Create PR appearing shrinks the thread; keep the end in view when it does.
+  new ResizeObserver(follow).observe(thread)
+}
 
 // The team memories Copilot read, shown inside the "Read team memories" row. Demo data.
 // Team memories as a list (default) or as a graph of how they connect. The choice is remembered on this device.
@@ -220,7 +231,7 @@ function suggestionPicker(plan, active) {
 }
 
 function renderTurn(message, active = false) {
-  if (message.role === "user") return el("div", { className: "turn me" }, el("div", { className: "bubble", textContent: message.text }))
+  if (message.role === "user") return el("div", { className: "turn me" }, el("div", { className: "bubble", textContent: message.text }), message.via ? el("small", { className: "via", textContent: `via ${message.via} (MCP)` }) : null)
   if (message.plan) {
     return el("div", { className: "turn" },
       parts.group(memoryTool(false), briefTool(message.lenses, false, message.ms ?? 0)),
@@ -278,6 +289,9 @@ function setMode(session, animate = true) {
   if (animate) motion.flip(moving, before, [false, true])
 }
 function renderSession() {
+  const link = $("doclink")
+  link.hidden = !current?.docId
+  if (current?.docId) { link.href = `#/docs/${current.docId}`; link.textContent = "PRD" ; link.title = "Open the PRD this prototype was made from" }
   const thread = $("thread")
   thread.replaceChildren()
   const session = Boolean(current?.messages.length)
@@ -344,6 +358,7 @@ async function openSession(id) {
   const response = await fetch(`api/sessions/${encodeURIComponent(id)}`)
   if (!response.ok) { location.hash = "#/create"; return }
   current = await response.json()
+  if (current.screen && !builtSessions().includes(current.id)) markBuilt(current.id)
   renderSession()
 }
 function newSession(template = "welcome") {
@@ -363,6 +378,8 @@ async function post(path, body) {
 function setBusy(value) {
   busy = value
   $("send").disabled = value
+  // Whenever Copilot is working, its conversation is on screen: show it, and leave full-screen preview.
+  if (value) { setChatHidden(false); if (document.fullscreenElement) setCanvasFull(false) }
 }
 
 async function send(event) {
@@ -388,7 +405,7 @@ async function send(event) {
     if (first || replan) {
       // Copilot's steps run in front of you: read memories, then check the brief through the lenses.
       const lenses = lensesNow()
-      const request = post("api/message", { sessionId: current.id, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses, replan })
+      const request = post("api/message", { sessionId: current.id, message: text, layout: window.replicaLayoutLine(templateBy(current.template)), lenses, replan, ...(current.docId ? { docId: current.docId } : {}) })
       await new Promise((r) => setTimeout(r, 350))
       await thinking.stop()
       const team = await customization()
@@ -682,17 +699,18 @@ function refreshBuild() {
   const built = Boolean(current?.id) && builtSessions().includes(current.id)
   const button = $("build")
   const label = $("buildlabel")
-  const becameBuilt = built && label.textContent !== "Create PR"
-  label.textContent = built ? "Create PR" : "Build it"
+  const becameBuilt = built && !/PR/.test(label.textContent)
+  const pr = current?.pr
+  label.textContent = built ? (pr ? `View PR #${pr.number}` : "Create PR") : "Build it"
   // Build it / Create PR live just above the message box, and only when there's something to do: once the scope is
   // clear (Build it) and after a build (Create PR, which needs a connected repository this proof of concept lacks).
   const plan = latestPlan()
   $("nextstep").hidden = !plan || (!built && !plan.scopeClear)
   $("nextline").textContent = built
-    ? `Copilot's changes are on ${branchName()}. Review them in Changes, then open a pull request.`
+    ? (pr ? `Pull request #${pr.number} is open in ${pr.repo}. Review and merge it on GitHub.` : `Copilot's changes are on ${branchName()}. Review them in Changes, then open a pull request in ${currentRepo}.`)
     : "The scope is clear. Copilot can build this now."
-  button.disabled = built || !latestPlan()?.scopeClear
-  button.title = built ? "Needs a connected repository. This proof of concept has none." : "Copilot lights this up when the scope is clear"
+  button.disabled = !built && !latestPlan()?.scopeClear
+  button.title = built ? (pr ? "Open the pull request on GitHub" : `Open a pull request in ${currentRepo}`) : "Copilot lights this up when the scope is clear"
   $("changeschip").hidden = !built
   if (becameBuilt) { motion.pop(button); motion.pop($("changeschip")) }
   if (built) renderRevisions()
@@ -894,7 +912,43 @@ async function addCustom(event) {
   if (await saveCustom([...(await customization()), item])) { $("kname").value = ""; $("ktext").value = "" }
 }
 
+// Create PR: only on an explicit click, through the Replica GitHub App, on a repository you can push to.
+const PR_ERRORS = {
+  "not-enabled": "Create PR isn't switched on here yet.",
+  "no-repo": () => (currentRepo === DEMO_REPO ? `${currentRepo} is the built-in example. Choose one of your repositories at the top left, then try again.` : `Couldn't find ${currentRepo}. Choose one of your repositories at the top left.`),
+  "no-push": () => `You don't have write access to ${currentRepo}, so Copilot can't open a pull request there for you.`,
+  "not-built": "Build it first, then open a pull request.",
+  "bad-origin": "Reload the page and try again.",
+}
+async function createPr() {
+  if (current?.pr) { window.open(current.pr.url, "_blank", "noopener"); return }
+  if (busy) return
+  setBusy(true)
+  const label = $("buildlabel"), was = label.textContent
+  label.textContent = "Opening…"
+  try {
+    const r = await fetch("api/create-pr", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: current.id, repo: currentRepo }) })
+    const body = await r.json().catch(() => ({}))
+    const turn = el("div", { className: "turn" })
+    if (r.ok) {
+      current.pr = { repo: body.repo, url: body.url, number: body.number }
+      turn.append(el("p", {}, `${body.reused ? "Pull request" : "Opened pull request"} `, el("a", { href: body.url, target: "_blank", rel: "noopener", textContent: `#${body.number} in ${body.repo}` }), ". Review and merge it on GitHub."))
+    } else if (body.error === "not-installed") {
+      turn.append(el("p", {}, `The Replica app isn't installed on ${currentRepo} yet. `, el("a", { href: body.install, target: "_blank", rel: "noopener", textContent: "Install it on this repository" }), ", then click Create PR again."))
+    } else {
+      const m = PR_ERRORS[body.error]
+      turn.append(el("p", { textContent: (typeof m === "function" ? m() : m) || "GitHub didn't open the pull request. Try again in a moment." }))
+    }
+    $("thread").append(reveal(turn))
+  } finally {
+    label.textContent = was
+    setBusy(false)
+    refreshBuild()
+  }
+}
+
 async function build() {
+  if (builtSessions().includes(current?.id)) return createPr()
   if (!current?.messages.length || busy) return
   setBusy(true)
   $("build").disabled = true
@@ -1170,6 +1224,66 @@ function typeKicker() {
   })()
 }
 
+// ---------- Settings: agent access over MCP ----------
+const MCP_CLIENTS = {
+  "Claude Code": { note: "Run once in a terminal. Claude Code reads REPLICA_TOKEN from your shell.",
+    snippet: (url) => `export REPLICA_TOKEN=<your token>\nclaude mcp add --transport http replica-copilot ${url} \\\n  --header "Authorization: Bearer \${REPLICA_TOKEN}"` },
+  Codex: { note: "Add to ~/.codex/config.toml, and export REPLICA_TOKEN in your shell.",
+    snippet: (url) => `[mcp_servers.replica-copilot]\nurl = "${url}"\nbearer_token_env_var = "REPLICA_TOKEN"` },
+  Kiro: { note: "Add to .kiro/settings/mcp.json (or ~/.kiro/settings/mcp.json for every workspace).",
+    snippet: (url) => JSON.stringify({ mcpServers: { "replica-copilot": { url, headers: { Authorization: "Bearer ${REPLICA_TOKEN}" } } } }, null, 2) },
+  "Any agent": { note: "Any MCP client that supports Streamable HTTP with a bearer token.",
+    snippet: (url) => JSON.stringify({ "replica-copilot": { type: "http", url, headers: { Authorization: "Bearer <your token>" } } }, null, 2) },
+}
+const MCP_TOOLS = [
+  ["start_prototype", "Start a prototype from a brief, a template and lenses; returns Copilot's plan and questions."],
+  ["reply", "Answer Copilot's questions, or keep the conversation going."],
+  ["build_screen", "Build it: Copilot designs the first screen; returns a view-only preview link."],
+  ["list_sessions · get_session", "Read your prototype conversations, plans and screens."],
+  ["list_templates", "The low-fidelity starting layouts."],
+  ["get_lens_files · update_lens_file", "Read and edit product.md, engineering.md, design.md and content.md."],
+]
+let mcpClient = "Claude Code", mcpBound = false
+async function renderAgentAccess() {
+  const data = await fetch("api/agent-tokens").then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  if (!data) { $("mcperr").textContent = "Couldn't load your tokens. Try again."; $("mcperr").hidden = false; return }
+  $("mcperr").hidden = true
+  $("mcpurl").value = data.url
+  const when = (t) => (t ? new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never")
+  $("mcptokens").replaceChildren(...(data.tokens.length ? data.tokens.map((t) => el("li", { className: "token" },
+    el("div", {}, el("b", { textContent: t.name }), el("small", { className: "faint", textContent: `${Date.now() > t.expires ? "Expired" : `Expires ${when(t.expires)}`} · last used ${when(t.lastUsed)}` })),
+    el("button", { type: "button", className: "btn small danger", textContent: "Revoke", onclick: async () => {
+      if (!confirm(`Revoke "${t.name}"? Agents using it stop working straight away.`)) return
+      await fetch("api/agent-tokens/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: t.id }) })
+      $("mcpnew").hidden = true; renderAgentAccess()
+    } }))) : [el("li", { className: "faint small", textContent: "No tokens yet." })]))
+  $("mcpform").hidden = data.tokens.length >= 5
+  $("mcptabs").replaceChildren(...Object.keys(MCP_CLIENTS).map((name) => {
+    const tab = el("button", { type: "button", role: "tab", className: "ktab", textContent: name, onclick: () => { mcpClient = name; renderAgentAccess() } })
+    tab.setAttribute("aria-selected", String(name === mcpClient))
+    return tab
+  }))
+  $("mcpsnippet").textContent = MCP_CLIENTS[mcpClient].snippet(data.url)
+  $("mcpsnippetnote").textContent = MCP_CLIENTS[mcpClient].note
+  $("mcptools").replaceChildren(...MCP_TOOLS.map(([n, d]) => el("li", {}, el("code", { textContent: n }), el("span", { textContent: d }))))
+  if (mcpBound) return
+  mcpBound = true
+  $("mcpurlcopy").addEventListener("click", () => copyText($("mcpurl").value, $("mcpurlcopy")))
+  $("mcptokencopy").addEventListener("click", () => copyText($("mcptoken").value, $("mcptokencopy")))
+  $("mcpsnippetcopy").addEventListener("click", () => copyText($("mcpsnippet").textContent, $("mcpsnippetcopy")))
+  $("mcpform").addEventListener("submit", async (e) => {
+    e.preventDefault()
+    const r = await fetch("api/agent-tokens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("mcpname").value }) }).catch(() => null)
+    const body = r ? await r.json().catch(() => ({})) : {}
+    if (!r?.ok) { $("mcperr").textContent = body.error === "too-many" ? "You have five tokens. Revoke one first." : "That token couldn't be created. Use letters, numbers and spaces."; $("mcperr").hidden = false; return }
+    $("mcpname").value = ""
+    $("mcptoken").value = body.token
+    $("mcpnew").hidden = false
+    await renderAgentAccess()
+    $("mcptoken").select()
+  })
+}
+
 // ---------- Share with developers ----------
 // A view-only link to the prototype: the preview page carries its whole state in the link, so it opens for anyone.
 const shareLink = () => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}preview/#${encodeURIComponent(JSON.stringify(previewState()))}`
@@ -1214,21 +1328,37 @@ function openShare() {
   issue.addEventListener("click", (e) => { if (!handles()) e.preventDefault() })
   syncIssue()
   const copyLink = el("button", { type: "button", className: "btn small", textContent: "Copy link", onclick: () => copyText(link, copyLink) })
+  // The GitHub half depends on the repository: only offer links that will open for this person.
+  const gh = el("div", {}, el("section", { className: "sharepart" }, el("p", { className: "muted", textContent: `Checking ${repo} on GitHub…` })))
+  fetch(`api/repo-info?repo=${encodeURIComponent(repo)}`).then((r) => r.json()).catch(() => ({ exists: false, error: "unavailable" })).then((info) => {
+    if (!info.exists) {
+      const why = repo === DEMO_REPO ? `${repo} is the built-in example, not a repository on GitHub.` : info.error === "not-found" ? `${repo} isn't public, or doesn't exist.` : "GitHub didn't answer, so the GitHub links are hidden for now."
+      gh.replaceChildren(el("section", { className: "sharepart" },
+        el("h3", { textContent: "Invite developers on GitHub" }),
+        el("p", { className: "muted", textContent: `${why} Choose one of your repositories to invite developers there. Until then, share the canvas link, or copy an invite message.` }),
+        el("div", { className: "row" },
+          el("button", { type: "button", className: "btn small primary", textContent: "Choose a repository", onclick: () => { close(); $("repobtn").click() } }),
+          el("button", { type: "button", className: "btn small", textContent: "Copy invite message", onclick: (e) => copyText(message([]), e.currentTarget) }))))
+      return
+    }
+    gh.replaceChildren(
+      el("section", { className: "sharepart" },
+        el("h3", { textContent: "Invite developers on GitHub" }),
+        el("label", { className: "fblabel", htmlFor: "sharepeople", textContent: "GitHub usernames" }), people, err,
+        el("p", { className: "muted small", textContent: info.hasIssues ? `Opens a new issue in ${repo} that mentions them, with the link${built ? ", the branch" : ""} and the plan. You review it on GitHub before it's posted.` : `Issues are turned off in ${repo}, so copy the invite message and send it however your team talks.` }),
+        el("div", { className: "row" }, info.hasIssues ? issue : null, copyMsg)),
+      el("section", { className: "sharepart" },
+        el("h3", { textContent: `Give access to ${repo}` }),
+        el("p", { className: "muted", textContent: info.admin ? "Developers need access to check out the branch and review the pull request. You're an admin, so you can add them." : `Only admins of ${repo} can add people. Ask one to give your developers access, or share the canvas link.` }),
+        info.admin ? el("div", { className: "row" }, el("a", { className: "btn small", href: `${info.url}/settings/access`, target: "_blank", rel: "noopener", textContent: "Manage access on GitHub" })) : null))
+  })
   const sheet = el("div", { className: "sheet sharesheet", role: "dialog", "ariaModal": "true", "ariaLabelledBy": "sharetitle" },
     el("h2", { id: "sharetitle", textContent: "Share with developers" }),
     el("section", { className: "sharepart" },
       el("h3", { textContent: "Invite to the canvas" }),
       el("p", { className: "muted", textContent: built ? "A view-only link to this prototype. Anyone with it can open the screen Copilot built; it holds sample data only." : "A view-only link to this starter. Build it first to share the screen Copilot designs." }),
       el("div", { className: "sharelink" }, el("input", { type: "text", readOnly: true, value: link, "ariaLabel": "Prototype link", onfocus: (e) => e.target.select() }), copyLink)),
-    el("section", { className: "sharepart" },
-      el("h3", { textContent: "Invite developers on GitHub" }),
-      el("label", { className: "fblabel", htmlFor: "sharepeople", textContent: "GitHub usernames" }), people, err,
-      el("p", { className: "muted small", textContent: `Opens a new issue in ${repo} that mentions them, with the link${built ? ", the branch" : ""} and the plan. You review it on GitHub before it's posted.` }),
-      el("div", { className: "row" }, issue, copyMsg)),
-    el("section", { className: "sharepart" },
-      el("h3", { textContent: `Give access to ${repo}` }),
-      el("p", { className: "muted", textContent: "Developers need access to the repository to check out the branch and review the pull request. You need admin rights on the repository to add them." }),
-      el("div", { className: "row" }, el("a", { className: "btn small", href: `https://github.com/${repo}/settings/access`, target: "_blank", rel: "noopener", textContent: "Manage access on GitHub" }))),
+    gh,
     el("div", { className: "actions" }, el("button", { type: "button", className: "btn small primary", textContent: "Done", onclick: close })))
   scrim.append(sheet)
   scrim.addEventListener("click", (e) => { if (e.target === scrim) close() })
@@ -1276,7 +1406,7 @@ async function loadPicks() {
   if (seq !== pickSeq || kind !== pickKind) return
   pickItems = items; pickIndex = 0
   drawPicks()
-  $("pickhint").textContent = error ? { "not-found": `${currentRepo} isn't public, or doesn't exist.`, "rate-limited": "GitHub is rate-limiting searches. Try again in a minute.", "signed-out": "Sign in again to search GitHub." }[error] || "GitHub didn't answer. Try again."
+  $("pickhint").textContent = error ? { "not-found": currentRepo === DEMO_REPO ? `${currentRepo} is the built-in example. Choose a real repository in the menu at the top left.` : `${currentRepo} isn't public, or doesn't exist.`, "rate-limited": "GitHub is rate-limiting searches. Try again in a minute.", "signed-out": "Sign in again to search GitHub." }[error] || "GitHub didn't answer. Try again."
     : !items.length ? "Nothing matches." : kind === "sessions" ? "Links another session's brief for Copilot to read." : "Copilot sees the name and title only, not the code."
 }
 function drawPicks() {
@@ -1390,6 +1520,158 @@ async function createSubmit(event) {
   $("composer").requestSubmit()
 }
 
+// ---------- Documents: PRDs and uploaded documents, saved with your projects ----------
+const PRD = window.REPLICA_PRD || []
+let doc = null, docTimer = null, docSaving = null
+async function docApi(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : undefined).catch(() => null)
+  return { ok: Boolean(r?.ok), status: r?.status ?? 0, body: r ? await r.json().catch(() => ({})) : {} }
+}
+const DOC_ERRORS = { capped: "You've used your 20 Copilot asks this hour. Try again later.", "signed-out": "Sign in again to use Copilot.", unreadable: "Copilot's draft didn't come through. Try again.", "bad-doc": "That document couldn't be saved. You can keep up to 50." }
+function docError(text) { $("docerr").textContent = text; $("docerr").hidden = !text }
+
+async function renderDocs() {
+  const { ok, body } = await docApi("api/docs")
+  const list = $("doclist")
+  if (!ok) { list.replaceChildren(el("li", { className: "faint", textContent: "Couldn't load your documents." })); return }
+  const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  list.replaceChildren(...(body.docs.length ? body.docs.map((d) => el("li", { className: "docrow" },
+    el("a", { className: "docname", href: `#/docs/${d.id}` }, el("b", { textContent: d.title }), el("small", { className: "faint", textContent: `${d.kind === "upload" ? "Uploaded document" : "PRD"} · edited ${when(d.updatedAt)}` })),
+    d.sessionId ? el("a", { className: "btn small", href: `#/s/${d.sessionId}`, textContent: "Open prototype" }) : null,
+    el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
+      if (!confirm(`Delete "${d.title}"? This can't be undone.`)) return
+      await docApi(`api/docs/${d.id}/delete`, {}); renderDocs()
+    } }))) : [el("li", { className: "emptynote", textContent: "No documents yet. Write a PRD from the template, or upload one you already have." })]))
+}
+
+async function createDoc(fields) {
+  const { ok, body } = await docApi("api/docs", fields)
+  if (!ok) { alert(DOC_ERRORS[body.error] ?? "That document couldn't be created."); return }
+  location.hash = `#/docs/${body.id}`
+}
+
+// An uploaded document's headings are matched to the PRD template; everything stays in the notes too.
+const PRD_ALIASES = { nongoals: ["non-goal", "non goal", "nongoal", "out of scope"], overview: ["overview", "summary", "introduction", "background", "tl;dr"],
+  problem: ["problem", "pain", "opportunity"], users: ["user", "persona", "audience", "customer", "who"], goals: ["goal", "metric", "success", "kpi", "objective", "outcome"],
+  requirements: ["requirement", "feature", "scope", "must", "functional"], experience: ["experience", "ux", "flow", "journey", "design", "screens"],
+  content: ["content", "copy", "tone", "voice", "language"], risks: ["risk", "question", "assumption", "dependenc", "unknown"] }
+function sectionsFromMarkdown(text) {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n")
+  let title = "", key = null
+  const sections = {}
+  for (const line of lines) {
+    const h = /^(#{1,3})\s+(.+?)\s*#*$/.exec(line)
+    if (h && h[1] === "#" && !title) { title = h[2]; continue }
+    if (h) {
+      const name = h[2].toLowerCase()
+      key = Object.keys(PRD_ALIASES).find((k) => PRD_ALIASES[k].some((a) => name.includes(a))) ?? null
+      continue
+    }
+    if (key) sections[key] = ((sections[key] ?? "") + line + "\n")
+  }
+  for (const k of Object.keys(sections)) sections[k] = sections[k].trim().slice(0, 2000)
+  return { title, sections }
+}
+async function uploadDoc(file) {
+  if (!file) return
+  if (file.size > 200_000) { alert("That file is over 200 KB. Upload a shorter document, or paste the parts that matter into a new PRD."); return }
+  if (!/\.(md|markdown|txt)$/i.test(file.name) && !/^text\//.test(file.type)) { alert("Upload a Markdown (.md) or text (.txt) file. For Word or Google Docs, copy the text into a new PRD."); return }
+  const text = await file.text()
+  const { title, sections } = sectionsFromMarkdown(text)
+  await createDoc({ kind: "upload", title: title || file.name.replace(/\.[^.]+$/, ""), sections, source: text.slice(0, 8000), fileName: file.name })
+}
+
+async function openDoc(id) {
+  docError("")
+  const { ok, body } = await docApi(`api/docs/${id}`)
+  if (!ok) { location.hash = "#/docs"; return }
+  doc = body
+  renderDocEditor()
+}
+function renderDocEditor() {
+  $("doctitle").value = doc.title
+  $("docsource").value = doc.source ?? ""
+  $("docsourcecount").textContent = doc.source ? `· ${doc.source.length.toLocaleString()} characters` : ""
+  $("docsourcebox").open = Boolean(doc.source) && !Object.values(doc.sections ?? {}).some((v) => v.trim())
+  $("doclinked").hidden = !doc.sessionId
+  if (doc.sessionId) $("doclinked").replaceChildren("Prototyped in ", el("a", { href: `#/s/${doc.sessionId}`, textContent: "this conversation" }), ". Its pull request includes this PRD.")
+  $("docsections").replaceChildren(...PRD.map((p) => {
+    const area = el("textarea", { id: `docsec-${p.key}`, rows: 4, maxLength: 2000, value: doc.sections?.[p.key] ?? "", placeholder: p.hint })
+    area.addEventListener("input", () => { doc.sections[p.key] = area.value; queueDocSave() })
+    return el("section", { className: "docsec" },
+      el("div", { className: "docsechead" }, el("label", { htmlFor: `docsec-${p.key}` }, el("h2", { textContent: p.title })),
+        el("button", { type: "button", className: "btn small", textContent: "Ask Copilot", title: `Copilot writes or improves "${p.title}"`, onclick: () => draftDoc(p.key) })),
+      el("p", { className: "muted small", textContent: p.hint }), area)
+  }))
+  $("docstatus").textContent = `Saved ${new Date(doc.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+}
+function queueDocSave() {
+  $("docstatus").textContent = "Editing…"
+  clearTimeout(docTimer)
+  docTimer = setTimeout(saveDocNow, 700)
+}
+async function saveDocNow() {
+  clearTimeout(docTimer)
+  if (!doc) return
+  docSaving = docApi(`api/docs/${doc.id}`, { title: $("doctitle").value, source: $("docsource").value, sections: doc.sections })
+  const { ok, body } = await docSaving
+  docSaving = null
+  if (!ok) { docError(DOC_ERRORS[body.error] ?? "Couldn't save. Your text is still here; try again."); return }
+  doc.updatedAt = body.updatedAt; doc.title = body.title
+  $("docstatus").textContent = `Saved ${new Date(body.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+}
+async function draftDoc(only = null) {
+  if (!doc || busy) return
+  if (!agent() && !(await connect())) return
+  const empty = PRD.filter((p) => !(doc.sections[p.key] ?? "").trim())
+  if (!only && !empty.length) { docError("Every section has text. Use Ask Copilot on a section to improve it."); return }
+  if (!only && !$("docsource").value.trim() && empty.length === PRD.length && !$("doctitle").value.trim()) { docError("Give the PRD a title, or add some notes, so Copilot has something to work from."); return }
+  docError("")
+  await saveDocNow()
+  busy = true
+  const buttons = document.querySelectorAll("#v-doc button")
+  buttons.forEach((b) => { b.disabled = true })
+  const title = only ? PRD.find((p) => p.key === only)?.title : null
+  $("docstatus").textContent = only ? `Copilot is writing "${title}"…` : `Copilot is drafting ${empty.length} section${empty.length === 1 ? "" : "s"}…`
+  const targets = only ? [$(`docsec-${only}`)] : empty.map((p) => $(`docsec-${p.key}`))
+  targets.forEach((t) => t?.classList.add("drafting"))
+  try {
+    const { ok, body } = await docApi(`api/docs/${doc.id}/draft`, { only, lenses: lensesNow() })
+    if (!ok) { docError(DOC_ERRORS[body.error] ?? "Copilot couldn't draft that. Try again."); $("docstatus").textContent = ""; return }
+    doc = body
+    renderDocEditor()
+    const changed = only ? [only] : empty.map((p) => p.key).filter((k) => (doc.sections[k] ?? "").trim())
+    changed.forEach((k) => motion.pop?.($(`docsec-${k}`)))
+    $("docstatus").textContent = changed.length === 1 ? "Copilot wrote 1 section. Review and edit it; it's saved." : `Copilot wrote ${changed.length} sections. Review and edit them; they're saved.`
+  } finally {
+    busy = false
+    buttons.forEach((b) => { b.disabled = false })
+    targets.forEach((t) => t?.classList.remove("drafting"))
+  }
+}
+function docMarkdownClient(d) {
+  const parts = PRD.filter((p) => (d.sections?.[p.key] ?? "").trim()).map((p) => `## ${p.title}\n\n${d.sections[p.key].trim()}`)
+  return `# ${d.title}\n\n${parts.join("\n\n")}\n`
+}
+// Prototype this: the PRD becomes the brief (the parts that shape a first screen, within the 4,000-character limit).
+async function prototypeFromDoc() {
+  await saveDocNow()
+  const order = ["overview", "problem", "users", "goals", "requirements", "experience", "nongoals", "content"]
+  const parts = order.map((k) => [PRD.find((p) => p.key === k)?.title, (doc.sections[k] ?? "").trim()]).filter(([, t]) => t)
+  if (!parts.length) { docError("Write or draft at least one section first."); return }
+  let brief = `${doc.title}\n`
+  for (const [t, text] of parts) { const piece = `\n${t}: ${text}\n`; if (brief.length + piece.length > 3800) { brief += `\n${t}: ${text.slice(0, Math.max(0, 3800 - brief.length - t.length - 4))}`; break } brief += piece }
+  if (!agent() && !(await connect())) return
+  newSession(createTemplate)
+  current.docId = doc.id
+  routeMarks("prototypes")
+  history.pushState(null, "", `#/t/${createTemplate}`)
+  show("v-session")
+  renderSession()
+  $("msg").value = brief.trim()
+  $("composer").requestSubmit()
+}
+
 // ---------- router: Replica's routes, one page ----------
 // Look closer at the prototype: hide the conversation, or let the canvas take the whole window (Escape leaves).
 function setChatHidden(on) {
@@ -1434,13 +1716,19 @@ async function route() {
     return
   }
   if (head === "prototypes") { routeMarks("prototypes"); show("v-prototypes"); return renderPrototypes() }
+  if (head === "docs") {
+    routeMarks("docs")
+    if (/^[\w-]{8,64}$/.test(arg)) { show("v-doc"); return openDoc(arg) }
+    show("v-docs"); return renderDocs()
+  }
   if (head === "notifications") { routeMarks("notifications"); show("v-notifications"); renderNotes(); return }
   if (head === "customize") { if (arg === "lenses") customKind = "lens"; routeMarks("customize"); show("v-customize"); return renderCustom(true) }
   if (head === "settings") {
-    const section = arg === "appearance" ? "appearance" : "copilot"
+    const section = ["appearance", "agents"].includes(arg) ? arg : "copilot"
     routeMarks("settings"); show("v-settings")
     document.querySelectorAll(".snav[data-set]").forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "copilot"].forEach((k) => { $(`set-${k}`).hidden = k !== section })
+    ;["appearance", "copilot", "agents"].forEach((k) => { $(`set-${k}`).hidden = k !== section })
+    if (section === "agents") renderAgentAccess()
     if (section === "copilot") renderAgentSettings()
     return
   }
@@ -1529,7 +1817,7 @@ async function boot() {
       $("signin-notice").textContent = "Sign-in isn't switched on yet. The site owner needs to connect a GitHub OAuth app."
       $("signin-notice").hidden = false
     } else if (reason) {
-      $("signin-notice").textContent = reason === "not-invited" ? "This proof of concept is invite-only, and your GitHub account isn't on the list yet." : "Sign-in didn't complete. Try again."
+      $("signin-notice").textContent = reason === "not-invited" ? "This proof of concept is invite-only, and your GitHub account isn't on the list yet." : reason === "held" ? "Your account is on hold while we confirm it's yours. Nothing has been deleted; the site owner has been told." : "Sign-in didn't complete. Try again."
       $("signin-notice").hidden = false
     }
     $("signedout").hidden = false
@@ -1624,7 +1912,24 @@ async function boot() {
   let collapsed = false; try { collapsed = Boolean(localStorage.getItem("replica-poc-collapsed")) } catch {}
   setCollapsed(collapsed)
   setWelcomeHidden(welcomeHidden())
+  followThread()
   $("createform").addEventListener("submit", createSubmit)
+  ;["docupload", "docsupload"].forEach((id) => $(id).addEventListener("click", () => $("docfile").click()))
+  $("docfile").addEventListener("change", (e) => { uploadDoc(e.target.files?.[0]); e.target.value = "" })
+  $("docnew").addEventListener("click", () => {
+    const notes = $("createmsg").value.trim()
+    createDoc({ kind: "prd", title: notes ? notes.split(/\n|[.!?](\s|$)/)[0].slice(0, 80) : "Untitled PRD", source: notes })
+  })
+  $("docsnew").addEventListener("click", () => createDoc({ kind: "prd", title: "Untitled PRD", source: "" }))
+  $("doctitle").addEventListener("input", queueDocSave)
+  $("docsource").addEventListener("input", () => { $("docsourcecount").textContent = `· ${$("docsource").value.length.toLocaleString()} characters`; queueDocSave() })
+  $("docdraft").addEventListener("click", () => draftDoc())
+  $("docproto").addEventListener("click", prototypeFromDoc)
+  $("docdownload").addEventListener("click", () => {
+    const blob = new Blob([docMarkdownClient({ ...doc, title: $("doctitle").value || doc.title })], { type: "text/markdown" })
+    const a = el("a", { href: URL.createObjectURL(blob), download: `${(doc.title || "prd").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "prd"}.md` })
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  })
   $("createmsg").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("createform").requestSubmit() } })
   $("tplsearch").addEventListener("input", renderCreate)
   $("protosearch").addEventListener("input", renderPrototypes)

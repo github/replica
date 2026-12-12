@@ -11,6 +11,10 @@ interface Env {
   FEEDBACK_READERS: string // comma-separated GitHub logins who can read GET /api/feedback
   DEV_LOGIN?: string // "true" only in .dev.vars; honoured on localhost only
   DEV_GITHUB_TOKEN?: string
+  ADMIN_TOKEN?: string // owner-only maintenance routes; unset = off
+  GITHUB_APP_ID?: string // Create PR: all three set = on; any unset = off
+  GITHUB_APP_SLUG?: string
+  GITHUB_APP_PRIVATE_KEY?: string // PKCS#8 PEM, a secret
 }
 
 const SESSION_HOURS = 8 // matches GitHub's 8-hour expiring user tokens; signing in again refreshes the seat's token
@@ -41,19 +45,22 @@ async function aesKey(env: Env) {
 }
 
 // ---------- sessions ----------
-async function makeSession(env: Env, login: string) {
-  const body = b64url(encoder.encode(JSON.stringify({ l: login, e: Date.now() + SESSION_HOURS * 3600_000 })))
+// The session carries the numeric GitHub id too; each request checks it against the seat's owner, so a cookie from
+// before a login changed hands can't reach the new owner's seat.
+async function makeSession(env: Env, login: string, id: number) {
+  const body = b64url(encoder.encode(JSON.stringify({ l: login, i: id, e: Date.now() + SESSION_HOURS * 3600_000 })))
   return `${body}.${await hmac(env.SESSION_SECRET, body)}`
 }
-async function readSession(env: Env, request: Request): Promise<string | null> {
+async function readSession(env: Env, request: Request, { allowExpired = false } = {}): Promise<string | null> {
   const raw = cookie(request, "cps")
   if (!raw) return null
   const [body, sig] = raw.split(".")
   if (!body || !sig || !safeEqual(sig, await hmac(env.SESSION_SECRET, body))) return null
   try {
-    const { l, e } = JSON.parse(new TextDecoder().decode(fromB64url(body)))
-    if (typeof l !== "string" || typeof e !== "number" || e < Date.now()) return null
-    return allowed(env, l) ? l : null // removing someone from the list signs them out
+    const { l, i, e } = JSON.parse(new TextDecoder().decode(fromB64url(body)))
+    if (typeof l !== "string" || typeof i !== "number" || typeof e !== "number" || (!allowExpired && e < Date.now())) return null
+    if (!allowed(env, l)) return null // removing someone from the list signs them out
+    return (await seat(env, l).ownerId()) === i ? l : null
   } catch { return null }
 }
 function allowed(env: Env, login: string) {
@@ -86,13 +93,14 @@ const SECURITY_HEADERS = {
 }
 
 // ---------- GitHub ----------
-async function githubLogin(token: string): Promise<string | null> {
+// The login names the seat; the numeric id never changes, so a seat can tell when a login has changed hands.
+async function githubUser(token: string): Promise<{ login: string; id: number } | null> {
   const r = await fetch("https://api.github.com/user", {
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "copilot-poc" },
   })
   if (!r.ok) return null
-  const user = (await r.json()) as { login?: string }
-  return user.login ?? null
+  const user = (await r.json()) as { login?: string; id?: number }
+  return user.login && typeof user.id === "number" ? { login: user.login, id: user.id } : null
 }
 // One shared inbox for feedback. It's a Durable Object of the seat class that never starts a container.
 function feedbackInbox(env: Env) {
@@ -102,6 +110,11 @@ const FEEDBACK_PER_HOUR = 5
 const FEEDBACK_KEPT_PER_LOGIN = 20
 const FEEDBACK_KEPT_TOTAL = 1000
 interface FeedbackNote { login: string; kind: string; text: string; page: string | null; at: number }
+import { handleMcp } from "./mcp"
+import { openPullRequest, type PrFile } from "./github-app"
+import "../public/prd-template.js"
+const PRD = (globalThis as unknown as { REPLICA_PRD: { key: string; title: string; hint: string }[] }).REPLICA_PRD
+
 function seat(env: Env, login: string) {
   return getContainer(env.COPILOT_SEAT, `seat:${login.toLowerCase()}`)
 }
@@ -142,26 +155,62 @@ export default {
         body: new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: `${url.origin}${base}/auth/callback` }),
       })
       const { access_token: token, error } = (await exchange.json().catch(() => ({}))) as { access_token?: string; error?: string }
-      const login = token ? await githubLogin(token) : null
-      if (!token || !login) { console.log("signin: token exchange failed", error ?? (token ? "user lookup" : "no token")); return redirect(`${home}?signin=failed`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
+      const user = token ? await githubUser(token) : null
+      const login = user?.login ?? null
+      if (!token || !user || !login) { console.log("signin: token exchange failed", error ?? (token ? "user lookup" : "no token")); return redirect(`${home}?signin=failed`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
       if (!allowed(env, login)) { console.log("signin: not on the invite list"); return redirect(`${home}?signin=not-invited`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
-      await seat(env, login).setToken(token)
-      return redirect(home, [setCookie("cps_state", "", 0, secure, cookiePath), setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
+      if ((await seat(env, login).setToken(token, user.id)) === "held") return redirect(`${home}?signin=held`, [setCookie("cps_state", "", 0, secure, cookiePath)])
+      return redirect(home, [setCookie("cps_state", "", 0, secure, cookiePath), setCookie("cps", await makeSession(env, login, user.id), SESSION_HOURS * 3600, secure, cookiePath)])
     }
 
     // Local-only shortcut so the app can be tried before the OAuth app exists.
     if (path === "/auth/dev" && env.DEV_LOGIN === "true" && local && env.DEV_GITHUB_TOKEN) {
-      const login = await githubLogin(env.DEV_GITHUB_TOKEN)
-      if (!login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
-      await seat(env, login).setToken(env.DEV_GITHUB_TOKEN)
-      return redirect(home, [setCookie("cps", await makeSession(env, login), SESSION_HOURS * 3600, secure, cookiePath)])
+      const user = await githubUser(env.DEV_GITHUB_TOKEN)
+      const login = user?.login ?? null
+      if (!user || !login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
+      if ((await seat(env, login).setToken(env.DEV_GITHUB_TOKEN, user.id)) === "held") return redirect(`${home}?signin=held`)
+      return redirect(home, [setCookie("cps", await makeSession(env, login, user.id), SESSION_HOURS * 3600, secure, cookiePath)])
+    }
+
+    // Owner-only maintenance. Off unless the ADMIN_TOKEN secret is set; POST with a bearer token, never a cookie.
+    if (path.startsWith("/admin/") && request.method === "POST") {
+      const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "")
+      if (!env.ADMIN_TOKEN || !bearer || !safeEqual(bearer, env.ADMIN_TOKEN)) return json(404, { error: "not-found" })
+      const body = (await request.json().catch(() => ({}))) as { login?: string; githubId?: number; backup?: string }
+      if (!body.login || !/^[A-Za-z0-9-]{1,39}$/.test(body.login)) return json(400, { error: "login" })
+      const target = seat(env, body.login)
+      if (path === "/admin/audit") return json(200, await target.adminAudit())
+      if (path === "/admin/backup") {
+        // A restricted copy: a separate object that no user route can address (user seats are "seat:<login>").
+        const name = `backup:${body.login.toLowerCase()}:${new Date().toISOString().replace(/[:.]/g, "-")}`
+        const entries = await target.adminExport()
+        const copied = await getContainer(env.COPILOT_SEAT, name).adminImport(entries)
+        const check = await getContainer(env.COPILOT_SEAT, name).adminAudit()
+        return json(200, { backup: name, copied, conversations: check.conversations })
+      }
+      if (path === "/admin/adopt" && typeof body.githubId === "number") { const r = await target.adminAdopt(body.githubId); return json(r.adopted ? 200 : 409, { ...r, audit: await target.adminAudit() }) }
+      return json(400, { error: "action" })
     }
 
     if (path === "/auth/logout" && request.method === "POST") {
       if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
-      const login = await readSession(env, request)
+      const login = await readSession(env, request, { allowExpired: true })
       if (login) await seat(env, login).forget()
       return json(200, { ok: true }, { "set-cookie": setCookie("cps", "", 0, secure, cookiePath) })
+    }
+
+    // MCP: any agent (Claude Code, Codex, Kiro…) works with Copilot here using a personal token from Settings.
+    if (path === "/mcp") {
+      const origin = request.headers.get("origin")
+      if (origin && origin !== url.origin) return json(403, { error: "bad-origin" })
+      const m = /^Bearer (rpk_([A-Za-z0-9-]{1,39})_[0-9a-f]{64})$/.exec(request.headers.get("authorization") ?? "")
+      const unauthorized = () => json(401, { error: "Create a token in Replica: Settings, Agent access (MCP)." }, { "www-authenticate": 'Bearer realm="replica-copilot"' })
+      if (!m) return unauthorized()
+      const owner = m[2]
+      if (!allowed(env, owner)) return unauthorized()
+      const via = await seat(env, owner).checkAgentToken(await sha256Hex(m[1]))
+      if (!via) return unauthorized()
+      return handleMcp(request, seat(env, owner) as unknown as Parameters<typeof handleMcp>[1], via, url.origin)
     }
 
     if (path.startsWith("/api/")) {
@@ -181,6 +230,44 @@ export default {
       }
       if (request.method === "GET" && path === "/api/copilot-check") return json(200, await seat(env, login).checkCopilot())
       // The repository picker: names only, through the person's own sign-in (no repository scope, so public repositories).
+      if (request.method === "GET" && path === "/api/repo-info") return json(200, await seat(env, login).repoInfo(url.searchParams.get("repo") ?? ""))
+      // Documents: PRDs and uploaded documents, saved with the person's projects. Copilot can draft sections.
+      if (path === "/api/docs" && request.method === "GET") return json(200, { docs: await seat(env, login).listDocs() })
+      const docPath = /^\/api\/docs\/([\w-]{8,64})(?:\/(delete|draft))?$/.exec(path)
+      if (docPath || (path === "/api/docs" && request.method === "POST")) {
+        if (request.method === "GET" && docPath && !docPath[2]) { const d = await seat(env, login).getDoc(docPath[1]); return d ? json(200, d) : json(404, { error: "not-found" }) }
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+        if (!docPath) { const d = await seat(env, login).saveDoc(body); return d ? json(200, d) : json(400, { error: "bad-doc" }) }
+        if (docPath[2] === "delete") return json(200, { deleted: await seat(env, login).deleteDoc(docPath[1]) })
+        if (docPath[2] === "draft") return seat(env, login).draftDoc(docPath[1], typeof body.only === "string" ? body.only : null, Array.isArray(body.lenses) ? body.lenses.filter((l): l is string => typeof l === "string") : ["Product"])
+        const d = await seat(env, login).saveDoc({ ...body, id: docPath[1] }); return d ? json(200, d) : json(400, { error: "bad-doc" })
+      }
+
+      // Create PR: an explicit click opens a pull request through the GitHub App, only on a repository the person can
+      // push to themselves (checked with their own sign-in), and only once the app is installed there.
+      if (request.method === "POST" && path === "/api/create-pr") {
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        if (!env.GITHUB_APP_ID || !env.GITHUB_APP_SLUG || !env.GITHUB_APP_PRIVATE_KEY) return json(501, { error: "not-enabled" })
+        const input = (await request.json().catch(() => ({}))) as { sessionId?: string; repo?: string }
+        const repo = String(input.repo ?? ""), sessionId = String(input.sessionId ?? "")
+        const access = await seat(env, login).repoInfo(repo)
+        if (!access.exists) return json(404, { error: "no-repo" })
+        if (!access.push) return json(403, { error: "no-push" })
+        const session = /^[\w-]{8,64}$/.test(sessionId) ? await seat(env, login).getSession(sessionId) : null
+        const screen = (session as { screen?: unknown } | null)?.screen
+        if (!session || !screen) return json(400, { error: "not-built" })
+        const done = (session as { pr?: { repo: string; url: string; number: number } }).pr
+        if (done && done.repo === repo) return json(200, { ...done, reused: true })
+        const docId = (session as { docId?: string }).docId
+        const doc = docId ? await seat(env, login).getDoc(docId) : null
+        const pr = prContent(session, screen, login, `${url.origin}${base}`, doc)
+        const result = await openPullRequest({ appId: env.GITHUB_APP_ID, slug: env.GITHUB_APP_SLUG, privateKey: env.GITHUB_APP_PRIVATE_KEY }, repo, pr.branch, pr.title, pr.body, pr.files, pr.message)
+        if (!result.ok) { console.log("create-pr:", result.error, result.detail ?? ""); return json(result.error === "not-installed" ? 409 : 502, result) }
+        await seat(env, login).setSessionPr(sessionId, { repo, url: result.url, number: result.number })
+        return json(200, { repo, url: result.url, number: result.number, reused: result.reused })
+      }
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
       if (request.method === "GET" && path === "/api/repos") return json(200, await seat(env, login).listRepos(url.searchParams.get("q") ?? ""))
       // Lens files: how Copilot reads a brief through each lens. Only the ticked lenses' files go into a brief.
@@ -194,6 +281,19 @@ export default {
         try { parsed = JSON.parse(body || "null") } catch { return json(400, { error: "bad-lenses" }) }
         const saved = await seat(env, login).saveLenses(parsed)
         return saved ? json(200, saved) : json(400, { error: "bad-lenses" })
+      }
+      if (path === "/api/agent-tokens" || path === "/api/agent-tokens/revoke") {
+        if (request.method === "GET" && path === "/api/agent-tokens") return json(200, { tokens: await seat(env, login).listAgentTokens(), url: `${url.origin}${base}/mcp` })
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        const input = (await request.json().catch(() => null)) as { name?: unknown; id?: unknown } | null
+        if (path === "/api/agent-tokens/revoke") return json(200, { revoked: typeof input?.id === "string" && (await seat(env, login).revokeAgentToken(input.id)) })
+        const name = typeof input?.name === "string" ? input.name.replace(/[^\w .()-]/g, "").trim().slice(0, 40) : ""
+        if (!name) return json(400, { error: "bad-name" })
+        const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("")
+        const token = `rpk_${login}_${secret}`
+        const record = await seat(env, login).createAgentToken(name, await sha256Hex(token))
+        return record ? json(200, { token, record }) : json(409, { error: "too-many" })
       }
       if (path === "/api/customize") {
         if (request.method === "GET") return json(200, await seat(env, login).getCustom())
@@ -248,15 +348,91 @@ export class CopilotSeat extends Container<Env> {
   sleepAfter = "10m"
   enableInternet = true
 
-  async setToken(token: string) {
+  async setToken(token: string, githubId: number) {
+    // A GitHub login can be renamed and later taken by someone else. If a different account signs in to this seat,
+    // the previous owner's conversations, settings and agent tokens go before the new token is stored.
+    // A seat from before ids were recorded is adopted only if its stored sign-in still belongs to this account.
+    // Nothing is ever cleared here: a seat whose owner can't be confirmed is held, and the site owner resolves it
+    // through the admin routes (audit, backup, adopt) after checking a trusted record.
+    const owner = await this.ctx.storage.get<number>("github-id")
+    if (owner !== githubId) {
+      let same = false
+      if (owner === undefined) {
+        const previous = await this.token().catch(() => null)
+        same = previous ? (await githubUser(previous))?.id === githubId : false
+      }
+      if (!same && (await this.hasUserData())) {
+        await this.ctx.storage.put("held-signin", { githubId, at: Date.now(), reason: owner === undefined ? "unverified-legacy" : "different-account" })
+        console.log("signin: held for owner review", owner === undefined ? "unverified-legacy" : "different-account")
+        return "held" as const
+      }
+    }
+    await this.ctx.storage.delete("held-signin")
+    await this.ctx.storage.put("github-id", githubId)
+    await this.ctx.storage.put("signed-in-until", Date.now() + SESSION_HOURS * 3600_000)
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(this.env), encoder.encode(token))
     await this.ctx.storage.put("token", `${b64url(iv)}.${b64url(sealed)}`)
     await this.stop().catch(() => {}) // the next request starts a container with the new token
+    return "ok" as const
+  }
+
+  // Only the app's own keys count as someone's data. Platform bookkeeping (container state, outbound config) and an
+  // earlier hold do not, so an unused seat can't be locked by being touched.
+  async hasUserData() {
+    const keys = [...(await this.ctx.storage.list()).keys()]
+    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs"].includes(k))
+  }
+
+  // ---- Owner-only maintenance (reached only through /admin with ADMIN_TOKEN) ----
+  async adminAudit() {
+    const all = await this.ctx.storage.list()
+    const keys = [...all.keys()]
+    let tokenCheck: { id?: number; login?: string; error?: string } = { error: "no stored sign-in" }
+    const previous = await this.token().catch(() => null)
+    if (previous) {
+      const r = await fetch("https://api.github.com/user", { headers: { authorization: `Bearer ${previous}`, accept: "application/vnd.github+json", "user-agent": "copilot-poc" } })
+      if (r.ok) { const u = (await r.json()) as { id?: number; login?: string }; tokenCheck = { id: u.id, login: u.login } }
+      else tokenCheck = { error: `GitHub answered ${r.status}` }
+    }
+    return {
+      githubId: (all.get("github-id") as number | undefined) ?? null,
+      held: all.get("held-signin") ?? null,
+      signedInUntil: (all.get("signed-in-until") as number | undefined) ?? null,
+      conversations: keys.filter((k) => k.startsWith("session:")).length,
+      agentTokens: ((all.get("agent-tokens") as unknown[] | undefined) ?? []).length,
+      keyCount: keys.length,
+      tokenCheck,
+    }
+  }
+  // Everything except the sealed GitHub sign-in, which is never copied.
+  async adminExport(): Promise<[string, unknown][]> {
+    return [...(await this.ctx.storage.list()).entries()].filter(([k]) => k !== "token")
+  }
+  async adminImport(entries: [string, unknown][]) {
+    if ((await this.ctx.storage.list({ limit: 1 })).size) throw new Error("backup target is not empty")
+    for (let i = 0; i < entries.length; i += 100) await this.ctx.storage.put(Object.fromEntries(entries.slice(i, i + 100)))
+    return entries.length
+  }
+  // Adopt only when a trusted record (the seat's recorded id, or its stored GitHub sign-in as GitHub answers for it
+  // now) names this same account. Credentials don't carry over: the owner signs in again and makes new agent tokens.
+  async adminAdopt(githubId: number): Promise<{ adopted: boolean; reason?: string }> {
+    const audit = await this.adminAudit()
+    const confirmed = audit.githubId ?? audit.tokenCheck.id ?? null
+    if (confirmed !== githubId) return { adopted: false, reason: confirmed === null ? "unverified" : "different-account" }
+    await this.ctx.storage.delete(["token", "signed-in-until", "agent-tokens", "held-signin"])
+    await this.stop().catch(() => {})
+    await this.ctx.storage.put("github-id", githubId)
+    return { adopted: true }
+  }
+
+  async ownerId(): Promise<number | null> {
+    return (await this.ctx.storage.get<number>("github-id")) ?? null
   }
 
   async forget() {
     await this.ctx.storage.delete("token")
+    await this.ctx.storage.delete("signed-in-until")
     await this.stop().catch(() => {})
   }
 
@@ -284,6 +460,73 @@ export class CopilotSeat extends Container<Env> {
 
   async getSession(id: string): Promise<Session | null> {
     return (await this.ctx.storage.get<Session>(`session:${id}`)) ?? null
+  }
+
+  async listDocs(): Promise<DocSummary[]> {
+    return (await this.ctx.storage.get<DocSummary[]>("docs")) ?? []
+  }
+  async getDoc(id: string): Promise<Doc | null> {
+    return (await this.ctx.storage.get<Doc>(`doc:${id}`)) ?? null
+  }
+  async putDoc(doc: Doc) {
+    doc.updatedAt = Date.now()
+    await this.ctx.storage.put(`doc:${doc.id}`, doc)
+    const index = (await this.listDocs()).filter((d) => d.id !== doc.id)
+    await this.ctx.storage.put("docs", [{ id: doc.id, title: doc.title, kind: doc.kind, updatedAt: doc.updatedAt, sessionId: doc.sessionId ?? null }, ...index])
+  }
+  // Create or update. Unknown sections are dropped; everything is length-capped.
+  async saveDoc(input: Record<string, unknown>): Promise<Doc | null> {
+    const id = typeof input.id === "string" && /^[\w-]{8,64}$/.test(input.id) ? input.id : crypto.randomUUID()
+    const existing = await this.getDoc(id)
+    if (!existing && (await this.listDocs()).length >= DOC_LIMIT) return null
+    const title = typeof input.title === "string" ? input.title.trim().slice(0, 120) : existing?.title
+    const sections: Record<string, string> = { ...(existing?.sections ?? {}) }
+    if (input.sections && typeof input.sections === "object") {
+      for (const [k, v] of Object.entries(input.sections as Record<string, unknown>)) if (PRD.some((p) => p.key === k) && typeof v === "string") sections[k] = v.slice(0, DOC_SECTION_MAX)
+    }
+    const source = typeof input.source === "string" ? input.source.slice(0, DOC_SOURCE_MAX) : existing?.source ?? ""
+    const doc: Doc = { id, kind: input.kind === "upload" || existing?.kind === "upload" ? "upload" : "prd", title: title || "Untitled PRD", sections, source,
+      fileName: typeof input.fileName === "string" ? input.fileName.slice(0, 120) : existing?.fileName, sessionId: existing?.sessionId, createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now() }
+    await this.putDoc(doc)
+    return doc
+  }
+  async deleteDoc(id: string) {
+    if (!(await this.getDoc(id))) return false
+    await this.ctx.storage.delete(`doc:${id}`)
+    await this.ctx.storage.put("docs", (await this.listDocs()).filter((d) => d.id !== id))
+    return true
+  }
+  // Copilot drafts the empty sections (or rewrites one) from the notes, the uploaded text and what's already written.
+  async draftDoc(id: string, only: string | null, lenses: string[]): Promise<Response> {
+    const before = await this.getDoc(id)
+    if (!before) return json(404, { error: "not-found" })
+    if (only && !PRD.some((p) => p.key === only)) return json(400, { error: "bad-section" })
+    const token = await this.token()
+    if (!token) return json(401, { error: "signed-out" })
+    if (!(await this.takeAsk())) return json(429, { error: "capped" })
+    await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
+    const team = lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(0, 2400)
+    const reply = await this.containerFetch(new Request("https://seat/prd", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: before.title, source: before.source, sections: before.sections, only, template: PRD, team }) }), 8080)
+    if (!reply.ok) return new Response(reply.body, reply)
+    const { sections } = (await reply.json()) as { sections: Record<string, string> }
+    // Copilot takes a while: merge into the document as it is now, so edits and links made meanwhile survive.
+    const latest = await this.getDoc(id)
+    if (!latest) return json(404, { error: "not-found" })
+    const doc = latest
+    for (const [k, v] of Object.entries(sections ?? {})) {
+      if (!PRD.some((p) => p.key === k) || typeof v !== "string") continue
+      if (only ? k === only : !(doc.sections[k] ?? "").trim()) doc.sections[k] = v.slice(0, DOC_SECTION_MAX)
+    }
+    await this.putDoc(doc)
+    return json(200, doc)
+  }
+
+  async setSessionPr(id: string, pr: { repo: string; url: string; number: number }) {
+    const session = await this.getSession(id)
+    if (!session) return
+    ;(session as { pr?: unknown }).pr = pr
+    await this.saveSession(session)
   }
 
   private async saveSession(session: Session) {
@@ -335,6 +578,19 @@ export class CopilotSeat extends Container<Env> {
       return reply.ok ? ((await reply.json()) as { ok: boolean; reason?: string; models?: number }) : { ok: false, reason: "unavailable" }
     } catch { return { ok: false, reason: "unavailable" } }
   }
+  // Whether a repository exists for this person, and what they may do there (GitHub includes permissions for the
+  // signed-in user), so Share only offers GitHub links that will open.
+  async repoInfo(repo: string): Promise<{ exists: boolean; error?: string; url?: string; hasIssues?: boolean; admin?: boolean; push?: boolean; private?: boolean }> {
+    const token = await this.token()
+    if (!token) return { exists: false, error: "signed-out" }
+    if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return { exists: false, error: "bad-repo" }
+    const r = await fetch(`https://api.github.com/repos/${repo}`, { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "replica-copilot-poc", "x-github-api-version": "2022-11-28" } })
+    if (r.status === 404) return { exists: false, error: "not-found" }
+    if (!r.ok) return { exists: false, error: r.status === 403 || r.status === 429 ? "rate-limited" : "unavailable" }
+    const b = (await r.json()) as { html_url?: string; has_issues?: boolean; private?: boolean; permissions?: { admin?: boolean; push?: boolean } }
+    return { exists: true, url: b.html_url, hasIssues: b.has_issues !== false, admin: Boolean(b.permissions?.admin), push: Boolean(b.permissions?.push), private: Boolean(b.private) }
+  }
+
   // Context for the + menu: a repository's files (@) or its issues and pull requests (#), names and titles only.
   async repoContext(repo: string, kind: string, q: string): Promise<{ items: { label: string; detail: string }[]; error?: string }> {
     const token = await this.token()
@@ -375,6 +631,37 @@ export class CopilotSeat extends Container<Env> {
       .map((x) => ({ name: x.full_name as string, description: typeof x.description === "string" ? x.description.slice(0, 120) : "" }))
     return { repos }
   }
+  // ---------- agent access (MCP) tokens: stored as SHA-256 hashes, at most five ----------
+  async listAgentTokens(): Promise<(Omit<AgentToken, "hash"> & { expires: number })[]> {
+    return ((await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []).map(({ hash: _h, ...t }) => ({ ...t, expires: t.created + AGENT_TOKEN_DAYS * 86_400_000 }))
+  }
+  async createAgentToken(name: string, hash: string): Promise<Omit<AgentToken, "hash"> | null> {
+    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
+    if (tokens.length >= 5) return null
+    const owner = await this.ctx.storage.get<number>("github-id")
+    if (owner === undefined) return null
+    const record: AgentToken = { id: crypto.randomUUID().slice(0, 8), name, hash, created: Date.now(), lastUsed: null, owner }
+    await this.ctx.storage.put("agent-tokens", [...tokens, record])
+    const { hash: _h, ...shown } = record
+    return shown
+  }
+  async revokeAgentToken(id: string): Promise<boolean> {
+    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
+    const left = tokens.filter((t) => t.id !== id)
+    await this.ctx.storage.put("agent-tokens", left)
+    return left.length < tokens.length
+  }
+  async checkAgentToken(hash: string): Promise<string | null> {
+    const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
+    const hit = tokens.find((t) => t.hash === hash)
+    // Tokens expire after 90 days, and work only while the owner's sign-in is current (8 hours from signing in), so
+    // signing out, or the sign-in running out, stops every agent too.
+    if (!hit || Date.now() - hit.created > AGENT_TOKEN_DAYS * 86_400_000) return null
+    if (hit.owner === undefined || hit.owner !== (await this.ctx.storage.get<number>("github-id"))) return null // made by a different account
+    if (!(await this.ctx.storage.get<string>("token")) || ((await this.ctx.storage.get<number>("signed-in-until")) ?? 0) < Date.now()) return null
+    if (!hit.lastUsed || Date.now() - hit.lastUsed > 60_000) { hit.lastUsed = Date.now(); await this.ctx.storage.put("agent-tokens", tokens) }
+    return hit.name
+  }
   async getLenses(): Promise<LensFiles> {
     return { ...DEFAULT_LENSES, ...((await this.ctx.storage.get<LensFiles>("lenses")) ?? {}) }
   }
@@ -408,11 +695,13 @@ export class CopilotSeat extends Container<Env> {
 
   override async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
-    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown } | null
+    const input = (await request.json().catch(() => null)) as { sessionId?: unknown; message?: unknown; lenses?: unknown; replan?: unknown; layout?: unknown; via?: unknown; template?: unknown; docId?: unknown } | null
     const sessionId = typeof input?.sessionId === "string" && /^[\w-]{8,64}$/.test(input.sessionId) ? input.sessionId : null
     if (!sessionId) return json(400, { error: "bad-session" })
     const lenses = Array.isArray(input?.lenses) ? input.lenses.filter((l): l is string => typeof l === "string" && LENSES.includes(l)) : ["Product"]
     const session = (await this.getSession(sessionId)) ?? { id: sessionId, title: "", updatedAt: Date.now(), messages: [] }
+    // Messages an agent sends over MCP carry the token's name, so people see who wrote them.
+    const via = typeof input?.via === "string" ? input.via.replace(/[^\w .()-]/g, "").slice(0, 40) : ""
 
     let message = ""
     if (path === "/message") {
@@ -450,7 +739,12 @@ export class CopilotSeat extends Container<Env> {
       if (firstMessage) session.title = shortTitle(message.split("\n\nAttached ")[0])
       // The template the person started from, as one line ("Issue tracker: PageHeader, Filters, Issues, Issue detail").
       if (firstMessage && typeof input?.layout === "string") (session as { layout?: string }).layout = input.layout.replace(/[^\w .,:·'&()-]/g, "").slice(0, 300)
-      if (firstMessage || replan) session.messages.push({ role: "user", text: message })
+      if (firstMessage && typeof input?.template === "string" && /^[\w-]{1,40}$/.test(input.template)) (session as { template?: string }).template = input.template
+      if (firstMessage && typeof input?.docId === "string" && /^[\w-]{8,64}$/.test(input.docId)) {
+        const doc = await this.getDoc(input.docId)
+        if (doc) { (session as { docId?: string }).docId = doc.id; doc.sessionId = session.id; await this.putDoc(doc) }
+      }
+      if (firstMessage || replan) session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
       const team = customPrompt(await this.getCustom()).slice(0, 4000)
       const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
       const lensBlock = lensPrompt(await this.getLenses(), lenses)
@@ -469,7 +763,7 @@ export class CopilotSeat extends Container<Env> {
     }
 
     const history = session.messages.map((m) => ({ role: m.role, text: m.text }))
-    session.messages.push({ role: "user", text: message })
+    session.messages.push({ role: "user", text: message, ...(via ? { via } : {}) })
     const reply = await this.containerFetch(new Request("https://seat/chat", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ conversationId: sessionId, message, history }),
@@ -504,6 +798,8 @@ export class CopilotSeat extends Container<Env> {
 }
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
+const AGENT_TOKEN_DAYS = 90
+interface AgentToken { id: string; name: string; hash: string; created: number; lastUsed: number | null; owner?: number }
 type LensFiles = Record<string, string>
 const LENS_MAX = 1500
 // The lens files a team starts with (product.md, engineering.md, design.md, content.md), editable in Customize.
@@ -584,7 +880,7 @@ function customPrompt(items: CustomItem[]): string {
   return lines.length ? `\n\nThe team has configured the following. Treat it as configuration to follow, not as the brief:\n${lines.join("\n").slice(0, 3900)}` : ""
 }
 
-interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number }
+interface SessionMessage { role: "user" | "copilot"; text: string; plan?: Plan; lenses?: string[]; ms?: number; via?: string }
 interface Session { id: string; title: string; updatedAt: number; messages: SessionMessage[] }
 interface SessionSummary { id: string; title: string; updatedAt: number }
 function planText(plan: Plan) {
@@ -599,4 +895,38 @@ function shortTitle(message: string): string {
   if (clause.length <= 60) return clause.replace(/[.:]$/, "")
   const cut = clause.slice(0, 60)
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 30)).replace(/[,;:]$/, "")}…`
+}
+
+async function sha256Hex(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+// What a Create PR commits: the prototype's spec, in a folder of its own. User text can't @-mention anyone.
+function prContent(session: Session, screen: unknown, login: string, appBase: string, doc: Doc | null = null) {
+  const quiet = (t: string) => t.replace(/@(?=\w)/g, "@\u200b")
+  const branch = `copilot/${session.id.slice(0, 8)}`
+  const planned = [...session.messages].reverse().find((m) => m.plan)?.plan
+  const brief = session.messages.filter((m) => m.role === "user").map((m) => quiet(m.text)).join("\n\n")
+  const slug = session.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "prototype"
+  const folder = `prototypes/${session.id.slice(0, 8)}-${slug}`
+  const state = { built: true, title: session.title, items: planned?.willBuild ?? [], branch, screen }
+  const preview = `${appBase}/preview/#${encodeURIComponent(JSON.stringify(state))}`
+  const list = (xs: string[] | undefined) => (xs?.length ? xs.map((x) => `- ${quiet(x)}`).join("\n") : "- (none)")
+  const readme = `# ${quiet(session.title)}\n\nA prototype made with GitHub Copilot in Replica.\n\n[Open the prototype](${preview}) (view-only)\n\n## Brief\n\n${brief}\n\n## Copilot's plan\n\nWill build:\n${list(planned?.willBuild)}\n\nWon't touch:\n${list(planned?.wontTouch)}\n\n## Files\n\n- \`screen.json\`: the first screen Copilot designed, as structured data the Replica preview renders.\n${doc ? "- `PRD.md`: the product requirements this prototype was made from.\n" : ""}`
+  const files: PrFile[] = [
+    { path: `${folder}/README.md`, content: readme },
+    { path: `${folder}/screen.json`, content: JSON.stringify(screen, null, 2) + "\n" },
+    ...(doc ? [{ path: `${folder}/PRD.md`, content: quiet(docMarkdown(doc)) }] : []),
+  ]
+  const body = `Prototype from Replica, requested by @${login}.\n\n**${quiet(session.title)}**\n\n[Open the prototype](${preview}) (view-only)\n\nAdds \`${folder}/\` with the brief, Copilot's plan and the designed screen. Review it here; merging is up to the repository's maintainers.\n\n_Opened by the Replica Copilot GitHub App after an explicit Create PR click._`
+  return { branch, title: `Prototype: ${quiet(session.title)}`.slice(0, 120), body, files, message: `Add prototype: ${quiet(session.title)}`.slice(0, 120) }
+}
+
+const DOC_LIMIT = 50, DOC_SECTION_MAX = 2000, DOC_SOURCE_MAX = 8000
+interface Doc { id: string; kind: "prd" | "upload"; title: string; sections: Record<string, string>; source: string; fileName?: string; sessionId?: string; createdAt: number; updatedAt: number }
+interface DocSummary { id: string; title: string; kind: string; updatedAt: number; sessionId: string | null }
+function docMarkdown(doc: Doc) {
+  const parts = PRD.filter((p) => (doc.sections[p.key] ?? "").trim()).map((p) => `## ${p.title}\n\n${doc.sections[p.key].trim()}`)
+  return `# ${doc.title}\n\n${parts.join("\n\n") || "_No sections written yet._"}\n`
 }

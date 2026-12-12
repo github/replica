@@ -149,10 +149,10 @@ function primed(history, message) {
   return lines.length ? `Earlier in this conversation:\n${lines.join("\n\n")}\n\nNow the person says:\n${message}` : message
 }
 
-function readJson(req) {
+function readJson(req, limit = 32_000) {
   return new Promise((ok, no) => {
     let s = ""
-    req.on("data", (d) => { s += d; if (s.length > 32_000) { no(Object.assign(new Error("too-large"), { status: 413 })); req.destroy() } })
+    req.on("data", (d) => { s += d; if (s.length > limit) { no(Object.assign(new Error("too-large"), { status: 413 })); req.destroy() } })
     req.on("end", () => { try { ok(JSON.parse(s || "{}")) } catch { no(Object.assign(new Error("bad-json"), { status: 400 })) } })
     req.on("error", no)
   })
@@ -193,6 +193,41 @@ function cleanList(value) {
   return Array.isArray(value) ? value.filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim().slice(0, 160)).slice(0, 5) : []
 }
 
+// PRDs: Copilot drafts the sections a person hasn't written yet (or rewrites one), from their notes and uploaded text.
+const PRD_SYSTEM = `${PRODUCT_CONTEXT}
+You help a product team write a PRD for something they want to prototype. Reply with ONLY a JSON object, no prose, no code fences:
+{"sections": {"<key>": "<markdown>"}}
+Write only the section keys you are asked for. Each section is short, specific Markdown (bullets welcome, no headings),
+under 1200 characters, grounded in the notes and the sections already written. Never invent customer quotes, numbers or
+research; where evidence is missing, write it as an open question. Plain words, no marketing language.`
+async function draftPrd(req) {
+  const { title, source, sections, only, template, team } = await readJson(req, 64_000)
+  const defs = Array.isArray(template) ? template.filter((t) => t && typeof t.key === "string" && typeof t.title === "string").slice(0, 12) : []
+  if (!defs.length) throw Object.assign(new Error("bad-template"), { status: 400 })
+  const written = sections && typeof sections === "object" ? sections : {}
+  const wanted = (only ? defs.filter((d) => d.key === only) : defs.filter((d) => !String(written[d.key] ?? "").trim())).map((d) => d.key)
+  if (!wanted.length) return { sections: {} }
+  const have = defs.filter((d) => String(written[d.key] ?? "").trim()).map((d) => `## ${d.title}\n${String(written[d.key]).slice(0, 2000)}`).join("\n\n")
+  const asks = defs.filter((d) => wanted.includes(d.key)).map((d) => `- ${d.key}: ${d.title}. ${String(d.hint ?? "")}${only ? " (rewrite this section, improving what is there)" : ""}`).join("\n")
+  const prompt = `PRD title: ${String(title ?? "").slice(0, 120)}\n\nNotes and uploaded text:\n<<<\n${String(source ?? "").slice(0, 8000) || "(none)"}\n>>>\n\nSections already written:\n<<<\n${have || "(none)"}\n>>>\n\nTeam guidance:\n${String(team ?? "").slice(0, 2400)}\n\nWrite these sections:\n${asks}`
+  const session = await (await client()).createSession({
+    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: PRD_SYSTEM },
+    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  })
+  try {
+    const reply = await session.sendAndWait({ prompt: prompt.slice(0, 24000) }, 120_000)
+    const text = String(reply?.data?.content ?? "")
+    const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
+    const out = {}
+    for (const key of wanted) if (typeof json?.sections?.[key] === "string" && json.sections[key].trim()) out[key] = json.sections[key].trim().slice(0, 2000)
+    if (!Object.keys(out).length) throw Object.assign(new Error("unreadable"), { status: 502 })
+    return { sections: out }
+  } catch (error) {
+    if (error?.status) throw error
+    throw Object.assign(new Error("unreadable"), { status: 502 })
+  } finally { await session.disconnect().catch(() => {}) }
+}
+
 async function checkBrief(req) {
   const { brief, lenses } = await readJson(req)
   if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 9000) throw Object.assign(new Error("bad-brief"), { status: 400 })
@@ -220,6 +255,7 @@ createServer(async (req, res) => {
     if (req.method === "POST" && req.url === "/chat") return await streamChat(req, res)
     if (req.method === "POST" && req.url === "/brief") return send(200, await checkBrief(req))
     if (req.method === "POST" && req.url === "/screen") return send(200, await writeScreen(req))
+    if (req.method === "POST" && req.url === "/prd") return send(200, await draftPrd(req))
     send(404, { error: "not-found" })
   } catch (error) {
     console.error("request failed:", error?.message === "no-token" ? "no-token" : error?.name ?? "error")

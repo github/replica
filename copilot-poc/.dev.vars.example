@@ -4,3 +4,8 @@ SESSION_SECRET=
 TOKEN_KEY=
 ALLOWED_LOGINS=your-github-login
 DEV_LOGIN=true
+# Optional
+# ADMIN_TOKEN=            # owner-only /admin routes
+# GITHUB_APP_ID=          # Create PR (all three needed)
+# GITHUB_APP_SLUG=
+# GITHUB_APP_PRIVATE_KEY= # PKCS#8 PEM
