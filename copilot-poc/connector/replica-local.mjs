@@ -4,7 +4,7 @@
 // It runs GitHub Copilot on this machine, signed in as your own Copilot login, and does the Copilot work for your
 // Replica conversations when your agent is set to Local. It only makes outgoing requests: it asks Replica for work
 // (a long poll) and posts the results back. It accepts only Replica's five Copilot steps (plan check, chat answer,
-// screen, PRD draft, availability check), never runs commands, and talks only to Replica and to 127.0.0.1.
+// screen, PRD draft, learnings, availability check), never runs commands, and talks only to Replica and to 127.0.0.1.
 //
 //   export REPLICA_TOKEN=rlc_…            # Settings → Copilot connection → Local agent → Create connector token
 //   npm install --prefix container        # once, from the copilot-poc folder
@@ -17,7 +17,7 @@ import { randomBytes } from "node:crypto"
 
 const BASE = (process.env.REPLICA_URL ?? "https://replica.agentsandhumans.ai/copilot").replace(/\/+$/, "")
 const TOKEN = process.env.REPLICA_TOKEN ?? ""
-const STEPS = new Set(["/brief", "/chat", "/screen", "/prd", "/check"])
+const STEPS = new Set(["/brief", "/chat", "/screen", "/prd", "/check", "/learn"])
 const say = (line) => console.log(`[replica-local] ${line}`)
 
 if (!/^rlc_[A-Za-z0-9-]{1,39}_[0-9a-f]{64}$/.test(TOKEN)) {

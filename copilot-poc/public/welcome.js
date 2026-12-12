@@ -79,6 +79,8 @@
       h("span", { className: "rw-mediacopy" },
         h("h2", { className: "rw-cardhead", textContent: COPY.video.title }),
         h("p", { className: "rw-carddesc", textContent: COPY.video.description }),
+        // The video shows the open-source base, not this build's customizations.
+        h("p", { className: "rw-carddesc rw-basenote", textContent: "This video covers Replica's open-source base." }),
         h("a", { className: "rw-link", href: COPY.video.url, target: "_blank", rel: "noopener noreferrer" }, "Watch the product introduction from the Replica team", icon(EXTERNAL)))))
 
     const cards = h("div", { className: "rw-cards" }, ...COPY.cards.map((card, n) => {

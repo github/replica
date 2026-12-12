@@ -240,6 +240,44 @@ async function draftPrd(req) {
   } finally { await session.disconnect().catch(() => {}) }
 }
 
+// Learnings: Copilot reads what a person has asked for across their prototypes and proposes reusable guidance.
+// It only proposes; a person accepts, edits or rejects each one. Every proposal must cite the requests it came from.
+const LEARN_SYSTEM = `${PRODUCT_CONTEXT}
+You find learnings: recurring preferences, standards or corrections in what one person asked Copilot for while prototyping.
+A learning is guidance that should shape the next prototype (for example "Use realistic UK accounting sample data" or "Always design the empty state first").
+Ignore one-off product ideas; keep what would apply again. Never invent evidence.
+Reply with ONLY a JSON object, no prose, no code fences:
+{"categorized": number, "suggestions": [{"title": string, "guidance": string, "theme": "Product"|"Engineering"|"Design"|"Content", "sources": string[]}]}
+categorized = how many requests matched any theme. At most 5 suggestions; title under 80 characters; guidance one or two sentences under 280 characters.
+sources = the ids of the requests that show it (from the list). Skip anything that duplicates an existing learning.`
+async function findLearnings(req) {
+  const { evidence, existing } = await readJson(req, 64_000)
+  const items = Array.isArray(evidence) ? evidence.filter((e) => e && typeof e.id === "string" && typeof e.text === "string").slice(0, 60) : []
+  if (!items.length) return { analyzed: 0, categorized: 0, suggestions: [] }
+  const known = Array.isArray(existing) ? existing.filter((t) => typeof t === "string").slice(0, 60) : []
+  const prompt = `Requests (id: text):\n${items.map((e) => `${e.id}: ${e.text.slice(0, 400).replace(/\s+/g, " ")}`).join("\n")}\n\nExisting learnings (don't repeat):\n${known.map((t) => `- ${t.slice(0, 120)}`).join("\n") || "(none)"}`
+  const session = await (await client()).createSession({
+    model: "auto", availableTools: [], systemMessage: { mode: "replace", content: LEARN_SYSTEM },
+    onPermissionRequest: () => ({ kind: "denied-no-approval-rule-and-could-not-request-from-user" }),
+  })
+  try {
+    const reply = await session.sendAndWait({ prompt: prompt.slice(0, 30000) }, 120_000)
+    const text = String(reply?.data?.content ?? "")
+    const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
+    const ids = new Set(items.map((e) => e.id))
+    const suggestions = (Array.isArray(json?.suggestions) ? json.suggestions : []).map((x) => ({
+      title: String(x?.title ?? "").trim().slice(0, 80), guidance: String(x?.guidance ?? "").trim().slice(0, 280),
+      theme: ["Product", "Engineering", "Design", "Content"].includes(x?.theme) ? x.theme : "Product",
+      sources: (Array.isArray(x?.sources) ? x.sources : []).filter((id) => ids.has(id)).slice(0, 12),
+    })).filter((x) => x.title && x.guidance && x.sources.length).slice(0, 5)
+    const categorized = Math.max(0, Math.min(items.length, Number.isFinite(json?.categorized) ? Math.round(json.categorized) : 0))
+    return { analyzed: items.length, categorized, suggestions }
+  } catch (error) {
+    if (error?.status) throw error
+    throw Object.assign(new Error("unreadable"), { status: 502 })
+  } finally { await session.disconnect().catch(() => {}) }
+}
+
 async function checkBrief(req) {
   const { brief, lenses } = await readJson(req)
   if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 9000) throw Object.assign(new Error("bad-brief"), { status: 400 })
@@ -269,6 +307,7 @@ createServer(async (req, res) => {
     if (req.method === "POST" && req.url === "/brief") return send(200, await checkBrief(req))
     if (req.method === "POST" && req.url === "/screen") return send(200, await writeScreen(req))
     if (req.method === "POST" && req.url === "/prd") return send(200, await draftPrd(req))
+    if (req.method === "POST" && req.url === "/learn") return send(200, await findLearnings(req))
     send(404, { error: "not-found" })
   } catch (error) {
     console.error("request failed:", error?.message === "no-token" ? "no-token" : error?.name ?? "error")

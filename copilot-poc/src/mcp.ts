@@ -12,6 +12,7 @@ export interface AgentSeat {
   listSessions(): Promise<{ id: string; title: string; updatedAt: number }[]>
   getSession(id: string): Promise<Record<string, unknown> | null>
   getLenses(): Promise<Record<string, string>>
+  listLearnings(): Promise<{ learnings: { id: string; title: string; guidance: string; theme: string; status: string }[] }>
   saveLenses(value: unknown): Promise<Record<string, string> | null>
   takeRender(): Promise<boolean>
   getAgentMode(): Promise<"cloud" | "local">
@@ -24,6 +25,7 @@ const LENSES = ["Product", "Engineering", "Design", "Content"]
 const ID = { type: "string", pattern: "^[\\w-]{8,64}$", description: "A session id from list_sessions or start_prototype." }
 
 const TOOLS = [
+  { name: "list_learnings", description: "The team's accepted learnings: guidance from earlier prototypes that Copilot follows when it checks a plan, builds a screen or drafts a spec. Read-only; the owner accepts or rejects learnings in Replica.", inputSchema: { type: "object", properties: {} } },
   { name: "list_templates", description: "The low-fidelity starting layouts a prototype can start from.", inputSchema: { type: "object", properties: {} } },
   { name: "start_prototype", description: "Hand a brief to GitHub Copilot to start a new prototype; you supply the words, Copilot does the work. Copilot checks the brief through the chosen lenses and replies with a plan and, when the scope isn't clear yet, questions with suggested answers.",
     inputSchema: { type: "object", required: ["brief"], properties: {
@@ -114,6 +116,10 @@ async function callTool(name: string, args: Record<string, unknown>, seat: Agent
   }
 
   switch (name) {
+    case "list_learnings": {
+      const active = (await seat.listLearnings()).learnings.filter((l) => l.status === "active").map(({ id, title, guidance, theme }) => ({ id, title, guidance, theme }))
+      return text({ learnings: active, note: active.length ? "Copilot already follows these; mention any that conflict with your brief." : "No accepted learnings yet." })
+    }
     case "list_templates":
       return text({ templates: TEMPLATES.map((t) => ({ slug: t.slug, name: t.name, blurb: t.blurb, layout: layoutLine(t) })) })
     case "start_prototype": {

@@ -918,7 +918,7 @@ button.branch { cursor: pointer } button.branch:hover { background: var(--hover)
   }
   .scrim { background: rgba(1,4,9,.28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px) }
   dialog.sheet::backdrop { background: rgba(1,4,9,.28); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px) }
-  .sheet input, .sheet textarea, .sheet select, .sheet .btn:not(.primary):not(.danger), .sheet .importspec, .pop input { background: var(--bg) }
+  .sheet input, .sheet textarea, .sheet select, .sheet .btn:not(.primary):not(.danger):not(.dangerfill), .sheet .importspec, .pop input { background: var(--bg) }
 }
 @media (prefers-reduced-transparency: reduce) {
   .sheet, dialog.sheet, .pop { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none }
@@ -964,3 +964,134 @@ dialog.sheet, .fwdsheet { height: fit-content; max-height: calc(100dvh - 32px); 
     radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,.14), transparent) bottom / 100% 8px no-repeat scroll,
     color-mix(in srgb, var(--bg) 60%, transparent) }
 .importlist:focus-visible { outline: 2px solid var(--accent, #0969da); outline-offset: 2px }
+
+/* ---------- Analytics ---------- */
+.anwrap, .lnwrap { display: grid; gap: 16px; max-width: 1052px; padding: 0 24px 40px }
+.anwrap > p { margin: 0 }
+.banner { margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--success, #1a7f37); border-radius: 8px; background: color-mix(in srgb, var(--bg) 85%, transparent) }
+.antiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px }
+.antile { display: grid; gap: 2px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg) }
+.antile b { font-size: 28px; font-weight: 600; line-height: 1.1 }
+.ancard, .lncard { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); display: grid; gap: 10px; min-width: 0 }
+.ancard h2, .lncard h2 { margin: 0; font-size: 16px; font-weight: 600 }
+.anchart { margin: 0; display: grid; gap: 6px }
+.anbars { display: flex; align-items: flex-end; gap: 3px; height: 120px; border-bottom: 1px solid var(--border) }
+.anbars .bar { flex: 1; min-width: 0; background: var(--success, #1a7f37); border-radius: 2px 2px 0 0 }
+.anaxis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted) }
+.antable { width: 100%; border-collapse: collapse; font-size: 14px }
+.antable th, .antable td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--border) }
+.antable th { font-weight: 600; color: var(--muted); border-top: 0; font-size: 12px }
+.antable .num { font-variant-numeric: tabular-nums; text-align: right } .antable th:nth-child(2) { text-align: right }
+.antable code { font-size: 12px }
+.anrecent { list-style: none; margin: 0; padding: 0; display: grid }
+.anrecent li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--border) }
+.anrecent li:first-child { border-top: 0 }
+.andest { display: grid; gap: 10px; margin-top: 8px }
+.andesthead { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.andesthead h2 { margin: 0; font-size: 20px; font-weight: 600 }
+#v-analytics .viewhead { flex-wrap: wrap; gap: 12px; max-width: 1052px }
+@media (max-width: 720px) { .antiles { grid-template-columns: repeat(2, minmax(0, 1fr)) } .anrecent li { grid-template-columns: 1fr auto } .anrecent time { grid-column: 1 / -1 } }
+
+/* ---------- Learnings ---------- */
+.lnintro { display: flex; gap: 14px; align-items: center; justify-content: space-between }
+.lnintro .btn { flex: none; white-space: nowrap }
+#lnstatus:empty { display: none }
+#lnstatus { margin: -6px 0 0 }
+.lnactivity { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start }
+.lngridwrap { overflow-x: auto; padding-bottom: 4px }
+.lnmonths { display: grid; grid-template-columns: repeat(54, 12px); gap: 3px; margin-left: 30px; font-size: 10px; color: var(--muted); height: 14px }
+.lngridrow { display: flex; gap: 4px }
+.lndays { display: grid; grid-template-rows: repeat(7, 12px); gap: 3px; width: 26px; font-size: 10px; color: var(--muted); line-height: 12px }
+.lngrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: 12px; gap: 3px }
+.lncell { width: 12px; height: 12px; padding: 0; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); border-radius: 3px; background: var(--bg); display: inline-block; cursor: pointer }
+.lncell.pad { visibility: hidden }
+.lncell.l1 { background: color-mix(in srgb, var(--success, #1a7f37) 25%, var(--bg)) } .lncell.l2 { background: color-mix(in srgb, var(--success, #1a7f37) 50%, var(--bg)) }
+.lncell.l3 { background: color-mix(in srgb, var(--success, #1a7f37) 75%, var(--bg)) } .lncell.l4 { background: var(--success, #1a7f37) }
+.lncell.sel { outline: 2px solid var(--fg); outline-offset: 1px } .lncell.future { opacity: .45; cursor: default }
+.lncell:focus-visible { outline: 2px solid var(--accent, #0969da); outline-offset: 1px }
+.lnlegend { display: flex; align-items: center; gap: 3px; justify-content: flex-end; font-size: 11px; color: var(--muted); margin-top: 6px }
+.lnlegend .lncell { cursor: default }
+.lnmetrics { display: grid; gap: 4px; min-width: 180px }
+.lnmetrics button { text-align: left; padding: 7px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer }
+.lnmetrics button[aria-selected="true"] { background: var(--success, #1a7f37); color: #fff }
+.lnmetrics button:not([aria-selected="true"]):hover { background: var(--hover) }
+.lnday { display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--border) }
+.lnday > div:first-child { display: grid; gap: 2px; margin-right: auto } .lnday > div:first-child b { font-size: 18px; font-weight: 600 }
+.lnstat { display: grid; gap: 2px; text-align: left } .lnstat b { font-size: 24px; font-weight: 600 }
+.lnbrowsehead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 10px }
+.lnbrowsehead h2 { margin: 0; font-size: 20px; font-weight: 600 }
+#lntabs .count { margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--hover); font-size: 11px; font-variant-numeric: tabular-nums }
+.lnlist { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px }
+.lnitem { display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg) }
+.lnmain { display: grid; gap: 4px; min-width: 0 } .lnmain p { margin: 0 }
+.lnhead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.lntheme { font-size: 11px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--muted) }
+.lnactions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: none; max-width: 50% }
+.lnedit { display: grid; gap: 8px; width: 100% }
+.lnedit input, .lnedit textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit }
+.lnedit .actions { display: flex; justify-content: flex-end; gap: 8px }
+.lnempty { display: grid; gap: 4px; justify-items: center; text-align: center; padding: 40px 12px } .lnempty b { font-size: 20px; font-weight: 600 }
+@media (max-width: 720px) { .lnintro { flex-direction: column; align-items: stretch } .lnactivity { grid-template-columns: 1fr } .lnmetrics { grid-auto-flow: column; min-width: 0; overflow-x: auto } .lnitem { flex-direction: column } .lnactions { max-width: none; justify-content: flex-start } }
+#anbody { display: grid; gap: 16px }
+.anrecent a, .lnmain a { color: var(--accent, #0969da); text-decoration: none } .anrecent a:hover, .lnmain a:hover { text-decoration: underline }
+
+/* ---------- Confirm Dialog (Replica Storybook: Components/Confirm Dialog) ---------- */
+dialog.confirmsheet { width: min(32rem, calc(100% - 2rem)); padding: 20px; display: grid; gap: 0 }
+.confirmhead { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px }
+.confirmhead h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere }
+.confirmsheet > p { margin: -4px 0 16px; line-height: 1.5 }
+.confirmactions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px }
+.iconbtn { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer }
+.iconbtn:hover { background: var(--hover); color: var(--fg) }
+.iconbtn:focus-visible { outline: 2px solid var(--accent, #0969da); outline-offset: 1px }
+.btn.dangerfill { background: var(--bgColor-danger-emphasis, #cf222e); border-color: var(--bgColor-danger-emphasis, #cf222e); color: var(--fgColor-onEmphasis, #fff) }
+@media (hover: hover) and (pointer: fine) { .btn.dangerfill:hover { background: color-mix(in srgb, var(--bgColor-danger-emphasis, #cf222e) 85%, var(--fg)); border-color: color-mix(in srgb, var(--bgColor-danger-emphasis, #cf222e) 85%, var(--fg)) } }
+/* Prototype cards: every title reserves two lines and clamps after two, so all cards are the same height. */
+.protocard .card strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.4; min-height: calc(2 * 1.4em); overflow-wrap: anywhere }
+.protocard .card small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+
+/* Welcome cards: frosted, slightly see-through. Opacity is the lowest that keeps body, muted and link text at
+   WCAG AA (4.5:1) over a solid pixel of the darkest background colour, with margin: light 92% (needs 91% over
+   #d1344c), dark 88% (needs 86% over #f5d54a). The blur only raises contrast further. */
+:root { --card-glass: color-mix(in srgb, var(--bgColor-default) 92%, transparent) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --card-glass: color-mix(in srgb, var(--bgColor-default) 88%, transparent) } }
+:root[data-theme="dark"] { --card-glass: color-mix(in srgb, var(--bgColor-default) 88%, transparent) }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .rw-card, .rw-hide { background: var(--card-glass); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); box-shadow: inset 0 1px 0 rgba(255,255,255,.5) }
+}
+@media (prefers-reduced-transparency: reduce) { .rw-card, .rw-hide { background: var(--bgColor-default); -webkit-backdrop-filter: none; backdrop-filter: none } }
+.rw-basenote { font-size: 14px }
+.rw-basenote a { color: var(--fgColor-accent); text-decoration: underline; text-underline-offset: 2px }
+
+/* ---------- Page grid ----------
+   Every page is the same structure: a .viewhead, then one body. Both share one width and one gutter, so titles,
+   intros, lists and cards start and end on the same lines on every page. Pages with a secondary menu (Settings,
+   Notifications) put it in a plain left rail inside that body. */
+:root { --page-max: 1100px; --page-gutter: 24px; --rail: 220px }
+.viewhead, #v-analytics .viewhead { box-sizing: border-box; max-width: var(--page-max); padding: 28px var(--page-gutter) 18px }
+.protogroups, .doclist, .notecenter, .custombody, .anwrap, .lnwrap, .pagebody, .settings {
+  box-sizing: border-box; max-width: var(--page-max); padding-left: var(--page-gutter); padding-right: var(--page-gutter) }
+.pagebody { display: grid; gap: 16px; padding-bottom: 40px; align-content: start }
+.pagebody > .doclist { padding: 0; max-width: none }
+.custombody { max-width: var(--page-max) }
+/* Intros read as text, not as cards, and keep a readable line length. */
+#v-docs .docintro, .anwrap > p { background: none; border: 0; padding: 0; margin: 0; max-width: 72ch; position: relative; z-index: 1 }
+/* Left rails: plain menus, same type and spacing on Settings and Notifications. */
+.settings { grid-template-columns: var(--rail) minmax(0, 1fr); padding-top: 28px }
+.setnav h1 { font-size: 22px; font-weight: 500; margin: 0 0 16px }
+.setbody { max-width: none }
+.notecenter { grid-template-columns: var(--rail) minmax(0, 1fr) }
+.noteprojects { background: none; border: 0; border-radius: 0; padding: 0; overflow: visible; position: sticky; top: 16px }
+.noteprojects h2, .setnav h2 { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: none; letter-spacing: 0; margin: 0 10px 6px }
+.setnav h2 { margin-top: 14px }
+.nproj { padding: 8px 10px; border-radius: 8px }
+.nproj[aria-current="true"] { background: color-mix(in srgb, var(--fg) 8%, transparent); font-weight: 500 }
+@media (max-width: 760px) {
+  :root { --page-gutter: 16px }
+  .settings, .notecenter { grid-template-columns: minmax(0, 1fr) }
+  .noteprojects { position: static }
+}
+/* Headers: title on the left, every control (tabs, search, actions) grouped on the right, on every page. */
+.viewhead h1 { flex: 1 }
+#v-docs .viewhead .grow { display: none }
+.setnav h1 { line-height: 1.25; margin-top: 2px }

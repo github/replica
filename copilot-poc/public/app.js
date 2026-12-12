@@ -380,13 +380,13 @@ async function renderPrototypes() {
     const name = s.title || "Untitled"
     return el("div", { className: "protocard" },
       el("a", { className: "card", href: `#/s/${s.id}` },
-        thumbFor(templateBy(s.template)), el("strong", { textContent: name }),
+        thumbFor(templateBy(s.template)), el("strong", { textContent: name, title: name }),
         el("small", { textContent: built.includes(s.id) ? `Built · copilot/${s.id.slice(0, 8)}` : "Conversation · not built yet" })),
       el("div", { className: "protoactions" },
         protoBox === "active" ? el("button", { type: "button", className: "btn small", textContent: s.project ? "Move" : "Add to project", onclick: () => protoProject(s, projects) }) : null,
         el("button", { type: "button", className: "btn small", textContent: s.archived ? "Restore" : "Archive", onclick: async () => { await protoMeta(s.id, { archived: !s.archived }); renderPrototypes() } }),
         el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
-          if (!confirm(`Delete "${name}"? Its conversation and screen are removed. A pull request already opened stays on GitHub. This can't be undone.`)) return
+          if (!(await confirmDialog({ title: `Delete “${name}”?`, body: "Its conversation and screen are removed. A pull request already opened stays on GitHub. This can't be undone.", confirmLabel: "Delete prototype" }))) return
           const r = await fetch(`api/sessions/${s.id}/delete`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null)
           if (!r?.ok) { toast("Couldn't delete it. Try again."); return }
           toast(`Deleted "${name}"`); renderPrototypes()
@@ -1323,10 +1323,36 @@ function drawNotes() {
         n.forwardId && noteBox !== "archived" ? act("Open", () => openForwarded(n)) : null,
         noteBox === "archived" ? act("Restore", () => noteUpdate([n.id], { archived: false })) : act(n.read ? "Mark unread" : "Mark read", () => noteUpdate([n.id], { read: !n.read })),
         noteBox === "archived" || n.forwardId ? null : act("Forward", () => openForward(n)),
-        noteBox === "archived" ? act("Delete", () => { if (confirm("Delete this notification? This can't be undone.")) noteUpdate([n.id], { delete: true }) }, "danger") : act("Archive", () => noteUpdate([n.id], { archived: true }))))
+        noteBox === "archived" ? act("Delete", async () => { if (await confirmDialog({ title: "Delete this notification?", body: "This can't be undone.", confirmLabel: "Delete notification" })) noteUpdate([n.id], { delete: true }) }, "danger") : act("Archive", () => noteUpdate([n.id], { archived: true }))))
   }) : [el("li", { className: "emptynote", textContent: noteBox === "archived" ? "Nothing archived." : "You're all caught up." })]))
 }
 // A short confirmation, announced politely to screen readers.
+// Confirm Dialog (Replica Storybook: Components/Confirm Dialog, hub-confirm-dialog). The title asks the question;
+// a short optional line says what follows; Cancel takes focus first; the confirm button names the action and is red.
+// Escape, the close button and a click outside all cancel. Replaces the browser's confirm(), which ignores the app theme.
+function confirmDialog({ title, body = "", confirmLabel, cancelLabel = "Cancel", closeLabel = cancelLabel, tone = "danger" }) {
+  return new Promise((resolve) => {
+    const back = document.activeElement
+    const titleId = `cd-${Math.random().toString(36).slice(2, 8)}`
+    const dialog = el("dialog", { className: "sheet confirmsheet", "aria-labelledby": titleId, ...(body ? { "aria-describedby": `${titleId}-d` } : {}) })
+    const done = (ok) => { if (!dialog.open) return; dialog.close(); dialog.remove(); back?.focus?.(); resolve(ok) }
+    const x = el("button", { type: "button", className: "iconbtn", "aria-label": closeLabel, onclick: () => done(false) })
+    x.innerHTML = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3.72 3.72a.75.75 0 0 1 1.06 0L8 6.94l3.22-3.22a.749.749 0 0 1 1.275.326.749.749 0 0 1-.215.734L9.06 8l3.22 3.22a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L8 9.06l-3.22 3.22a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042L6.94 8 3.72 4.78a.75.75 0 0 1 0-1.06Z"/></svg>'
+    const cancel = el("button", { type: "button", className: "btn", textContent: cancelLabel, onclick: () => done(false) })
+    dialog.append(
+      el("header", { className: "confirmhead" }, el("h2", { id: titleId, textContent: title }), x),
+      body ? el("p", { id: `${titleId}-d`, textContent: body }) : "",
+      el("div", { className: "confirmactions" }, cancel, el("button", { type: "button", className: tone === "danger" ? "btn dangerfill" : "btn primary", textContent: confirmLabel, onclick: () => done(true) })))
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); done(false) })
+    dialog.addEventListener("click", (e) => {
+      if (e.target !== dialog) return
+      const r = dialog.getBoundingClientRect()
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) done(false)
+    })
+    document.body.append(dialog); dialog.showModal(); cancel.focus()
+  })
+}
+
 function toast(text) {
   let t = document.getElementById("toast")
   if (!t) { t = el("div", { id: "toast", className: "toast", role: "status" }); t.setAttribute("aria-live", "polite"); document.body.append(t) }
@@ -1357,7 +1383,7 @@ async function openForwarded(n) {
     out,
     el("div", { className: "actions" },
       el("button", { type: "button", className: "btn small danger", textContent: `Block @${item.from}`, onclick: async () => {
-        if (!confirm(`Stop receiving forwards from @${item.from}?`)) return
+        if (!(await confirmDialog({ title: `Block @${item.from}?`, body: `You stop receiving forwards from @${item.from}. They aren't told.`, confirmLabel: `Block @${item.from}` }))) return
         await fetch(`api/forwards/${n.forwardId}/block`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
         dialog.close(); toast(`You won't get forwards from @${item.from}`)
       } }),
@@ -1460,6 +1486,7 @@ const MCP_TOOLS = [
   ["show_screen", "Show a built screen: a picture of it (desktop or phone width) and a link to the view-only rendering. 30 an hour."],
   ["list_sessions · get_session", "Read your prototype conversations, plans and screens."],
   ["list_templates", "The low-fidelity starting layouts."],
+  ["list_learnings", "The team's accepted learnings, which Copilot already follows."],
   ["get_lens_files · update_lens_file", "Read and edit product.md, engineering.md, design.md and content.md."],
 ]
 let mcpClient = "Claude Code", mcpBound = false
@@ -1472,9 +1499,9 @@ async function renderAgentAccess() {
   $("mcptokens").replaceChildren(...(data.tokens.length ? data.tokens.map((t) => el("li", { className: "token" },
     el("div", {}, el("b", { textContent: t.name }), el("small", { className: "faint", textContent: `${Date.now() > t.expires ? "Expired" : `Expires ${when(t.expires)}`} · last used ${when(t.lastUsed)}` })),
     el("button", { type: "button", className: "btn small danger", textContent: "Revoke", onclick: async () => {
-      if (!confirm(`Revoke "${t.name}"? Agents using it stop working straight away.`)) return
+      if (!(await confirmDialog({ title: "Revoke agent access?", body: `Agents using “${t.name}” can no longer reach your Replica. This doesn't sign you out or change your GitHub access.`, confirmLabel: "Revoke access", closeLabel: "Close revoke confirmation" }))) return
       await fetch("api/agent-tokens/revoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: t.id }) })
-      $("mcpnew").hidden = true; renderAgentAccess()
+      $("mcpnew").hidden = true; renderAgentAccess(); toast(`Revoked “${t.name}”`)
     } }))) : [el("li", { className: "faint small", textContent: "No tokens yet." })]))
   $("mcpform").hidden = data.tokens.length >= 5
   $("mcptabs").replaceChildren(...Object.keys(MCP_CLIENTS).map((name) => {
@@ -1707,6 +1734,156 @@ function openConnectedApps() {
   motion.enter(sheet, { from: 12 })
 }
 
+// ---------- Analytics: 90 days of private activity events ----------
+const EVENT_LABELS = { prototype_registered: "Prototype started", plan_checked: "Plan checked", prototype_built: "Prototype built", pull_request_opened: "Pull request opened",
+  spec_created: "Spec created", spec_drafted: "Spec drafted by Copilot", spec_forwarded: "Spec sent for review", prototype_forwarded: "Prototype forwarded",
+  prototype_archived: "Prototype archived", prototype_deleted: "Prototype deleted", learning_run: "Learning run", learning_accepted: "Learning accepted", learning_rejected: "Learning rejected" }
+let anData = null
+async function renderAnalytics() {
+  const r = await fetch("api/analytics").catch(() => null)
+  anData = r?.ok ? await r.json() : null
+  const body = $("anbody")
+  if (!anData) { body.replaceChildren(el("div", { className: "banner" }, el("b", { textContent: "Analytics didn't load. " }), "Your events are still recorded. ", el("button", { type: "button", className: "btn small", textContent: "Try again", onclick: renderAnalytics }))); return }
+  const events = anData.events
+  const count = (n) => events.filter((e) => e.n === n).length
+  const tiles = [["prototype_registered", "Prototypes started"], ["prototype_built", "Builds"], ["pull_request_opened", "Pull requests"], ["spec_created", "Specs created"]]
+  // Daily totals for the last 30 days (UTC), as a small bar chart with a text summary for screen readers.
+  const days = [...Array(30)].map((_, i) => { const d = new Date(Date.now() - (29 - i) * 86_400_000); return d.toISOString().slice(0, 10) })
+  const perDay = days.map((d) => events.filter((e) => new Date(e.at).toISOString().slice(0, 10) === d).length)
+  const max = Math.max(1, ...perDay)
+  const total = perDay.reduce((x, y) => x + y, 0)
+  const fmt = (d) => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })
+  const chart = el("figure", { className: "anchart" },
+    el("div", { className: "anbars", role: "img", "aria-label": `Events per day over the last 30 days: ${total} in total, at most ${Math.max(...perDay)} in a day.` },
+      ...perDay.map((v, i) => el("span", { className: v ? "bar" : "bar zero", style: `height:${v ? Math.max(4, (v / max) * 100) : 0}%`, title: `${fmt(days[i])}: ${v} event${v === 1 ? "" : "s"}` }))),
+    el("figcaption", { className: "anaxis" }, el("span", { textContent: fmt(days[0]) }), el("span", { textContent: total ? `${total} event${total === 1 ? "" : "s"}` : "No events in the last 30 days" }), el("span", { textContent: fmt(days[29]) })))
+  const when = (t) => new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+  const objectLink = (e) => {
+    if (!e.o) return el("span", { className: "faint", textContent: "—" })
+    if (e.n.startsWith("spec_")) return el("a", { href: `#/docs/${e.o}`, textContent: `spec ${e.o.slice(0, 8)}` })
+    if (e.n.startsWith("learning_")) return el("a", { href: "#/learnings", textContent: `learning ${e.o.slice(0, 8)}` })
+    if (e.n === "prototype_deleted") return el("span", { className: "faint", textContent: `prototype ${e.o.slice(0, 8)}` })
+    return el("a", { href: `#/s/${e.o}`, textContent: `prototype ${e.o.slice(0, 8)}` })
+  }
+  const byName = anData.names.map((n) => ({ n, c: count(n), last: Math.max(0, ...events.filter((e) => e.n === n).map((e) => e.at)) })).filter((x) => x.c).sort((a, b) => b.c - a.c)
+  body.replaceChildren(
+    el("div", { className: "antiles" }, ...tiles.map(([n, label]) => el("div", { className: "antile" }, el("b", { textContent: String(count(n)) }), el("span", { className: "muted small", textContent: label })))),
+    el("section", { className: "ancard", "aria-labelledby": "anday" }, el("h2", { id: "anday", textContent: "Activity, last 30 days" }), chart),
+    el("section", { className: "ancard", "aria-labelledby": "antypes" }, el("h2", { id: "antypes", textContent: "Events, last 90 days" }),
+      byName.length ? el("table", { className: "antable" },
+        el("thead", {}, el("tr", {}, el("th", { scope: "col", textContent: "Event" }), el("th", { scope: "col", textContent: "Count" }), el("th", { scope: "col", textContent: "Last seen" }))),
+        el("tbody", {}, ...byName.map((x) => el("tr", {}, el("td", {}, el("code", { textContent: x.n }), " ", el("span", { className: "muted", textContent: EVENT_LABELS[x.n] ?? "" })), el("td", { className: "num", textContent: String(x.c) }), el("td", { className: "muted", textContent: when(x.last) })))))
+        : el("p", { className: "muted", textContent: "No events yet. Start a prototype and they'll appear here." })),
+    events.length ? el("section", { className: "ancard", "aria-labelledby": "anrecent" }, el("h2", { id: "anrecent", textContent: "Recent events" }),
+      el("ul", { className: "anrecent" }, ...events.slice(-15).reverse().map((e) => el("li", {}, el("span", { textContent: EVENT_LABELS[e.n] ?? e.n }), objectLink(e), el("time", { className: "muted small", dateTime: new Date(e.at).toISOString(), textContent: when(e.at) }))))) : "")
+}
+function downloadEvents() {
+  if (!anData) { toast("Analytics haven't loaded yet. Choose Try again first."); return }
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), retentionDays: anData.retentionDays, events: anData.events.map((e) => ({ event: e.n, at: new Date(e.at).toISOString(), object: e.o })) }, null, 2)], { type: "application/json" })
+  const a = el("a", { href: URL.createObjectURL(blob), download: `replica-events-${new Date().toISOString().slice(0, 10)}.json` })
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+// ---------- Learnings: Copilot suggests, a person accepts, edits or rejects; accepted ones shape later builds ----------
+let lnData = null, lnTab = "active", lnMetric = "analyzed", lnDay = null
+const LN_ERRORS = { capped: "You've used your 20 Copilot asks this hour. Try again later.", "signed-out": "Sign in again to use Copilot.", "no-evidence": "There's nothing to learn from yet. Start a prototype and talk it through with Copilot first.",
+  unreadable: "Copilot's answer didn't come through. Try again.", "local-offline": "Your Local agent isn't running. Start replica-local, or switch to the Cloud agent.", "local-timeout": "Your Local agent didn't answer in time. Try again.", "learning-busy": "A learning run is already in progress. Wait for it to finish." }
+async function renderLearnings(fresh = true) {
+  if (fresh || !lnData) { const r = await fetch("api/learnings").catch(() => null); lnData = r?.ok ? await r.json() : { learnings: [], activity: {} } }
+  drawLearningGrid(); drawLearningList()
+}
+function drawLearningGrid() {
+  const year = new Date().getUTCFullYear()
+  $("lnyear").textContent = `Daily runs in ${year} · UTC`
+  document.querySelectorAll("#lnmetrics [data-m]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.m === lnMetric)))
+  const start = new Date(Date.UTC(year, 0, 1)), offset = start.getUTCDay()
+  const total = Math.round((Date.UTC(year + 1, 0, 1) - start.getTime()) / 86_400_000)
+  const values = Object.entries(lnData.activity).filter(([d]) => d.startsWith(String(year))).map(([, v]) => v[lnMetric] ?? 0)
+  const max = Math.max(1, ...values)
+  const today = new Date().toISOString().slice(0, 10)
+  lnDay ??= today
+  const level = (v) => (!v ? 0 : Math.min(4, Math.ceil((v / max) * 4)))
+  const grid = el("div", { className: "lngrid", role: "grid", "aria-label": `Learning activity in ${year}` })
+  const months = el("div", { className: "lnmonths", "aria-hidden": "true" })
+  for (let m = 0; m < 12; m++) { const d = Math.round((Date.UTC(year, m, 1) - start.getTime()) / 86_400_000); const col = Math.floor((d + offset) / 7); months.append(el("span", { style: `grid-column:${col + 1}`, textContent: new Date(Date.UTC(year, m, 1)).toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }) })) }
+  for (let i = 0; i < offset; i++) grid.append(el("span", { className: "lncell pad", "aria-hidden": "true" }))
+  for (let i = 0; i < total; i++) {
+    const key = new Date(start.getTime() + i * 86_400_000).toISOString().slice(0, 10)
+    const v = lnData.activity[key]?.[lnMetric] ?? 0
+    const cell = el("button", { type: "button", className: `lncell l${level(v)}${key === lnDay ? " sel" : ""}${key > today ? " future" : ""}`, title: `${key}: ${v}`, "aria-label": `${key}: ${v} ${lnMetric}` })
+    if (key <= today) cell.addEventListener("click", () => { lnDay = key; drawLearningGrid() })
+    else cell.disabled = true
+    grid.append(cell)
+  }
+  const days = el("div", { className: "lndays", "aria-hidden": "true" }, el("span"), el("span", { textContent: "Mon" }), el("span"), el("span", { textContent: "Wed" }), el("span"), el("span", { textContent: "Fri" }), el("span"))
+  const legend = el("div", { className: "lnlegend", "aria-hidden": "true" }, "Less", ...[0, 1, 2, 3, 4].map((l) => el("span", { className: `lncell l${l}` })), "More")
+  $("lngrid").replaceChildren(months, el("div", { className: "lngridrow" }, days, grid), legend)
+  const d = lnData.activity[lnDay] ?? { analyzed: 0, categorized: 0, suggestions: 0, runs: 0 }
+  $("lnday").replaceChildren(
+    el("div", {}, el("b", { textContent: new Date(lnDay + "T00:00:00Z").toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" }) }), el("span", { className: "muted", textContent: d.runs ? `${d.runs} learning run${d.runs === 1 ? "" : "s"}` : "No learning run" })),
+    ...[["analyzed", "Requests analyzed"], ["categorized", "Requests categorized"], ["suggestions", "Suggestions"]].map(([k, label]) => el("div", { className: "lnstat" }, el("b", { textContent: String(d[k] ?? 0) }), el("span", { className: "muted small", textContent: label }))))
+}
+function drawLearningList() {
+  const q = $("lnsearch").value.trim().toLowerCase()
+  const all = lnData.learnings
+  document.querySelectorAll("#lntabs [data-s]").forEach((b) => {
+    const n = all.filter((l) => l.status === b.dataset.s).length
+    b.setAttribute("aria-selected", String(b.dataset.s === lnTab))
+    b.replaceChildren(b.dataset.s[0].toUpperCase() + b.dataset.s.slice(1), el("span", { className: "count", textContent: String(n) }))
+  })
+  const shown = all.filter((l) => l.status === lnTab && `${l.title} ${l.guidance} ${l.theme}`.toLowerCase().includes(q))
+  const empty = { suggested: ["No suggestions waiting", "Choose Find learnings now to have Copilot read your recent requests."], active: ["No active learnings", "Accept a suggestion to share it with Copilot and your agents."], rejected: ["Nothing rejected", "Rejected suggestions wait here in case you change your mind."] }[lnTab]
+  if (!shown.length) { $("lnlist").replaceChildren(el("li", { className: "lnempty" }, el("b", { textContent: q ? "No learnings match that search" : empty[0] }), el("span", { className: "muted", textContent: q ? "Try other words." : empty[1] }))); return }
+  const set = async (l, body) => {
+    const r = await fetch(`api/learnings/${l.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null)
+    if (!r?.ok) { toast("That didn't save. Try again."); return }
+    Object.assign(l, await r.json()); drawLearningList()
+  }
+  const edit = (l, item) => {
+    const title = el("input", { type: "text", maxLength: 80, value: l.title, "aria-label": "Learning title" })
+    const guidance = el("textarea", { rows: 3, maxLength: 280, value: l.guidance, "aria-label": "Guidance" })
+    item.replaceChildren(el("div", { className: "lnedit" }, title, guidance, el("div", { className: "actions" },
+      el("button", { type: "button", className: "btn small", textContent: "Cancel", onclick: drawLearningList }),
+      el("button", { type: "button", className: "btn small primary", textContent: l.status === "suggested" ? "Save and accept" : "Save", onclick: () => set(l, { title: title.value, guidance: guidance.value, ...(l.status === "suggested" ? { status: "active" } : {}) }) }))))
+    title.focus()
+  }
+  $("lnlist").replaceChildren(...shown.map((l) => {
+    const item = el("li", { className: "lnitem" })
+    item.append(
+      el("div", { className: "lnmain" },
+        el("div", { className: "lnhead" }, el("b", { textContent: l.title }), el("span", { className: `lntheme t-${l.theme.toLowerCase()}`, textContent: l.theme })),
+        el("p", { textContent: l.guidance }),
+        el("p", { className: "muted small" }, `From ${l.sources.length} conversation${l.sources.length === 1 ? "" : "s"}: `, ...l.sources.slice(0, 3).flatMap((s, i) => [i ? ", " : "", el("a", { href: `#/s/${s.session}`, textContent: s.title || "Untitled" })]), l.sources.length > 3 ? ` and ${l.sources.length - 3} more` : "")),
+      el("div", { className: "lnactions" },
+        l.status === "suggested" ? el("button", { type: "button", className: "btn small primary", textContent: "Accept", onclick: () => set(l, { status: "active" }) }) : null,
+        el("button", { type: "button", className: "btn small", textContent: "Edit", onclick: () => edit(l, item) }),
+        l.status !== "rejected" ? el("button", { type: "button", className: "btn small", textContent: l.status === "active" ? "Retire" : "Reject", onclick: () => set(l, { status: "rejected" }) }) : null,
+        l.status === "rejected" ? el("button", { type: "button", className: "btn small", textContent: "Restore", onclick: () => set(l, { status: "suggested" }) }) : null,
+        l.status === "rejected" ? el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
+          if (!(await confirmDialog({ title: `Delete “${l.title}”?`, body: "A later learning run may suggest it again. To keep it out, leave it rejected instead.", confirmLabel: "Delete learning" }))) return
+          await fetch(`api/learnings/${l.id}/delete`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); lnData.learnings = lnData.learnings.filter((x) => x.id !== l.id); drawLearningList()
+        } }) : null))
+    return item
+  }))
+}
+async function runLearnings() {
+  if (busy) return
+  if (!agent() && !(await connect())) return
+  if (!(await confirmDialog({ title: "Find learnings now?", body: "By confirming, you allow Copilot to read your own requests from your recent prototypes for this run. It uses one of your Copilot asks. Nothing it suggests is used until you accept it.", confirmLabel: "Confirm and run", closeLabel: "Close run confirmation", tone: "primary" }))) return
+  const button = $("lnrun"), status = $("lnstatus")
+  button.disabled = true; button.textContent = "Copilot is reading…"; status.textContent = "Copilot is reading your recent requests. This takes up to a minute."
+  try {
+    const r = await fetch("api/learnings/run", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null)
+    const body = r ? await r.json().catch(() => ({})) : {}
+    if (!r?.ok) { status.textContent = LN_ERRORS[body.error] ?? "Copilot couldn't look for learnings just now. Try again."; return }
+    lnData = { learnings: body.learnings, activity: body.activity }
+    lnDay = new Date().toISOString().slice(0, 10)
+    if (body.added) lnTab = "suggested"
+    status.textContent = body.added ? `Copilot read ${body.analyzed} requests and suggested ${body.added} learning${body.added === 1 ? "" : "s"}. Review them below.` : `Copilot read ${body.analyzed} requests and found nothing new to suggest.`
+    renderLearnings(false)
+  } finally { button.disabled = false; button.textContent = "Find learnings now" }
+}
+
 // ---------- Create page ----------
 let createTemplate = "default"
 function renderCreate() {
@@ -1794,7 +1971,7 @@ async function renderDocs() {
       specBox === "active" ? el("button", { type: "button", className: "btn small", textContent: d.project ? "Move" : "Group", title: "Group into a project", onclick: () => specProject(d, projects, renderDocs) }) : null,
       el("button", { type: "button", className: "btn small", textContent: d.archived ? "Restore" : "Archive", onclick: async () => { await docApi(`api/docs/${d.id}`, { archived: !d.archived }); renderDocs() } }),
       d.archived ? el("button", { type: "button", className: "btn small danger", textContent: "Delete", onclick: async () => {
-        if (!confirm(`Delete "${d.title}"? This can't be undone.`)) return
+        if (!(await confirmDialog({ title: `Delete “${d.title}”?`, body: "This can't be undone.", confirmLabel: "Delete spec" }))) return
         await docApi(`api/docs/${d.id}/delete`, {}); renderDocs()
       } }) : null)
   }
@@ -2051,6 +2228,8 @@ async function route() {
     show("v-docs"); return renderDocs()
   }
   if (head === "notifications") { routeMarks("notifications"); show("v-notifications"); renderNotes(); return }
+  if (head === "analytics") { routeMarks("analytics"); show("v-analytics"); return renderAnalytics() }
+  if (head === "learnings") { routeMarks("learnings"); show("v-learnings"); return renderLearnings() }
   if (head === "customize") { if (arg === "lenses") customKind = "lens"; routeMarks("customize"); show("v-customize"); return renderCustom(true) }
   if (head === "settings") {
     const section = ["appearance", "agents"].includes(arg) ? arg : "copilot"
@@ -2247,6 +2426,11 @@ async function boot() {
   document.querySelectorAll("#notetabs [data-box]").forEach((b) => b.addEventListener("click", () => { noteBox = b.dataset.box; drawNotes() }))
   document.querySelectorAll("#spectabs [data-box]").forEach((b) => b.addEventListener("click", () => { specBox = b.dataset.box; renderDocs() }))
   document.querySelectorAll("#prototabs [data-box]").forEach((b) => b.addEventListener("click", () => { protoBox = b.dataset.box; renderPrototypes() }))
+  $("andownload").addEventListener("click", downloadEvents)
+  $("lnrun").addEventListener("click", runLearnings)
+  $("lnsearch").addEventListener("input", drawLearningList)
+  document.querySelectorAll("#lntabs [data-s]").forEach((b) => b.addEventListener("click", () => { lnTab = b.dataset.s; drawLearningList() }))
+  document.querySelectorAll("#lnmetrics [data-m]").forEach((b) => b.addEventListener("click", () => { lnMetric = b.dataset.m; drawLearningGrid() }))
   $("docreview").addEventListener("click", async () => { await saveDocNow(); specReview(doc, () => {}) })
   $("docproject").addEventListener("change", async () => { doc.project = $("docproject").value; await docApi(`api/docs/${doc.id}`, { project: doc.project }); $("docstatus").textContent = doc.project ? `In ${doc.project}` : "Ungrouped" })
   $("notesread").addEventListener("click", () => noteUpdate(noteData.notes.filter((n) => !n.archived && !n.read && (noteProject === "all" || n.project?.id === noteProject || (noteProject === "none" && !n.project))).map((n) => n.id), { read: true }))

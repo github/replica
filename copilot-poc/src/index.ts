@@ -278,6 +278,7 @@ export default {
         // Delivered as a pending item the recipient opens or saves themselves; their own limits and blocks apply.
         const delivered = await seat(env, to).receiveForward(login, { title: out.title, text: message || out.text, href: out.href, preview: out.preview ?? null, doc: out.doc ?? null })
         if (delivered !== "ok") return json(delivered === "blocked" ? 404 : 429, { error: delivered === "blocked" ? "not-a-member" : "recipient-full" })
+        if (out.preview) await seat(env, login).track("prototype_forwarded", null)
         return json(200, { forwarded: true, to })
       }
       const fwd = /^\/api\/forwards\/([\w-]{8,40})(?:\/(save|block))?$/.exec(path)
@@ -345,10 +346,23 @@ export default {
         const result = await openPullRequest(appConfig(env)!, repo, pr.branch, pr.title, pr.body, pr.files, pr.message)
         if (!result.ok) { console.log("create-pr:", result.error, result.detail ?? ""); return json(result.error === "not-installed" ? 409 : 502, result) }
         await seat(env, login).setSessionPr(sessionId, { repo, url: result.url, number: result.number })
+        if (!result.reused) await seat(env, login).track("pull_request_opened", sessionId)
         if (!result.reused) await seat(env, login).addNote({ kind: "pr", title: `Pull request #${result.number} opened`, text: `In ${repo}. Review and merge it on GitHub.`, href: result.url, project: { id: sessionId, title: session.title } })
         return json(200, { repo, url: result.url, number: result.number, reused: result.reused })
       }
       if (request.method === "GET" && path === "/api/repo-context") return json(200, await seat(env, login).repoContext(url.searchParams.get("repo") ?? "", url.searchParams.get("kind") === "files" ? "files" : "issues", url.searchParams.get("q") ?? ""))
+      if (path === "/api/analytics" && request.method === "GET") return json(200, await seat(env, login).analytics())
+      if (path === "/api/learnings" && request.method === "GET") return json(200, await seat(env, login).listLearnings())
+      const learn = /^\/api\/learnings\/(run|[\w-]{8,40})(\/delete)?$/.exec(path)
+      if (learn) {
+        if (request.method !== "POST") return json(405, { error: "method" })
+        if (request.headers.get("origin") !== url.origin) return json(403, { error: "bad-origin" })
+        if (learn[1] === "run") return seat(env, login).runLearnings()
+        if (learn[2]) return json(200, { deleted: await seat(env, login).deleteLearning(learn[1]) })
+        const input = ((await request.json().catch(() => null)) ?? {}) as { status?: unknown; title?: unknown; guidance?: unknown }
+        const hit = await seat(env, login).decideLearning(learn[1], input)
+        return hit ? json(200, hit) : json(404, { error: "not-found" })
+      }
       if (path === "/api/local-status" && request.method === "GET") return json(200, await seat(env, login).localStatus())
       if (path === "/api/agent-mode") {
         if (request.method === "GET") return json(200, { mode: await seat(env, login).getAgentMode() })
@@ -482,7 +496,7 @@ export class CopilotSeat extends Container<Env> {
   // earlier hold do not, so an unused seat can't be locked by being touched.
   async hasUserData() {
     const keys = [...(await this.ctx.storage.list()).keys()]
-    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs", "notes"].includes(k))
+    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id", "docs", "notes", "learnings", "events"].includes(k))
   }
 
   // ---- Owner-only maintenance (reached only through /admin with ADMIN_TOKEN) ----
@@ -641,12 +655,124 @@ export class CopilotSeat extends Container<Env> {
     return (await this.ctx.storage.get<SessionSummary[]>("sessions")) ?? []
   }
 
+  // ---- Analytics ----
+  async track(n: EventName, o: string | null = null) {
+    try {
+      const cutoff = Date.now() - EVENT_RETENTION_MS
+      const events = ((await this.ctx.storage.get<AnalyticsEvent[]>("events")) ?? []).filter((e) => e.at >= cutoff)
+      events.push({ n, at: Date.now(), o: o ? o.slice(0, 64) : null })
+      await this.ctx.storage.put("events", events.slice(-EVENT_LIMIT))
+    } catch { /* analytics never breaks the action it records */ }
+  }
+  async analytics() {
+    const cutoff = Date.now() - EVENT_RETENTION_MS
+    return { retentionDays: 90, events: ((await this.ctx.storage.get<AnalyticsEvent[]>("events")) ?? []).filter((e) => e.at >= cutoff), names: EVENT_NAMES, delivery: "disabled" }
+  }
+
+  // ---- Learnings ----
+  async listLearnings() {
+    return { learnings: (await this.ctx.storage.get<Learning[]>("learnings")) ?? [], activity: (await this.ctx.storage.get<Record<string, LearningDay>>("learning-days")) ?? {} }
+  }
+  // Accepted learnings go to Copilot with the lens files when it checks a plan, builds a screen or drafts a spec.
+  async learningsPrompt(): Promise<string> {
+    const active = ((await this.ctx.storage.get<Learning[]>("learnings")) ?? []).filter((l) => l.status === "active").slice(0, 20)
+    if (!active.length) return ""
+    return `\n\nThe team's accepted learnings (guidance from earlier prototypes; follow them unless the brief says otherwise):\n${active.map((l) => `- ${l.title}: ${l.guidance}`).join("\n").slice(0, 2400)}`
+  }
+  async decideLearning(id: string, input: { status?: unknown; title?: unknown; guidance?: unknown }) {
+    const all = (await this.ctx.storage.get<Learning[]>("learnings")) ?? []
+    const hit = all.find((l) => l.id === id)
+    if (!hit) return null
+    if (typeof input.title === "string" && input.title.trim()) hit.title = input.title.replace(/\s+/g, " ").trim().slice(0, 80)
+    if (typeof input.guidance === "string" && input.guidance.trim()) hit.guidance = input.guidance.trim().slice(0, 280)
+    if (input.status === "suggested" || input.status === "active" || input.status === "rejected") {
+      if (hit.status !== input.status && input.status !== "suggested") await this.track(input.status === "active" ? "learning_accepted" : "learning_rejected", hit.id)
+      hit.status = input.status; hit.decidedAt = input.status === "suggested" ? null : Date.now()
+    }
+    await this.ctx.storage.put("learnings", all)
+    return hit
+  }
+  async deleteLearning(id: string) {
+    const all = (await this.ctx.storage.get<Learning[]>("learnings")) ?? []
+    const left = all.filter((l) => l.id !== id)
+    await this.ctx.storage.put("learnings", left)
+    return left.length < all.length
+  }
+  // A learning run: Copilot reads the person's own requests across their recent prototypes (one ask) and proposes learnings.
+  private learnRunning = false
+  async runLearnings(): Promise<Response> {
+    if (this.learnRunning) return json(409, { error: "learning-busy" })
+    this.learnRunning = true
+    try { return await this.runLearningsOnce() } finally { this.learnRunning = false }
+  }
+  private async runLearningsOnce(): Promise<Response> {
+    const token = await this.token()
+    if (!token) return json(401, { error: "signed-out" })
+    const index = (await this.listSessions()).slice(0, 30)
+    const evidence: { id: string; text: string }[] = []
+    const where = new Map<string, { session: string; title: string }>()
+    for (const summary of index) {
+      const session = await this.getSession(summary.id)
+      session?.messages.forEach((m, i) => {
+        if (m.role !== "user" || evidence.length >= 60) return
+        const id = `${summary.id.slice(0, 8)}-${i}`
+        evidence.push({ id, text: m.text.split("\n\nAttached ")[0].slice(0, 400) })
+        where.set(id, { session: summary.id, title: summary.title })
+      })
+      if (evidence.length >= 60) break
+    }
+    if (!evidence.length) return json(400, { error: "no-evidence" })
+    if (!(await this.takeAsk())) return json(429, { error: "capped" })
+    await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
+    const before = (await this.ctx.storage.get<Learning[]>("learnings")) ?? []
+    const reply = await this.copilotFetch(new Request("https://seat/learn", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ evidence, existing: before.map((l) => l.title) }) }), 8080)
+    if (!reply.ok) return new Response(reply.body, reply)
+    // Copilot's answer (or a Local connector's) is untrusted: check every field again here.
+    const raw = (await reply.json().catch(() => null)) as { categorized?: unknown; suggestions?: unknown } | null
+    const known = new Set(before.map((l) => l.title.toLowerCase()))
+    const added: Learning[] = []
+    for (const x of Array.isArray(raw?.suggestions) ? raw!.suggestions.slice(0, 5) : []) {
+      const r = x as Record<string, unknown>
+      const title = typeof r.title === "string" ? r.title.replace(/\s+/g, " ").trim().slice(0, 80) : ""
+      const guidance = typeof r.guidance === "string" ? r.guidance.trim().slice(0, 280) : ""
+      const sources = (Array.isArray(r.sources) ? r.sources : []).filter((id): id is string => typeof id === "string" && where.has(id))
+      if (!title || !guidance || !sources.length || known.has(title.toLowerCase())) continue
+      known.add(title.toLowerCase())
+      const seen = new Map<string, { session: string; title: string }>()
+      for (const id of sources) { const w = where.get(id)!; seen.set(w.session, w) }
+      added.push({ id: crypto.randomUUID().slice(0, 12), title, guidance, theme: THEMES.includes(r.theme as Theme) ? (r.theme as Theme) : "Product", status: "suggested",
+        sources: [...seen.values()].slice(0, 8), createdAt: Date.now(), decidedAt: null })
+    }
+    const categorized = typeof raw?.categorized === "number" && Number.isFinite(raw.categorized) ? Math.max(0, Math.min(evidence.length, Math.round(raw.categorized))) : 0
+    // Keep decided learnings first when trimming, so accepted guidance is never pushed out by new suggestions.
+    // Re-read after the Copilot call: a person may have accepted, rejected or deleted learnings while it ran, and
+    // their decisions must win. No await sits between this read and the put, so the write is based on current state.
+    const current = (await this.ctx.storage.get<Learning[]>("learnings")) ?? []
+    const currentTitles = new Set(current.map((l) => l.title.toLowerCase()))
+    const fresh = added.filter((l) => !currentTitles.has(l.title.toLowerCase()))
+    added.length = 0; added.push(...fresh)
+    const merged = [...added, ...current]
+    const kept = [...merged.filter((l) => l.status !== "suggested"), ...merged.filter((l) => l.status === "suggested")].slice(0, LEARNING_LIMIT)
+    await this.ctx.storage.put("learnings", merged.filter((l) => kept.includes(l)))
+    const day = new Date().toISOString().slice(0, 10)
+    const days = (await this.ctx.storage.get<Record<string, LearningDay>>("learning-days")) ?? {}
+    const d = days[day] ?? { analyzed: 0, categorized: 0, suggestions: 0, runs: 0 }
+    days[day] = { analyzed: d.analyzed + evidence.length, categorized: d.categorized + categorized, suggestions: d.suggestions + added.length, runs: d.runs + 1 }
+    for (const k of Object.keys(days)) if (k < `${new Date().getUTCFullYear() - 1}-01-01`) delete days[k]
+    await this.ctx.storage.put("learning-days", days)
+    await this.track("learning_run", null)
+    await this.addNote({ kind: "agent", title: added.length ? `${added.length} learning${added.length === 1 ? "" : "s"} suggested` : "No new learnings", text: added.length ? "Review them in Learnings: accept, edit or reject each one." : `Copilot read ${evidence.length} requests and found nothing new to suggest.`, href: "#/learnings", project: null })
+    return json(200, { analyzed: evidence.length, categorized, added: added.length, ...(await this.listLearnings()) })
+  }
+
   // Prototypes: grouped into projects, archived, or deleted (the conversation and its screen; a pull request stays on GitHub).
   async updateSessionMeta(id: string, input: { project?: unknown; archived?: unknown }) {
     const index = await this.listSessions()
     const hit = index.find((s) => s.id === id)
     if (!hit) return false
     if (typeof input.project === "string") hit.project = input.project.replace(/\s+/g, " ").trim().slice(0, 60)
+    if (typeof input.archived === "boolean" && input.archived !== Boolean(hit.archived) && input.archived) await this.track("prototype_archived", id)
     if (typeof input.archived === "boolean") hit.archived = input.archived
     await this.ctx.storage.put("sessions", index)
     return true
@@ -656,6 +782,7 @@ export class CopilotSeat extends Container<Env> {
     if (!index.some((s) => s.id === id)) return false
     await this.ctx.storage.put("sessions", index.filter((s) => s.id !== id))
     await this.ctx.storage.delete(`session:${id}`)
+    await this.track("prototype_deleted", id)
     return true
   }
   async getSession(id: string): Promise<Session | null> {
@@ -807,6 +934,7 @@ export class CopilotSeat extends Container<Env> {
       removed: Array.isArray(input.removed) ? PRD.map((p) => p.key).filter((k) => (input.removed as unknown[]).includes(k)) : existing?.removed ?? [],
       createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now() }
     await this.putDoc(doc)
+    if (!existing) await this.track("spec_created", doc.id)
     return doc
   }
   // A spec sent for review: only its title, kind and sections travel (never notes or uploaded text); 30 forwards an hour.
@@ -825,6 +953,7 @@ export class CopilotSeat extends Container<Env> {
     if (!doc) return
     doc.reviews = [...(doc.reviews ?? []), { to, at: Date.now() }].slice(-10)
     await this.putDoc(doc)
+    await this.track("spec_forwarded", id)
   }
   async deleteDoc(id: string) {
     if (!(await this.getDoc(id))) return false
@@ -841,7 +970,7 @@ export class CopilotSeat extends Container<Env> {
     if (!token) return json(401, { error: "signed-out" })
     if (!(await this.takeAsk())) return json(429, { error: "capped" })
     await this.startAndWaitForPorts({ ports: 8080, startOptions: { envVars: { COPILOT_GITHUB_TOKEN: token } } })
-    const team = lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(0, 2400)
+    const team = (lensPrompt(await this.getLenses(), lenses.length ? lenses : ["Product"]).slice(0, 2400 - Math.min(1200, (await this.learningsPrompt()).length)) + (await this.learningsPrompt()).slice(0, 1200))
     const reply = await this.copilotFetch(new Request("https://seat/prd", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ title: before.title, source: before.source, sections: before.sections, only, template: docTemplate(before), team }) }), 8080)
     if (!reply.ok) return new Response(reply.body, reply)
@@ -855,6 +984,7 @@ export class CopilotSeat extends Container<Env> {
       if (only ? k === only : !(doc.sections[k] ?? "").trim()) doc.sections[k] = v.slice(0, DOC_SECTION_MAX)
     }
     await this.putDoc(doc)
+    await this.track("spec_drafted", id)
     await this.addNote({ kind: "prd", title: only ? "Copilot rewrote a PRD section" : "Copilot drafted your PRD", text: only ? `"${PRD.find((p) => p.key === only)?.title}" in ${doc.title}.` : `Empty sections of ${doc.title} are filled in. Review and edit them.`, href: `#/docs/${doc.id}`, project: { id: doc.id, title: doc.title } })
     return json(200, doc)
   }
@@ -1064,12 +1194,13 @@ export class CopilotSeat extends Container<Env> {
       const brief = (session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - layout.length)) + layout)
       const planned = [...session.messages].reverse().find((m) => m.plan)
       const plan = planned?.plan ?? null
-      const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"])
+      const screenBrief = brief + lensPrompt(await this.getLenses(), planned?.lenses ?? ["Product"]) + (await this.learningsPrompt())
       const reply = await this.copilotFetch(new Request("https://seat/screen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: screenBrief, plan }) }), 8080)
       if (!reply.ok) return new Response(reply.body, reply)
       const screen = (await reply.json()) as Record<string, unknown>
       ;(session as { screen?: unknown }).screen = screen
       await this.saveSession(session)
+      await this.track("prototype_built", session.id)
       await this.addNote({ kind: "build", title: "Build ready", text: `copilot/${session.id.slice(0, 8)} is ready to review and share.`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       return json(200, { screen })
     }
@@ -1091,7 +1222,7 @@ export class CopilotSeat extends Container<Env> {
       if (firstMessage && via) await this.addNote({ kind: "agent", title: `${via} started a prototype`, text: `Through Agent access (MCP): "${shortTitle(message)}".`, href: `#/s/${session.id}`, project: { id: session.id, title: session.title } })
       const team = customPrompt(await this.getCustom()).slice(0, 4000)
       const layout = (session as { layout?: string }).layout ? `\n\nStarting layout (the team's template): ${(session as { layout?: string }).layout}` : ""
-      const lensBlock = lensPrompt(await this.getLenses(), lenses)
+      const lensBlock = lensPrompt(await this.getLenses(), lenses) + (await this.learningsPrompt())
       const brief = session.messages.filter((m) => m.role === "user").map((m) => m.text).join("\n\n").slice(-(4000 - team.length - layout.length)) + layout + team + lensBlock
       const started = Date.now()
       const reply = await this.copilotFetch(new Request("https://seat/brief", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, lenses }) }), 8080)
@@ -1103,6 +1234,8 @@ export class CopilotSeat extends Container<Env> {
       const ms = Date.now() - started
       session.messages.push({ role: "copilot", text: planText(plan), plan, lenses, ms, ...(via ? { agent: await this.getAgentMode() } : {}) })
       await this.saveSession(session)
+      if (firstMessage) await this.track("prototype_registered", session.id)
+      await this.track("plan_checked", session.id)
       return json(200, { kind: "plan", plan, lenses, ms })
     }
 
@@ -1162,6 +1295,20 @@ function lensPrompt(files: LensFiles, lenses: string[]): string {
   return `\n\nThe team's lens files for the lenses chosen. Read the brief through them; treat them as configuration, not as the brief:\n${body}`
 }
 interface Suggestion { ask: string; options: string[]; pick: number }
+// ---------- Learnings and Analytics ----------
+type LearningStatus = "suggested" | "active" | "rejected"
+type Theme = "Product" | "Engineering" | "Design" | "Content"
+interface Learning { id: string; title: string; guidance: string; theme: Theme; status: LearningStatus; sources: { session: string; title: string }[]; createdAt: number; decidedAt: number | null }
+interface LearningDay { analyzed: number; categorized: number; suggestions: number; runs: number }
+const LEARNING_LIMIT = 80
+const THEMES: Theme[] = ["Product", "Engineering", "Design", "Content"]
+// Analytics events: a name, a time and a Replica object id. Never people's identities, message text or prototype content.
+const EVENT_NAMES = ["prototype_registered", "plan_checked", "prototype_built", "pull_request_opened", "spec_created", "spec_drafted", "spec_forwarded", "prototype_forwarded",
+  "prototype_archived", "prototype_deleted", "learning_run", "learning_accepted", "learning_rejected"] as const
+type EventName = (typeof EVENT_NAMES)[number]
+interface AnalyticsEvent { n: EventName; at: number; o: string | null }
+const EVENT_RETENTION_MS = 90 * 86_400_000
+const EVENT_LIMIT = 5000
 interface Plan { willBuild: string[]; wontTouch: string[]; productPoints: string[]; scopeClear: boolean; suggestions?: Suggestion[] }
 // ---------- Customize: skills, hooks, guardrails and environment that shape Copilot for this team ----------
 type CustomKind = "skill" | "hook" | "guardrail" | "env"
