@@ -11,6 +11,7 @@ interface Env {
   FEEDBACK_READERS: string // comma-separated GitHub logins who can read GET /api/feedback
   DEV_LOGIN?: string // "true" only in .dev.vars; honoured on localhost only
   DEV_GITHUB_TOKEN?: string
+  ADMIN_TOKEN?: string // owner-only maintenance routes; unset = off
 }
 
 const SESSION_HOURS = 8 // matches GitHub's 8-hour expiring user tokens; signing in again refreshes the seat's token
@@ -152,7 +153,7 @@ export default {
       const login = user?.login ?? null
       if (!token || !user || !login) { console.log("signin: token exchange failed", error ?? (token ? "user lookup" : "no token")); return redirect(`${home}?signin=failed`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
       if (!allowed(env, login)) { console.log("signin: not on the invite list"); return redirect(`${home}?signin=not-invited`, [setCookie("cps_state", "", 0, secure, cookiePath)]) }
-      await seat(env, login).setToken(token, user.id)
+      if ((await seat(env, login).setToken(token, user.id)) === "held") return redirect(`${home}?signin=held`, [setCookie("cps_state", "", 0, secure, cookiePath)])
       return redirect(home, [setCookie("cps_state", "", 0, secure, cookiePath), setCookie("cps", await makeSession(env, login, user.id), SESSION_HOURS * 3600, secure, cookiePath)])
     }
 
@@ -161,8 +162,28 @@ export default {
       const user = await githubUser(env.DEV_GITHUB_TOKEN)
       const login = user?.login ?? null
       if (!user || !login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
-      await seat(env, login).setToken(env.DEV_GITHUB_TOKEN, user.id)
+      if ((await seat(env, login).setToken(env.DEV_GITHUB_TOKEN, user.id)) === "held") return redirect(`${home}?signin=held`)
       return redirect(home, [setCookie("cps", await makeSession(env, login, user.id), SESSION_HOURS * 3600, secure, cookiePath)])
+    }
+
+    // Owner-only maintenance. Off unless the ADMIN_TOKEN secret is set; POST with a bearer token, never a cookie.
+    if (path.startsWith("/admin/") && request.method === "POST") {
+      const bearer = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "")
+      if (!env.ADMIN_TOKEN || !bearer || !safeEqual(bearer, env.ADMIN_TOKEN)) return json(404, { error: "not-found" })
+      const body = (await request.json().catch(() => ({}))) as { login?: string; githubId?: number; backup?: string }
+      if (!body.login || !/^[A-Za-z0-9-]{1,39}$/.test(body.login)) return json(400, { error: "login" })
+      const target = seat(env, body.login)
+      if (path === "/admin/audit") return json(200, await target.adminAudit())
+      if (path === "/admin/backup") {
+        // A restricted copy: a separate object that no user route can address (user seats are "seat:<login>").
+        const name = `backup:${body.login.toLowerCase()}:${new Date().toISOString().replace(/[:.]/g, "-")}`
+        const entries = await target.adminExport()
+        const copied = await getContainer(env.COPILOT_SEAT, name).adminImport(entries)
+        const check = await getContainer(env.COPILOT_SEAT, name).adminAudit()
+        return json(200, { backup: name, copied, conversations: check.conversations })
+      }
+      if (path === "/admin/adopt" && typeof body.githubId === "number") { const r = await target.adminAdopt(body.githubId); return json(r.adopted ? 200 : 409, { ...r, audit: await target.adminAudit() }) }
+      return json(400, { error: "action" })
     }
 
     if (path === "/auth/logout" && request.method === "POST") {
@@ -288,6 +309,8 @@ export class CopilotSeat extends Container<Env> {
     // A GitHub login can be renamed and later taken by someone else. If a different account signs in to this seat,
     // the previous owner's conversations, settings and agent tokens go before the new token is stored.
     // A seat from before ids were recorded is adopted only if its stored sign-in still belongs to this account.
+    // Nothing is ever cleared here: a seat whose owner can't be confirmed is held, and the site owner resolves it
+    // through the admin routes (audit, backup, adopt) after checking a trusted record.
     const owner = await this.ctx.storage.get<number>("github-id")
     if (owner !== githubId) {
       let same = false
@@ -295,15 +318,69 @@ export class CopilotSeat extends Container<Env> {
         const previous = await this.token().catch(() => null)
         same = previous ? (await githubUser(previous))?.id === githubId : false
       }
-      const empty = (await this.ctx.storage.list({ limit: 1 })).size === 0
-      if (!same && !empty) await this.ctx.storage.deleteAll()
+      if (!same && (await this.hasUserData())) {
+        await this.ctx.storage.put("held-signin", { githubId, at: Date.now(), reason: owner === undefined ? "unverified-legacy" : "different-account" })
+        console.log("signin: held for owner review", owner === undefined ? "unverified-legacy" : "different-account")
+        return "held" as const
+      }
     }
+    await this.ctx.storage.delete("held-signin")
     await this.ctx.storage.put("github-id", githubId)
     await this.ctx.storage.put("signed-in-until", Date.now() + SESSION_HOURS * 3600_000)
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(this.env), encoder.encode(token))
     await this.ctx.storage.put("token", `${b64url(iv)}.${b64url(sealed)}`)
     await this.stop().catch(() => {}) // the next request starts a container with the new token
+    return "ok" as const
+  }
+
+  // Only the app's own keys count as someone's data. Platform bookkeeping (container state, outbound config) and an
+  // earlier hold do not, so an unused seat can't be locked by being touched.
+  async hasUserData() {
+    const keys = [...(await this.ctx.storage.list()).keys()]
+    return keys.some((k) => k === "sessions" || k.startsWith("session:") || ["token", "agent-tokens", "customize", "lenses", "github-id"].includes(k))
+  }
+
+  // ---- Owner-only maintenance (reached only through /admin with ADMIN_TOKEN) ----
+  async adminAudit() {
+    const all = await this.ctx.storage.list()
+    const keys = [...all.keys()]
+    let tokenCheck: { id?: number; login?: string; error?: string } = { error: "no stored sign-in" }
+    const previous = await this.token().catch(() => null)
+    if (previous) {
+      const r = await fetch("https://api.github.com/user", { headers: { authorization: `Bearer ${previous}`, accept: "application/vnd.github+json", "user-agent": "copilot-poc" } })
+      if (r.ok) { const u = (await r.json()) as { id?: number; login?: string }; tokenCheck = { id: u.id, login: u.login } }
+      else tokenCheck = { error: `GitHub answered ${r.status}` }
+    }
+    return {
+      githubId: (all.get("github-id") as number | undefined) ?? null,
+      held: all.get("held-signin") ?? null,
+      signedInUntil: (all.get("signed-in-until") as number | undefined) ?? null,
+      conversations: keys.filter((k) => k.startsWith("session:")).length,
+      agentTokens: ((all.get("agent-tokens") as unknown[] | undefined) ?? []).length,
+      keyCount: keys.length,
+      tokenCheck,
+    }
+  }
+  // Everything except the sealed GitHub sign-in, which is never copied.
+  async adminExport(): Promise<[string, unknown][]> {
+    return [...(await this.ctx.storage.list()).entries()].filter(([k]) => k !== "token")
+  }
+  async adminImport(entries: [string, unknown][]) {
+    if ((await this.ctx.storage.list({ limit: 1 })).size) throw new Error("backup target is not empty")
+    for (let i = 0; i < entries.length; i += 100) await this.ctx.storage.put(Object.fromEntries(entries.slice(i, i + 100)))
+    return entries.length
+  }
+  // Adopt only when a trusted record (the seat's recorded id, or its stored GitHub sign-in as GitHub answers for it
+  // now) names this same account. Credentials don't carry over: the owner signs in again and makes new agent tokens.
+  async adminAdopt(githubId: number): Promise<{ adopted: boolean; reason?: string }> {
+    const audit = await this.adminAudit()
+    const confirmed = audit.githubId ?? audit.tokenCheck.id ?? null
+    if (confirmed !== githubId) return { adopted: false, reason: confirmed === null ? "unverified" : "different-account" }
+    await this.ctx.storage.delete(["token", "signed-in-until", "agent-tokens", "held-signin"])
+    await this.stop().catch(() => {})
+    await this.ctx.storage.put("github-id", githubId)
+    return { adopted: true }
   }
 
   async ownerId(): Promise<number | null> {
@@ -451,7 +528,9 @@ export class CopilotSeat extends Container<Env> {
   async createAgentToken(name: string, hash: string): Promise<Omit<AgentToken, "hash"> | null> {
     const tokens = (await this.ctx.storage.get<AgentToken[]>("agent-tokens")) ?? []
     if (tokens.length >= 5) return null
-    const record: AgentToken = { id: crypto.randomUUID().slice(0, 8), name, hash, created: Date.now(), lastUsed: null }
+    const owner = await this.ctx.storage.get<number>("github-id")
+    if (owner === undefined) return null
+    const record: AgentToken = { id: crypto.randomUUID().slice(0, 8), name, hash, created: Date.now(), lastUsed: null, owner }
     await this.ctx.storage.put("agent-tokens", [...tokens, record])
     const { hash: _h, ...shown } = record
     return shown
@@ -468,6 +547,7 @@ export class CopilotSeat extends Container<Env> {
     // Tokens expire after 90 days, and work only while the owner's sign-in is current (8 hours from signing in), so
     // signing out, or the sign-in running out, stops every agent too.
     if (!hit || Date.now() - hit.created > AGENT_TOKEN_DAYS * 86_400_000) return null
+    if (hit.owner === undefined || hit.owner !== (await this.ctx.storage.get<number>("github-id"))) return null // made by a different account
     if (!(await this.ctx.storage.get<string>("token")) || ((await this.ctx.storage.get<number>("signed-in-until")) ?? 0) < Date.now()) return null
     if (!hit.lastUsed || Date.now() - hit.lastUsed > 60_000) { hit.lastUsed = Date.now(); await this.ctx.storage.put("agent-tokens", tokens) }
     return hit.name
@@ -605,7 +685,7 @@ export class CopilotSeat extends Container<Env> {
 
 const LENSES = ["Product", "Engineering", "Design", "Content"]
 const AGENT_TOKEN_DAYS = 90
-interface AgentToken { id: string; name: string; hash: string; created: number; lastUsed: number | null }
+interface AgentToken { id: string; name: string; hash: string; created: number; lastUsed: number | null; owner?: number }
 type LensFiles = Record<string, string>
 const LENS_MAX = 1500
 // The lens files a team starts with (product.md, engineering.md, design.md, content.md), editable in Customize.

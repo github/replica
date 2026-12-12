@@ -1608,7 +1608,7 @@ async function boot() {
       $("signin-notice").textContent = "Sign-in isn't switched on yet. The site owner needs to connect a GitHub OAuth app."
       $("signin-notice").hidden = false
     } else if (reason) {
-      $("signin-notice").textContent = reason === "not-invited" ? "This proof of concept is invite-only, and your GitHub account isn't on the list yet." : "Sign-in didn't complete. Try again."
+      $("signin-notice").textContent = reason === "not-invited" ? "This proof of concept is invite-only, and your GitHub account isn't on the list yet." : reason === "held" ? "Your account is on hold while we confirm it's yours. Nothing has been deleted; the site owner has been told." : "Sign-in didn't complete. Try again."
       $("signin-notice").hidden = false
     }
     $("signedout").hidden = false
