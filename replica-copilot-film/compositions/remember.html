@@ -22,12 +22,15 @@
   <script>
     const tl = gsap.timeline({ paused: true });
     tl.set("#remember-cam",{x:0,y:-651.0,scale:2.6},0);
-    tl.fromTo("#remember-cursor",{x:900,y:1000,opacity:1},{x:579.6,y:537.1,opacity:1,duration:0.38,ease:"power3.inOut",immediateRender:false},0.0);
+    tl.fromTo("#remember-cursor",{x:680,y:620,opacity:1},{x:579.6,y:537.1,opacity:1,duration:0.36,ease:"power3.inOut",immediateRender:false},0.01);
     tl.fromTo("#remember-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},0.42);
     tl.set("#remember-cursor",{opacity:0},0.62);
     tl.set("#remember-cam",{x:0,y:0,scale:1.225},0.62);
     tl.fromTo("#remember-cam",{x:0,y:0,scale:1.225},{x:-547.0,y:-593.0,scale:2.2,duration:0.9,ease:"power3.inOut",immediateRender:false},0.85);
-    tl.fromTo("#remember-mem",{x:539,y:416,width:200,height:48,opacity:0},{x:547,y:424,width:184,height:32,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},1.8);
+    tl.set("#remember-mem",{x:547,y:424,width:184,height:32,transformOrigin:"50% 50%"},0);
+    tl.fromTo("#remember-mem",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},1.8);
+    tl.addLabel("suggest", 0);
+    tl.addLabel("memory", 0.62);
     tl.set({}, {}, 3.93);
     window.__timelines["remember"] = tl;
   </script>

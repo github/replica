@@ -38,17 +38,24 @@
   <script>
     const tl = gsap.timeline({ paused: true });
     tl.set("#pr-cam",{x:-1504.0,y:0,scale:2.4},0);
-    tl.fromTo("#pr-branch",{x:1096,y:8,width:176,height:44,opacity:0},{x:1104,y:16,width:160,height:28,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},0.86);
-    tl.to("#pr-branch",{opacity:0,duration:0.15,ease:"power2.in"},1.6);
+    tl.set("#pr-branch",{x:1104,y:16,width:160,height:28,transformOrigin:"50% 50%"},0);
+    tl.fromTo("#pr-branch",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},0.86);
+    tl.to("#pr-branch",{opacity:0,duration:0.12,ease:"power2.in"},1.6);
     tl.set("#pr-cam",{x:0,y:-990.0,scale:2.6},1.75);
-    tl.fromTo("#pr-cursor",{x:1100,y:1080,opacity:1},{x:1281.6,y:504.9,opacity:1,duration:0.45,ease:"power3.inOut",immediateRender:false},1.5);
-    tl.fromTo("#pr-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},2.0);
-    tl.set("#pr-cursor",{opacity:0},2.4);
-    tl.to("#pr-win",{scale:.97,opacity:.35,filter:"blur(6px)",transformOrigin:"50% 50%",duration:.35,ease:"power2.inOut"},2.45);
-    tl.fromTo("#pr-card",{opacity:0,y:28},{opacity:1,y:0,duration:.5,ease:"expo.out",immediateRender:false},2.5);
+    tl.fromTo("#pr-cursor",{x:1380,y:640,opacity:1},{x:1281.6,y:504.9,opacity:1,duration:0.39,ease:"power3.inOut",immediateRender:false},1.68);
+    tl.fromTo("#pr-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},2.15);
+    tl.set("#pr-cursor",{opacity:0},2.45);
+    tl.to("#pr-win",{scale:.97,opacity:.35,filter:"blur(6px)",transformOrigin:"50% 50%",duration:.28,ease:"power2.in"},2.5);
+    tl.fromTo("#pr-card",{opacity:0,y:28},{opacity:1,y:0,duration:.5,ease:"expo.out",immediateRender:false},2.52);
     tl.fromTo("#pr-r1",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},3.87);
     tl.fromTo("#pr-r2",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},4.53);
     tl.fromTo("#pr-r3",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},5.09);
+    tl.addLabel("github", 0);
+    tl.addLabel("ready-for-pr", 1.75);
+    tl.addLabel("what-pr-adds", 2.5);
+    tl.addLabel("brief", 3.87);
+    tl.addLabel("prototype", 4.53);
+    tl.addLabel("decisions", 5.09);
     tl.set({}, {}, 6.82);
     window.__timelines["pr"] = tl;
   </script>

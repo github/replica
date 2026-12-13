@@ -13,7 +13,7 @@
     <div id="intro-win" class="win" data-layout-allow-overflow>
       <div id="intro-cam" class="cam">
         <img id="intro-n-create-1" class="clip" data-start="0" data-duration="5.55" data-track-index="1" src="assets/ui/n-create.png" alt="" />
-        <img id="intro-base-typed-2" class="clip" data-start="5.55" data-duration="4.5" data-track-index="1" src="assets/ui/base-typed.png" alt="" />
+        <img id="intro-base-brief-2" class="clip" data-start="5.55" data-duration="4.5" data-track-index="1" src="assets/ui/base-brief.png" alt="" />
         <img id="intro-v0-3" class="clip" data-start="10.05" data-duration="5.17" data-track-index="1" src="assets/ui/v0.png" alt="" />
         <img id="intro-base-submitted-4" class="clip" data-start="15.22" data-duration="1.48" data-track-index="1" src="assets/ui/base-submitted.png" alt="" />
         <div id="intro-cards" class="hl"></div>
@@ -35,6 +35,7 @@
     tl.set("#intro-cam",{x:0,y:0,scale:1.27},5.55);
     tl.fromTo("#intro-win",{x:1900,filter:"blur(12px)"},{x:0,filter:"blur(0px)",duration:.7,ease:"expo.out",immediateRender:false},5.55);
     tl.fromTo("#intro-cam",{x:0,y:0,scale:1.27},{x:0,y:0,scale:1.225,duration:0.9,ease:"expo.out",immediateRender:false},5.62);
+    tl.fromTo("#intro-cam",{x:0,y:0,scale:1.225},{x:-784,y:-49.516,scale:2.063,duration:1.0,ease:"power3.inOut",immediateRender:false},7.55);
     tl.to("#intro-cam",{filter:"blur(8px)",opacity:0.0,duration:.15,ease:"power2.in"},9.9);
     tl.set("#intro-cam",{x:-102.526,y:-130.038,scale:1.56},10.05);
     tl.fromTo("#intro-cam",{filter:"blur(8px)",opacity:0},{filter:"blur(0px)",opacity:1,duration:.15,ease:"power2.out",immediateRender:false},10.05);
