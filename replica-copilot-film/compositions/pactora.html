@@ -1,8 +1,53 @@
 <template>
-  <style>#root{position:absolute;inset:0}</style>
-  <div id="root" data-composition-id="pactora" data-width="1920" data-height="1080"></div>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.hl.coral{border-color:var(--color-coral,#d1344c)}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+</style>
+  <div id="root" data-composition-id="pactora" data-width="1920" data-height="1080">
+    <div id="pactora-win" class="win" data-layout-allow-overflow>
+      <div id="pactora-cam" class="cam">
+        <img id="pactora-v0a" class="clip" data-start="0" data-duration="4.78" data-track-index="1" src="assets/ui/v0.png" alt="" />
+        <img id="pactora-t0" class="clip" data-start="4.78" data-duration="1.27" data-track-index="1" src="assets/ui/t0.png" alt="" />
+        <img id="pactora-t1" class="clip" data-start="6.05" data-duration="0.45" data-track-index="1" src="assets/ui/t1.png" alt="" />
+        <img id="pactora-p1" class="clip" data-start="6.5" data-duration="1.85" data-track-index="1" src="assets/ui/p1.png" alt="" />
+        <img id="pactora-b1" class="clip" data-start="8.35" data-duration="0.3" data-track-index="1" src="assets/ui/b1.png" alt="" />
+        <img id="pactora-b2" class="clip" data-start="8.65" data-duration="0.3" data-track-index="1" src="assets/ui/b2.png" alt="" />
+        <img id="pactora-v0b" class="clip" data-start="8.95" data-duration="0.8" data-track-index="1" src="assets/ui/v0.png" alt="" />
+        <div id="pactora-overdue" class="hl coral"></div>
+        <div id="pactora-plan" class="hl"></div>
+        <div id="pactora-rows" class="hl"></div>
+      </div>
+    </div>
+    
+    <div id="pactora-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+  </div>
   <script>
     const tl = gsap.timeline({ paused: true });
+    tl.set("#pactora-cam",{x:-240.0,y:-247.0,scale:1.6},0);
+    tl.fromTo("#pactora-cam",{x:-240.0,y:-247.0,scale:1.6},{x:-602.0,y:-659.0,scale:2.2,duration:1.0,ease:"power3.inOut",immediateRender:false},2.3);
+    tl.fromTo("#pactora-overdue",{x:816,y:523,width:94,height:128,opacity:0},{x:824,y:531,width:78,height:112,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},3.55);
+    tl.set("#pactora-overdue",{opacity:0},4.78);
+    tl.set("#pactora-cam",{x:0,y:0,scale:1.225},4.78);
+    tl.fromTo("#pactora-cursor",{x:1560,y:1120,opacity:1},{x:1355.4,y:714.5,opacity:1,duration:0.75,ease:"power3.inOut",immediateRender:false},4.95);
+    tl.fromTo("#pactora-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},5.96);
+    tl.set("#pactora-cursor",{opacity:0},6.05);
+    tl.set("#pactora-cam",{x:0,y:0,scale:1.225},6.05);
+    tl.set("#pactora-cam",{x:0,y:-285.0,scale:2.2},6.5);
+    tl.fromTo("#pactora-plan",{x:79,y:203,width:364,height:49,opacity:0},{x:87,y:211,width:348,height:33,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},6.99);
+    tl.to("#pactora-plan",{x:87,y:368,width:296,height:33,duration:0.35,ease:"power3.inOut"},7.4);
+    tl.to("#pactora-plan",{opacity:0,duration:0.15,ease:"power2.in"},7.7);
+    tl.fromTo("#pactora-cam",{x:0,y:-285.0,scale:2.2},{x:0,y:-702.0,scale:2.2,duration:0.5,ease:"power3.inOut",immediateRender:false},7.7);
+    tl.fromTo("#pactora-cursor",{x:1000,y:1100,opacity:1},{x:1122.4,y:602.5,opacity:1,duration:0.55,ease:"power3.inOut",immediateRender:false},7.6);
+    tl.fromTo("#pactora-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},8.18);
+    tl.set("#pactora-cursor",{opacity:0},8.35);
+    tl.set("#pactora-cam",{x:0,y:-774.0,scale:2.3},8.35);
+    tl.set("#pactora-cam",{x:-581.0,y:-630.0,scale:2.1},8.95);
+    tl.fromTo("#pactora-rows",{x:330,y:518,width:600,height:139,opacity:0},{x:338,y:526,width:584,height:123,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},9.1);
     tl.set({}, {}, 9.75);
     window.__timelines["pactora"] = tl;
   </script>

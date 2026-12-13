@@ -1,8 +1,54 @@
 <template>
-  <style>#root{position:absolute;inset:0}</style>
-  <div id="root" data-composition-id="pr" data-width="1920" data-height="1080"></div>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.hl.coral{border-color:var(--color-coral,#d1344c)}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+#pr-card{position:absolute;left:330px;top:128px;width:1260px;padding:40px 48px 40px;border-radius:18px;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 64px rgba(31,35,40,.22);opacity:0}
+#pr-card .k{font-size:28px;font-weight:600;color:#59636e}
+#pr-card .path{margin-top:10px;font-family:'JetBrains Mono',monospace;font-size:28px;color:#59636e}
+#pr-card .path span{color:var(--color-ink,#1f2328);background:#f6f8fa;border:1px solid #d1d9e0;border-radius:8px;padding:2px 10px;margin-right:14px}
+#pr-card .row{display:flex;align-items:baseline;gap:28px;margin-top:26px;padding-left:22px;border-left:6px solid var(--color-green,#258b48);opacity:0}
+#pr-card .row b{width:250px;flex:none;font-size:44px;line-height:1.1;font-weight:600;letter-spacing:-.01em}
+#pr-card .row code{width:220px;flex:none;font-family:'JetBrains Mono',monospace;font-size:28px}
+#pr-card .row i{font-style:normal;font-size:30px;line-height:1.25;color:#59636e}
+#pr-card .foot{margin-top:34px;font-size:30px;line-height:1.3;color:#59636e}
+</style>
+  <div id="root" data-composition-id="pr" data-width="1920" data-height="1080">
+    <div id="pr-win" class="win" data-layout-allow-overflow>
+      <div id="pr-cam" class="cam">
+        <img id="pr-f3a" class="clip" data-start="0" data-duration="1.75" data-track-index="1" src="assets/ui/f3.png" alt="" />
+        <img id="pr-f3b" class="clip" data-start="1.75" data-duration="5.07" data-track-index="1" src="assets/ui/f3.png" alt="" />
+        <div id="pr-branch" class="hl"></div>
+      </div>
+    </div>
+    <div id="pr-card">
+      <div class="k">What Create PR adds</div>
+      <div class="path"><span>copilot/…</span>prototypes/…/</div>
+      <div id="pr-r1" class="row"><b>Brief</b><code>README.md</code><i>What she asked for, in her words</i></div>
+      <div id="pr-r2" class="row"><b>Prototype</b><code>screen.json</code><i>The designed screen, with a view-only link</i></div>
+      <div id="pr-r3" class="row"><b>Decisions</b><code>README.md</code><i>Copilot's plan: will build, won't touch</i></div>
+      <div id="pr-foot" class="foot">“Review it here; merging is up to the repository's maintainers.”</div>
+    </div>
+    <div id="pr-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+  </div>
   <script>
     const tl = gsap.timeline({ paused: true });
+    tl.set("#pr-cam",{x:-1504.0,y:0,scale:2.4},0);
+    tl.fromTo("#pr-branch",{x:1096,y:8,width:176,height:44,opacity:0},{x:1104,y:16,width:160,height:28,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},0.86);
+    tl.to("#pr-branch",{opacity:0,duration:0.15,ease:"power2.in"},1.6);
+    tl.set("#pr-cam",{x:0,y:-990.0,scale:2.6},1.75);
+    tl.fromTo("#pr-cursor",{x:1100,y:1080,opacity:1},{x:1281.6,y:504.9,opacity:1,duration:0.45,ease:"power3.inOut",immediateRender:false},1.5);
+    tl.fromTo("#pr-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},2.0);
+    tl.set("#pr-cursor",{opacity:0},2.4);
+    tl.to("#pr-win",{scale:.97,opacity:.35,filter:"blur(6px)",transformOrigin:"50% 50%",duration:.35,ease:"power2.inOut"},2.45);
+    tl.fromTo("#pr-card",{opacity:0,y:28},{opacity:1,y:0,duration:.5,ease:"expo.out",immediateRender:false},2.5);
+    tl.fromTo("#pr-r1",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},3.87);
+    tl.fromTo("#pr-r2",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},4.53);
+    tl.fromTo("#pr-r3",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},5.09);
     tl.set({}, {}, 6.82);
     window.__timelines["pr"] = tl;
   </script>

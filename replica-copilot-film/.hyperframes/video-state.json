@@ -1,7 +1,7 @@
 {
   "version": 1,
   "historyId": "37c7b87f-68de-47a5-8ff8-09d7fe148a12",
-  "currentRevision": "4b9c5c09-4945-44d7-ac58-4c11646dbbfe",
+  "currentRevision": "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77",
   "pendingChanges": false,
   "files": {
     "AGENTS.md": {
@@ -285,20 +285,20 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/35/3589e6a5270ab19e1047d0054bd8a95a24543077f6c10a63bd7b7bfac07b7eaa"
     },
     "compositions/pactora.html": {
-      "hash": "3f75354ff72a9097d3d383e6513f205f62f92f75ec49abedc7f0969ee944b0de",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/3f/3f75354ff72a9097d3d383e6513f205f62f92f75ec49abedc7f0969ee944b0de"
+      "hash": "6f712fe6fadd8ed5b8c385ce4defabcd4e9b515837815906a50535259633d52f",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/6f/6f712fe6fadd8ed5b8c385ce4defabcd4e9b515837815906a50535259633d52f"
     },
     "compositions/pr.html": {
-      "hash": "5a97a87ffe042b81be4d4df7089eb265986a3ae381ba6799270060587073e62a",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/5a/5a97a87ffe042b81be4d4df7089eb265986a3ae381ba6799270060587073e62a"
+      "hash": "2f5970d8125e241afe9871a975ba8632a234c02ed0d7ae66e9b9cb9384e10ac7",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/2f/2f5970d8125e241afe9871a975ba8632a234c02ed0d7ae66e9b9cb9384e10ac7"
     },
     "compositions/question.html": {
       "hash": "580b2303b1e0c23e62b25ce7785920dfbbfe1c32c3be9c27d6d6848dbae13d26",
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/58/580b2303b1e0c23e62b25ce7785920dfbbfe1c32c3be9c27d6d6848dbae13d26"
     },
     "compositions/remember.html": {
-      "hash": "d77b0025b72bdb4c06b5e2f9db55f89449d5222d66f4fea0012c0269999e78eb",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/d7/d77b0025b72bdb4c06b5e2f9db55f89449d5222d66f4fea0012c0269999e78eb"
+      "hash": "b5261768219b41810ebba5d28fcd9317cae09a5bce1b56c269cf5cae98582090",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/b5/b5261768219b41810ebba5d28fcd9317cae09a5bce1b56c269cf5cae98582090"
     },
     "compositions/revise.html": {
       "hash": "4abf956e5f33a5869b373faac73de10c64d148ae80f47d5117e8106f61e0672c",
@@ -313,8 +313,8 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/29/291ea00378afbccd9e7a7f8d58f92783d9efd1f67199eb77f74c48d4ecd4b223"
     },
     "compositions/walkthrough.html": {
-      "hash": "da636a7735a905863315ba53592b5959c705f2129c83d86b5c2bcfd84999d6e5",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/da/da636a7735a905863315ba53592b5959c705f2129c83d86b5c2bcfd84999d6e5"
+      "hash": "5031e88fed0bde88a88f22130027c4adb2637c2d16e954a78ef7ee7c74bf7072",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/50/5031e88fed0bde88a88f22130027c4adb2637c2d16e954a78ef7ee7c74bf7072"
     },
     "compositions/where.html": {
       "hash": "8434a34ed265d102bd858e5a06d97f662a135cce571b5143d5f392deedebd3f7",
@@ -419,12 +419,39 @@
           "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/a5/a5866b06a68a29d5f4b5da907129d2eceef06eef2b3aa098ed86f2f044e26dbe"
         }
       }
+    },
+    "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797204260518,
+      "endedAt": 1797204260523,
+      "files": {
+        "compositions/pactora.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/3f/3f75354ff72a9097d3d383e6513f205f62f92f75ec49abedc7f0969ee944b0de",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/6f/6f712fe6fadd8ed5b8c385ce4defabcd4e9b515837815906a50535259633d52f"
+        },
+        "compositions/pr.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/5a/5a97a87ffe042b81be4d4df7089eb265986a3ae381ba6799270060587073e62a",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/2f/2f5970d8125e241afe9871a975ba8632a234c02ed0d7ae66e9b9cb9384e10ac7"
+        },
+        "compositions/remember.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/d7/d77b0025b72bdb4c06b5e2f9db55f89449d5222d66f4fea0012c0269999e78eb",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/b5/b5261768219b41810ebba5d28fcd9317cae09a5bce1b56c269cf5cae98582090"
+        },
+        "compositions/walkthrough.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/da/da636a7735a905863315ba53592b5959c705f2129c83d86b5c2bcfd84999d6e5",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/50/5031e88fed0bde88a88f22130027c4adb2637c2d16e954a78ef7ee7c74bf7072"
+        }
+      }
     }
   },
   "checks": {
     "latest": {
-      "revision": "69616382-7e3e-46a2-a779-7ac243ecb149",
-      "id": "1e94de59-fd79-47f1-ae08-29d2c4ab3c74"
+      "revision": "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77",
+      "id": "eb902e99-ba46-489a-aafa-9b6539432062"
     },
     "revisions": {
       "69616382-7e3e-46a2-a779-7ac243ecb149": [
@@ -460,6 +487,78 @@
           "contentHash": "ea576ffee18d4b56e7b51646fb0f281562a795acf771d63d48e218544336333f",
           "revision": "69616382-7e3e-46a2-a779-7ac243ecb149",
           "inputFingerprint": "37a43241d8b4fc2a5b1feb5342802e6c846152f7383452dc17cb22fbc50728e3",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77": [
+        {
+          "id": "9f03c390-fe54-4735-8643-1e6eec79c10a",
+          "scope": "project",
+          "report": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/checks/9f03c390-fe54-4735-8643-1e6eec79c10a.json",
+          "metadata": {
+            "ok": false,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797204274733,
+          "contentHash": "ba39f9c0dedf14293314a08b24ddc8b38b8a799aa327dbc50fd5b31d28d9a555",
+          "revision": "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77",
+          "inputFingerprint": "5317d5e6b9f5fad24804d131d60c93c91e15c65e27b6189f4173d2191f7e4190",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "id": "eb902e99-ba46-489a-aafa-9b6539432062",
+          "scope": "project",
+          "report": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/checks/eb902e99-ba46-489a-aafa-9b6539432062.json",
+          "metadata": {
+            "ok": false,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797204296386,
+          "contentHash": "ba39f9c0dedf14293314a08b24ddc8b38b8a799aa327dbc50fd5b31d28d9a555",
+          "revision": "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77",
+          "inputFingerprint": "5317d5e6b9f5fad24804d131d60c93c91e15c65e27b6189f4173d2191f7e4190",
           "inputScope": "local-project-files",
           "attribution": "recorded-revision"
         }
@@ -500,6 +599,41 @@
         "inputFingerprint": "8bd1afeec3a03c7d6ed29b9f2d3e717ac4425e163a3a243982b815a9d6aab4aa",
         "inputScope": "local-project-files",
         "attribution": "unversioned"
+      },
+      {
+        "id": "68153dc3-5cde-4b98-9ffe-f30da91f74ab",
+        "scope": "project",
+        "report": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/checks/68153dc3-5cde-4b98-9ffe-f30da91f74ab.json",
+        "metadata": {
+          "ok": true,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1797204250601,
+        "contentHash": "f92f072cb69dc67b731f2f8480d9a850c3fd73c11c31a1f67dc841a0630c9aff",
+        "revision": null,
+        "inputFingerprint": "5de629d9504e9bb410b21ce5be7fa4247821117863d4103e42a80d45d83fec51",
+        "inputScope": "local-project-files",
+        "attribution": "inputs-changed"
       }
     ]
   },

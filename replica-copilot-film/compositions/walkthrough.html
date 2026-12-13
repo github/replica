@@ -1,8 +1,79 @@
 <template>
-  <style>#root{position:absolute;inset:0}</style>
-  <div id="root" data-composition-id="walkthrough" data-width="1920" data-height="1080"></div>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.hl.coral{border-color:var(--color-coral,#d1344c)}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+#walkthrough-mate{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.18)}
+#walkthrough-mate img{position:absolute;left:0;top:0;width:1568px;height:882px}
+#walkthrough-ring{position:absolute;left:8px;top:126px;width:316px;height:82px;border:5px solid var(--color-coral,#d1344c);border-radius:14px}
+#walkthrough-note{position:absolute;left:372px;top:236px;width:860px;padding:32px 36px 36px;border-radius:16px;background:#fff;box-shadow:0 0 0 2px var(--color-coral,#d1344c),0 18px 44px rgba(31,35,40,.2)}
+#walkthrough-note b{display:block;font-size:28px;font-weight:600;color:#59636e}
+#walkthrough-note p{margin-top:10px;font-size:42px;line-height:1.25;font-weight:500;letter-spacing:-.01em}
+#walkthrough-tab{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+#walkthrough-tab img{position:absolute;left:0;top:0;width:3760px;height:1000px;transform:translate(0px,20px)}
+#walkthrough-badge{position:absolute;left:0;top:0;border:6px solid var(--color-coral,#d1344c);border-radius:60px;opacity:0}
+</style>
+  <div id="root" data-composition-id="walkthrough" data-width="1920" data-height="1080">
+    <div id="walkthrough-win" class="win" data-layout-allow-overflow>
+      <div id="walkthrough-cam" class="cam">
+        <img id="walkthrough-s0" class="clip" data-start="0" data-duration="0.75" data-track-index="1" src="assets/ui/s0.png" alt="" />
+        <img id="walkthrough-s1" class="clip" data-start="0.75" data-duration="1.0" data-track-index="1" src="assets/ui/s1.png" alt="" />
+        <img id="walkthrough-s3" class="clip" data-start="1.75" data-duration="3.5" data-track-index="1" src="assets/ui/s3.png" alt="" />
+        <img id="walkthrough-k0" class="clip" data-start="5.25" data-duration="0.87" data-track-index="1" src="assets/ui/k0.png" alt="" />
+        <img id="walkthrough-k1" class="clip" data-start="6.12" data-duration="0.35" data-track-index="1" src="assets/ui/k1.png" alt="" />
+        <img id="walkthrough-k2" class="clip" data-start="6.47" data-duration="0.2" data-track-index="1" src="assets/ui/k2.png" alt="" />
+        <video id="walkthrough-type-note" class="clip" data-start="6.67" data-duration="1.4" data-playback-rate="2" data-track-index="1" src="assets/ui/type-note.mp4" muted playsinline></video>
+        <img id="walkthrough-k3" class="clip" data-start="8.07" data-duration="0.73" data-track-index="1" src="assets/ui/k3.png" alt="" />
+        <img id="walkthrough-f1" class="clip" data-start="8.8" data-duration="0.9" data-track-index="1" src="assets/ui/f1.png" alt="" />
+        <div id="walkthrough-pick" class="hl"></div>
+      </div>
+    </div>
+    <div id="walkthrough-mate" class="clip" data-start="2.05" data-duration="3.2" data-track-index="2" data-layout-allow-overflow>
+      <img src="assets/ui/m-before.png" alt="" />
+      <div id="walkthrough-ring"></div>
+      <div id="walkthrough-note"><b>Walkthrough note</b><p data-var-text="teammate-note-short">Put the overdue count in this tab.</p></div>
+    </div>
+    <div id="walkthrough-tab" class="clip" data-start="9.7" data-duration="2.95" data-track-index="2" data-layout-allow-overflow>
+      <div id="walkthrough-zoom" style="position:absolute;left:0;top:0;width:3760px;height:1040px;transform-origin:0 0">
+        <img id="walkthrough-before" src="assets/ui/tab-before.png" alt="" />
+        <img id="walkthrough-after" src="assets/ui/tab-after.png" alt="" />
+      </div>
+      <div id="walkthrough-badge"></div>
+    </div>
+    <div id="walkthrough-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+  </div>
   <script>
     const tl = gsap.timeline({ paused: true });
+    tl.set("#walkthrough-cam",{x:-1504.0,y:0,scale:2.4},0);
+    tl.fromTo("#walkthrough-cursor",{x:1300,y:760,opacity:1},{x:1196.2,y:100.5,opacity:1,duration:0.5,ease:"power3.inOut",immediateRender:false},0.0);
+    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},0.55);
+    tl.set("#walkthrough-cam",{x:-624.0,y:-263.0,scale:2.2},0.75);
+    tl.fromTo("#walkthrough-cursor",{x:1196.2,y:100.5,opacity:1},{x:1446.6,y:460.7,opacity:1,duration:0.5,ease:"power3.inOut",immediateRender:false},0.78);
+    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},1.4);
+    tl.set("#walkthrough-cursor",{opacity:0},1.9);
+    tl.fromTo("#walkthrough-mate",{x:1780,filter:"blur(12px)"},{x:0,filter:"blur(0px)",duration:.65,ease:"expo.out"},2.05);
+    tl.fromTo("#walkthrough-ring",{opacity:0,scale:1.12},{opacity:1,scale:1,duration:.3,ease:"power4.out"},2.6);
+    tl.fromTo("#walkthrough-note",{opacity:0,scale:.9,transformOrigin:"0% 0%"},{opacity:1,scale:1,duration:.35,ease:"power4.out"},2.85);
+    tl.set("#walkthrough-cam",{x:-1085.0,y:-189.0,scale:2.1},5.25);
+    tl.fromTo("#walkthrough-pick",{x:1049,y:105,width:140,height:46,opacity:0},{x:1057,y:113,width:124,height:30,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},5.3);
+    tl.to("#walkthrough-pick",{opacity:0,duration:0.15,ease:"power2.in"},5.95);
+    tl.fromTo("#walkthrough-cursor",{x:1100,y:1000,opacity:1},{x:336.0,y:330.9,opacity:1,duration:0.62,ease:"power3.inOut",immediateRender:false},5.35);
+    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},6.05);
+    tl.fromTo("#walkthrough-cursor",{x:336.0,y:330.9,opacity:1},{x:756.0,y:717.3,opacity:1,duration:0.55,ease:"power3.inOut",immediateRender:false},7.7);
+    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},8.62);
+    tl.set("#walkthrough-cursor",{opacity:0},8.8);
+    tl.set("#walkthrough-cam",{x:-224.0,y:-938.0,scale:3.5},8.8);
+    tl.set("#walkthrough-after",{opacity:0},0);tl.set("#walkthrough-after",{opacity:1},10.82);
+    tl.fromTo("#walkthrough-cursor",{x:900,y:900,opacity:1},{x:461,y:448.5,opacity:1,duration:0.4,ease:"power3.inOut",immediateRender:false},9.72);
+    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},10.05);
+    tl.set("#walkthrough-cursor",{opacity:0},10.4);
+    tl.fromTo("#walkthrough-badge",{x:595,y:356,width:140,height:128,opacity:0},{x:603,y:364,width:124,height:112,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},10.25);
+    tl.set("#walkthrough-badge",{borderColor:"#258b48"},10.82);
+    tl.fromTo("#walkthrough-badge",{scale:1.1},{scale:1,duration:.3,ease:"power4.out",immediateRender:false},10.82);
     tl.set({}, {}, 12.65);
     window.__timelines["walkthrough"] = tl;
   </script>

@@ -1,0 +1,594 @@
+{
+  "ok": false,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": false,
+    "errorCount": 1,
+    "warningCount": 6,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 50 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/user/network101/replica/replica-copilot-film/compositions/captions.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into smaller .html files and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 4 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/user/network101/replica/replica-copilot-film/compositions/intro.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into smaller .html files and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 9 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/user/network101/replica/replica-copilot-film/compositions/labels.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into smaller .html files and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 7 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/user/network101/replica/replica-copilot-film/compositions/pactora.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into smaller .html files and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "font_family_without_font_face",
+        "severity": "error",
+        "message": "Font family used without @font-face declaration: sfmono-regular. These are not in the auto-resolved font list, so the renderer cannot supply them automatically. Text will fall back to a generic font, producing incorrect typography in the video.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/user/network101/replica/replica-copilot-film/compositions/pr.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Add @font-face { font-family: '...'; src: url('capture/assets/fonts/...woff2'); } for each font family, pointing to the captured .woff2 files, or switch to a Google Fonts family. An OS font such as PingFang SC or Hiragino Sans renders locally from the installed copy, but a cloud render has no copy and refuses it."
+      },
+      {
+        "code": "nested_media_start_basis_ambiguous",
+        "severity": "warning",
+        "message": "<video id=\"walkthrough-type-note\"> has data-start=\"6.67\" inside a sub-composition. Nested media timing is local to its composition by default; a nonzero value can be confused with a legacy root-global timestamp.",
+        "selector": "#walkthrough-type-note",
+        "dataAttributes": {},
+        "sourceFile": "/home/user/network101/replica/replica-copilot-film/compositions/walkthrough.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Keep data-start=\"6.67\" if it is composition-local. If this is a legacy root-global timestamp, add data-hf-media-start-basis=\"global\"; otherwise convert it to local time by subtracting the host start."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "This HTML file has 10 timed elements. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "/home/user/network101/replica/replica-copilot-film/compositions/walkthrough.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into smaller .html files and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      }
+    ],
+    "filesScanned": 13
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "duration": 97,
+    "samples": [
+      5.389,
+      16.167,
+      26.944,
+      37.722,
+      48.5,
+      59.278,
+      70.056,
+      80.833,
+      91.611
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 0,
+    "truncated": false,
+    "faceCheck": {
+      "ran": true,
+      "candidates": 0,
+      "faces": 0
+    }
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      5.389,
+      26.944,
+      48.5,
+      70.056,
+      91.611
+    ],
+    "checked": 36,
+    "passed": 36
+  },
+  "craft": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 5,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Walkthrough note, on the Follow-ups tab\" (7 words) is on screen 1.66 s (±0.01 s), under its 1.95 s floor: hold it about 0.5 s + 0.3 s a word (2.60 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Walkthrough note, on the Follow-ups tab",
+        "selector": "#walkthrough-note > b:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/walkthrough.html",
+        "bbox": {
+          "x": 583.07,
+          "y": 303.18,
+          "width": 531.2300000000001,
+          "height": 38.96999999999997
+        },
+        "time": 58.408,
+        "words": 7,
+        "seconds": 1.66,
+        "floorSeconds": 1.95,
+        "measured": [
+          {
+            "time": 57.973,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 58.135,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 58.297,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 58.459,
+            "opacity": 0.74,
+            "heightPx": 39
+          },
+          {
+            "time": 58.621,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 58.783,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 58.945,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 59.431,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 59.593,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 59.755,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 59.917,
+            "opacity": 1,
+            "heightPx": 40
+          },
+          {
+            "time": 60.078,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 60.24,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 60.402,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Put the overdue count in this tab, so staff see what need...\" (18 words) is on screen 1.66 s (±0.01 s), under its 4.42 s floor: hold it about 0.5 s + 0.3 s a word (5.90 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Put the overdue count in this tab, so staff see what needs attention before they open the list.",
+        "selector": "#walkthrough-note > p:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/walkthrough.html",
+        "bbox": {
+          "x": 583.07,
+          "y": 348,
+          "width": 699.66,
+          "height": 159.77999999999997
+        },
+        "time": 58.408,
+        "words": 18,
+        "seconds": 1.66,
+        "floorSeconds": 4.425,
+        "measured": [
+          {
+            "time": 57.973,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 58.135,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 58.297,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 58.459,
+            "opacity": 0.74,
+            "heightPx": 160
+          },
+          {
+            "time": 58.621,
+            "opacity": 1,
+            "heightPx": 164
+          },
+          {
+            "time": 58.783,
+            "opacity": 1,
+            "heightPx": 164
+          },
+          {
+            "time": 58.945,
+            "opacity": 1,
+            "heightPx": 164
+          },
+          {
+            "time": 59.431,
+            "opacity": 1,
+            "heightPx": 164
+          },
+          {
+            "time": 59.593,
+            "opacity": 1,
+            "heightPx": 164
+          },
+          {
+            "time": 59.755,
+            "opacity": 1,
+            "heightPx": 164
+          },
+          {
+            "time": 59.917,
+            "opacity": 1,
+            "heightPx": 164
+          },
+          {
+            "time": 60.078,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 60.24,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 60.402,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      },
+      {
+        "code": "text_below_floor",
+        "severity": "warning",
+        "message": "Type floor is 28 px (2.6% of the 1080 px short side, what a phone can read) and 2 text elements stay under it for 0.5 s or more, the smallest \"prototypes/…/\" at 26 px: set reading text to at least 28 px, or put data-layout-ignore on text that is texture rather than reading; see references/look.md.",
+        "text": "prototypes/…/",
+        "selector": "div.path",
+        "dataAttributes": {},
+        "sourceFile": "compositions/pr.html",
+        "bbox": {
+          "x": 554.41,
+          "y": 223.33,
+          "width": 202.81,
+          "height": 35
+        },
+        "time": 74.005,
+        "times": [
+          74.005,
+          74.005
+        ],
+        "fontPx": 26,
+        "floorPx": 28,
+        "seconds": 4.21,
+        "elements": [
+          {
+            "selector": "div.path",
+            "text": "prototypes/…/",
+            "fontPx": 26,
+            "time": 74.005,
+            "seconds": 4.21
+          },
+          {
+            "selector": "div.path > span:nth-of-type(1)",
+            "text": "copilot/…",
+            "fontPx": 26,
+            "time": 74.005,
+            "seconds": 4.21
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"Copilot's plan: will build, won't touch. PRD.md when ther...\" (12 words) is on screen 1.67 s (±0.01 s), under its 3.07 s floor: hold it about 0.5 s + 0.3 s a word (4.10 s here) before it leaves or changes; see references/motion.md.",
+        "text": "Copilot's plan: will build, won't touch. PRD.md when there's a spec",
+        "selector": "#pr-r3 > i:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "compositions/pr.html",
+        "bbox": {
+          "x": 929.22,
+          "y": 436,
+          "width": 499.8900000000001,
+          "height": 80.5
+        },
+        "time": 76.535,
+        "words": 12,
+        "seconds": 1.67,
+        "floorSeconds": 3.075,
+        "measured": [
+          {
+            "time": 76.11,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 76.272,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 76.434,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 76.596,
+            "opacity": 0.8,
+            "heightPx": 81
+          },
+          {
+            "time": 76.758,
+            "opacity": 1,
+            "heightPx": 81
+          },
+          {
+            "time": 76.92,
+            "opacity": 1,
+            "heightPx": 81
+          },
+          {
+            "time": 77.082,
+            "opacity": 1,
+            "heightPx": 81
+          },
+          {
+            "time": 77.568,
+            "opacity": 1,
+            "heightPx": 81
+          },
+          {
+            "time": 77.73,
+            "opacity": 1,
+            "heightPx": 81
+          },
+          {
+            "time": 77.891,
+            "opacity": 1,
+            "heightPx": 81
+          },
+          {
+            "time": 78.053,
+            "opacity": 1,
+            "heightPx": 81
+          },
+          {
+            "time": 78.215,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 78.377,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 78.539,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      },
+      {
+        "code": "line_unread",
+        "severity": "warning",
+        "message": "\"“Review it here; merging is up to the repository's mainta...\" (10 words) is on screen 0.60 s (±0.01 s), under its 2.63 s floor: hold it about 0.5 s + 0.3 s a word (3.50 s here) before it leaves or changes; see references/motion.md.",
+        "text": "“Review it here; merging is up to the repository's maintainers.”",
+        "selector": "#pr-foot",
+        "dataAttributes": {},
+        "sourceFile": "compositions/pr.html",
+        "bbox": {
+          "x": 378,
+          "y": 546,
+          "width": 844.0900000000001,
+          "height": 43
+        },
+        "time": 77.608,
+        "words": 10,
+        "seconds": 0.596,
+        "floorSeconds": 2.625,
+        "measured": [
+          {
+            "time": 77.244,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 77.406,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 77.568,
+            "opacity": 0.32,
+            "heightPx": 43
+          },
+          {
+            "time": 77.73,
+            "opacity": 0.92,
+            "heightPx": 43
+          },
+          {
+            "time": 77.891,
+            "opacity": 1,
+            "heightPx": 43
+          },
+          {
+            "time": 78.053,
+            "opacity": 1,
+            "heightPx": 43
+          },
+          {
+            "time": 78.215,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 78.377,
+            "opacity": null,
+            "heightPx": null
+          },
+          {
+            "time": 78.539,
+            "opacity": null,
+            "heightPx": null
+          }
+        ]
+      }
+    ],
+    "enabled": true,
+    "step": 0.16199999999999903,
+    "samples": 599
+  },
+  "audio": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  }
+}
