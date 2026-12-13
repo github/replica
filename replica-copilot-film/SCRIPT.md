@@ -1,17 +1,19 @@
-# Narration
+# Narration (v2, 13 December 2026)
 
-1. A developer working on Pactora has a question. When staff open the donor dashboard, can they see who needs a follow-up today? She wants to try it on a screen before the team commits.
+Voice: ElevenLabs stock voice "Juan", eleven_v4, one take. Pauses trimmed to 0.24 s (0.45 s between paragraphs),
+read sped up 6%, loudness -16 LUFS. 92.95 s, starting at 0.4 s on the film clock. 268 words.
 
-2. Replica already gave her team one place to prototype with its own components. But to build, she had to leave for the Copilot app. Now Copilot works inside Replica. The brief, the plan, the preview and the notes share one window.
+1. When you have a creative idea, or want to iterate quickly on a product, how do you bring it to life? That's where Replica comes in. Released as an open-source project by GitHub Design, Replica empowers you to turn ideas into interactive prototypes, with seamless GitHub integration and the power of Copilot.
 
-3. She picks where Copilot runs. In the cloud, there's nothing to install. Or locally, on her own machine. Either way, the conversation stays right here. For this pass, she picks the cloud.
+2. Now, Agents and Humans has taken that foundation further. An enhanced Copilot harness brings your team's collective expertise directly into the creative workflow. Four customizable lenses, Product, Engineering, Design and Content, help you consider outcomes, reliability, accessibility and ease of use. A growing memory graph connects decisions across conversations, and customizable skills and guardrails help maintain consistency, and uphold a high bar for design and engineering craft. Let's see it in action.
 
-4. She starts from a list with a detail pane, adds the team's notes, and asks for a plan. Copilot comes back with a question. Where should overdue follow-ups go? She decides. Overdue first.
+3. A developer working on Pactora wants to help fundraising teams spot overdue follow-ups. She starts with her team's template, refines the brief with Copilot, and builds a working prototype.
 
-5. Then she builds it. Now the idea is something she can look at: sample donors, with the overdue ones right at the top.
+4. During a user walkthrough, she discovers coordinators have to open the whole list to find the overdue count. She captures that feedback on the prototype, and asks Copilot to put the count on the tab. She tests again. The answer is visible at a glance.
 
-6. She sends a teammate the link. The note that comes back is specific. That tab counts every follow-up. Show the overdue ones, so we know before we open it.
+5. She saves that insight as a memory, so it can inform future iterations. And with seamless GitHub integration, she opens a pull request, bringing her brief, prototype and decisions together for review.
 
-7. So she picks the tab, says what should change, and Copilot revises the screen. Seven becomes three.
+6. From creative idea to pull request, she's driven every decision. Replica. Open-sourced by GitHub Design. Enhanced by Agents and Humans. Empowering developers with the collective expertise of their team, orchestrated by Copilot, from creative idea to pull request.
 
-8. In one sitting, she's tried an idea, heard from her team, and put their note into the prototype. Copilot did the building. She made the calls.
+Changed from the agreed talk track so the words match the screens: "follow-ups" (not "calls"), "put the count on the tab"
+(not "onto the dashboard"), and "GitHub Design" for who open-sourced Replica.

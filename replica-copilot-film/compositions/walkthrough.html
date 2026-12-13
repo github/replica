@@ -1,0 +1,9 @@
+<template>
+  <style>#root{position:absolute;inset:0}</style>
+  <div id="root" data-composition-id="walkthrough" data-width="1920" data-height="1080"></div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set({}, {}, 12.65);
+    window.__timelines["walkthrough"] = tl;
+  </script>
+</template>

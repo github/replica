@@ -1,0 +1,9 @@
+<template>
+  <style>#root{position:absolute;inset:0}</style>
+  <div id="root" data-composition-id="pr" data-width="1920" data-height="1080"></div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set({}, {}, 6.82);
+    window.__timelines["pr"] = tl;
+  </script>
+</template>
