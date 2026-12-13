@@ -4,6 +4,16 @@
 
 # Replica: An open-source prototyping tool
 
+```
+██████╗ ███████╗██████╗ ██╗     ██╗ ██████╗ █████╗ 
+██╔══██╗██╔════╝██╔══██╗██║     ██║██╔════╝██╔══██╗
+██████╔╝█████╗  ██████╔╝██║     ██║██║     ███████║
+██╔══██╗██╔══╝  ██╔═══╝ ██║     ██║██║     ██╔══██║
+██║  ██║███████╗██║     ███████╗██║╚██████╗██║  ██║
+╚═╝  ╚═╝╚══════╝╚═╝     ╚══════╝╚═╝ ╚═════╝╚═╝  ╚═╝
+        ╳   A G E N T S   A N D   H U M A N S
+```
+
 > [!NOTE]
 > `main` is now the TypeScript Hub. The Rails Hub is retired and preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag. Existing clones only need `git pull`. See [branch migration](docs/branch-migration.md).
 
