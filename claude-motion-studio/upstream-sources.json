@@ -1,0 +1,51 @@
+[
+  {
+    "id": "emil",
+    "repo": "emilkowalski/skills",
+    "url": "https://github.com/emilkowalski/skills.git",
+    "purpose": "Interface craft, motion critique, gesture and choreography",
+    "commit": null
+  },
+  {
+    "id": "gsap",
+    "repo": "greensock/gsap-skills",
+    "url": "https://github.com/greensock/gsap-skills.git",
+    "purpose": "Timeline and scroll implementation",
+    "commit": null
+  },
+  {
+    "id": "jakub",
+    "repo": "jakubkrehel/skills",
+    "url": "https://github.com/jakubkrehel/skills.git",
+    "purpose": "Interface detail, motion and accessibility",
+    "commit": null
+  },
+  {
+    "id": "lottie",
+    "repo": "LottieFiles/motion-design-skill",
+    "url": "https://github.com/LottieFiles/motion-design-skill.git",
+    "purpose": "Motion direction and vector animation principles",
+    "commit": null
+  },
+  {
+    "id": "scroll-craft",
+    "repo": "nateherkai/scroll-craft",
+    "url": "https://github.com/nateherkai/scroll-craft.git",
+    "purpose": "Narrative scrolling, responsive art direction",
+    "commit": null
+  },
+  {
+    "id": "threejs",
+    "repo": "CloudAI-X/threejs-skills",
+    "url": "https://github.com/CloudAI-X/threejs-skills.git",
+    "purpose": "3D rendering, shaders, interaction and asset optimization",
+    "commit": null
+  },
+  {
+    "id": "impeccable",
+    "repo": "pbakaus/impeccable",
+    "url": "https://github.com/pbakaus/impeccable.git",
+    "purpose": "Art direction, critique, audit and polish",
+    "commit": null
+  }
+]

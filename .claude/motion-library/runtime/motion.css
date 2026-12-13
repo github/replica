@@ -1,0 +1,16 @@
+/* Original dependency-free starter library. Copy selectively into the app. */
+:root {
+  --ms-fast: 120ms; --ms-normal: 200ms; --ms-slow: 320ms;
+  --ms-enter: cubic-bezier(.16,1,.3,1);
+  --ms-exit: cubic-bezier(.4,0,1,1);
+  --ms-standard: cubic-bezier(.2,.7,.3,1);
+}
+.ms-press { transition: transform var(--ms-fast) var(--ms-enter); }
+.ms-press:active { transform: scale(.97); }
+.ms-focus:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.ms-enter { animation: ms-enter var(--ms-normal) var(--ms-enter) both; }
+@keyframes ms-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ms-press, .ms-press:active { transform: none; transition: none; }
+  .ms-enter { animation: none; opacity: 1; transform: none; }
+}

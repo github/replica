@@ -11,6 +11,10 @@ copilot-poc/public/vendor/
 copilot-poc/public/primer/primitives.css
 copilot-poc/public/preview/octicons.js
 
+# Third-party and packaged Claude skills, kept as published
+.claude/
+claude-motion-studio/
+
 # Private and runtime data not covered by the root .gitignore
 infrastructure/.tools/
 infrastructure/.local/
