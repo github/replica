@@ -1,0 +1,36 @@
+<template>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+</style>
+  <div id="root" data-composition-id="question" data-width="1920" data-height="1080">
+    <div id="question-win" class="win" data-layout-allow-overflow>
+      <div id="question-cam" class="cam">
+        <video id="question-type-question" class="clip" data-start="0" data-duration="2.55" data-playback-rate="1" data-track-index="1" src="assets/ui/type-question.mp4" muted playsinline></video>
+        <img id="question-a1-2" class="clip" data-start="2.55" data-duration="1.05" data-track-index="1" src="assets/ui/a1.png" alt="" />
+        <img id="question-v0-3" class="clip" data-start="3.6" data-duration="4.5" data-track-index="1" src="assets/ui/v0.png" alt="" />
+        <img id="question-a1-4" class="clip" data-start="8.1" data-duration="3.1" data-track-index="1" src="assets/ui/a1.png" alt="" />
+        <div id="question-mark" style="position:absolute;left:246px;top:179px;width:262px;height:3px;background:var(--color-coral,#d1344c);transform-origin:0 50%"></div>
+        <div id="question-rows" class="hl" style="border-color:var(--color-coral,#d1344c)"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#question-cam",{x:-463.0,y:-139.0,scale:2.9},0);
+    tl.fromTo("#question-mark",{scaleX:0},{scaleX:1,duration:.45,ease:"power3.inOut"},2.6);
+    tl.set("#question-mark",{opacity:0},3.6);tl.set("#question-mark",{opacity:1},8.1);
+    tl.set("#question-cam",{x:0,y:-0.0,scale:1.225},3.6);
+    tl.fromTo("#question-cam",{x:0,y:-0.0,scale:1.225},{x:-720.0,y:-810.0,scale:2.35,duration:1.0,ease:"power3.inOut",immediateRender:false},5.0);
+    tl.fromTo("#question-rows",{x:330,y:518,width:600,height:139,opacity:0},{x:338,y:526,width:584,height:123,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},6.6);
+    tl.to("#question-rows",{opacity:0,duration:.15,ease:"power2.in"},7.95);
+    tl.set("#question-cam",{x:-463.0,y:-139.0,scale:2.9},8.1);
+    tl.fromTo("#question-cam",{x:-463.0,y:-139.0,scale:2.9},{x:-371.84,y:0,scale:1.72,duration:1.0,ease:"power3.inOut",immediateRender:false},8.5);
+    tl.set({}, {}, 11.2);
+    window.__timelines["question"] = tl;
+  </script>
+</template>

@@ -1,0 +1,23 @@
+<template>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif}
+.lab{position:absolute;left:176px;top:960px;font-size:28px;line-height:36px;font-weight:500;color:#59636e;white-space:nowrap;padding-left:26px}
+.lab::before{content:"";position:absolute;left:0;top:11px;width:14px;height:14px;background:#59636e}
+  </style>
+  <div id="root" data-composition-id="labels" data-width="1920" data-height="1080">
+    <div id="label-0" class="clip lab" data-start="3.6" data-duration="4.5" data-track-index="1">Sample data</div>
+    <div id="label-1" class="clip lab" data-start="11.2" data-duration="7.3" data-track-index="1">Open-source base</div>
+    <div id="label-2" class="clip lab" data-start="19.4" data-duration="6.8" data-track-index="1">Sample build</div>
+    <div id="label-3" class="clip lab" data-start="31.35" data-duration="1.65" data-track-index="1">Verified local run</div>
+    <div id="label-4" class="clip lab" data-start="51.95" data-duration="10.05" data-track-index="1">Sample build</div>
+    <div id="label-5" class="clip lab" data-start="62.0" data-duration="6.4" data-track-index="1">Demo feedback</div>
+    <div id="label-6" class="clip lab" data-start="68.4" data-duration="9.35" data-track-index="1">Sample build</div>
+    <div id="label-7" class="clip lab" data-start="77.75" data-duration="2.2" data-track-index="1">Demo feedback</div>
+    <div id="label-8" class="clip lab" data-start="79.95" data-duration="1.35" data-track-index="1">Sample build</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set({}, {}, 88.4);
+    window.__timelines["labels"] = tl;
+  </script>
+</template>

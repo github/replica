@@ -1,0 +1,33 @@
+<template>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+
+#sitting-note{position:absolute;left:560px;top:250px;width:640px;padding:24px 30px;border-radius:14px;background:#fff;box-shadow:0 0 0 2px var(--color-coral,#d1344c),0 18px 44px rgba(31,35,40,.2);font-size:34px;line-height:1.25;font-weight:500}
+</style>
+  <div id="root" data-composition-id="sitting" data-width="1920" data-height="1080">
+    <div id="sitting-win" class="win" data-layout-allow-overflow>
+      <div id="sitting-cam" class="cam">
+        <img id="sitting-t1-1" class="clip" data-start="0.0" data-duration="1.1" data-track-index="1" src="assets/ui/t1.png" alt="" />
+        <img id="sitting-v0-2" class="clip" data-start="1.1" data-duration="2.85" data-track-index="1" src="assets/ui/v0.png" alt="" />
+        <img id="sitting-v1-3" class="clip" data-start="3.95" data-duration="1.8" data-track-index="1" src="assets/ui/v1.png" alt="" />
+        <div id="sitting-nav" class="hl" style="border-color:var(--color-coral,#d1344c)"></div>
+      </div>
+    </div>
+    <div id="sitting-note" class="clip" data-start="1.75" data-duration="2.2" data-track-index="2"><span id="sitting-note-text" data-var-text="teammate-note-short">Put the overdue count in this tab.</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#sitting-cam",{x:0,y:-0.0,scale:1.225},0);
+    tl.fromTo("#sitting-nav",{x:72,y:216,width:234,height:50,opacity:0},{x:80,y:224,width:218,height:34,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},1.75);
+    tl.set("#sitting-nav",{borderColor:"#258b48"},3.95);
+    tl.fromTo("#sitting-note-text",{opacity:0},{opacity:1,duration:.12},1.75);
+    tl.fromTo("#sitting-win",{scale:1,opacity:1,filter:"blur(0px)"},{scale:.9,opacity:0,filter:"blur(8px)",duration:.4,ease:"power3.in",immediateRender:false},5.3);
+    tl.set({}, {}, 5.75);
+    window.__timelines["sitting"] = tl;
+  </script>
+</template>

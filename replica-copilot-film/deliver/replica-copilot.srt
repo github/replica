@@ -1,0 +1,171 @@
+1
+00:00:00,380 --> 00:00:01,620
+A developer working
+
+2
+00:00:01,620 --> 00:00:03,340
+on Pactora has a question.
+
+3
+00:00:03,340 --> 00:00:05,340
+When staff open the donor dashboard,
+
+4
+00:00:05,340 --> 00:00:08,140
+can they see who needs a follow-up today?
+
+5
+00:00:08,140 --> 00:00:09,510
+She wants to try it on a screen
+
+6
+00:00:09,510 --> 00:00:11,540
+before the team commits.
+
+7
+00:00:11,540 --> 00:00:13,650
+Replica already gave her team one place
+
+8
+00:00:13,650 --> 00:00:15,926
+to prototype with its own components.
+
+9
+00:00:15,926 --> 00:00:17,690
+But to build, she had to leave
+
+10
+00:00:17,690 --> 00:00:19,140
+for the Copilot app.
+
+11
+00:00:19,140 --> 00:00:21,913
+Now Copilot works inside Replica.
+
+12
+00:00:21,913 --> 00:00:23,900
+The brief, the plan, the preview
+
+13
+00:00:23,900 --> 00:00:26,380
+and the notes share one window.
+
+14
+00:00:26,380 --> 00:00:28,420
+She picks where Copilot runs.
+
+15
+00:00:28,420 --> 00:00:30,690
+In the cloud, there's nothing to install.
+
+16
+00:00:30,690 --> 00:00:32,980
+Or locally, on her own machine.
+
+17
+00:00:32,980 --> 00:00:34,720
+Either way, the conversation
+
+18
+00:00:34,720 --> 00:00:35,980
+stays right here.
+
+19
+00:00:35,980 --> 00:00:38,340
+For this pass, she picks the cloud.
+
+20
+00:00:38,340 --> 00:00:40,660
+She starts from a list with a detail pane,
+
+21
+00:00:40,660 --> 00:00:43,740
+adds the team's notes, and asks for a plan.
+
+22
+00:00:43,740 --> 00:00:45,820
+Copilot comes back with a question.
+
+23
+00:00:45,820 --> 00:00:48,100
+Where should overdue follow-ups go?
+
+24
+00:00:48,100 --> 00:00:49,260
+She decides.
+
+25
+00:00:49,260 --> 00:00:50,940
+Overdue first.
+
+26
+00:00:50,940 --> 00:00:52,500
+Then she builds it.
+
+27
+00:00:52,500 --> 00:00:53,740
+Now the idea is something
+
+28
+00:00:53,740 --> 00:00:55,830
+she can look at: sample donors,
+
+29
+00:00:55,830 --> 00:00:58,500
+with the overdue ones right at the top.
+
+30
+00:00:58,500 --> 00:01:00,309
+She sends a teammate the link.
+
+31
+00:01:00,309 --> 00:01:03,020
+The note that comes back is specific.
+
+32
+00:01:03,020 --> 00:01:05,270
+That tab counts every follow-up.
+
+33
+00:01:05,270 --> 00:01:06,590
+Show the overdue ones,
+
+34
+00:01:06,590 --> 00:01:08,540
+so we know before we open it.
+
+35
+00:01:08,540 --> 00:01:09,990
+So she picks the tab,
+
+36
+00:01:09,990 --> 00:01:11,260
+says what should change,
+
+37
+00:01:11,260 --> 00:01:13,580
+and Copilot revises the screen.
+
+38
+00:01:13,580 --> 00:01:15,580
+Seven becomes three.
+
+39
+00:01:15,580 --> 00:01:17,860
+In one sitting, she's tried an idea,
+
+40
+00:01:17,860 --> 00:01:18,910
+heard from her team,
+
+41
+00:01:18,910 --> 00:01:21,540
+and put their note into the prototype.
+
+42
+00:01:21,540 --> 00:01:23,060
+Copilot did the building.
+
+43
+00:01:23,060 --> 00:01:24,810
+She made the calls.

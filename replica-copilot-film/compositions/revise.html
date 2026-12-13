@@ -1,0 +1,45 @@
+<template>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+
+#revise-tab{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+#revise-tab img{position:absolute;left:0;top:0;width:3760px;height:1000px;transform:translate(0px,20px)}
+</style>
+  <div id="root" data-composition-id="revise" data-width="1920" data-height="1080">
+    <div id="revise-win" class="win" data-layout-allow-overflow>
+      <div id="revise-cam" class="cam">
+        <img id="revise-k0-1" class="clip" data-start="0.0" data-duration="0.8" data-track-index="1" src="assets/ui/k0.png" alt="" />
+        <img id="revise-k1-2" class="clip" data-start="0.8" data-duration="0.35" data-track-index="1" src="assets/ui/k1.png" alt="" />
+        <img id="revise-k2-3" class="clip" data-start="1.15" data-duration="0.2" data-track-index="1" src="assets/ui/k2.png" alt="" />
+        <video id="revise-type-note" class="clip" data-start="1.35" data-duration="1.4" data-playback-rate="2" data-track-index="1" src="assets/ui/type-note.mp4" muted playsinline></video>
+        <img id="revise-k3-5" class="clip" data-start="2.75" data-duration="0.6" data-track-index="1" src="assets/ui/k3.png" alt="" />
+        <img id="revise-f1-6" class="clip" data-start="3.35" data-duration="1.6" data-track-index="1" src="assets/ui/f1.png" alt="" />
+      </div>
+    </div>
+    <div id="revise-tab" class="clip" data-start="4.95" data-duration="2.65" data-track-index="2" data-layout-allow-overflow>
+      <div id="revise-zoom" style="position:absolute;left:0;top:0;width:3760px;height:1040px;transform-origin:0 0">
+        <img id="revise-before" src="assets/ui/tab-before.png" alt="" />
+        <img id="revise-after" src="assets/ui/tab-after.png" alt="" />
+      </div>
+    </div>
+    <div id="revise-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#revise-cam",{x:-1076.6,y:-252.0,scale:2.1},0);
+    tl.fromTo("#revise-cursor",{x:1500,y:900,opacity:1},{x:344.4,y:267.4,opacity:1,duration:0.75,ease:"power3.inOut",immediateRender:false},0.05);
+    tl.fromTo("#revise-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},1.08);
+    tl.fromTo("#revise-cursor",{x:344.4,y:267.4,opacity:1},{x:762.3,y:666.4,opacity:1,duration:0.5,ease:"power3.inOut",immediateRender:false},2.2);
+    tl.fromTo("#revise-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},3.28);
+    tl.set("#revise-cursor",{opacity:0},3.5);
+    tl.set("#revise-cam",{x:-224.0,y:-938.0,scale:3.5},3.35);
+    tl.set("#revise-after",{opacity:0},0);tl.set("#revise-after",{opacity:1},6.1);
+    tl.set({}, {}, 7.6);
+    window.__timelines["revise"] = tl;
+  </script>
+</template>

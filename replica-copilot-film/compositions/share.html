@@ -1,0 +1,47 @@
+<template>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+
+#share-mate{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.18)}
+#share-mate img{position:absolute;left:0;top:0;width:1568px;height:882px}
+#share-ring{position:absolute;left:8px;top:126px;width:316px;height:82px;border:5px solid var(--color-coral,#d1344c);border-radius:14px}
+#share-note{position:absolute;left:372px;top:236px;width:860px;padding:32px 36px 36px;border-radius:16px;background:#fff;box-shadow:0 0 0 2px var(--color-coral,#d1344c),0 18px 44px rgba(31,35,40,.2)}
+#share-note b{display:block;font-size:28px;font-weight:600;color:#59636e}
+#share-note p{margin-top:10px;font-size:42px;line-height:1.25;font-weight:500;letter-spacing:-.01em}
+</style>
+  <div id="root" data-composition-id="share" data-width="1920" data-height="1080">
+    <div id="share-win" class="win" data-layout-allow-overflow>
+      <div id="share-cam" class="cam">
+        <img id="share-s0-1" class="clip" data-start="0.0" data-duration="0.85" data-track-index="1" src="assets/ui/s0.png" alt="" />
+        <img id="share-s1-2" class="clip" data-start="0.85" data-duration="1.0" data-track-index="1" src="assets/ui/s1.png" alt="" />
+        <img id="share-s3-3" class="clip" data-start="1.85" data-duration="1.0" data-track-index="1" src="assets/ui/s3.png" alt="" />
+      </div>
+    </div>
+    <div id="share-mate" class="clip" data-start="2.2" data-duration="7.85" data-track-index="2" data-layout-allow-overflow>
+      <img src="assets/ui/m-before.png" alt="" />
+      <div id="share-ring"></div>
+      <div id="share-note"><b>Teammate, on the Follow-ups tab</b><p data-var-text="teammate-note">Put the overdue count in this tab, so staff see what needs attention before they open the list.</p></div>
+    </div>
+    <div id="share-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.set("#share-cam",{x:-992.0,y:0,scale:2.0},0);
+    tl.fromTo("#share-cursor",{x:900,y:700,opacity:1},{x:1283.0,y:88.0,opacity:1,duration:0.6,ease:"power3.inOut",immediateRender:false},0.05);
+    tl.fromTo("#share-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},0.78);
+    tl.set("#share-cam",{x:-624.0,y:-263.0,scale:2.2},0.85);
+    tl.fromTo("#share-cursor",{x:1500,y:180,opacity:1},{x:1446.6,y:460.2,opacity:1,duration:0.6,ease:"power3.inOut",immediateRender:false},1.0);
+    tl.fromTo("#share-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},1.78);
+    tl.set("#share-cursor",{opacity:0},2.4);
+    tl.fromTo("#share-mate",{x:1780,filter:"blur(12px)"},{x:0,filter:"blur(0px)",duration:.65,ease:"expo.out"},2.25);
+    tl.fromTo("#share-ring",{opacity:0,scale:1.12},{opacity:1,scale:1,duration:.3,ease:"power4.out"},3.65);
+    tl.fromTo("#share-note",{opacity:0,scale:.9,transformOrigin:"0% 0%"},{opacity:1,scale:1,duration:.35,ease:"power4.out"},4.0);
+    tl.set({}, {}, 10.05);
+    window.__timelines["share"] = tl;
+  </script>
+</template>
