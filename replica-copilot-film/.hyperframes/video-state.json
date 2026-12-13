@@ -1,7 +1,7 @@
 {
   "version": 1,
   "historyId": "37c7b87f-68de-47a5-8ff8-09d7fe148a12",
-  "currentRevision": "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77",
+  "currentRevision": "7038bbdc-fb4f-4448-a0b8-7e5086e90dec",
   "pendingChanges": false,
   "files": {
     "AGENTS.md": {
@@ -289,8 +289,8 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/6f/6f712fe6fadd8ed5b8c385ce4defabcd4e9b515837815906a50535259633d52f"
     },
     "compositions/pr.html": {
-      "hash": "2f5970d8125e241afe9871a975ba8632a234c02ed0d7ae66e9b9cb9384e10ac7",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/2f/2f5970d8125e241afe9871a975ba8632a234c02ed0d7ae66e9b9cb9384e10ac7"
+      "hash": "0d39cd5ffe433b805b2aa765b2c224866a70903b6a5a952eca9d605ad4129cd9",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/0d/0d39cd5ffe433b805b2aa765b2c224866a70903b6a5a952eca9d605ad4129cd9"
     },
     "compositions/question.html": {
       "hash": "580b2303b1e0c23e62b25ce7785920dfbbfe1c32c3be9c27d6d6848dbae13d26",
@@ -313,8 +313,8 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/29/291ea00378afbccd9e7a7f8d58f92783d9efd1f67199eb77f74c48d4ecd4b223"
     },
     "compositions/walkthrough.html": {
-      "hash": "5031e88fed0bde88a88f22130027c4adb2637c2d16e954a78ef7ee7c74bf7072",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/50/5031e88fed0bde88a88f22130027c4adb2637c2d16e954a78ef7ee7c74bf7072"
+      "hash": "9d0f43144fd265c90bed2e77942248023bf03c0d83edda24e61c84bdb8111b00",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/9d/9d0f43144fd265c90bed2e77942248023bf03c0d83edda24e61c84bdb8111b00"
     },
     "compositions/where.html": {
       "hash": "8434a34ed265d102bd858e5a06d97f662a135cce571b5143d5f392deedebd3f7",
@@ -446,12 +446,31 @@
           "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/50/5031e88fed0bde88a88f22130027c4adb2637c2d16e954a78ef7ee7c74bf7072"
         }
       }
+    },
+    "7038bbdc-fb4f-4448-a0b8-7e5086e90dec": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797204313372,
+      "endedAt": 1797204314770,
+      "files": {
+        "compositions/pr.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/2f/2f5970d8125e241afe9871a975ba8632a234c02ed0d7ae66e9b9cb9384e10ac7",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/0d/0d39cd5ffe433b805b2aa765b2c224866a70903b6a5a952eca9d605ad4129cd9"
+        },
+        "compositions/walkthrough.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/50/5031e88fed0bde88a88f22130027c4adb2637c2d16e954a78ef7ee7c74bf7072",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/9d/9d0f43144fd265c90bed2e77942248023bf03c0d83edda24e61c84bdb8111b00"
+        }
+      }
     }
   },
   "checks": {
     "latest": {
-      "revision": "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77",
-      "id": "eb902e99-ba46-489a-aafa-9b6539432062"
+      "revision": "7038bbdc-fb4f-4448-a0b8-7e5086e90dec",
+      "id": "a71db09b-33ed-4ec2-ae0f-c7f0feafd252"
     },
     "revisions": {
       "69616382-7e3e-46a2-a779-7ac243ecb149": [
@@ -559,6 +578,43 @@
           "contentHash": "ba39f9c0dedf14293314a08b24ddc8b38b8a799aa327dbc50fd5b31d28d9a555",
           "revision": "8e0dcf25-0bf4-4b09-913c-dbab7bd66f77",
           "inputFingerprint": "5317d5e6b9f5fad24804d131d60c93c91e15c65e27b6189f4173d2191f7e4190",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "7038bbdc-fb4f-4448-a0b8-7e5086e90dec": [
+        {
+          "id": "a71db09b-33ed-4ec2-ae0f-c7f0feafd252",
+          "scope": "project",
+          "report": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/checks/a71db09b-33ed-4ec2-ae0f-c7f0feafd252.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797204331685,
+          "contentHash": "29185bdc40578bc2a67a8066940f4261ec880dc8e89f8666324aecca7361af5a",
+          "revision": "7038bbdc-fb4f-4448-a0b8-7e5086e90dec",
+          "inputFingerprint": "781b61f2ef20f86242b552206f8408dd11c9773fb752acbadc2371a6a3e1c793",
           "inputScope": "local-project-files",
           "attribution": "recorded-revision"
         }
