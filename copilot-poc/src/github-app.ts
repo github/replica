@@ -110,7 +110,11 @@ export async function openPullRequest(
   // Never update a pre-existing branch without a matching open proposal. A failed
   // lookup is not proof that a branch does not exist.
   if (existing.status !== 404)
-    return { ok: false, error: "github", detail: `proposal branch unavailable (${existing.status})` }
+    return {
+      ok: false,
+      error: "github",
+      detail: `proposal branch unavailable (${existing.status})`,
+    }
   const parent = head.data.object?.sha
   if (head.status !== 200 || !parent || !/^[a-f0-9]{40}$/.test(parent))
     return { ok: false, error: "github", detail: `ref ${head.status}` }

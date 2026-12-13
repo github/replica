@@ -27,6 +27,7 @@
     <main id="signedout" class="signin" hidden>
       <div class="signfield" id="signfield" aria-hidden="true"></div>
       <header class="signtop">
+        <span class="Label Label--accent betalabel signbeta">Beta</span>
         <p class="lockup" aria-label="GitHub Replica × Agents and Humans">
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <use href="#mark-github" /></svg
@@ -405,15 +406,15 @@
                   id="figmaimport"
                   type="button"
                   aria-haspopup="dialog"
-                  title="Bring in a single screen or wireframe from Figma through your agent's Figma MCP"
+                  title="Recreate a screenshot or mock-up in Primer, or bring in a Figma frame"
                 >
-                  <svg class="ic" viewBox="0 0 38 57" aria-hidden="true">
+                  <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
                     <path
                       fill="currentColor"
-                      d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0zM0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0zM19 0v19h9.5a9.5 9.5 0 1 0 0-19H19zM0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5zM0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5z"
+                      d="M16 13.25A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75ZM1.75 2.5a.25.25 0 0 0-.25.25v10.5c0 .034.007.067.019.096l4.388-4.388a.75.75 0 0 1 1.06 0l1.54 1.54 2.928-2.928a.75.75 0 0 1 1.06 0L14.5 9.69V2.75a.25.25 0 0 0-.25-.25Zm12.75 9.31-2.5-2.5-2.928 2.928a.75.75 0 0 1-1.06 0L6.47 10.69 2.66 14.5h11.59a.25.25 0 0 0 .25-.25ZM5.5 6.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"
                     />
                   </svg>
-                  Import from Figma
+                  Import image
                 </button>
               </div>
             </form>
@@ -452,8 +453,8 @@
           </header>
           <p class="muted pageintro">
             Prototypes Copilot built with you, grouped by project. Open one to keep working with
-            Copilot, preview its screens and open a pull request when it's ready. Frames imported
-            from Figma wait under From Figma, ready to start from.
+            Copilot, preview its screens and open a pull request when it's ready. Images and Figma
+            frames you import wait under Imported designs, ready to start from.
           </p>
           <div class="pad protogroups" id="protogrid"></div>
           <p class="emptynote" id="nosessions">
@@ -693,15 +694,6 @@
               </svg>
               Agent access (MCP)</a
             >
-            <a class="snav" href="#/settings/figma" data-set="figma"
-              ><svg class="ic figmaic" viewBox="0 0 38 57" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M19 28.5a9.5 9.5 0 1 1 19 0 9.5 9.5 0 0 1-19 0ZM0 47.5A9.5 9.5 0 0 1 9.5 38H19v9.5a9.5 9.5 0 1 1-19 0ZM19 0v19h9.5a9.5 9.5 0 1 0 0-19H19ZM0 9.5A9.5 9.5 0 0 0 9.5 19H19V0H9.5A9.5 9.5 0 0 0 0 9.5ZM0 28.5A9.5 9.5 0 0 0 9.5 38H19V19H9.5A9.5 9.5 0 0 0 0 28.5Z"
-                />
-              </svg>
-              Figma</a
-            >
             <h2>Administration</h2>
             <a class="snav" aria-disabled="true" title="Not in this proof of concept"
               ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -787,15 +779,6 @@
               <div class="agents" id="agentcards"></div>
               <div class="localsetup" id="localsetup" hidden></div>
               <div id="agentsetup"></div>
-            </section>
-            <section id="set-figma" hidden>
-              <h2 class="sh">Figma</h2>
-              <p class="muted">
-                Connect your Figma account to paste a frame link on Create and bring that frame in
-                as a template. Replica reads only the frames you link to, with a read-only personal
-                access token that is stored encrypted in your private seat and never shown again.
-              </p>
-              <div id="figmaconn"></div>
             </section>
             <section id="set-agents" hidden>
               <h2 class="sh">Agent access (MCP)</h2>
@@ -935,6 +918,7 @@
               </svg>
             </button>
             <h1 id="title" class="title">Welcome</h1>
+            <span class="Label Label--accent betalabel" title="Replica is in beta">Beta</span>
             <a class="doclink" id="doclink" hidden></a>
             <button class="outline" id="viewpreview" type="button" aria-pressed="false" hidden>
               <svg class="ic" viewBox="0 0 16 16" aria-hidden="true">
@@ -1078,6 +1062,7 @@
                 <div class="csub">
                   <span class="unc">Uncommitted <span id="filecount" class="faint"></span></span
                   ><span class="demo">sample diff</span
+                  ><button class="btn small" id="changespr" type="button" hidden>Create PR</button
                   ><button
                     class="tiny"
                     id="closechanges"
@@ -1115,6 +1100,11 @@
                         d="M1.5 3.25a2.25 2.25 0 1 1 3 2.12v5.26a2.25 2.25 0 1 1-1.5 0V5.37a2.25 2.25 0 0 1-1.5-2.12Zm5.72-.53 2-2a.25.25 0 0 1 .43.18V2h1.1A2.75 2.75 0 0 1 13.5 4.75v5.88a2.25 2.25 0 1 1-1.5 0V4.75c0-.69-.56-1.25-1.25-1.25h-1.1v1.1a.25.25 0 0 1-.43.18l-2-2a.25.25 0 0 1 0-.36ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z"
                       /></svg
                     ><span id="buildlabel">Build it</span>
+                  </button></span
+                ><span class="prask" id="prask" hidden
+                  ><button class="btn small" id="morechanges" type="button">More changes</button
+                  ><button class="btn primary small" id="readypr" type="button">
+                    Ready for PR
                   </button></span
                 >
               </div>

@@ -97,6 +97,7 @@
   // current conversation · me(): the signed-in person · enabled(): whether picking is allowed now · route(): the
   // preview's route · branch(): the prototype branch · onFix(notes): asks Copilot to fix them (throws if it stops).
   window.createPolish = function createPolish({
+    onChange,
     frame,
     viewport,
     toolbar,
@@ -125,6 +126,7 @@
       memory[id()] = list
       saveAll(all)
       render()
+      onChange?.()
     }
     const update = (ids, change) =>
       store(notes().map((n) => (ids.includes(n.id) ? { ...n, ...change(n) } : n)))
@@ -310,10 +312,9 @@
         closeDraftBox()
         setPicking(false)
         say("Note added.")
+        // The review panel opens either way, so the note's progress (sent, ready to review) is in view.
+        setOpen(true)
         if (event.submitter?.value === "fix") fix([note.id])
-        else {
-          setOpen(true)
-        }
       })
       box.addEventListener("keydown", (event) => {
         if (event.key === "Escape") {
@@ -1058,6 +1059,8 @@
     })
     render()
     return {
+      // Notes not yet resolved: Create PR waits until there are none.
+      unresolved: () => notes().filter((n) => n.status !== "resolved").length,
       refresh() {
         if (!enabled()) setPicking(false)
         if (threadId && !notes().some((n) => n.id === threadId)) threadId = null

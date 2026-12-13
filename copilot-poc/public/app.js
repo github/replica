@@ -1859,18 +1859,35 @@ function refreshBuild() {
   // Build it / Create PR live just above the message box, and only when there's something to do: once the scope is
   // clear (Build it) and after a build (Create PR, which needs a connected repository this proof of concept lacks).
   const plan = latestPlan()
-  $("nextstep").hidden = !plan || (!built && !plan.scopeClear)
-  $("nextline").textContent = built
-    ? pr
-      ? `Pull request #${pr.number} is open in ${pr.repo}. Review and merge it on GitHub.`
-      : `Copilot's changes are on ${branchName()}. Review them in Changes, then open a pull request in ${currentRepo}.`
-    : "The scope is clear. Copilot can build this now."
-  button.disabled = !built && !latestPlan()?.scopeClear
-  button.title = built
-    ? pr
-      ? "Open the pull request on GitHub"
-      : `Open a pull request in ${currentRepo}`
-    : "Copilot lights this up when the scope is clear"
+  // Create PR waits for the build's improvement notes: none may still be open, being fixed or awaiting review.
+  const waiting = built && !pr ? (polish?.unresolved() ?? 0) : 0
+  // After each build or revision Copilot asks whether it's ready; Create PR shows only after "Ready for PR".
+  const ready = Boolean(
+    current?.prReadyNow ?? (current?.prReady && current.prReady === current.builtAt),
+  )
+  const asking = built && !pr && !ready
+  $("prask").hidden = !asking || Boolean(current?.prMore)
+  $("buildwrap").hidden = asking
+  $("changespr").hidden = !built || Boolean(pr)
+  $("nextstep").hidden =
+    !plan || (!built && !plan.scopeClear) || (asking && Boolean(current?.prMore))
+  $("nextline").textContent = asking
+    ? "Want more changes, or is this ready for a pull request?"
+    : waiting
+      ? `${waiting === 1 ? "1 improvement note needs" : `${waiting} improvement notes need`} resolving before you open a pull request. Review ${waiting === 1 ? "it" : "them"} in Pick & polish.`
+      : built
+        ? pr
+          ? `Pull request #${pr.number} is open in ${pr.repo}. Review and merge it on GitHub.`
+          : `Copilot's changes are on ${branchName()}. Review them in Changes, then open a pull request in ${currentRepo}.`
+        : "The scope is clear. Copilot can build this now."
+  button.disabled = (!built && !latestPlan()?.scopeClear) || waiting > 0
+  button.title = waiting
+    ? "Resolve the improvement notes first"
+    : built
+      ? pr
+        ? "Open the pull request on GitHub"
+        : `Open a pull request in ${currentRepo}`
+      : "Copilot lights this up when the scope is clear"
   $("changeschip").hidden = !built
   if (becameBuilt) {
     motion.pop(button)
@@ -1887,6 +1904,15 @@ function refreshBuild() {
 // Notes picked in the preview go to Copilot on the person's own seat (a real reply), then a sample edit runs on the
 // branch like Build it does. If the turn stops, polish.js shows "Fix was interrupted" with Resume.
 let polish = null
+// Why a revision failed, in words (the container and Worker error codes).
+const REVISE_ERRORS = {
+  unreadable: "Copilot's revised screen couldn't be read, or it took too long.",
+  "bad-brief": "The conversation was too long to send with the revision.",
+  capped: "You've reached today's Copilot limit.",
+  "signed-out": "Your Copilot sign-in has expired. Sign in again.",
+  network: "The connection dropped before Copilot finished.",
+  "not-built": "Build the prototype first, then fix notes.",
+}
 async function fixNotes(notes) {
   if (busy) throw new Error("busy")
   if (!agent() && !(await connect())) throw new Error("not-connected")
@@ -1903,45 +1929,51 @@ async function fixNotes(notes) {
   try {
     const response = await post("api/message", {
       sessionId: current.id,
-      message: `${text}\n\nSay in a sentence or two what you will change for each note.`,
+      message: `${text}\n\nReplica will now revise the prototype's screen (its preview, not repository files) for these notes. Say in a sentence or two what will change on the screen for each note.`,
       lenses: lensesNow(),
     })
     await stream(response, turn, thinking)
     const group = parts.group()
     turn.append(group)
     reveal(group)
-    const slug = (s) =>
-      s
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "page"
-    const steps = [
-      ...notes.map((n) => ({
-        icon: "edit",
-        title: "Edit file",
-        detail: `src/components/${slug(n.target)}.tsx`,
-        ms: 900,
-        body: el("p", { className: "tempty", textContent: n.body }),
-      })),
-      {
-        icon: "run",
-        title: "Run tests",
-        detail: "npm test",
-        ms: 1600,
-        body: el("pre", {
-          className: "tcode",
-          textContent: "Test Files  4 passed (4)\n     Tests  23 passed (23)",
-        }),
-      },
-    ]
-    for (const step of steps) {
-      const row = parts.tool({ ...step, running: true })
-      group.append(row)
-      reveal(row)
-      scrollDown()
-      await new Promise((r) => setTimeout(r, Math.min(1200, step.ms)))
-      row.done(step.ms)
-    }
+    // Copilot revises the built screen for the notes, so the preview really changes.
+    const fixSid = current.id
+    const revised = isBuilt(current)
+      ? post("api/screen", { sessionId: fixSid, change: list })
+          .then(async (r) => {
+            const j = await r.json().catch(() => ({}))
+            return r.ok && j.screen
+              ? { screen: j.screen }
+              : { error: j.error ?? `http-${r.status}` }
+          })
+          .catch(() => ({ error: "network" }))
+      : Promise.resolve({ error: "not-built" })
+    const redesign = parts.tool({
+      icon: "edit",
+      title: "Revise the screen",
+      detail: notes.length === 1 ? "1 note" : `${notes.length} notes`,
+      running: true,
+      body: el(
+        "ol",
+        { className: "tempty" },
+        ...notes.map((n) => el("li", { textContent: `${n.body} (${n.target})` })),
+      ),
+    })
+    group.append(redesign)
+    reveal(redesign)
+    scrollDown()
+    const t0 = Date.now()
+    const result = await revised
+    if (current?.id !== fixSid) return
+    if (result.screen) {
+      current.screen = result.screen
+      redesign.done(Date.now() - t0)
+    } else
+      redesign.fail(
+        `${REVISE_ERRORS[result.error] ?? `Copilot couldn't revise the screen (${result.error}).`} The preview is unchanged; your notes are still open.`,
+      )
+    current.prReadyNow = false
+    current.prMore = false
     markBuilt(current.id)
     setPreview(previewState(), { flash: true })
     refreshBuild()
@@ -2476,6 +2508,8 @@ async function addCustom(event) {
 // Create PR: only on an explicit click, through the Replica GitHub App, on a repository you can push to.
 const PR_ERRORS = {
   "not-enabled": "Create PR isn't switched on here yet.",
+  "not-ready":
+    "Choose Ready for PR first. Copilot opens a pull request only for a build you've said is ready.",
   "no-repo": () =>
     currentRepo === DEMO_REPO
       ? `${currentRepo} is the built-in example. Choose one of your repositories at the top left, then try again.`
@@ -2642,6 +2676,8 @@ async function build(options) {
     await new Promise((r) => setTimeout(r, Math.min(1400, step.ms)))
     row.done(step.ms)
   }
+  current.prReadyNow = false
+  current.prMore = false
   markBuilt(current.id)
   showCanvasOnPhone()
   setPreview(previewState(), { flash: true })
@@ -4552,6 +4588,7 @@ const anCols = () =>
   )
 const EVENT_LABELS = {
   figma_imported: "Imported from Figma",
+  image_imported: "Imported an image",
   figma_template_changed: "Figma template changed by Copilot",
   prototype_registered: "Prototype started",
   plan_checked: "Plan checked",
@@ -5469,7 +5506,7 @@ function renderCreate() {
               el("small", {
                 textContent: t.description || "Create a prototype from this frame.",
               }),
-              figmaTag(),
+              figmaTag(t),
             ),
             del,
           )
@@ -6017,22 +6054,25 @@ function flushDocSave() {
   const save = pendingDocSave
   pendingDocSave = null
   if (!save) return docSaving
-  docSaving = docSaving.catch(() => false).then(async () => {
-    const { target, payload } = save
-    const { ok, body } = await docApi(`api/docs/${target.id}`, payload)
-    if (!ok) {
-      if (doc === target) docError(DOC_ERRORS[body.error] ?? "Couldn't save. Your text is still here; try again.")
-      else toast("A specification could not be saved. Reopen it to retry.")
-      return false
-    }
-    target.updatedAt = body.updatedAt
-    if (doc === target && !pendingDocSave) {
-      target.title = body.title
-      $("docstatus").textContent =
-        `Saved ${new Date(body.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-    }
-    return true
-  })
+  docSaving = docSaving
+    .catch(() => false)
+    .then(async () => {
+      const { target, payload } = save
+      const { ok, body } = await docApi(`api/docs/${target.id}`, payload)
+      if (!ok) {
+        if (doc === target)
+          docError(DOC_ERRORS[body.error] ?? "Couldn't save. Your text is still here; try again.")
+        else toast("A specification could not be saved. Reopen it to retry.")
+        return false
+      }
+      target.updatedAt = body.updatedAt
+      if (doc === target && !pendingDocSave) {
+        target.title = body.title
+        $("docstatus").textContent =
+          `Saved ${new Date(body.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+      }
+      return true
+    })
   return docSaving
 }
 async function saveDocNow() {
@@ -6378,17 +6418,16 @@ async function route() {
     return renderCustom(true)
   }
   if (head === "settings") {
-    const section = ["appearance", "agents", "figma"].includes(arg) ? arg : "copilot"
+    const section = ["appearance", "agents"].includes(arg) ? arg : "copilot"
     routeMarks("settings")
     show("v-settings")
     document
       .querySelectorAll(".snav[data-set]")
       .forEach((a) => a.setAttribute("aria-current", a.dataset.set === section ? "page" : "false"))
-    ;["appearance", "copilot", "agents", "figma"].forEach((k) => {
+    ;["appearance", "copilot", "agents"].forEach((k) => {
       $(`set-${k}`).hidden = k !== section
     })
     if (section === "agents") renderAgentAccess()
-    if (section === "figma") renderFigmaConnection($("figmaconn"))
     if (section === "copilot") renderAgentSettings()
     return
   }
@@ -6534,8 +6573,13 @@ function setCollapsed(on) {
 }
 
 async function boot() {
+  let meError = null
   const me = await fetch("api/me")
-    .then((r) => (r.ok ? r.json() : null))
+    .then(async (r) => {
+      if (r.ok) return r.json()
+      meError = (await r.json().catch(() => ({}))).error ?? null
+      return null
+    })
     .catch(() => null)
   if (!me) {
     const options = await fetch("auth/options")
@@ -6547,6 +6591,10 @@ async function boot() {
     if (!options.github && !options.dev) {
       $("signin-notice").textContent =
         "Sign-in isn't switched on yet. The site owner needs to connect a GitHub OAuth app."
+      $("signin-notice").hidden = false
+    } else if (!reason && meError === "session-ended") {
+      $("signin-notice").textContent =
+        "Your session ended, perhaps because you signed in on another browser or device. Sign in again."
       $("signin-notice").hidden = false
     } else if (reason) {
       $("signin-notice").textContent =
@@ -6574,6 +6622,7 @@ async function boot() {
       current && isBuilt(current) ? "/" : `/templates/${templateBy(current?.template).slug}`,
     branch: () => (current ? branchName() : "copilot/prototype"),
     onFix: fixNotes,
+    onChange: () => current && refreshBuild(),
   })
   $("login").textContent = me.name || `@${me.login}`
   $("app").hidden = false
@@ -6643,6 +6692,39 @@ async function boot() {
     .querySelectorAll('[aria-disabled="true"]')
     .forEach((b) => b.addEventListener("click", (e) => e.preventDefault()))
   $("build").addEventListener("click", build)
+  $("morechanges").addEventListener("click", () => {
+    current.prMore = true
+    refreshBuild()
+    $("msg").focus()
+  })
+  // Ready for PR: saved on the server against this build, then Create PR appears (still waiting on notes).
+  const markReady = async () => {
+    const r = await fetch(`api/sessions/${current.id}/meta`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ready: true }),
+    }).catch(() => null)
+    if (!r?.ok) {
+      toast("That didn't save. Try again.")
+      return false
+    }
+    current.prReadyNow = true
+    refreshBuild()
+    return true
+  }
+  $("readypr").addEventListener("click", async () => {
+    if (await markReady()) $("build").focus()
+  })
+  // The quieter way in, from Changes: marks this build ready and opens the pull request in one step.
+  $("changespr").addEventListener("click", async () => {
+    const ready = current.prReadyNow ?? (current.prReady && current.prReady === current.builtAt)
+    if (!ready && !(await markReady())) return
+    if (polish?.unresolved()) {
+      toast("Resolve the improvement notes in Pick & polish first.")
+      return
+    }
+    createPr()
+  })
   $("sharebtn").addEventListener("click", openShare)
   $("copylink").addEventListener("click", () => copyText(shareLink(), $("copylink"), "Link copied"))
   // Copies Copilot's branch name. The real name lives in data-branch, so a second click during "Copied" can't lose it.
@@ -7023,7 +7105,7 @@ function setPendingFigma(t) {
     return
   }
   chip.replaceChildren(
-    figmaBadge("From Figma"),
+    t.source === "image" ? figmaTag(t) : figmaBadge("From Figma"),
     el("span", { className: "fcname", textContent: t.name }),
     el("button", {
       type: "button",
@@ -7043,7 +7125,7 @@ async function figmaTemplatesSection() {
     el(
       "h2",
       { className: "specgrouphead" },
-      el("span", { textContent: "From Figma" }),
+      el("span", { textContent: "Imported designs" }),
       el("span", { className: "faint", textContent: String(templates.length) }),
     ),
     el(
@@ -7067,7 +7149,7 @@ async function figmaTemplatesSection() {
                 ? "Template · Copilot screen ready"
                 : "Template · open to edit or change it",
             }),
-            figmaTag(),
+            figmaTag(t),
           ),
           el(
             "div",
@@ -7136,9 +7218,13 @@ function figmaOutlineThumb(t) {
 }
 const TRASH_SVG =
   '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M11 1.75V3h2.25a.75.75 0 0 1 0 1.5H2.75a.75.75 0 0 1 0-1.5H5V1.75C5 .784 5.784 0 6.75 0h2.5C10.216 0 11 .784 11 1.75ZM4.496 6.675l.66 6.6a.25.25 0 0 0 .249.225h5.19a.25.25 0 0 0 .249-.225l.66-6.6a.75.75 0 0 1 1.492.149l-.66 6.6A1.748 1.748 0 0 1 10.595 15h-5.19a1.75 1.75 0 0 1-1.741-1.575l-.66-6.6a.75.75 0 1 1 1.492-.15ZM6.5 1.75V3h3V1.75a.25.25 0 0 0-.25-.25h-2.5a.25.25 0 0 0-.25.25Z"/></svg>'
-function figmaTag() {
-  const tag = el("span", { className: "figmatag" }, "Figma import")
-  tag.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+const IMAGE_MARK =
+  '<svg class="ic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M16 13.25A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75C0 1.784.784 1 1.75 1h12.5c.966 0 1.75.784 1.75 1.75ZM1.75 2.5a.25.25 0 0 0-.25.25v10.5c0 .034.007.067.019.096l4.388-4.388a.75.75 0 0 1 1.06 0l1.54 1.54 2.928-2.928a.75.75 0 0 1 1.06 0L14.5 9.69V2.75a.25.25 0 0 0-.25-.25Zm12.75 9.31-2.5-2.5-2.928 2.928a.75.75 0 0 1-1.06 0L6.47 10.69 2.66 14.5h11.59a.25.25 0 0 0 .25-.25ZM5.5 6.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"/></svg>'
+// The tag on an imported template's card: Figma frames and uploaded images are told apart.
+function figmaTag(t) {
+  const image = t?.source === "image"
+  const tag = el("span", { className: "figmatag" }, image ? "Image import" : "Figma import")
+  tag.insertAdjacentHTML("afterbegin", image ? IMAGE_MARK : FIGMA_MARK)
   return tag
 }
 // Frames imported by link before outlines existed get one from a single background refresh.
@@ -7152,7 +7238,17 @@ async function backfillFigmaOutlines(templates, redraw) {
   const results = await Promise.all(missing.map((t) => figmaPost(`templates/${t.id}/refresh`)))
   if (results.some((r) => r.ok)) redraw()
 }
-function startFromFigma(t) {
+async function startFromFigma(t) {
+  // A template with Copilot's screen opens a prototype that is already built; one without starts on Create.
+  if (t.screen) {
+    const r = await figmaPost(`templates/${t.id}/start`, { repo: currentRepo })
+    if (r.ok) {
+      await loadSessions()
+      location.hash = `#/s/${r.data.sessionId}`
+      return
+    }
+    if (r.error !== "not-built") return toast(figmaError(r.error))
+  }
   location.hash = "#/create"
   setTimeout(() => {
     setPendingFigma(t)
@@ -7196,260 +7292,130 @@ async function figmaPost(path, body = {}) {
     return { ok: false, error: "figma-unreachable" }
   }
 }
-async function figmaConnection() {
-  try {
-    const r = await fetch("api/figma/connection")
-    return r.ok ? await r.json() : { connected: false }
-  } catch {
-    return { connected: false }
+// Import a design: a screenshot or mock-up that Copilot recreates in Primer. (Figma import was removed.)
+function openFigmaImport() {
+  const titleId = "importtitle"
+  const dialog = el("dialog", { className: "sheet figmasheet", "aria-labelledby": titleId })
+  const close = () => {
+    dialog.close()
+    dialog.remove()
   }
-}
-// The connect form, shared by Settings → Figma and the import dialog.
-async function renderFigmaConnection(box, { onConnected } = {}) {
-  if (!box) return
-  box.replaceChildren(el("p", { className: "muted small", textContent: "Checking…" }))
-  const conn = await figmaConnection()
-  if (conn.connected) {
-    const disconnect = el("button", {
-      type: "button",
-      className: "btn small danger",
-      textContent: "Disconnect",
-      onclick: async () => {
-        if (
-          !(await confirmDialog({
-            title: "Disconnect Figma?",
-            body: "Replica deletes your token. Templates you imported stay; Refresh from Figma stops working until you connect again.",
-            confirmLabel: "Disconnect",
-          }))
-        )
-          return
-        await figmaPost("disconnect")
-        renderFigmaConnection(box, { onConnected })
-      },
-    })
-    const row = el(
+  const head = el("h2", { id: titleId }, "Import image")
+  head.insertAdjacentHTML("afterbegin", IMAGE_MARK)
+  const form = imageImportForm(close)
+  dialog.append(
+    head,
+    form,
+    el(
       "div",
-      { className: "figmaconnected" },
-      el("span", { className: "figmadot", "aria-hidden": "true" }),
-      el("span", {}, "Connected as ", el("strong", { textContent: conn.handle })),
-      disconnect,
-    )
-    row.insertAdjacentHTML("afterbegin", FIGMA_MARK)
-    box.replaceChildren(row)
-    return
+      { className: "confirmactions" },
+      el("button", { type: "button", className: "btn", textContent: "Close", onclick: close }),
+    ),
+  )
+  dialog.addEventListener("close", () => dialog.remove())
+  document.body.append(dialog)
+  dialog.showModal()
+  form.querySelector("input[type=file]").focus()
+}
+
+// Import image: a PNG or JPEG becomes a template; large pictures are scaled down (longest side 1800px, JPEG) to fit.
+let autoBuildTemplate = null
+const IMPORT_IMAGE_MAX = 1_400_000 // base64 characters; the server allows 1.5 MB
+async function prepareImage(file) {
+  if (!/^image\/(png|jpeg)$/.test(file.type)) throw new Error("image-type")
+  const toB64 = (blob) =>
+    new Promise((ok, no) => {
+      const r = new FileReader()
+      r.onload = () => ok(String(r.result).split(",")[1] ?? "")
+      r.onerror = () => no(new Error("image-read"))
+      r.readAsDataURL(blob)
+    })
+  const raw = await toB64(file)
+  if (raw.length <= IMPORT_IMAGE_MAX) return { mime: file.type, data: raw }
+  const bitmap = await createImageBitmap(file)
+  for (const side of [1800, 1400, 1100]) {
+    const k = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.round(bitmap.width * k)
+    canvas.height = Math.round(bitmap.height * k)
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.85))
+    const data = blob ? await toB64(blob) : ""
+    if (data && data.length <= IMPORT_IMAGE_MAX) return { mime: "image/jpeg", data }
   }
-  const id = `figtoken${Math.random().toString(36).slice(2, 7)}`
-  const input = el("input", {
-    id,
-    type: "password",
+  throw new Error("image-too-big")
+}
+const IMAGE_ERRORS = {
+  "image-type": "Choose a PNG or JPEG image.",
+  "image-read": "Couldn't read that file. Try another one.",
+  "image-too-big": "That image is too large even after scaling it down. Try a smaller screenshot.",
+  "image-bad": "Replica couldn't store that image. Try a PNG or JPEG under 1 MB.",
+  "image-no-name": "Give the design a name.",
+}
+function imageImportForm(close) {
+  const file = el("input", {
+    id: "importfile",
+    type: "file",
     className: "input",
+    accept: "image/png,image/jpeg",
+    required: true,
+  })
+  const name = el("input", {
+    id: "importname",
+    type: "text",
+    className: "input",
+    required: true,
+    maxLength: 120,
     autocomplete: "off",
-    spellcheck: false,
-    placeholder: "figd_…",
-    "aria-describedby": `${id}-help`,
+    placeholder: "Operations dashboard",
+  })
+  file.addEventListener("change", () => {
+    const f = file.files?.[0]
+    if (f && !name.value.trim())
+      name.value = f.name
+        .replace(/\.[^.]+$/, "")
+        .replace(/[-_]+/g, " ")
+        .slice(0, 120)
   })
   const status = el("p", { className: "small figmaerr", role: "alert" })
-  const save = el("button", {
-    type: "submit",
-    className: "btn primary",
-    textContent: "Connect Figma",
-  })
+  const go = el("button", { type: "submit", className: "btn primary", textContent: "Import image" })
   const form = el(
     "form",
-    { className: "figmaconnect" },
-    el(
-      "ol",
-      { className: "figmasteps", id: `${id}-help` },
-      el(
-        "li",
-        {},
-        "In Figma, open ",
-        el("a", {
-          href: "https://www.figma.com/developers/api#access-tokens",
-          target: "_blank",
-          rel: "noopener",
-          textContent: "Settings → Security → Personal access tokens",
-        }),
-        ".",
-      ),
-      el(
-        "li",
-        {},
-        "Generate a new token. Give it File content: read, and Current user: read so Replica can show who's connected.",
-      ),
-      el("li", {}, "Paste it here. Replica checks it with Figma, then stores it encrypted."),
-    ),
-    el("label", {
-      htmlFor: id,
-      className: "flabel",
-      textContent: "Personal access token",
+    { className: "figmalinkform imageform" },
+    el("p", {
+      className: "muted small",
+      textContent:
+        "Upload a screenshot or mock-up (PNG or JPEG). Copilot reads its layout and recreates it in Primer as a template you can change and start prototypes from.",
     }),
-    el("div", { className: "figmaconnectrow" }, input, save),
+    el("label", { htmlFor: "importfile", className: "flabel", textContent: "Image" }),
+    file,
+    el("label", { htmlFor: "importname", className: "flabel", textContent: "Name" }),
+    el("div", { className: "figmaconnectrow" }, name, go),
     status,
   )
   form.addEventListener("submit", async (e) => {
     e.preventDefault()
     status.textContent = ""
-    save.disabled = true
-    save.textContent = "Checking with Figma…"
-    const r = await figmaPost("connect", { token: input.value.trim() })
-    input.value = ""
-    save.disabled = false
-    save.textContent = "Connect Figma"
-    if (!r.ok) {
-      status.textContent = figmaError(r.error)
-      input.focus()
-      return
-    }
-    toast(`Figma connected as ${r.data.handle}`)
-    await renderFigmaConnection(box, { onConnected })
-    onConnected?.()
-  })
-  box.replaceChildren(form)
-}
-
-const FIGMA_PROMPT =
-  "Use the Figma MCP to read the frame I have selected in Figma (its screenshot and its structure), then call Replica's import_figma_frame tool with them. Import it to the Templates section."
-async function openFigmaImport() {
-  const titleId = "figmaimporttitle"
-  const dialog = el("dialog", {
-    className: "sheet figmasheet",
-    "aria-labelledby": titleId,
-  })
-  const close = () => {
-    dialog.close()
-    dialog.remove()
-  }
-  const head = el("h2", { id: titleId }, "Import from Figma")
-  head.insertAdjacentHTML("afterbegin", FIGMA_MARK)
-  const body = el("div", { className: "figmaimportbody" })
-  const copy = el("button", {
-    type: "button",
-    className: "btn small",
-    textContent: "Copy prompt",
-    onclick: async () => {
-      try {
-        await navigator.clipboard.writeText(FIGMA_PROMPT)
-        copy.textContent = "Copied"
-      } catch {
-        copy.textContent = "Select the text to copy"
-      }
-    },
-  })
-  const agentWay = el(
-    "details",
-    { className: "figmaagent" },
-    el("summary", { textContent: "Or send a frame from your coding agent" }),
-    el(
-      "p",
-      { className: "muted small" },
-      "If your agent (Claude Code, Codex, Cursor…) has the ",
-      el("a", {
-        href: "https://developers.figma.com/docs/figma-mcp-server/",
-        target: "_blank",
-        rel: "noopener",
-        textContent: "Figma MCP",
-      }),
-      " and ",
-      el("a", {
-        href: "#/settings/agents",
-        textContent: "Replica's MCP server",
-      }),
-      ", select a frame in Figma and ask it:",
-    ),
-    el("blockquote", { className: "figmaprompt", textContent: FIGMA_PROMPT }),
-    copy,
-  )
-  const showLinkForm = () => {
-    const id = "figmalink"
-    const input = el("input", {
-      id,
-      type: "url",
-      className: "input",
-      required: true,
-      placeholder: "https://www.figma.com/design/…?node-id=…",
-      autocomplete: "off",
-    })
-    const status = el("p", { className: "small figmaerr", role: "alert" })
-    const go = el("button", {
-      type: "submit",
-      className: "btn primary",
-      textContent: "Import frame",
-    })
-    const form = el(
-      "form",
-      { className: "figmalinkform" },
-      el("label", {
-        htmlFor: id,
-        className: "flabel",
-        textContent: "Link to a frame",
-      }),
-      el("p", {
-        className: "muted small",
-        textContent:
-          "In Figma, right-click the frame and choose Copy link to selection. It becomes a template you can edit and change with Copilot.",
-      }),
-      el("div", { className: "figmaconnectrow" }, input, go),
-      status,
-    )
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault()
-      status.textContent = ""
-      go.disabled = true
-      go.textContent = "Reading the frame…"
-      const r = await figmaPost("import", { link: input.value.trim() })
-      go.disabled = false
-      go.textContent = "Import frame"
-      if (!r.ok) {
-        status.textContent = figmaError(r.error)
-        input.focus()
-        return
-      }
+    const f = file.files?.[0]
+    if (!f) return (status.textContent = "Choose an image first.")
+    go.disabled = true
+    go.textContent = "Preparing the image…"
+    try {
+      const img = await prepareImage(f)
+      go.textContent = "Importing…"
+      const r = await figmaPost("import-image", { name: name.value.trim(), ...img })
+      if (!r.ok) throw new Error(r.error)
       close()
-      toast(`Imported "${r.data.template.name}" to Templates`)
+      toast(`Imported "${r.data.template.name}". Copilot is recreating it.`)
+      autoBuildTemplate = r.data.template.id
       location.hash = `#/figma/${r.data.template.id}`
-    })
-    body.replaceChildren(form)
-    input.focus()
-  }
-  dialog.append(
-    head,
-    body,
-    agentWay,
-    el(
-      "div",
-      { className: "confirmactions" },
-      el("button", {
-        type: "button",
-        className: "btn",
-        textContent: "Close",
-        onclick: close,
-      }),
-    ),
-  )
-  dialog.addEventListener("close", () => dialog.remove())
-  dialog.querySelector('a[href="#/settings/agents"]').addEventListener("click", close)
-  document.body.append(dialog)
-  dialog.showModal()
-  body.replaceChildren(
-    el("p", {
-      className: "muted small",
-      textContent: "Checking your Figma connection…",
-    }),
-  )
-  if ((await figmaConnection()).connected) showLinkForm()
-  else {
-    body.replaceChildren(
-      el("p", {
-        className: "muted",
-        textContent:
-          "Connect your Figma account once, then paste a link to any frame you can open in Figma.",
-      }),
-    )
-    const box = el("div")
-    body.append(box)
-    renderFigmaConnection(box, { onConnected: showLinkForm })
-  }
+    } catch (error) {
+      status.textContent = IMAGE_ERRORS[error.message] ?? figmaError(error.message)
+      go.disabled = false
+      go.textContent = "Import image"
+    }
+  })
+  return form
 }
 
 // The template page: the frame, Copilot's screen, changes with Copilot, details and refresh.
@@ -7528,14 +7494,17 @@ function drawFigmaTemplate(page, t, rerender) {
           { className: "figmaframe" },
           el("img", {
             src: figmaImg(t.imageId),
-            alt: `The Figma frame "${t.name}"`,
+            alt:
+              t.source === "image"
+                ? `The imported image "${t.name}"`
+                : `The Figma frame "${t.name}"`,
           }),
         ),
       )
   }
   for (const [v, label] of [
     ["screen", "Copilot screen"],
-    ["frame", "Figma frame"],
+    ["frame", t.source === "image" ? "Image" : "Figma frame"],
   ])
     tabs.append(
       el("button", {
@@ -7622,6 +7591,11 @@ function drawFigmaTemplate(page, t, rerender) {
     toast(t.screen ? "Copilot changed the template" : "Copilot built the template's screen")
     rerender(r.data.template)
   })
+  // A design imported a moment ago starts building straight away (one Copilot ask, as if Build were clicked).
+  if (autoBuildTemplate === t.id && !t.screen) {
+    autoBuildTemplate = null
+    queueMicrotask(() => changeForm.isConnected && changeForm.requestSubmit())
+  }
   const history = (t.changes ?? []).length
     ? el(
         "ol",
@@ -7690,7 +7664,9 @@ function drawFigmaTemplate(page, t, rerender) {
       className: "faint small",
       id: "fg-regionshelp",
       textContent:
-        "One per line. Read from the frame's top-level layers; your edits are kept when you refresh.",
+        t.source === "image"
+          ? "One per line. Read from the image; edit them to guide Copilot."
+          : "One per line. Read from the frame's top-level layers; edit them to guide Copilot.",
     }),
     field("Brief Copilot starts from", brief),
     el(
@@ -7720,36 +7696,8 @@ function drawFigmaTemplate(page, t, rerender) {
     rerender(r.data)
   })
 
-  const refresh = el("button", {
-    type: "button",
-    className: "btn",
-    textContent: "Refresh from Figma",
-    onclick: async () => {
-      refresh.disabled = true
-      refresh.textContent = "Reading the frame…"
-      const r = await figmaPost(`templates/${t.id}/refresh`)
-      refresh.disabled = false
-      refresh.textContent = "Refresh from Figma"
-      if (!r.ok) return toast(figmaError(r.error))
-      rerender(r.data.template)
-      const again = t.screen
-        ? await confirmDialog({
-            title: "Rebuild Copilot's screen?",
-            body: "The frame is up to date. Copilot can rebuild the template's screen from the new design (one Copilot ask), or you can keep the current screen.",
-            confirmLabel: "Rebuild the screen",
-          })
-        : false
-      if (again) {
-        const c = await figmaPost(`templates/${t.id}/change`, {
-          change: "The Figma frame changed: update the screen to match the new design.",
-        })
-        if (!c.ok) return toast(figmaError(c.error))
-        rerender(c.data.template)
-      } else toast("Updated from Figma")
-    },
-  })
   const title = el("h1", { id: "fgtitle", textContent: t.name })
-  title.insertAdjacentHTML("afterbegin", FIGMA_MARK)
+  if (t.source !== "image") title.insertAdjacentHTML("afterbegin", FIGMA_MARK)
   page.replaceChildren(
     el(
       "header",
@@ -7766,14 +7714,7 @@ function drawFigmaTemplate(page, t, rerender) {
       el(
         "div",
         { className: "figmarow" },
-        el("a", {
-          className: "btn",
-          href: t.url,
-          target: "_blank",
-          rel: "noopener",
-          textContent: "Open in Figma",
-        }),
-        t.source === "link" ? refresh : null,
+
         el("button", {
           type: "button",
           className: "btn primary",

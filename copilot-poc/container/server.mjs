@@ -273,6 +273,17 @@ Content by kind:
 app is the product name shown in the frame, or a short invented one if the frame has none. Realistic, specific sample
 data in the brief's domain; never real people's names, lorem ipsum or placeholder text.`
 
+// Recreating a screenshot: no frame data, so Copilot reads the layout from the image itself.
+const IMAGE_SCREEN = `${PRODUCT_CONTEXT}
+You are recreating a screen from the attached image, as closely as possible, in GitHub's Primer design system. Divide
+the image into 3 to 12 regions that match what you see (header, navigation, each chart, each table, metric rows,
+forms, text blocks); regions must not overlap. Copy every visible word exactly and invent only what is unreadable.
+Reply with ONLY a JSON object, no prose, no code fences:
+{"app": string, "ratio": number (image width / height), "regions": [{"id": "r0", "name": string, "kind": one of
+${REGION_KINDS.join(", ")}, "x": number, "y": number, "w": number, "h": number, "content": <content for its kind>}]}
+x, y, w, h are percentages of the image (0 to 100).
+${FIGMA_SCREEN.slice(FIGMA_SCREEN.indexOf("Content by kind:"))}`
+
 function cleanRegion(kind, c) {
   if (!c || typeof c !== "object") return null
   const items = (max) =>
@@ -369,7 +380,53 @@ function cleanFigmaScreen(j, frame) {
     throw Object.assign(new Error("unreadable"), { status: 502 })
   return { layout: "figma", app: str(j?.app, 32) || "Prototype", ratio: frame.ratio, regions }
 }
-async function writeFigmaScreen({ brief, frame, base, ask }) {
+// A picture of the frame or screenshot goes to Copilot alongside the text, when there is one.
+function cleanImage(i) {
+  return i &&
+    /^image\/(png|jpeg)$/.test(i.mime) &&
+    typeof i.data === "string" &&
+    i.data.length > 0 &&
+    i.data.length <= 1_500_000 &&
+    /^[A-Za-z0-9+/=]+$/.test(i.data)
+    ? { type: "blob", data: i.data, mimeType: i.mime, displayName: "design" }
+    : null
+}
+async function writeImageScreen({ brief, image }) {
+  const session = await (
+    await client()
+  ).createSession({
+    model: "auto",
+    availableTools: [],
+    systemMessage: { mode: "replace", content: IMAGE_SCREEN },
+    onPermissionRequest: () => ({
+      kind: "denied-no-approval-rule-and-could-not-request-from-user",
+    }),
+  })
+  try {
+    const reply = await session.sendAndWait(
+      { prompt: `Brief:\n<<<\n${brief}\n>>>\nRecreate the attached screen.`, attachments: [image] },
+      150_000,
+    )
+    const text = String(reply?.data?.content ?? "")
+    const j = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))
+    const list = Array.isArray(j?.regions) ? j.regions.slice(0, 14) : []
+    const frame = cleanFigmaFrame({
+      ratio: Number(j?.ratio) || 1.6,
+      regions: list.map((r, i) => ({ ...r, id: `r${i}`, texts: [] })),
+    })
+    if (!frame) throw Object.assign(new Error("unreadable"), { status: 502 })
+    return cleanFigmaScreen(
+      { app: j?.app, regions: Object.fromEntries(list.map((r, i) => [`r${i}`, r?.content])) },
+      frame,
+    )
+  } catch (error) {
+    if (error?.status) throw error
+    throw Object.assign(new Error("unreadable"), { status: 502 })
+  } finally {
+    await session.disconnect().catch(() => {})
+  }
+}
+async function writeFigmaScreen({ brief, frame, base, ask, image }) {
   const session = await (
     await client()
   ).createSession({
@@ -398,9 +455,13 @@ async function writeFigmaScreen({ brief, frame, base, ask }) {
           (current
             ? `\n\nCurrent content (JSON). Keep everything the change doesn't touch:\n<<<\n${JSON.stringify({ app: base.app, regions: current })}\n>>>`
             : "") +
-          (ask ? `\n\nRequested change (content only; the layout stays):\n<<<\n${ask}\n>>>` : ""),
+          (ask ? `\n\nRequested change (content only; the layout stays):\n<<<\n${ask}\n>>>` : "") +
+          (image
+            ? "\n\nThe attached image is the design: match its words and what each region shows."
+            : ""),
+        ...(image ? { attachments: [image] } : {}),
       },
-      120_000,
+      image ? 150_000 : 120_000,
     )
     const text = String(reply?.data?.content ?? "")
     return cleanFigmaScreen(
@@ -416,8 +477,25 @@ async function writeFigmaScreen({ brief, frame, base, ask }) {
 }
 
 async function writeScreen(req) {
-  const { brief, plan, current, change, figma } = await readJson(req)
-  const frame = cleanFigmaFrame(figma)
+  const body = await readJson(req, 1_700_000) // room for a design image
+  const { plan, current, change, figma, image: img } = body
+  // A long conversation (plus memories and learnings) keeps its most recent 8000 characters rather than failing.
+  const brief = typeof body.brief === "string" ? body.brief.slice(-8000) : body.brief
+  const image = cleanImage(img)
+  // A screen already made as a replica keeps its regions as the layout, even without frame data (image imports).
+  const frame =
+    cleanFigmaFrame(figma) ??
+    (current?.layout === "figma"
+      ? cleanFigmaFrame({
+          ratio: current.ratio,
+          regions: (current.regions ?? []).map((r) => ({ ...r, texts: [] })),
+        })
+      : null)
+  if (!frame && image && !current) {
+    if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
+      throw Object.assign(new Error("bad-brief"), { status: 400 })
+    return writeImageScreen({ brief, image })
+  }
   if (frame) {
     if (typeof brief !== "string" || brief.trim().length < 3 || brief.length > 8000)
       throw Object.assign(new Error("bad-brief"), { status: 400 })
@@ -432,7 +510,7 @@ async function writeScreen(req) {
           }
         : null
     const ask = typeof change === "string" ? change.trim().slice(0, 1000) : ""
-    return writeFigmaScreen({ brief, frame, base, ask })
+    return writeFigmaScreen({ brief, frame, base, ask, image })
   }
   // Revising: the current screen (validated again here) plus one requested change.
   let base = null
@@ -473,7 +551,7 @@ async function writeScreen(req) {
             : "") +
           (ask ? `\n\nRequested change:\n<<<\n${ask}\n>>>` : ""),
       },
-      90_000,
+      base ? 150_000 : 90_000, // a revision writes the whole screen again,
     )
     const text = String(reply?.data?.content ?? "")
     return cleanScreen(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)))

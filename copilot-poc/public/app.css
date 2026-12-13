@@ -1243,6 +1243,11 @@ select {
 .tlabel.red {
   color: var(--danger);
 }
+.tfail {
+  margin: 0 0 6px 28px;
+  font-size: 12px;
+  color: var(--danger);
+}
 .tchev {
   width: 16px;
   height: 16px;
@@ -7079,4 +7084,84 @@ button.card.figmacard {
 .figmadel:hover,
 .figmadel:focus-visible {
   color: var(--fgColor-danger);
+}
+/* Prototype cards are all the same size: every row of the grid is as tall as the tallest card, the card fills the
+   space above its actions, and the actions row sits on one line at the same height on every card. */
+.protogroups .cards {
+  grid-auto-rows: 1fr;
+}
+.protocard {
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+.protocard .protoactions {
+  flex-wrap: nowrap;
+  min-height: 28px;
+  align-items: center;
+}
+/* Import a design: the image form first, the Figma frame route folded below it. */
+.imageform {
+  display: grid;
+  gap: 6px;
+}
+.imageform input[type="file"] {
+  padding: 6px;
+}
+.figmaway > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.figmaway > summary .ic {
+  width: 12px;
+  height: 16px;
+}
+/* More changes / Ready for PR: spaced, and they wrap under the question on narrow screens. */
+.prask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* Beta: Primer Label (accent), on the welcome heading, the sign-in lockup and the page header. */
+.betalabel {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 7px;
+  height: 20px;
+  border: 1px solid var(--borderColor-accent-emphasis, #0969da);
+  border-radius: 999px;
+  color: var(--fgColor-accent, #0969da);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  vertical-align: middle;
+  flex: none;
+}
+.rw-betabadge {
+  display: table;
+  margin: 0 auto 2px;
+}
+.signbeta {
+  display: table;
+  margin: 0 0 10px;
+}
+.top .betalabel {
+  margin-right: auto;
+}
+.rw-beta {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--fgColor-muted, var(--subtle));
+}
+.rw-beta .rw-betalink {
+  color: var(--fgColor-accent, #0969da);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.top:has(.betalabel) .title {
+  flex: 0 1 auto;
 }
