@@ -137,58 +137,6 @@ const TOOLS = [
     },
   },
   {
-    name: "import_figma_frame",
-    description:
-      'Bring one Figma frame (a single screen or wireframe) into Replica. Use it with the Figma MCP: get the frame\'s image (get_screenshot) and its structure (get_metadata or get_design_context), then pass both here. as="prototype" creates a prototype from the frame: Copilot checks it like a brief and it appears in Prototypes with a Figma mark. as="template" adds it to the Templates section on Create (and Prototypes → From Figma), so anyone can create prototypes from it later.',
-    inputSchema: {
-      type: "object",
-      required: ["name", "figma_url", "image_base64"],
-      properties: {
-        name: {
-          type: "string",
-          maxLength: 120,
-          description: "The frame's name in Figma.",
-        },
-        figma_url: {
-          type: "string",
-          description:
-            "Link to the frame, e.g. https://www.figma.com/design/<fileKey>/<file>?node-id=1-2",
-        },
-        image_base64: {
-          type: "string",
-          description:
-            "PNG or JPEG of the frame, base64 (a data: URL is fine). Up to about 1.1 MB; export at 1x if it's bigger.",
-        },
-        mime_type: {
-          type: "string",
-          enum: ["image/png", "image/jpeg"],
-          description: "Defaults to image/png.",
-        },
-        structure: {
-          type: "string",
-          maxLength: 6000,
-          description:
-            "What the frame contains: sections, components, visible text. Plain text or a short outline from get_metadata.",
-        },
-        notes: {
-          type: "string",
-          maxLength: 1000,
-          description: "Anything the person said about it: what it's for, what to change.",
-        },
-        as: {
-          type: "string",
-          enum: ["prototype", "template"],
-          description: "Default prototype.",
-        },
-        repo: {
-          type: "string",
-          description: "owner/name of the repository it belongs to, if known.",
-        },
-        lenses: { type: "array", items: { type: "string", enum: LENSES } },
-      },
-    },
-  },
-  {
     name: "list_sessions",
     description: "The owner's prototype conversations, newest first.",
     inputSchema: { type: "object", properties: {} },
@@ -462,70 +410,6 @@ async function callTool(
         session?.screen ? previewLink(origin, session) : null,
         String(session?.title ?? "prototype"),
       )
-    }
-    case "import_figma_frame": {
-      const frameName = typeof args.name === "string" ? args.name.trim().slice(0, 120) : ""
-      const figmaUrl = typeof args.figma_url === "string" ? args.figma_url.trim() : ""
-      if (!frameName) throw new Error("Pass the frame's name.")
-      if (
-        !/^https:\/\/(www\.)?figma\.com\/(design|file|proto|board)\/[A-Za-z0-9]{10,64}/.test(
-          figmaUrl,
-        )
-      )
-        throw new Error("Pass the frame's figma.com link (design, file, proto or board).")
-      const raw = typeof args.image_base64 === "string" ? args.image_base64.trim() : ""
-      const dataUrl = /^data:(image\/(?:png|jpeg));base64,(.+)$/s.exec(raw)
-      const mime = dataUrl?.[1] ?? (args.mime_type === "image/jpeg" ? "image/jpeg" : "image/png")
-      const imageId = await seat.putFigmaImage(mime, (dataUrl?.[2] ?? raw).replace(/\s+/g, ""))
-      if (!imageId)
-        throw new Error(
-          "The image must be a base64 PNG or JPEG under about 1.1 MB. Export the frame at 1x and try again.",
-        )
-      const structure =
-        typeof args.structure === "string" ? args.structure.trim().slice(0, 6000) : ""
-      const notes = typeof args.notes === "string" ? args.notes.trim().slice(0, 1000) : ""
-      const brief = [
-        `${frameName.replace(/[.:!?]+/g, " ").trim()}: start from the Figma frame "${frameName}" (${figmaUrl}).`,
-        structure && `What the frame contains:\n${structure}`,
-        notes && `Notes: ${notes}`,
-      ]
-        .filter(Boolean)
-        .join("\n\n")
-        .slice(0, 3000)
-      const ref = {
-        name: frameName,
-        url: figmaUrl.slice(0, 400),
-        imageId,
-        importedAt: Date.now(),
-      }
-      const repo = typeof args.repo === "string" ? args.repo : undefined
-      if (args.as === "template") {
-        const t = await seat.addFigmaTemplate(ref, brief, repo)
-        return text({
-          template_id: t.id,
-          open_in_replica: `${origin}/copilot/#/prototypes`,
-          next: 'It\'s in the Templates section on Create and under Prototypes → From Figma. Create a prototype from it there, or call import_figma_frame again with as="prototype".',
-        })
-      }
-      const id = crypto.randomUUID()
-      const { body } = await post("/message", {
-        sessionId: id,
-        message: brief,
-        lenses: lenses?.length ? lenses : ["Product", "Design"],
-        layout: `From a Figma frame: ${frameName}`,
-        repo,
-        via,
-        figma: ref,
-      })
-      return text({
-        session_id: id,
-        ...(await credit(seat, via)),
-        ...body,
-        ...links(id),
-        next: (body.plan as { scopeClear?: boolean })?.scopeClear
-          ? "Scope is clear: call build_screen."
-          : "Answer Copilot's questions with reply.",
-      })
     }
     case "list_sessions":
       return text({

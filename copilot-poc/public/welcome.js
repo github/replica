@@ -104,9 +104,30 @@
     const intro = h(
       "header",
       { className: "rw-intro" },
+      // Beta: its own Primer Label above the title, read before the heading and outside it.
+      rise(
+        h("span", { className: "Label Label--accent betalabel rw-betabadge", textContent: "Beta" }),
+      ),
       rise(heading()),
       rise(h("span", { className: "rw-trace", ariaHidden: "true" })),
       rise(h("p", { className: "rw-lede", textContent: COPY.description })),
+      rise(
+        h(
+          "p",
+          { className: "rw-beta" },
+          "Replica is in beta. Things may change or break, and your feedback shapes what we build next. ",
+          // An inline link that opens the feedback dialog (the same one as Feedback in the sidebar).
+          h("a", {
+            href: "#feedback",
+            className: "rw-betalink",
+            textContent: "Send feedback",
+            onclick: (e) => {
+              e.preventDefault()
+              document.getElementById("feedbackbtn")?.click()
+            },
+          }),
+        ),
+      ),
     )
 
     // The video card, as in Replica's Hub: a still from the Replica team's introduction with a play button. Pressing

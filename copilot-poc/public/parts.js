@@ -157,9 +157,12 @@
       set("done", svg(ICONS[icon] ?? ICONS.tool), duration(took))
       return node
     }
+    // The label stays short ("Failed"); a longer reason gets its own line under the row so it never covers the title.
     node.fail = (text = "Failed") => {
       clearInterval(tick)
-      set("failed", svg(ICONS.failed), text, "red")
+      set("failed", svg(ICONS.failed), "Failed", "red")
+      node.querySelector(".tfail")?.remove()
+      if (text !== "Failed") trigger.after(h("p", "tfail", text))
       return node
     }
     if (running) node.run()

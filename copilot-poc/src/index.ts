@@ -273,8 +273,7 @@ export default {
       const login = user?.login ?? null
       if (!user || !login || !allowed(env, login)) return redirect(`${home}?signin=not-invited`)
       const generation = await seat(env, login).setToken(env.DEV_GITHUB_TOKEN, user.id)
-      if (generation === "held")
-        return redirect(`${home}?signin=held`)
+      if (generation === "held") return redirect(`${home}?signin=held`)
       return redirect(home, [
         setCookie(
           "cps",
@@ -392,7 +391,10 @@ export default {
 
     if (path.startsWith("/api/")) {
       const login = await readSession(env, request)
-      if (!login) return json(401, { error: "signed-out" })
+      // A cookie that no longer checks out (signed in elsewhere, or a sign-out) says so, rather than looking
+      // like a first visit.
+      if (!login)
+        return json(401, { error: cookie(request, "cps") ? "session-ended" : "signed-out" })
       if (path === "/api/me")
         return json(200, {
           login,
@@ -436,7 +438,7 @@ export default {
       if (path === "/api/figma/connection" && request.method === "GET")
         return json(200, await seat(env, login).figmaConnection())
       const figPost =
-        /^\/api\/figma\/(connect|disconnect|import)$|^\/api\/figma\/templates\/([\w-]{8,64})\/(edit|refresh|change|undo)$/.exec(
+        /^\/api\/figma\/(disconnect|import-image)$|^\/api\/figma\/templates\/([\w-]{8,64})\/(edit|refresh|change|undo|start)$/.exec(
           path,
         )
       if (figPost) {
@@ -449,15 +451,15 @@ export default {
             ? json((r as { status?: number }).status ?? 400, { error: r.error })
             : json(200, r)
         const [, act, id, op] = figPost
-        if (act === "connect") return out(await s.connectFigma(body.token))
         if (act === "disconnect") return (await s.disconnectFigma(), json(200, { ok: true }))
-        if (act === "import") return out(await s.importFigmaLink(body.link))
+        if (act === "import-image") return out(await s.importImage(body))
         if (op === "edit") {
           const t = await s.updateFigmaTemplate(id, body)
           return t ? out(t) : json(404, { error: "not-found" })
         }
         if (op === "refresh") return out(await s.refreshFigmaTemplate(id))
         if (op === "change") return await s.changeFigmaTemplate(id, body.change)
+        if (op === "start") return out(await s.startFromTemplate(id, body.repo))
         const t = await s.undoFigmaTemplate(id)
         return t ? json(200, { template: t }) : json(400, { error: "nothing-to-undo" })
       }
@@ -633,6 +635,20 @@ export default {
         const repo = String(input.repo ?? ""),
           sessionId = String(input.sessionId ?? "")
         if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return json(404, { error: "no-repo" })
+        // A pull request only for a build the person said is ready (Ready for PR); a new build or revision resets it.
+        // Checked before any GitHub call.
+        {
+          const s = /^[\w-]{8,64}$/.test(sessionId)
+            ? await seat(env, login).getSession(sessionId)
+            : null
+          const built = (s as { builtAt?: number } | null)?.builtAt
+          if (
+            s &&
+            !(s as { pr?: unknown }).pr &&
+            (!built || (s as { prReady?: number }).prReady !== built)
+          )
+            return json(409, { error: "not-ready" })
+        }
         const access = await seat(env, login).repoInfo(repo)
         if (access.error === "signed-out") return json(401, { error: "signed-out" })
         if (access.error && access.error !== "not-found") return json(502, { error: "github" })
@@ -1656,10 +1672,25 @@ export class CopilotSeat extends Container<Env> {
   }
 
   // Prototypes: grouped into projects, archived, or deleted (the conversation and its screen; a pull request stays on GitHub).
-  async updateSessionMeta(id: string, input: { project?: unknown; archived?: unknown }) {
+  async updateSessionMeta(
+    id: string,
+    input: { project?: unknown; archived?: unknown; ready?: unknown },
+  ) {
     const index = await this.listSessions()
     const hit = index.find((s) => s.id === id)
     if (!hit) return false
+    // Ready for PR: recorded against the current build, so the next build or revision asks again.
+    if (typeof input.ready === "boolean") {
+      // One transaction on the stored copy, so it can't race a build that is saving at the same time.
+      const ready = input.ready
+      return this.ctx.storage.transaction(async (tx) => {
+        const session = await tx.get<Session & { prReady?: number }>(`session:${id}`)
+        if (!session?.builtAt) return false
+        session.prReady = ready ? session.builtAt : 0 // 0, not deleted: a stale save can't bring it back
+        await tx.put(`session:${id}`, session)
+        return true
+      })
+    }
     if (typeof input.project === "string")
       hit.project = input.project.replace(/\s+/g, " ").trim().slice(0, 60)
     if (
@@ -1712,7 +1743,7 @@ export class CopilotSeat extends Container<Env> {
       !v ||
       typeof v.imageId !== "string" ||
       typeof v.url !== "string" ||
-      !FIGMA_URL_RE.test(v.url) ||
+      (v.url !== "" && !FIGMA_URL_RE.test(v.url)) ||
       !(await this.getFigmaImage(v.imageId))
     )
       return null
@@ -1914,6 +1945,26 @@ export class CopilotSeat extends Container<Env> {
       })) as FigmaTemplate,
     }
   }
+  // Import image: a screenshot or mock-up becomes a template; Copilot reads its layout from the picture.
+  async importImage(
+    body: Record<string, unknown>,
+  ): Promise<{ template: FigmaTemplate } | { error: string; status: number }> {
+    const name = String(body.name ?? "")
+      .replace(/[\u0000-\u001f]/g, "")
+      .trim()
+      .slice(0, 120)
+    if (!name) return { error: "image-no-name", status: 400 }
+    const imageId = await this.putFigmaImage(String(body.mime ?? ""), String(body.data ?? ""))
+    if (!imageId) return { error: "image-bad", status: 400 }
+    const t = await this.addFigmaTemplate({ name, url: "", imageId, importedAt: Date.now() }, "")
+    await this.track("image_imported", t.id)
+    return {
+      template: (await this.patchFigmaTemplate(t.id, (x) => {
+        x.source = "image"
+        x.brief = `${name}: recreate the attached screen as closely as possible.`
+      })) as FigmaTemplate,
+    }
+  }
   async getFigmaTemplate(id: string): Promise<FigmaTemplate | null> {
     return (await this.listFigmaTemplates()).find((t) => t.id === id) ?? null
   }
@@ -2002,6 +2053,8 @@ export class CopilotSeat extends Container<Env> {
       (t.brief || templateBrief(t)) +
       defaultsPrompt(await this.getCustom()) +
       (await this.learningsPrompt())
+    // Copilot also sees the design itself: the Figma frame's picture or the imported image.
+    const image = await this.getFigmaImage(t.imageId)
     const reply = await this.copilotFetch(
       new Request("https://seat/screen", {
         method: "POST",
@@ -2011,6 +2064,7 @@ export class CopilotSeat extends Container<Env> {
           plan: null,
           ...(figmaFrameFor(t) ? { figma: figmaFrameFor(t) } : {}),
           ...(t.screen ? { current: t.screen, change } : change ? { change } : {}),
+          ...(image ? { image } : {}),
         }),
       }),
       8080,
@@ -2029,7 +2083,12 @@ export class CopilotSeat extends Container<Env> {
         ].slice(0, 5)
       x.screen = screen
       x.changes = [
-        { text: change || "Built from the Figma frame", at: Date.now() },
+        {
+          text:
+            change ||
+            (t.source === "image" ? "Built from the image" : "Built from the Figma frame"),
+          at: Date.now(),
+        },
         ...(x.changes ?? []),
       ].slice(0, 20)
     })
@@ -2056,7 +2115,10 @@ export class CopilotSeat extends Container<Env> {
       const session = await tx.get<Session>(`session:${id}`)
       await tx.put(`deleted-session:${id}`, true)
       await tx.delete(`session:${id}`)
-      await tx.put("sessions", index.filter((item) => item.id !== id))
+      await tx.put(
+        "sessions",
+        index.filter((item) => item.id !== id),
+      )
       return { figma: session?.figma }
     })
     if (!gone) return false
@@ -2490,6 +2552,43 @@ export class CopilotSeat extends Container<Env> {
     return json(200, doc)
   }
 
+  // Create a prototype from a template that already has Copilot's screen: a new conversation that starts built,
+  // showing that screen, with no planning questions and no rebuild. Its next step is asking for changes.
+  // It is built from the start, so it never falls back to the template (docs/prototype-integrity.md).
+  async startFromTemplate(id: string, repo: unknown) {
+    const t = (await this.listFigmaTemplates()).find((x) => x.id === id)
+    if (!t) return { error: "not-found", status: 404 }
+    if (!t.screen) return { error: "not-built", status: 409 }
+    const now = Date.now()
+    const frame = figmaFrameFor(t)
+    const session: Session = {
+      id: crypto.randomUUID(),
+      title: t.name,
+      updatedAt: now,
+      messages: [
+        { role: "user", text: t.brief },
+        {
+          role: "copilot",
+          text: `This prototype starts from the template "${t.name}", with its screen already built. Tell me what to change.`,
+          plan: {
+            willBuild: [`The ${t.name} screen, as built in its template`],
+            wontTouch: [],
+            productPoints: [],
+            scopeClear: true,
+          },
+        },
+      ],
+      screen: structuredClone(t.screen),
+      builtAt: now,
+      figma: { name: t.name, url: t.url, imageId: t.imageId, importedAt: t.importedAt },
+    }
+    if (frame) (session as { figmaFrame?: unknown }).figmaFrame = frame
+    if (typeof repo === "string" && REPO_RE.test(repo)) (session as { repo?: string }).repo = repo
+    if (!(await this.saveSession(session, 0))) return { error: "not-saved", status: 500 } // 0: a new conversation
+    await this.track("prototype_built", session.id)
+    return { sessionId: session.id }
+  }
+
   async setSessionPr(id: string, pr: { repo: string; url: string; number: number }) {
     const session = await this.getSession(id)
     if (!session) return
@@ -2512,7 +2611,8 @@ export class CopilotSeat extends Container<Env> {
           if (
             mine[key] != null &&
             (theirs[key] == null || key === "screen" || key === "builtAt" || key === "title")
-          ) theirs[key] = mine[key]
+          )
+            theirs[key] = mine[key]
         }
       } else if (stored && session.pr) {
         next.pr = session.pr
@@ -2872,6 +2972,7 @@ export class CopilotSeat extends Container<Env> {
       message?: unknown
       lenses?: unknown
       replan?: unknown
+      change?: unknown
       layout?: unknown
       via?: unknown
       template?: unknown
@@ -2919,6 +3020,11 @@ export class CopilotSeat extends Container<Env> {
 
     // Build it: Copilot writes the prototype's first screen (data only, validated in the container), kept with the session.
     if (path === "/screen") {
+      // A deliberate revision (Pick & polish → Fix) replaces the built screen; see docs/prototype-integrity.md rule 2.
+      const revise =
+        typeof input?.change === "string" && session.screen
+          ? input.change.trim().slice(0, 2000)
+          : ""
       const layout = (session as { layout?: string }).layout
         ? `\n\nStart from this layout and fill its blocks for the brief: ${(session as { layout?: string }).layout}`
         : ""
@@ -2930,6 +3036,9 @@ export class CopilotSeat extends Container<Env> {
           .slice(-(4000 - layout.length)) + layout
       const planned = [...session.messages].reverse().find((m) => m.plan)
       const plan = planned?.plan ?? null
+      const designImage = session.figma?.imageId
+        ? await this.getFigmaImage(session.figma.imageId)
+        : null
       const screenBrief =
         brief +
         defaultsPrompt(await this.getCustom()) +
@@ -2946,12 +3055,16 @@ export class CopilotSeat extends Container<Env> {
             ...((session as { figmaFrame?: unknown }).figmaFrame
               ? { figma: (session as { figmaFrame?: unknown }).figmaFrame }
               : {}),
-            ...((session as { baseScreen?: unknown }).baseScreen
-              ? {
-                  current: (session as { baseScreen?: unknown }).baseScreen,
-                  change: "Adapt this screen to the brief and the agreed scope.",
-                }
-              : {}),
+            ...(designImage ? { image: designImage } : {}),
+            // Fixing notes on a built prototype: Copilot changes the screen it already has, nothing else.
+            ...(revise
+              ? { current: session.screen, change: revise }
+              : (session as { baseScreen?: unknown }).baseScreen
+                ? {
+                    current: (session as { baseScreen?: unknown }).baseScreen,
+                    change: "Adapt this screen to the brief and the agreed scope.",
+                  }
+                : {}),
           }),
         }),
         8080,
@@ -3213,6 +3326,7 @@ const EVENT_NAMES = [
   "memory_suggestions",
   "figma_imported",
   "figma_template_changed",
+  "image_imported",
 ] as const
 type EventName = (typeof EVENT_NAMES)[number]
 // Memories: lasting facts and decisions about one repository. Private to this seat for now (team sharing is a
@@ -3549,7 +3663,7 @@ interface FigmaTemplate extends FigmaRef {
   ratio?: number // frame width / height
   briefEdited?: boolean
   structure?: string // outline read from Figma (names, text), refreshed with the frame
-  source?: "link" | "agent"
+  source?: "link" | "agent" | "image"
   screen?: unknown // Copilot's screen for this template; prototypes started from it begin here
   history?: { screen: unknown; change: string; at: number }[] // earlier screens, newest first (undo)
   changes?: { text: string; at: number }[] // what was asked of Copilot, newest first
@@ -3810,6 +3924,7 @@ const FIGMA_LIMIT = 40
 const KEPT_SESSION_FIELDS = [
   "screen",
   "builtAt",
+  "prReady",
   "pr",
   "repo",
   "template",

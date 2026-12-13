@@ -22,6 +22,8 @@
   // Only /copilot* on this hostname comes here; the Replica Hub keeps everything else.
   "routes": [
     { "pattern": "replica.agentsandhumans.ai/copilot*", "zone_name": "agentsandhumans.ai" },
+    // Exactly the bare domain, which redirects to /copilot/; every other path stays with the Hub.
+    { "pattern": "replica.agentsandhumans.ai/", "zone_name": "agentsandhumans.ai" },
   ],
   "vars": {
     "GITHUB_CLIENT_ID": "Ov23ligaYRvJrITjKglg",

@@ -1,7 +1,9 @@
 // Accessible charts for Copilot's dashboard screens: donut, bar, stacked bar and line. The chart data is validated in
 // the container and only ever lands in text nodes and attributes. Each chart has a title, a one-sentence takeaway,
 // a Chart/Table switch with an equivalent table, a legend, and marks you can step through with the arrow keys.
-// Colour is never the only cue: every series also has its own pattern (bars, slices) or marker shape (lines).
+// Flat colours only, no pattern fills: neighbouring series use contrasting Primer data hues, bars and slices are
+// separated by a thin gap in the background colour, lines keep marker shapes, and every mark is named in words
+// (labels, legend, tooltip and the table view), so colour is never the only cue.
 // Accessibility patterns follow Carbon Charts (Apache-2.0) and the W3C WAI complex-images tutorial; no code is copied.
 ;(function () {
   const NS = "http://www.w3.org/2000/svg"
@@ -34,28 +36,7 @@
     return [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((m) => m >= v)
   }
 
-  // Pattern fills: series 0 solid, then stripes, dots, cross-hatch, wide stripes.
-  function patterns(id, n) {
-    const defs = sv("defs")
-    for (let i = 0; i < n; i++) {
-      const p = sv("pattern", {
-        id: `${id}-p${i}`,
-        width: 6,
-        height: 6,
-        patternUnits: "userSpaceOnUse",
-        patternTransform: i % 2 ? "rotate(45)" : null,
-      })
-      p.append(sv("rect", { width: 6, height: 6, fill: color(i) }))
-      const ink = "rgba(255,255,255,0.55)"
-      if (i % 5 === 1) p.append(sv("rect", { width: 2, height: 6, fill: ink }))
-      if (i % 5 === 2) p.append(sv("circle", { cx: 3, cy: 3, r: 1.2, fill: ink }))
-      if (i % 5 === 3) p.append(sv("path", { d: "M0 3H6M3 0V6", stroke: ink, "stroke-width": 1 }))
-      if (i % 5 === 4) p.append(sv("rect", { width: 3, height: 6, fill: ink }))
-      defs.append(p)
-    }
-    return defs
-  }
-  const fill = (id, i) => (i === 0 ? color(0) : `url(#${id}-p${i})`)
+  const fill = (_id, i) => color(i)
   function marker(shape, x, y, r, i) {
     const common = { fill: color(i), stroke: "var(--bgColor-default)", "stroke-width": 1.5 }
     if (shape === "square")
@@ -79,16 +60,7 @@
         sv("line", { x1: 0, x2: 12, y1: 6, y2: 6, stroke: color(i), "stroke-width": 2 }),
         marker(SHAPES[i], 6, 6, 3, i),
       )
-    else
-      s.append(
-        patterns(`${id}-l${i}`, i + 1),
-        sv("rect", {
-          width: 12,
-          height: 12,
-          rx: 2,
-          fill: i === 0 ? color(0) : `url(#${id}-l${i}-p${i})`,
-        }),
-      )
+    else s.append(sv("rect", { width: 12, height: 12, rx: 2, fill: color(i) }))
     return s
   }
 
@@ -231,16 +203,47 @@
       })
       a = b
     })
+    // A unit like "M requests" puts its magnitude on the number ("30M") and the rest on the label below.
+    const [, mag = "", rest = ""] =
+      /^([kKMB](?=\s|$))?\s*(.*)$/.exec(String(chart.unit ?? "").trim()) ?? []
+    // Totals of 10,000 and up read compactly ("2.2M") so they fit inside the ring.
+    const short =
+      total >= 10_000 && !mag
+        ? new Intl.NumberFormat(undefined, {
+            notation: "compact",
+            maximumFractionDigits: 1,
+          }).format(total)
+        : null
+    const num = short ?? fmt(total)
+    const centre = (/^[$€£¥]$/.test(rest) ? rest + num : rest === "%" ? `${num}%` : num) + mag
+    const caption = (rest && !/^[$€£¥%]$/.test(rest) ? `Total ${rest}` : "Total").slice(0, 22)
     svg.append(
       sv(
         "text",
-        { x: 100, y: 98, "text-anchor": "middle", class: "ch-total", "aria-hidden": "true" },
-        fmt(total, chart.unit),
+        // The number alone in the hole (the unit goes on the line below), shrunk to fit long values.
+        {
+          x: 100,
+          y: 98,
+          "text-anchor": "middle",
+          class: "ch-total",
+          "aria-hidden": "true",
+          ...(centre.length > 5
+            ? { "font-size": String(Math.max(14, 26 - (centre.length - 5) * 3)) }
+            : {}),
+        },
+        centre,
       ),
       sv(
         "text",
-        { x: 100, y: 116, "text-anchor": "middle", class: "ch-totallabel", "aria-hidden": "true" },
-        "Total",
+        {
+          x: 100,
+          y: 116,
+          "text-anchor": "middle",
+          class: "ch-totallabel",
+          "aria-hidden": "true",
+          ...(caption.length > 14 ? { "font-size": "9" } : {}),
+        },
+        caption,
       ),
     )
   }
@@ -292,7 +295,7 @@
       "aria-roledescription": `${chart.type === "stacked" ? "stacked bar" : chart.type} chart`,
     })
     const n = chart.type === "donut" ? chart.labels.length : chart.series.length
-    svg.append(patterns(id, n))
+
     const marks = []
     if (chart.type === "donut") drawDonut(svg, chart, id, marks)
     else drawCartesian(svg, chart, id, marks)
