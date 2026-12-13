@@ -1943,7 +1943,7 @@ async function fixNotes(notes) {
           .then(async (r) => {
             const j = await r.json().catch(() => ({}))
             return r.ok && j.screen
-              ? { screen: j.screen }
+              ? { screen: j.screen, builtAt: j.builtAt }
               : { error: j.error ?? `http-${r.status}` }
           })
           .catch(() => ({ error: "network" }))
@@ -1967,6 +1967,7 @@ async function fixNotes(notes) {
     if (current?.id !== fixSid) return
     if (result.screen) {
       current.screen = result.screen
+      if (result.builtAt) current.builtAt = result.builtAt
       redesign.done(Date.now() - t0)
     } else
       redesign.fail(
@@ -2648,9 +2649,13 @@ async function build(options) {
       })),
   ]
   // Copilot designs the first screen (app, navigation, table of domain data) while the build runs.
+  const buildSid = current.id
   const screenRequest = post("api/screen", { sessionId: current.id })
     .then((r) => r.json())
-    .then((j) => j.screen ?? null)
+    .then((j) => {
+      if (j.builtAt && current?.id === buildSid) current.builtAt = j.builtAt
+      return j.screen ?? null
+    })
     .catch(() => null)
   const turn = el("div", { className: "turn" })
   const group = parts.group()
@@ -6702,8 +6707,14 @@ async function boot() {
     const r = await fetch(`api/sessions/${current.id}/meta`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ready: true }),
+      body: JSON.stringify({ ready: true, builtAt: current.builtAt }),
     }).catch(() => null)
+    // A newer build landed since this one was shown: reload it so the person approves what they see.
+    if (r?.status === 409) {
+      toast("There's a newer build. Look it over, then choose Ready for PR again.")
+      openSession(current.id)
+      return false
+    }
     if (!r?.ok) {
       toast("That didn't save. Try again.")
       return false

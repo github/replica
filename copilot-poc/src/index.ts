@@ -414,6 +414,7 @@ export default {
           meta[2] === "delete"
             ? await seat(env, login).deleteSession(meta[1])
             : await seat(env, login).updateSessionMeta(meta[1], input)
+        if (done === "stale") return json(409, { error: "stale-build" })
         return done ? json(200, { ok: true }) : json(404, { error: "not-found" })
       }
       // Figma imports: the frame image (owner only, same-origin <img>), the template list, and removing a template.
@@ -671,6 +672,13 @@ export default {
           : null
         const screen = (session as { screen?: unknown } | null)?.screen
         if (!session || !screen) return json(400, { error: "not-built" })
+        // Checked again on the very copy the pull request is made from, so a build that landed after the first
+        // check can't ship without its own Ready.
+        {
+          const s = session as { pr?: unknown; builtAt?: number; prReady?: number }
+          if (!s.pr && (!s.builtAt || s.prReady !== s.builtAt))
+            return json(409, { error: "not-ready" })
+        }
         const done = (session as { pr?: { repo: string; url: string; number: number } }).pr
         if (done && done.repo === repo) return json(200, { ...done, reused: true })
         const docId = (session as { docId?: string }).docId
@@ -1674,18 +1682,21 @@ export class CopilotSeat extends Container<Env> {
   // Prototypes: grouped into projects, archived, or deleted (the conversation and its screen; a pull request stays on GitHub).
   async updateSessionMeta(
     id: string,
-    input: { project?: unknown; archived?: unknown; ready?: unknown },
-  ) {
+    input: { project?: unknown; archived?: unknown; ready?: unknown; builtAt?: unknown },
+  ): Promise<boolean | "stale"> {
     const index = await this.listSessions()
     const hit = index.find((s) => s.id === id)
     if (!hit) return false
     // Ready for PR: recorded against the current build, so the next build or revision asks again.
     if (typeof input.ready === "boolean") {
       // One transaction on the stored copy, so it can't race a build that is saving at the same time.
+      // Ready marks only the build the person was looking at: a newer build in the meantime is "stale".
       const ready = input.ready
-      return this.ctx.storage.transaction(async (tx) => {
+      const seen = input.builtAt
+      return this.ctx.storage.transaction(async (tx): Promise<boolean | "stale"> => {
         const session = await tx.get<Session & { prReady?: number }>(`session:${id}`)
         if (!session?.builtAt) return false
+        if (ready && seen !== session.builtAt) return "stale"
         session.prReady = ready ? session.builtAt : 0 // 0, not deleted: a stale save can't bring it back
         await tx.put(`session:${id}`, session)
         return true
@@ -3082,7 +3093,7 @@ export class CopilotSeat extends Container<Env> {
         href: `#/s/${session.id}`,
         project: { id: session.id, title: session.title },
       })
-      return json(200, { screen })
+      return json(200, { screen, builtAt: session.builtAt })
     }
 
     // The first message of a conversation is the brief; a re-check reads everything the person has said.
