@@ -1,8 +1,45 @@
 <template>
-  <style>#root{position:absolute;inset:0}</style>
-  <div id="root" data-composition-id="lenses" data-width="1920" data-height="1080"></div>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;font-family:'Mona Sans',sans-serif;color:var(--color-ink,#1f2328)}
+.win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
+.cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
+.tick{position:absolute;overflow:hidden;opacity:0;border-radius:4px}
+.tick img{position:absolute;width:1280px;height:720px;max-width:none}
+</style>
+  <div id="root" data-composition-id="lenses" data-width="1920" data-height="1080">
+    <div id="lenses-win" class="win" data-layout-allow-overflow>
+      <div id="lenses-cam" class="cam">
+        <img id="lenses-n-lens-dialog-1-1" class="clip" data-start="0" data-duration="8.6" data-track-index="1" src="assets/ui/n-lens-dialog-1.png" alt="" />
+        <div id="lenses-tick-engineering" class="tick" style="left:658px;top:233.5px;width:22px;height:22px;background:url(assets/ui/n-lens-dialog-4.png) -658px -233.5px/1280px 720px no-repeat"></div>
+        <div id="lenses-tick-design" class="tick" style="left:358.5px;top:396.5px;width:22px;height:22px;background:url(assets/ui/n-lens-dialog-4.png) -358.5px -396.5px/1280px 720px no-repeat"></div>
+        <div id="lenses-tick-content" class="tick" style="left:658px;top:396.5px;width:22px;height:22px;background:url(assets/ui/n-lens-dialog-4.png) -658px -396.5px/1280px 720px no-repeat"></div>
+        <div id="lenses-q" class="hl"></div>
+      </div>
+    </div>
+    <div id="lenses-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+  </div>
   <script>
     const tl = gsap.timeline({ paused: true });
+    tl.set("#lenses-cam",{x:-160.107,y:-86.46,scale:1.46},0);
+    tl.fromTo("#lenses-cam",{x:-160.107,y:-86.46,scale:1.46},{x:-190.107,y:-106.46,scale:1.521,duration:0.8,ease:"expo.out",immediateRender:false},0);
+    tl.fromTo("#lenses-cursor",{x:1500,y:1000,opacity:1},{x:988.344,y:293.889,opacity:1,duration:0.6,ease:"power3.inOut",immediateRender:false},1.49);
+    tl.fromTo("#lenses-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},2.16);
+    tl.set("#lenses-tick-engineering",{opacity:1},2.24);
+    tl.fromTo("#lenses-cursor",{x:988.344,y:293.889,opacity:1},{x:532.849,y:541.788,opacity:1,duration:0.42,ease:"power3.inOut",immediateRender:false},2.5);
+    tl.fromTo("#lenses-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},2.92);
+    tl.set("#lenses-tick-design",{opacity:1},3);
+    tl.fromTo("#lenses-cursor",{x:532.849,y:541.788,opacity:1},{x:988.344,y:541.788,opacity:1,duration:0.42,ease:"power3.inOut",immediateRender:false},3.1);
+    tl.fromTo("#lenses-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},3.52);
+    tl.set("#lenses-tick-content",{opacity:1},3.6);
+    tl.to("#lenses-cursor",{x:1248.344,y:921.788,opacity:0,duration:.35,ease:"power3.in"},3.95);
+    tl.fromTo("#lenses-q",{x:344,y:248,width:294,height:62,opacity:0},{x:352,y:256,width:278,height:46,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},4.95);
+    tl.to("#lenses-q",{x:652,y:256,width:278,height:68,duration:0.45,ease:"power3.inOut"},5.7);
+    tl.to("#lenses-q",{x:352,y:419,width:278,height:46,duration:0.45,ease:"power3.inOut"},6.7);
+    tl.to("#lenses-q",{x:652,y:419,width:278,height:46,duration:0.45,ease:"power3.inOut"},7.72);
+    tl.to("#lenses-q",{opacity:0,duration:.15,ease:"power2.in"},8.42);
     tl.set({}, {}, 8.6);
     window.__timelines["lenses"] = tl;
   </script>
