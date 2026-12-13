@@ -1,3 +1,13 @@
+```
+██████╗ ███████╗██████╗ ██╗     ██╗ ██████╗ █████╗ 
+██╔══██╗██╔════╝██╔══██╗██║     ██║██╔════╝██╔══██╗
+██████╔╝█████╗  ██████╔╝██║     ██║██║     ███████║
+██╔══██╗██╔══╝  ██╔═══╝ ██║     ██║██║     ██╔══██║
+██║  ██║███████╗██║     ███████╗██║╚██████╗██║  ██║
+╚═╝  ╚═╝╚══════╝╚═╝     ╚══════╝╚═╝ ╚═════╝╚═╝  ╚═╝
+        ╳   A G E N T S   A N D   H U M A N S
+```
+
 # Contributor documentation
 
 These guides apply across the Replica monorepo. Start with [Contributing](../CONTRIBUTING.md) for setup and the contribution workflow.
