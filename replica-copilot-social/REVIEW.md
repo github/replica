@@ -21,13 +21,20 @@ What was checked before delivery, and how. The mix was measured, not listened to
   before their fade began, which made the end card arrive all at once. Captions and end-card words now start
   hidden in CSS. Frames from the re-render show captions blurring in word by word and the end card building
   line by line.
+- **First frames.** The first full render's cover sheet showed four clips (06, 12, 15 and 18) opening on one wrong
+  frame: the end card of the clip before, or an empty window. Their start times had been rounded up to 4 decimals
+  (265.7667 for frame 7973, 265.766666… s). The renderer draws a clip's first frame at exactly frame / 30 s, which is
+  just before that written start. `tools/build.py` now counts whole frames and writes each start rounded down, so
+  every clip is on from its first frame. The six clips whose start moved (03, 06, 09, 12, 15, 18) were rendered
+  again, and `tools/verify.py` now compares frames 0 and 1 of every clip.
 - **Music offset.** The rendered audio of clips 03 (first drop) and 02 (second drop) was cross-correlated against
   `orbis-cut.flac`. Each starts at its drop, 21.788 s and 76.348 s, to within 0.25 ms.
 
 ## Every clip
 
 Measured on the delivered files with `python3 tools/verify.py`. The pass bar: 1080x1920, the planned frame count,
-an audio track, −16 to −13 LUFS integrated, and a true peak at or below −1 dBTP.
+an audio track, a first frame that matches the second (mean grey difference under 1), −16 to −13 LUFS integrated,
+and a true peak at or below −1 dBTP.
 
 MEASUREMENTS
 

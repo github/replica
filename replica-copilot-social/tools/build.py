@@ -45,6 +45,13 @@ def frames_up(sec):
     return math.ceil(sec * FPS - 1e-6)
 
 
+def at(frame):
+    """Frame's start time, rounded down to 4 decimals. The renderer snaps --start to round(s * FPS) and draws that
+    frame at exactly frame / FPS, so a clip written later than that (265.7667 for 265.766666...) would not be on yet
+    and its first frame would show the clip before it."""
+    return frame * 10000 // FPS / 10000
+
+
 # ---------------------------------------------------------------- assets
 
 def used_images():
@@ -380,19 +387,21 @@ def main():
     copy_assets()
     os.makedirs(os.path.join(ROOT, "compositions"), exist_ok=True)
     mounts, audio, slots = [], [], []
-    t = 0.0
+    f0 = 0  # whole frames so far: every clip starts on a frame
     sfx = 0
     for n, c in enumerate(CLIPS, 1):
         cid, doc, dur, clicks = build_clip(n, c)
+        nf = round(dur * FPS)
+        t, t1 = at(f0), at(f0 + nf)
         with open(os.path.join(ROOT, "compositions", f"clip-{n:02d}.html"), "w") as f:
             f.write(doc)
         mounts.append(
             f'<div id="{cid}" data-composition-id="{cid}" data-composition-src="compositions/clip-{n:02d}.html" '
-            f'data-start="{rnd(t)}" data-duration="{rnd(dur)}" data-track-index="1" data-track-kind="graphics" '
+            f'data-start="{t}" data-duration="{rnd(t1 - t)}" data-track-index="1" data-track-kind="graphics" '
             f'data-width="{W}" data-height="{H}"></div>'
         )
         audio.append(
-            f'<audio id="music-{n:02d}" class="clip" data-start="{rnd(t)}" data-duration="{rnd(dur)}" data-track-index="{10 if n % 2 else 13}" '
+            f'<audio id="music-{n:02d}" class="clip" data-start="{t}" data-duration="{rnd(t1 - t)}" data-track-index="{10 if n % 2 else 13}" '
             f'data-media-start="{DROPS[c["drop"]]}" data-volume="{MUSIC_VOL}" data-fade-in="0.02" data-fade-out="1.4" '
             f'src="assets/audio/orbis-cut.flac"></audio>'
         )
@@ -402,9 +411,9 @@ def main():
                 f'data-track-index="{11 + k % 2}" data-volume="{CLICK_VOL}" data-audio-group="sfx" src="assets/audio/click-soft.mp3"></audio>'
             )
             sfx += 1
-        slots.append(dict(id=c["id"], composition=cid, title=c["title"], stage=c["stage"], start=rnd(t), end=rnd(t + dur), duration=rnd(dur), frames=round(dur * FPS)))
-        t += dur
-    total = rnd(t)
+        slots.append(dict(id=c["id"], composition=cid, title=c["title"], stage=c["stage"], start=t, end=t1, duration=rnd(t1 - t), frames=nf))
+        f0 += nf
+    total = at(f0)
     index = f"""<!doctype html>
 <html lang="en">
   <head>

@@ -1,6 +1,6 @@
 {
   "fps": 30,
-  "total": 478.7667,
+  "total": 478.7666,
   "clips": [
     {
       "id": "01-trailer",
@@ -18,8 +18,8 @@
       "title": "Connect Copilot",
       "stage": "Start",
       "start": 29.1,
-      "end": 52.7667,
-      "duration": 23.6667,
+      "end": 52.7666,
+      "duration": 23.6666,
       "frames": 710
     },
     {
@@ -27,7 +27,7 @@
       "composition": "c03",
       "title": "Create a spec",
       "stage": "Create",
-      "start": 52.7667,
+      "start": 52.7666,
       "end": 76.4333,
       "duration": 23.6667,
       "frames": 710
@@ -48,8 +48,8 @@
       "title": "Lenses",
       "stage": "Create",
       "start": 100.1,
-      "end": 123.7667,
-      "duration": 23.6667,
+      "end": 123.7666,
+      "duration": 23.6666,
       "frames": 710
     },
     {
@@ -57,7 +57,7 @@
       "composition": "c06",
       "title": "Grounding questions",
       "stage": "Create",
-      "start": 123.7667,
+      "start": 123.7666,
       "end": 147.4333,
       "duration": 23.6667,
       "frames": 710
@@ -78,8 +78,8 @@
       "title": "Build it",
       "stage": "Build",
       "start": 171.1,
-      "end": 194.7667,
-      "duration": 23.6667,
+      "end": 194.7666,
+      "duration": 23.6666,
       "frames": 710
     },
     {
@@ -87,7 +87,7 @@
       "composition": "c09",
       "title": "See the changes",
       "stage": "Build",
-      "start": 194.7667,
+      "start": 194.7666,
       "end": 218.4333,
       "duration": 23.6667,
       "frames": 710
@@ -108,8 +108,8 @@
       "title": "Fix all",
       "stage": "Polish",
       "start": 242.1,
-      "end": 265.7667,
-      "duration": 23.6667,
+      "end": 265.7666,
+      "duration": 23.6666,
       "frames": 710
     },
     {
@@ -117,7 +117,7 @@
       "composition": "c12",
       "title": "Suggest memories",
       "stage": "Remember",
-      "start": 265.7667,
+      "start": 265.7666,
       "end": 289.4333,
       "duration": 23.6667,
       "frames": 710
@@ -138,8 +138,8 @@
       "title": "Learnings",
       "stage": "Remember",
       "start": 313.1,
-      "end": 336.7667,
-      "duration": 23.6667,
+      "end": 336.7666,
+      "duration": 23.6666,
       "frames": 710
     },
     {
@@ -147,7 +147,7 @@
       "composition": "c15",
       "title": "Guardrails",
       "stage": "Customize",
-      "start": 336.7667,
+      "start": 336.7666,
       "end": 360.4333,
       "duration": 23.6667,
       "frames": 710
@@ -168,8 +168,8 @@
       "title": "Hooks",
       "stage": "Customize",
       "start": 384.1,
-      "end": 407.7667,
-      "duration": 23.6667,
+      "end": 407.7666,
+      "duration": 23.6666,
       "frames": 710
     },
     {
@@ -177,7 +177,7 @@
       "composition": "c18",
       "title": "Share with developers",
       "stage": "Ship",
-      "start": 407.7667,
+      "start": 407.7666,
       "end": 431.4333,
       "duration": 23.6667,
       "frames": 710
@@ -198,8 +198,8 @@
       "title": "Agent access (MCP)",
       "stage": "Agents",
       "start": 455.1,
-      "end": 478.7667,
-      "duration": 23.6667,
+      "end": 478.7666,
+      "duration": 23.6666,
       "frames": 710
     }
   ]

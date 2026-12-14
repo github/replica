@@ -1,4 +1,4 @@
-"""Measures every rendered clip (length, frames, loudness, true peak) and makes review sheets.
+"""Measures every rendered clip (length, frames, first frame, loudness, true peak) and makes review sheets.
 
 python3 tools/verify.py [sheet-dir]. Prints a Markdown table for REVIEW.md, writes covers.jpg (every clip's first frame)
 and one strip per clip (a frame from each beat and the end card) to the sheet directory (default: deliver/sheets).
@@ -32,6 +32,18 @@ def loud(p):
     return i, tp
 
 
+def first_frame_diff(p):
+    """Mean grey difference between frames 0 and 1. A clip that opens on the end of the clip before it (or on an
+    empty window) jumps here; a clean open differs by well under 1."""
+    tmp = os.path.join(OUT, "_f%d.png")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", p, "-vf", "select=lte(n\\,1)", "-vsync", "0", "-frames:v", "2", tmp], check=True)
+    a, b = (Image.open(tmp % k).convert("L") for k in (1, 2))
+    d = sum(abs(x - y) for x, y in zip(a.getdata(), b.getdata())) / (a.size[0] * a.size[1])
+    for k in (1, 2):
+        os.remove(tmp % k)
+    return d
+
+
 def frame(p, t, w=None):
     tmp = os.path.join(OUT, "_f.png")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", p, "-frames:v", "1", tmp], check=True)
@@ -43,12 +55,13 @@ rows, covers = [], []
 for c, s in zip(CLIPS, slots):
     p = os.path.join(ROOT, "deliver", "clips", c["id"] + ".mp4")
     if not os.path.exists(p):
-        rows.append(f"| {c['id']} | missing | | | | | CHECK |")
+        rows.append(f"| {c['id']} | missing | | | | | | CHECK |")
         continue
     dur, n, size, has_a = probe(p)
     i, tp = loud(p)
-    ok = n == s["frames"] and size == "1080x1920" and has_a and -16 <= i <= -13 and tp <= -1
-    rows.append(f"| {c['id']} | {dur:.3f} s | {n} / {s['frames']} | {size} | {i:.1f} LUFS | {tp:.1f} dBTP | {'pass' if ok else 'CHECK'} |")
+    ff = first_frame_diff(p)
+    ok = n == s["frames"] and size == "1080x1920" and has_a and ff < 1 and -16 <= i <= -13 and tp <= -1
+    rows.append(f"| {c['id']} | {dur:.3f} s | {n} / {s['frames']} | {size} | {ff:.2f} | {i:.1f} LUFS | {tp:.1f} dBTP | {'pass' if ok else 'CHECK'} |")
     covers.append(frame(p, 0, 216))
     ts, t = [], 0.0
     for b in c["beats"]:
@@ -69,6 +82,6 @@ if covers:
         C.paste(im, (216 * (k % per), im.size[1] * (k // per)))
     C.save(os.path.join(OUT, "covers.jpg"), quality=85)
 os.remove(os.path.join(OUT, "_f.png")) if os.path.exists(os.path.join(OUT, "_f.png")) else None
-print("| Clip | Length | Frames (got / planned) | Size | Loudness | True peak | Result |")
-print("| --- | --- | --- | --- | --- | --- | --- |")
+print("| Clip | Length | Frames (got / planned) | Size | First frame (diff) | Loudness | True peak | Result |")
+print("| --- | --- | --- | --- | --- | --- | --- | --- |")
 print("\n".join(rows))
