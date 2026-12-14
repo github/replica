@@ -29,7 +29,7 @@
   <script>
     const tl = gsap.timeline({ paused: true });
     tl.set("#pactora-cam",{x:-112.0,y:-247.0,scale:1.6},0);
-    tl.fromTo("#pactora-cam",{x:-112.0,y:-247.0,scale:1.6},{x:-602.0,y:-659.0,scale:2.2,duration:0.94,ease:"power3.inOut",immediateRender:false},2.561);
+    tl.fromTo("#pactora-cam",{x:-112.0,y:-247.0,scale:1.6},{x:-602.0,y:-659.0,scale:2.2,duration:1.4,ease:"power3.inOut",immediateRender:false},2.3);
     tl.set("#pactora-overdue",{x:824,y:531,width:78,height:112,transformOrigin:"50% 50%"},0);
     tl.fromTo("#pactora-overdue",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},3.55);
     tl.set("#pactora-overdue",{opacity:0},4.78);
@@ -43,7 +43,7 @@
     tl.fromTo("#pactora-plan",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},6.99);
     tl.to("#pactora-plan",{x:87,y:368,width:296,height:33,duration:0.3,ease:"power3.inOut"},7.3);
     tl.to("#pactora-plan",{opacity:0,duration:0.12,ease:"power2.in"},7.62);
-    tl.fromTo("#pactora-cam",{x:0,y:-285.0,scale:2.2},{x:0,y:-702.0,scale:2.2,duration:0.45,ease:"power3.inOut",immediateRender:false},7.62);
+    tl.fromTo("#pactora-cam",{x:0,y:-285.0,scale:2.2},{x:0,y:-702.0,scale:2.2,duration:0.6,ease:"power3.inOut",immediateRender:false},7.62);
     tl.fromTo("#pactora-cursor",{x:1000,y:1100,opacity:1},{x:1122.4,y:602.5,opacity:1,duration:0.68,ease:"power3.inOut",immediateRender:false},7.38);
     tl.fromTo("#pactora-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},8.18);
     tl.set("#pactora-cursor",{opacity:0},8.35);

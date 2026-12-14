@@ -25,7 +25,7 @@
   <script>
     const tl = gsap.timeline({ paused: true });
     tl.set("#memory-cam",{x:0,y:0,scale:1.225},0);
-    tl.fromTo("#memory-cam",{x:0,y:0,scale:1.225},{x:-416,y:-500,scale:2,duration:1,ease:"power3.inOut",immediateRender:false},0.44);
+    tl.fromTo("#memory-cam",{x:0,y:0,scale:1.225},{x:-416,y:-500,scale:2,duration:1.35,ease:"power3.inOut",immediateRender:false},0.3);
     tl.fromTo("#memory-node",{x:538,y:398,width:202,height:62,opacity:0},{x:546,y:406,width:186,height:46,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},1.14);
     tl.to("#memory-node",{x:574,y:512,width:182,height:42,duration:0.45,ease:"power3.inOut"},1.9);
     tl.to("#memory-node",{opacity:0,duration:.15,ease:"power2.in"},3.56);
