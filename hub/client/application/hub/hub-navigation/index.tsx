@@ -73,10 +73,17 @@ export function HubNavigation({ children }: PropsWithChildren) {
     )
       return
     event.preventDefault()
+    const sameDefaultPrototypeListing =
+      /^\/repositories\/[^/]+\/?$/.test(current.pathname) &&
+      current.searchParams.size === 1 &&
+      current.searchParams.get("author") === "" &&
+      destination.pathname === current.pathname &&
+      !destination.search &&
+      destination.hash === current.hash
     if (
       navigation.state === "idle" &&
       anchor.getAttribute("aria-current") === "page" &&
-      destination.href === current.href
+      (destination.href === current.href || sameDefaultPrototypeListing)
     ) {
       return
     }

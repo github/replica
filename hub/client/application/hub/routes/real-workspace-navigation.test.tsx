@@ -679,7 +679,7 @@ describe("real workspace navigation", () => {
     expect(within(settings).queryByRole("link", { name: /^Security audit/ })).toBeNull()
   })
 
-  it("refreshes repository choices on search changes and restores the explicit All users selection", async () => {
+  it("refreshes repository choices on a search change but skips idle clicks on the current default view", async () => {
     const repository = {
       id: "11111111-1111-4111-8111-111111111111",
       nameWithOwner: "team/alpha",
@@ -725,15 +725,14 @@ describe("real workspace navigation", () => {
 
     const locationKey = router.state.location.key
     expect(fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))).toBe(false)
-    await waitFor(() => expect(router.state.location.key).not.toBe(locationKey))
-    await waitFor(() => expect(router.state.location.search).toBe("?author="))
-    await waitFor(() => expect(router.state.navigation.state).toBe("idle"))
-    expect(galleryReads).toHaveBeenCalledTimes(6)
-    expect(workspaceReads).toHaveBeenCalledTimes(6)
+    expect(router.state.location.key).toBe(locationKey)
+    expect(router.state.navigation.state).toBe("idle")
+    expect(galleryReads).toHaveBeenCalledTimes(4)
+    expect(workspaceReads).toHaveBeenCalledTimes(4)
 
     await act(() => router.revalidate())
-    expect(galleryReads).toHaveBeenCalledTimes(7)
-    expect(workspaceReads).toHaveBeenCalledTimes(7)
+    expect(galleryReads).toHaveBeenCalledTimes(5)
+    expect(workspaceReads).toHaveBeenCalledTimes(5)
   })
 
   it("stays on Prototypes when its active link is clicked while Create is loading", async () => {
