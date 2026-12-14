@@ -1,4 +1,3 @@
-import { ThemeProvider as BrandThemeProvider } from "@primer/react-brand"
 import { PortalContext, registerPortalRoot } from "@primer/react"
 import { ThemeProvider } from "@primer/react/next"
 import { useCallback, useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react"
@@ -56,8 +55,8 @@ export function HubThemeProvider({
     mode === "auto" ? (systemDark ? "dark" : "light") : mode
 
   useLayoutEffect(() => {
-    // Hydration renders the server snapshot's light mode. Leave <html> unset so the
-    // prerendered shell keeps its CSS system-preference fallback until the real mode.
+    // Hydration renders the server snapshot's light mode. Leave <html> on the prerendered
+    // "auto" mode so Primer follows the system preference until the real mode is known.
     if (!hydrated) return
     const root = document.documentElement
     const previousMode = root.getAttribute("data-color-mode")
@@ -79,7 +78,7 @@ export function HubThemeProvider({
 
   return (
     <ThemeProvider colorMode={resolvedColorMode} contextOnly>
-      <BrandThemeProvider className="hub-theme" colorMode={resolvedColorMode}>
+      <div className="hub-theme" data-color-mode={resolvedColorMode}>
         <HubThemeContext.Provider
           value={{ colorMode: mode, resolvedColorMode, setColorMode: setMode }}
         >
@@ -88,7 +87,7 @@ export function HubThemeProvider({
             {children}
           </PortalContext>
         </HubThemeContext.Provider>
-      </BrandThemeProvider>
+      </div>
     </ThemeProvider>
   )
 }
