@@ -1,6 +1,6 @@
 import { reactRouter } from "@react-router/dev/vite"
 import { fileURLToPath } from "node:url"
-import { defineConfig } from "vite"
+import { defaultServerConditions, defineConfig } from "vite"
 
 import { viteAliases } from "./vite-aliases.ts"
 import {
@@ -19,6 +19,8 @@ const apiProxy = Object.fromEntries(
 export default defineConfig({
   plugins: [reactRouter(), controlsValidatorPlugin()],
   ssr: {
+    // Keep React Router's browser conditions out of Node's Primer imports.
+    resolve: { conditions: [...defaultServerConditions] },
     noExternal: ["@primer/react-brand", "@primer/react", "@primer/octicons-react"],
     optimizeDeps: {
       include: [
