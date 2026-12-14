@@ -23,6 +23,9 @@ const SESSION_HOURS = 8 // matches GitHub's 8-hour expiring user tokens; signing
 // where a Cloudflare route sends only /copilot* here and the Hub keeps the rest of the hostname.
 const BASE = "/copilot"
 const ASKS_PER_HOUR = 20
+// A Changes read is up to about 25 GitHub calls, most on the repository's app installation, which Create PR shares.
+// The browser keeps a read for a minute, so a person never comes near this; it stops a loop using up the installation.
+const CHANGES_READS_PER_HOUR = 30
 const encoder = new TextEncoder()
 
 // ---------- small crypto helpers ----------
@@ -169,7 +172,14 @@ interface FeedbackNote {
 }
 import { handleMcp } from "./mcp"
 import puppeteer from "@cloudflare/puppeteer"
-import { appCanPush, appReposFor, openPullRequest, type AppConfig, type PrFile } from "./github-app"
+import {
+  appCanPush,
+  appReposFor,
+  openPullRequest,
+  readChanges,
+  type AppConfig,
+  type PrFile,
+} from "./github-app"
 import "../public/prd-template.js"
 const PRD = (
   globalThis as unknown as {
@@ -623,6 +633,43 @@ export default {
         return d ? json(200, d) : json(400, { error: "bad-doc" })
       }
 
+      // Changes: what Copilot's branch really changes, read through the GitHub App (Contents and Pull requests: read)
+      // for someone who can push to the repository, the same rule as Create PR. A conversation with a pull request
+      // reads that pull request; a built one compares its proposal branch with the default branch. The branch is
+      // worked out here, never taken from the request. Any refusal (app off or not installed, no branch yet) leaves
+      // the canvas on its labelled sample.
+      if (request.method === "GET" && path === "/api/changes") {
+        const cfg = appConfig(env)
+        if (!cfg) return json(501, { error: "not-enabled" })
+        const sessionId = url.searchParams.get("session") ?? ""
+        // Cast as Create PR does: the Durable Object's RPC type can't carry Session's unknown fields.
+        const session = (
+          /^[\w-]{8,64}$/.test(sessionId) ? await seat(env, login).getSession(sessionId) : null
+        ) as Session | null
+        if (!session) return json(404, { error: "no-session" })
+        const pr = session.pr
+        if (!pr && !session.builtAt) return json(404, { error: "no-branch" })
+        const repo = pr?.repo ?? url.searchParams.get("repo") ?? ""
+        if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo)) return json(404, { error: "no-repo" })
+        if (!(await seat(env, login).takeChangesRead())) return json(429, { error: "capped" })
+        const denied = await pushDenied(env, login, repo)
+        if (denied) return denied
+        const result = await readChanges(
+          cfg,
+          repo,
+          pr ? { pull: pr.number } : { branch: await proposalBranch(login, session.id) },
+        ).catch((e: unknown) => ({
+          ok: false as const,
+          error: "github" as const,
+          detail: String(e),
+        }))
+        if (!result.ok) {
+          if (result.error === "github") console.log("changes:", result.detail ?? "")
+          return json(result.error === "github" ? 502 : 404, { error: result.error })
+        }
+        return json(200, result)
+      }
+
       // Create PR: an explicit click opens a pull request through the GitHub App, only on a repository the person can
       // push to themselves (checked with their own sign-in), and only once the app is installed there.
       if (request.method === "POST" && path === "/api/create-pr") {
@@ -650,23 +697,8 @@ export default {
           )
             return json(409, { error: "not-ready" })
         }
-        const access = await seat(env, login).repoInfo(repo)
-        if (access.error === "signed-out") return json(401, { error: "signed-out" })
-        if (access.error && access.error !== "not-found") return json(502, { error: "github" })
-        if (!access.exists || !access.push) {
-          // Sign-in has no repository access, so private repositories are checked through the app instead,
-          // and only while the person is signed in right now. Without push, the answer doesn't reveal whether
-          // a private repository exists.
-          const id = (await seat(env, login).signedInNow())
-            ? await seat(env, login).ownerId()
-            : null
-          const viaApp =
-            id === null
-              ? null
-              : await appCanPush(appConfig(env)!, repo, login, id).catch(() => null)
-          if (!viaApp?.push)
-            return access.exists ? json(403, { error: "no-push" }) : json(404, { error: "no-repo" })
-        }
+        const denied = await pushDenied(env, login, repo)
+        if (denied) return denied
         const session = /^[\w-]{8,64}$/.test(sessionId)
           ? await seat(env, login).getSession(sessionId)
           : null
@@ -2647,6 +2679,17 @@ export class CopilotSeat extends Container<Env> {
     })
   }
 
+  // At most CHANGES_READS_PER_HOUR reads of the real Changes an hour per person.
+  async takeChangesRead(): Promise<boolean> {
+    const now = Date.now()
+    const recent = ((await this.ctx.storage.get<number[]>("changes-read")) ?? []).filter(
+      (t) => t > now - 3600_000,
+    )
+    if (recent.length >= CHANGES_READS_PER_HOUR) return false
+    recent.push(now)
+    await this.ctx.storage.put("changes-read", recent)
+    return true
+  }
   // Sender side: at most FEEDBACK_PER_HOUR notes an hour per person.
   async takeFeedbackSlot(): Promise<boolean> {
     const now = Date.now()
@@ -3988,7 +4031,7 @@ async function prContent(
   doc: Doc | null = null,
 ) {
   const quiet = (t: string) => t.replace(/@(?=\w)/g, "@\u200b")
-  const branch = `copilot/${(await sha256Hex(JSON.stringify([login.toLowerCase(), session.id]))).slice(0, 32)}`
+  const branch = await proposalBranch(login, session.id)
   const planned = [...session.messages].reverse().find((m) => m.plan)?.plan
   const brief = session.messages
     .filter((m) => m.role === "user")
@@ -4112,6 +4155,26 @@ interface ForwardDoc {
   kind: "prd" | "upload"
   sections: Record<string, string>
   names?: Record<string, string>
+}
+
+// Whether this person may use the app on a repository: they can push there, checked with their own sign-in, or, as
+// sign-in has no repository access, through the app for private repositories while they're signed in right now.
+// Returns the refusal, or null. Without push, the answer doesn't reveal whether a private repository exists.
+async function pushDenied(env: Env, login: string, repo: string): Promise<Response | null> {
+  const access = await seat(env, login).repoInfo(repo)
+  if (access.error === "signed-out") return json(401, { error: "signed-out" })
+  if (access.error && access.error !== "not-found") return json(502, { error: "github" })
+  if (access.exists && access.push) return null
+  const id = (await seat(env, login).signedInNow()) ? await seat(env, login).ownerId() : null
+  const viaApp =
+    id === null ? null : await appCanPush(appConfig(env)!, repo, login, id).catch(() => null)
+  if (viaApp?.push) return null
+  return access.exists ? json(403, { error: "no-push" }) : json(404, { error: "no-repo" })
+}
+
+// The branch Create PR opens for this person's conversation: hashed, so it can't be guessed from a session id.
+async function proposalBranch(login: string, sessionId: string) {
+  return `copilot/${(await sha256Hex(JSON.stringify([login.toLowerCase(), sessionId]))).slice(0, 32)}`
 }
 
 function appConfig(env: Env): AppConfig | null {

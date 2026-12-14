@@ -156,6 +156,158 @@ export async function openPullRequest(
   return { ok: true, url: pr.data.html_url, number: pr.data.number, reused: false }
 }
 
+// ---- Changes: what Copilot's branch or pull request really changes ----
+// Read-only, with a token scoped to the one repository and holding only Contents and Pull requests read. As in
+// Replica's Hub, where each pushed commit is one Build, each commit is one revision. Files are GitHub's own
+// patches: nothing is reconstructed here.
+export interface ChangeFile {
+  path: string
+  status: string
+  additions: number
+  deletions: number
+  patch: string | null // null: binary, a rename with no edits, or too large for GitHub (or this view) to show
+}
+export interface ChangeRevision {
+  sha: string
+  title: string
+  author: string
+  files: ChangeFile[]
+}
+export type ChangesResult =
+  | {
+      ok: true
+      source: "pull" | "branch"
+      repo: string
+      base: string
+      head: string
+      url: string
+      files: ChangeFile[]
+      revisions: ChangeRevision[]
+      more: number // earlier commits (of the first 100 listed) left out of revisions; files still covers them
+    }
+  | { ok: false; error: "not-installed" | "no-repo" | "no-branch" | "github"; detail?: string }
+
+const MAX_REVISIONS = 20
+const MAX_FILES = 100
+const MAX_PATCH = 60_000
+const SHA = /^[a-f0-9]{40}$/
+const PROPOSAL_BRANCH = /^copilot\/[a-f0-9]{32}$/
+
+function changeFiles(raw: unknown): ChangeFile[] {
+  if (!Array.isArray(raw)) return []
+  return raw.slice(0, MAX_FILES).flatMap((f: Record<string, unknown> | null) => {
+    if (!f || typeof f.filename !== "string") return []
+    return [
+      {
+        path: f.filename.slice(0, 300),
+        status: typeof f.status === "string" ? f.status.slice(0, 20) : "modified",
+        additions: Number(f.additions) || 0,
+        deletions: Number(f.deletions) || 0,
+        patch: typeof f.patch === "string" && f.patch.length <= MAX_PATCH ? f.patch : null,
+      },
+    ]
+  })
+}
+const githubUrl = (u: unknown) =>
+  typeof u === "string" && u.startsWith("https://github.com/") ? u : null
+
+export async function readChanges(
+  cfg: AppConfig,
+  repo: string,
+  target: { pull: number } | { branch: string },
+): Promise<ChangesResult> {
+  if (
+    "pull" in target
+      ? !Number.isInteger(target.pull) || target.pull < 1
+      : !PROPOSAL_BRANCH.test(target.branch)
+  )
+    return { ok: false, error: "github", detail: "unsafe target" }
+  const asApp = gh(await appJwt(cfg), "Bearer")
+  const install = await asApp<{ id?: number }>(`/repos/${repo}/installation`)
+  if (install.status === 404 || !install.data.id) return { ok: false, error: "not-installed" }
+  const minted = await asApp<{ token?: string }>(
+    `/app/installations/${install.data.id}/access_tokens`,
+    {
+      method: "POST",
+      body: {
+        repositories: [repo.split("/")[1]],
+        permissions: { contents: "read", pull_requests: "read" },
+      },
+    },
+  )
+  if (!minted.data.token) return { ok: false, error: "github", detail: `token ${minted.status}` }
+  const api = gh(minted.data.token)
+
+  let source: "pull" | "branch", base: string, head: string, url: string | null
+  let files: unknown, commits: unknown
+  if ("pull" in target) {
+    const pr = await api<{ html_url?: string; base?: { ref?: string }; head?: { ref?: string } }>(
+      `/repos/${repo}/pulls/${target.pull}`,
+    )
+    if (pr.status === 404) return { ok: false, error: "no-branch" }
+    url = githubUrl(pr.data.html_url)
+    if (pr.status !== 200 || !url || !pr.data.base?.ref || !pr.data.head?.ref)
+      return { ok: false, error: "github", detail: `pull ${pr.status}` }
+    const [list, changed] = await Promise.all([
+      api<unknown>(`/repos/${repo}/pulls/${target.pull}/commits?per_page=100`),
+      api<unknown>(`/repos/${repo}/pulls/${target.pull}/files?per_page=100`),
+    ])
+    if (list.status !== 200 || changed.status !== 200)
+      return { ok: false, error: "github", detail: `pull lists ${list.status} ${changed.status}` }
+    source = "pull"
+    base = pr.data.base.ref
+    head = pr.data.head.ref
+    files = changed.data
+    commits = list.data
+  } else {
+    const meta = await api<{ default_branch?: string }>(`/repos/${repo}`)
+    if (meta.status !== 200 || !meta.data.default_branch) return { ok: false, error: "no-repo" }
+    base = meta.data.default_branch
+    head = target.branch
+    const cmp = await api<{ html_url?: string; files?: unknown; commits?: unknown }>(
+      `/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+    )
+    if (cmp.status === 404) return { ok: false, error: "no-branch" }
+    url = githubUrl(cmp.data.html_url)
+    if (cmp.status !== 200 || !url)
+      return { ok: false, error: "github", detail: `compare ${cmp.status}` }
+    source = "branch"
+    files = cmp.data.files
+    commits = cmp.data.commits
+  }
+
+  const shas = (Array.isArray(commits) ? commits : [])
+    .map((c: { sha?: unknown } | null) => c?.sha)
+    .filter((s): s is string => typeof s === "string" && SHA.test(s))
+  const shown = shas.slice(-MAX_REVISIONS)
+  const revisions: ChangeRevision[] = []
+  for (const sha of shown) {
+    const one = await api<{
+      files?: unknown
+      author?: { login?: string } | null
+      commit?: { message?: string; author?: { name?: string } }
+    }>(`/repos/${repo}/commits/${sha}`)
+    if (one.status !== 200) return { ok: false, error: "github", detail: `commit ${one.status}` }
+    revisions.push({
+      sha,
+      title: (one.data.commit?.message ?? "").split("\n")[0].slice(0, 120) || sha.slice(0, 7),
+      author: (one.data.author?.login ?? one.data.commit?.author?.name ?? "unknown").slice(0, 60),
+      files: changeFiles(one.data.files),
+    })
+  }
+  return {
+    ok: true,
+    source,
+    repo,
+    base,
+    head,
+    url,
+    files: changeFiles(files),
+    revisions,
+    more: shas.length - shown.length,
+  }
+}
+
 // ---- Private repositories, without asking sign-in for repository access ----
 // The app can see the repositories it is installed on. For each, GitHub tells it the person's permission there;
 // a repository counts only when they can push. The person is matched by numeric GitHub id, not just login, so a

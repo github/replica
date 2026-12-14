@@ -1569,27 +1569,6 @@ function sampleFiles() {
   ]
 }
 
-function diffRows(text) {
-  const rows = []
-  let o = 0
-  let n = 0
-  for (const line of text.split("\n")) {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line)
-    if (hunk) {
-      o = Number(hunk[1])
-      n = Number(hunk[2])
-      rows.push({ kind: "hunk", text: line })
-      continue
-    }
-    const sign = line[0]
-    const body = line.slice(1)
-    if (sign === "+") rows.push({ kind: "add", n: n++, sign, text: body })
-    else if (sign === "-") rows.push({ kind: "del", o: o++, sign, text: body })
-    else rows.push({ kind: "ctx", o: o++, n: n++, sign: " ", text: body })
-  }
-  return rows
-}
-
 // Word-level highlight for a removed line followed by its replacement: mark only the part that changed.
 function wordMarks(before, after) {
   let start = 0
@@ -1615,8 +1594,12 @@ function codeCell(parts) {
 }
 
 // Copilot's revisions: each Build step is a revision. "All changes" shows them together, like the Copilot app's Changes.
+// Once Copilot's branch or pull request exists and the Replica GitHub App can read it, these are its real commits
+// (see loadRealChanges); until then they're the labelled sample below.
 let revisionPick = "all"
 function revisionsFor() {
+  const real = realChangesFor(current)
+  if (real) return changeKit.realRevisions(real)
   const files = sampleFiles()
   const plan = latestPlan() ?? { willBuild: [] }
   const t = templateBy(current?.template)
@@ -1664,13 +1647,64 @@ function summaryFile(feature) {
     ].join("\n"),
   }
 }
+// The real changes, read through the worker (GET api/changes) and kept a minute per conversation. Only asked for
+// when there's something to read: a pull request, or a build in a repository other than the demo one. Any refusal
+// (the app off or not installed, no branch yet, no push access) leaves the labelled sample in place.
+const realChanges = new Map()
+const realKey = (s) => (s ? `${s.id}|${s.pr ? `${s.pr.repo}#${s.pr.number}` : currentRepo}` : "")
+function realChangesFor(s) {
+  return realChanges.get(realKey(s))?.data ?? null
+}
+function loadRealChanges() {
+  const s = current
+  if (!s || !isBuilt(s) || (!s.pr && currentRepo === DEMO_REPO)) return
+  const key = realKey(s)
+  const known = realChanges.get(key)
+  if (known && (known.pending || Date.now() - known.at < 60_000)) return
+  const entry = { at: Date.now(), data: known?.data ?? null, pending: true }
+  realChanges.set(key, entry)
+  const q = new URLSearchParams({ session: s.id, repo: currentRepo })
+  // A refusal (signed out, no access, app off or not installed, no branch) drops what was read; a busy or failing
+  // GitHub (429, 502, offline) keeps the last good read rather than swapping it for the sample.
+  let gone = false
+  fetch(`api/changes?${q}`)
+    .then((r) => {
+      gone = (r.status >= 400 && r.status < 500 && r.status !== 429) || r.status === 501
+      return r.ok ? r.json() : null
+    })
+    .catch(() => null)
+    .then((data) => {
+      entry.data = data?.ok ? data : gone ? null : entry.data
+      entry.at = Date.now()
+      entry.pending = false
+      if (realKey(current) === key && isBuilt(current)) renderRevisions()
+    })
+  if (s.pr && !entry.data) renderRevisions() // shows "Loading" rather than the sample for a pull request
+}
+// While a pull request's changes are on their way, show that rather than a sample that would then be swapped out.
+const realLoading = (s) =>
+  Boolean(s?.pr && !realChangesFor(s) && realChanges.get(realKey(s))?.pending)
+
 function renderRevisions() {
+  const real = realChangesFor(current)
+  if (realLoading(current)) {
+    $("revisions").replaceChildren()
+    $("diff").replaceChildren(
+      el("p", {
+        className: "cnote",
+        textContent: "Loading the pull request's changes from GitHub…",
+      }),
+    )
+    renderChangesHead(null, true)
+    return
+  }
   const revs = revisionsFor()
+  if (revisionPick !== "all" && !revs.some((r) => r.id === revisionPick)) revisionPick = "all"
   const pick = (id) => {
     revisionPick = id
     renderRevisions()
   }
-  const item = (id, label, sub) => {
+  const item = (id, label, sub, title) => {
     const b = el(
       "button",
       { type: "button", className: "rev", onclick: () => pick(id) },
@@ -1678,26 +1712,58 @@ function renderRevisions() {
       sub ? el("small", { textContent: sub }) : null,
     )
     b.setAttribute("aria-pressed", String(revisionPick === id))
+    if (title) b.title = title
     return b
   }
   $("revisions").replaceChildren(
-    item("all", "All changes", `${revs.length} revisions`),
+    item(
+      "all",
+      "All changes",
+      real ? changeKit.plural(revs.length + real.more, "revision") : `${revs.length} revisions`,
+    ),
     ...revs.map((r) =>
-      item(r.id, `r${r.n} · ${r.title}`, `Copilot · +${r.stat.add} −${r.stat.del}`),
+      real
+        ? item(
+            r.id,
+            `r${r.n} · ${r.title}`,
+            `${r.author} · ${r.sha.slice(0, 7)} · +${r.stat.add} −${r.stat.del}`,
+            r.sha,
+          )
+        : item(r.id, `r${r.n} · ${r.title}`, `Copilot · +${r.stat.add} −${r.stat.del}`),
     ),
   )
-  const chosen = revisionPick === "all" ? revs : revs.filter((r) => r.id === revisionPick)
-  renderChanges(
-    chosen.flatMap((r) => r.files),
-    revisionPick === "all",
-  )
+  const all = revisionPick === "all"
+  const files = all
+    ? real
+      ? real.files.map(changeKit.fromGitHub)
+      : revs.flatMap((r) => r.files)
+    : revs.find((r) => r.id === revisionPick).files
+  renderChanges(files, all)
+  renderChangesHead(real)
+}
+// The header says where the changes come from: the sample ("Uncommitted", labelled), or the pull request or branch
+// they were read from, with a link to see them on GitHub.
+function renderChangesHead(real, loading = false) {
+  const link = $("changeslink")
+  const url = real ? changeKit.githubLink(real.url) : null
+  $("changesdemo").hidden = Boolean(real) || loading
+  link.hidden = !url
+  if (url) link.href = url
+  if (loading) {
+    $("changeslabel").textContent = `Pull request #${current.pr.number}`
+    $("filecount").textContent = ""
+  } else if (real) {
+    $("changeslabel").textContent =
+      real.source === "pull" ? `Pull request #${current.pr?.number ?? ""}`.trim() : real.head
+    $("filecount").textContent = changeKit.plural(real.files.length, "file")
+  } else $("changeslabel").textContent = "Uncommitted"
 }
 function renderChanges(files, totals = true) {
   let adds = 0
   let dels = 0
   $("diff").replaceChildren(
     ...files.map((file) => {
-      const rows = diffRows(file.text)
+      const rows = changeKit.diffRows(file.text)
       for (let i = 0; i < rows.length - 1; i++) {
         if (rows[i].kind === "del" && rows[i + 1].kind === "add") {
           const [d, a] = wordMarks(rows[i].text, rows[i + 1].text)
@@ -1705,8 +1771,8 @@ function renderChanges(files, totals = true) {
           rows[i + 1].marks = a
         }
       }
-      const add = rows.filter((r) => r.kind === "add").length
-      const del = rows.filter((r) => r.kind === "del").length
+      const add = file.note ? (file.add ?? 0) : rows.filter((r) => r.kind === "add").length
+      const del = file.note ? (file.del ?? 0) : rows.filter((r) => r.kind === "del").length
       adds += add
       dels += del
       const slash = file.path.lastIndexOf("/") + 1
@@ -1738,21 +1804,22 @@ function renderChanges(files, totals = true) {
           el(
             "tbody",
             {},
+            file.note
+              ? el("tr", { className: "fold" }, el("td", { colSpan: 4, textContent: file.note }))
+              : null,
             ...rows
               .map((r) => {
-                if (r.kind === "hunk") {
-                  const hidden = Number(/^@@ -(\d+)/.exec(r.text)?.[1] ?? 1) - 1
-                  return hidden > 0
+                if (r.kind === "hunk")
+                  return r.gap > 0
                     ? el(
                         "tr",
                         { className: "fold" },
                         el("td", {
                           colSpan: 4,
-                          textContent: `${hidden} unmodified lines`,
+                          textContent: changeKit.plural(r.gap, "unmodified line"),
                         }),
                       )
                     : null
-                }
                 const cell = el("td", { className: "code" })
                 cell.append(...(codeCell(r.marks) ?? [r.text]))
                 return el(
@@ -1791,6 +1858,7 @@ function setCanvas(which) {
   $("changeschip").setAttribute("aria-expanded", String(which === "changes"))
   $("tabmemories").setAttribute("aria-selected", String(which === "memories"))
   if (which === "memories") renderMemoriesPanel()
+  if (which === "changes") loadRealChanges()
   motion.enter(
     $(
       {
@@ -1893,7 +1961,10 @@ function refreshBuild() {
     motion.pop(button)
     motion.pop($("changeschip"))
   }
-  if (built) renderRevisions()
+  if (built) {
+    loadRealChanges()
+    renderRevisions()
+  }
   setChanges(false)
   setPreview(previewState())
   $("viewpreview").hidden = !current?.messages.length

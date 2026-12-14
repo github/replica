@@ -42,6 +42,7 @@ Full guide to every capability: **[Replica Copilot documentation](https://networ
 | **Documents and PRDs** | Upload a `.md` or `.txt` document or write a PRD from a nine-section template. **Draft with Copilot** fills empty sections from your notes; **Ask Copilot** rewrites one. Saved as project files; **Prototype this** starts a prototype from the PRD. |
 | **Build it** | Once the scope is clear, Copilot designs the first screen with Primer layouts. The newest step always stays in view above the message box. |
 | **Create PR** | An explicit click opens a pull request through the Replica GitHub App: the brief, Copilot's plan, the screen and the PRD. Off until the app is configured (see below). |
+| **Changes** | Once a conversation has a pull request, the Changes tab shows its real diff, read from GitHub through the same app: one revision per commit, with author and short SHA, and a link to the pull request. Until then it shows an illustrative diff labelled **sample diff**. |
 | **Pick & polish** | Point at anything in the preview and leave a note; Copilot fixes the notes in one pass. |
 | **Share** | A view-only canvas link, an invite issue that @-mentions developers, and a link to manage repository access. Only links that work for the chosen repository are shown. |
 | **Agent access (MCP)** | Settings > Agent access. Personal tokens and setup for Claude Code, Codex, Kiro or any MCP client. |
@@ -92,15 +93,17 @@ Messages an agent sends appear in the conversation as "via *token name* (MCP)".
                   no tools, no repository access
 
   Create PR ──► Replica GitHub App ──► one repository, one short-lived token
+  Changes   ◄── Replica GitHub App ◄── the same, read-only
 ```
 
 | Path | What's there |
 | --- | --- |
 | `src/index.ts` | Worker routes, sign-in, the `CopilotSeat` Durable Object |
 | `src/mcp.ts` | The MCP server |
-| `src/github-app.ts` | Create PR through the GitHub App |
+| `src/github-app.ts` | Create PR, and the read-only Changes reader, through the GitHub App |
 | `container/server.mjs` | Copilot SDK runtime: brief, screen, PRD and chat jobs |
-| `public/` | The app: `app.js`, `templates.js` + `template-data.js`, `prd-template.js`, `preview/` |
+| `public/` | The app: `app.js`, `changes.js` (diff rows, GitHub files to revisions), `templates.js` + `template-data.js`, `prd-template.js`, `preview/` |
+| `tests/*.test.mjs` | Unit tests, `npm test` (no network: GitHub is a fake) |
 | `PRODUCT.md` | Product context and design principles |
 | `docs/intro-video-script.md` | Script for the intro video |
 
@@ -118,6 +121,9 @@ Check them with `node tests/prototype-integrity.mjs` against local dev.
   them, and work only while that person's sign-in is current.
 - **Create PR** runs only after an explicit click, only on a repository you can push to yourself (checked with your
   own sign-in), only where the app is installed, with a token scoped to that one repository for about an hour.
+- **Changes** reads only what Replica wrote for that conversation: its pull request, or the `copilot/…` branch the
+  worker names for it (never a branch or path from the browser). It needs the same push access as Create PR, uses a
+  token limited to that repository with **Contents: read** and **Pull requests: read**, and stores nothing.
 - Every write checks the request origin. User text in pull requests can't @-mention anyone.
 
 ## Run locally (needs Docker)
@@ -152,7 +158,7 @@ npx wrangler deploy --containers-rollout immediate --tag "${SHA:0:12}" --message
 | `ADMIN_TOKEN` | secret | Owner-only `/admin/audit`, `/admin/backup`, `/admin/adopt`; unset means off |
 
 The GitHub App needs only **Contents: read and write**, **Pull requests: read and write** and **Metadata: read**,
-with no webhooks.
+with no webhooks. The Changes tab reads with those permissions and needs nothing more.
 
 ---
 

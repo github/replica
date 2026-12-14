@@ -17,6 +17,7 @@
     <script src="graph.js" defer></script>
     <script src="dither.js" defer></script>
     <script src="polish.js" defer></script>
+    <script src="changes.js" defer></script>
     <script src="welcome.js" defer></script>
     <script src="template-data.js" defer></script>
     <script src="templates.js" defer></script>
@@ -1060,8 +1061,18 @@
               </div>
               <div class="changes" id="changes" role="tabpanel" hidden>
                 <div class="csub">
-                  <span class="unc">Uncommitted <span id="filecount" class="faint"></span></span
-                  ><span class="demo">sample diff</span
+                  <span class="unc"
+                    ><span id="changeslabel">Uncommitted</span>
+                    <span id="filecount" class="faint"></span></span
+                  ><a
+                    class="changeslink"
+                    id="changeslink"
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    hidden
+                    >View on GitHub</a
+                  ><span class="demo" id="changesdemo">sample diff</span
                   ><button class="btn small" id="changespr" type="button" hidden>Create PR</button
                   ><button
                     class="tiny"

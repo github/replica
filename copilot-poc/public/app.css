@@ -1026,8 +1026,23 @@ select {
   border-bottom: 1px solid var(--border);
   font-size: 13px;
 }
-.csub .demo {
+.csub .demo,
+.changeslink {
   margin-left: auto;
+}
+.changeslink {
+  color: var(--accent);
+  font-size: 12px;
+}
+.cnote {
+  margin: 0;
+  padding: 16px 14px;
+  color: var(--muted);
+  font:
+    13px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
 }
 .unc {
   display: inline-flex;
@@ -5736,7 +5751,7 @@ dialog.sheet,
 }
 .anrecent a,
 .lnmain a {
-  color: var(--accent, #0969da);
+  color: var(--accent);
   text-decoration: none;
 }
 .anrecent a:hover,
