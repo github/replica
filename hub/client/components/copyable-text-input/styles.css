@@ -47,6 +47,14 @@
   color: var(--hub-fg-default);
 }
 
+.copyable-text-input .copyable-text-input__button:is(button):hover {
+  background-color: var(--brand-button-subtle-bgColor-hover);
+}
+
+.copyable-text-input .copyable-text-input__button:is(button):active {
+  background-color: var(--brand-button-subtle-bgColor-active);
+}
+
 .copyable-text-input:not(.copyable-text-input--compact) .copyable-text-input__button::before {
   position: absolute;
   inset-block: 0;

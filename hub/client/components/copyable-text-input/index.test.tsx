@@ -85,12 +85,12 @@ describe("CopyableTextInput()", () => {
     fireEvent.click(button)
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith(props.value)
-    expect(await screen.findByRole("button", { name: "Copied" })).toHaveAccessibleDescription(
-      "Copied",
-    )
+    const copied = await screen.findByRole("button", { name: "Copied" })
+    expect(copied).toHaveAccessibleDescription("Copied")
+    expect(copied.querySelector("svg")).toHaveClass("octicon-check")
   })
 
-  it("copies the URL and names the successful action", async () => {
+  it("copies the URL and shows a checkmark for the successful action", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } })
     const { container } = render(<CopyableTextInput {...props} />)
@@ -100,7 +100,9 @@ describe("CopyableTextInput()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy link" }))
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith(props.value)
-    expect(await screen.findByRole("button", { name: "Copied" })).toHaveAttribute("title", "Copied")
+    const copied = await screen.findByRole("button", { name: "Copied" })
+    expect(copied).toHaveAttribute("title", "Copied")
+    expect(copied.querySelector("svg")).toHaveClass("octicon-check")
     expect(announcement).toHaveTextContent("Copied")
     expect(announcement).toHaveAttribute("aria-atomic", "true")
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
@@ -119,6 +121,9 @@ describe("CopyableTextInput()", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Copy failed")
     expect(screen.getByRole("button", { name: "Copy link" })).toHaveAttribute("title", "Copy link")
+    expect(screen.getByRole("button", { name: "Copy link" }).querySelector("svg")).toHaveClass(
+      "octicon-copy",
+    )
     expect(writeText).toHaveBeenCalledTimes(2)
   })
 
@@ -132,6 +137,9 @@ describe("CopyableTextInput()", () => {
     rerender(<CopyableTextInput {...props} value="https://replica.example/share/another" />)
 
     expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Copy link" }).querySelector("svg")).toHaveClass(
+      "octicon-copy",
+    )
     expect(screen.getByRole("textbox")).toHaveValue("https://replica.example/share/another")
   })
 })
