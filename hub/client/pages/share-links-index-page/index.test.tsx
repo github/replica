@@ -243,8 +243,10 @@ describe("ShareLinksIndexPage()", () => {
       "/repositories/2001/prototypes/1?build=2",
     )
     expect(
-      screen.getByRole("heading", { name: "Share prototype", level: 2 }).closest("header"),
-    ).toHaveClass("hub-content-page-header")
+      screen
+        .getByRole("heading", { name: "Share prototype", level: 2 })
+        .closest('[data-component="TitleArea"]'),
+    ).not.toBeNull()
     expect(screen.getByRole("button", { name: "Choose build, v2" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
     expect(screen.getByRole("menuitem", { name: "History" })).toHaveAttribute(

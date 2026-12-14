@@ -559,7 +559,7 @@ describe("ShareLinksPage()", () => {
     expect(
       checkbox.compareDocumentPosition(internalHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(f.container.querySelector(".hub-content-page-header__description")).toBeNull()
+    expect(f.container.querySelector('[data-component="PageHeader.Description"]')).toBeNull()
     fireEvent.click(checkbox)
     expect(onChange).toHaveBeenCalledExactlyOnceWith(false)
     expect(f.props.onCreate).not.toHaveBeenCalled()
@@ -720,7 +720,9 @@ describe("ShareLinksPage()", () => {
         .closest(".prototype-workspace__body"),
     ).not.toBeNull()
     expect(
-      screen.getByRole("button", { name: "Back to preview" }).closest(".hub-content-page-header"),
+      screen
+        .getByRole("button", { name: "Back to preview" })
+        .closest('[data-component="PH_Actions"]'),
     ).not.toBeNull()
     expect(
       screen.getByRole("textbox", { name: "Label" }).closest(".share-links__form"),
