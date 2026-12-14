@@ -245,9 +245,17 @@ describe("HubAdminsPage()", () => {
     )
     const trigger = screen.getByRole("button", { name: "Add administrator" })
     fireEvent.click(trigger)
-    expect(screen.getByRole("dialog", { name: "Add administrator" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    expect(trigger).toHaveFocus()
+    const cancelButtons = within(
+      screen.getByRole("dialog", { name: "Add administrator" }),
+    ).getAllByRole("button", { name: "Cancel" })
+    // The header close button and the footer action both cancel.
+    expect(cancelButtons).toHaveLength(2)
+    for (const index of cancelButtons.keys()) {
+      if (index > 0) fireEvent.click(trigger)
+      const dialog = screen.getByRole("dialog", { name: "Add administrator" })
+      fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" })[index]!)
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+    }
   })
 })

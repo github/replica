@@ -247,7 +247,7 @@ describe("ShareLinksIndexPage()", () => {
     ).toHaveClass("hub-content-page-header")
     expect(screen.getByRole("button", { name: "Choose build, v2" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
-    expect(screen.getByRole("menuitem", { name: "History" }).querySelector("a")).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "History" })).toHaveAttribute(
       "href",
       "/repositories/2001/prototypes/1/builds",
     )

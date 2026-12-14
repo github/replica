@@ -152,7 +152,11 @@ function emptyHistory() {
 async function submitDialog(open: string, fields: Record<string, string>, submit: string) {
   fireEvent.click(await screen.findByRole("button", { name: open }))
   for (const [name, value] of Object.entries(fields)) {
-    fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } })
+    // Primer appends its required indicator to required field labels.
+    function label(accessibleName: string) {
+      return accessibleName.replace(/\*$/, "") === name
+    }
+    fireEvent.change(screen.getByRole("textbox", { name: label }), { target: { value } })
   }
   const form = within(screen.getByRole("dialog"))
     .getByRole("button", { name: submit })
@@ -657,7 +661,7 @@ describe("Learnings frontend integration", () => {
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "Decisions are temporarily unavailable.",
     )
-    expect(within(dialog).getByRole("textbox", { name: "Why dismiss it?" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: /^Why dismiss it\?/ })).toHaveValue(
       "The position depends on the form.",
     )
     const retry = within(dialog).getByRole("button", { name: "Dismiss" }).closest("form")
@@ -759,7 +763,7 @@ describe("Learnings frontend integration", () => {
     const dialog = screen.getByRole("dialog", { name: "Edit learning" })
     expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
     expect(dialog).toBeVisible()
-    expect(screen.getByRole("textbox", { name: "Why change it?" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: /^Why change it\?/ })).toHaveValue(
       "Say what to name it.",
     )
     expect(bodies).toEqual([

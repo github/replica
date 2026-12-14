@@ -244,9 +244,12 @@ describe("ControlsPanel()", () => {
   it("disables Reset at defaults and enables it for active, inactive or saved changes", () => {
     const defaults = { ...ready, hasResettableValues: false }
     const view = render(<Example state={defaults} />)
-    const reset = screen.getByRole("button", { name: "Reset all options" })
-    expect(reset).toBeDisabled()
-    fireEvent.click(reset)
+    // Primer adds a tooltip only to enabled icon buttons, so query the current button each time.
+    function reset() {
+      return screen.getByRole("button", { name: "Reset all options" })
+    }
+    expect(reset()).toBeDisabled()
+    fireEvent.click(reset())
     expect(connection.resetAll).not.toHaveBeenCalled()
     const scope = ready.scopes[0]!
     view.rerender(
@@ -262,12 +265,12 @@ describe("ControlsPanel()", () => {
         }}
       />,
     )
-    expect(reset).toBeEnabled()
+    expect(reset()).toBeEnabled()
     view.rerender(<Example state={ready} />)
-    expect(reset).toBeEnabled()
+    expect(reset()).toBeEnabled()
     fireEvent.click(screen.getByRole("button", { name: "Collapse options" }))
     view.rerender(<Example state={defaults} />)
-    expect(reset).toBeDisabled()
+    expect(reset()).toBeDisabled()
   })
 
   it.each([

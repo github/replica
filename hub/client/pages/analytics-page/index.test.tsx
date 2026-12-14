@@ -129,8 +129,8 @@ describe("AnalyticsPage()", () => {
     expect(
       JSON.parse(within(added).getByLabelText<HTMLTextAreaElement>("Headers (JSON object)").value),
     ).toEqual({})
-    expect(within(added).getByLabelText("Headers (JSON object)").parentElement?.className).toMatch(
-      /Textarea-wrapper--monospace/,
+    expect(getComputedStyle(within(added).getByLabelText("Headers (JSON object)")).fontFamily).toBe(
+      "var(--fontStack-monospace)",
     )
     expect(
       JSON.parse(
@@ -142,8 +142,8 @@ describe("AnalyticsPage()", () => {
       properties: { $field: "properties" },
     })
     expect(
-      within(added).getByLabelText("Request body (JSON template)").parentElement?.className,
-    ).toMatch(/Textarea-wrapper--monospace/)
+      getComputedStyle(within(added).getByLabelText("Request body (JSON template)")).fontFamily,
+    ).toBe("var(--fontStack-monospace)")
     fireEvent.click(within(added).getByRole("button", { name: "Add secret" }))
     fireEvent.change(within(added).getByLabelText("Secret name"), {
       target: { value: "api_token" },

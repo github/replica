@@ -26,11 +26,10 @@ export function CopilotAppContinuationDialog({
       closeLabel={copy.closeLabel}
       onClose={onClose}
       className="copilot-app-continuation-dialog"
+      dialogRef={dialog}
       initialFocusRef={dialog}
     >
-      <div ref={dialog} tabIndex={-1}>
-        <CopilotAppContinuation submission={submission} copy={copy} onOpenApp={onOpenApp} />
-      </div>
+      <CopilotAppContinuation submission={submission} copy={copy} onOpenApp={onOpenApp} />
     </CanvasDialog>
   )
 }
