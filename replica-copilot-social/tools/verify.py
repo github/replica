@@ -43,7 +43,7 @@ rows, covers = [], []
 for c, s in zip(CLIPS, slots):
     p = os.path.join(ROOT, "deliver", "clips", c["id"] + ".mp4")
     if not os.path.exists(p):
-        rows.append(f"| {c['id']} | missing | | | | |")
+        rows.append(f"| {c['id']} | missing | | | | | CHECK |")
         continue
     dur, n, size, has_a = probe(p)
     i, tp = loud(p)
