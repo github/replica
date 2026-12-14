@@ -114,7 +114,7 @@ function shareRequest<Key, Value>(
         release()
         resolve(value)
       },
-      (error) => {
+      (error: unknown) => {
         if (signal?.aborted) return
         release()
         reject(error instanceof Error ? error : new GitHubProviderRequestError({ cause: error }))
