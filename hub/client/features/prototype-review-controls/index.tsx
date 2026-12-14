@@ -1,6 +1,6 @@
-import { Button, Tooltip } from "@primer/react-brand"
+import { Button, CounterLabel } from "@primer/react"
 
-import { HubCounter } from "@components/hub-counter"
+import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
 
 import type { PrototypeReviewControlsProps } from "./types"
@@ -19,7 +19,7 @@ export function PrototypeReviewControls({
     >
       <ReviewCommentControl {...reviewControls} />
 
-      <Tooltip
+      <ShortcutTooltip
         text={
           reviewControls.sidebarToggleBlocked
             ? reviewControls.copy.selectionBlockedLabel
@@ -29,7 +29,7 @@ export function PrototypeReviewControls({
       >
         <Button
           className="review-shell__comments-toggle"
-          variant="secondary"
+          variant="default"
           size="small"
           aria-label={`${reviewControls.copy.heading}, ${reviewControls.commentCount}${reviewControls.hasUnreadComments ? `, ${reviewControls.copy.unreadLabel}` : ""}`}
           aria-expanded={reviewControls.sidebarOpen}
@@ -37,12 +37,12 @@ export function PrototypeReviewControls({
           disabled={noBuild || reviewControls.sidebarToggleBlocked}
           onClick={reviewControls.onToggleSidebar}
         >
-          <HubCounter>{reviewControls.commentCount}</HubCounter>
+          <CounterLabel className="hub-counter">{reviewControls.commentCount}</CounterLabel>
           {reviewControls.hasUnreadComments ? (
             <span className="review-shell__unread-badge" aria-hidden="true" />
           ) : null}
         </Button>
-      </Tooltip>
+      </ShortcutTooltip>
     </div>
   )
 }

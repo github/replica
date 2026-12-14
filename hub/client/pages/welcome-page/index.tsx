@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { BookIcon, LinkExternalIcon, PlusIcon, QuestionIcon } from "@primer/octicons-react"
-import { Button, Heading, InlineLink, Text } from "@primer/react-brand"
+import { Button, Heading, Link, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
@@ -23,10 +23,10 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
             {data.notice ? <HubToast title={data.notice} /> : null}
 
             <header className="welcome-page__introduction">
-              <Heading as="h1" size="2" className="welcome-page__heading">
+              <Heading as="h1" variant="large" className="welcome-page__heading">
                 {data.heading}
               </Heading>
-              <Text as="p" size="300" className="welcome-page__description">
+              <Text as="p" size="large" className="welcome-page__description">
                 {data.description}
               </Text>
             </header>
@@ -65,7 +65,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                 <Heading
                   as="h2"
                   id="welcome-video-heading"
-                  size="5"
+                  variant="medium"
                   className="welcome-page__card-heading"
                 >
                   {data.videoLabel}
@@ -75,9 +75,9 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   {data.videoEmbedUrl && data.videoWatchUrl ? (
                     <>
                       {" "}
-                      <InlineLink href={data.videoWatchUrl} target="_blank" rel="noreferrer">
+                      <Link inline href={data.videoWatchUrl} target="_blank" rel="noreferrer">
                         Watch on YouTube
-                      </InlineLink>
+                      </Link>
                       .
                     </>
                   ) : null}
@@ -103,7 +103,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   <div className="welcome-page__action-copy">
                     <Heading
                       as="h2"
-                      size="5"
+                      variant="medium"
                       className="welcome-page__card-heading welcome-page__card-heading--external"
                     >
                       {data.readmeLabel}
@@ -125,7 +125,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   <div className="welcome-page__action-copy">
                     <Heading
                       as="h2"
-                      size="5"
+                      variant="medium"
                       className="welcome-page__card-heading welcome-page__card-heading--external"
                     >
                       {data.setupLabel}
@@ -144,7 +144,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   >
                     <PlusIcon size={16} aria-hidden="true" />
                     <div className="welcome-page__action-copy">
-                      <Heading as="h2" size="5" className="welcome-page__card-heading">
+                      <Heading as="h2" variant="medium" className="welcome-page__card-heading">
                         {data.createLabel}
                       </Heading>
                       <Text as="p" className="welcome-page__card-description">
@@ -156,7 +156,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   <div className="welcome-page__card welcome-page__action">
                     <PlusIcon size={16} aria-hidden="true" />
                     <div className="welcome-page__action-copy">
-                      <Heading as="h2" size="5" className="welcome-page__card-heading">
+                      <Heading as="h2" variant="medium" className="welcome-page__card-heading">
                         {data.createLabel}
                       </Heading>
                       <Text as="p" className="welcome-page__card-description">
@@ -180,7 +180,7 @@ export function WelcomePage({ data }: { data: WelcomePageData }) {
                   </Text>
                   <Button
                     type="submit"
-                    variant="subtle"
+                    variant="invisible"
                     size="small"
                     aria-describedby="welcome-hide-description"
                   >

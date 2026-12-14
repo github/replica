@@ -1,8 +1,8 @@
-import { Label } from "@primer/react"
+import { Avatar, Label } from "@primer/react"
 import { useId } from "react"
 
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewRelativeTime } from "@features/review-relative-time"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ReviewCommentRowProps } from "./types"
 import "./styles.css"
@@ -59,10 +59,9 @@ export function ReviewCommentRow({
           <div className="review-comment-row__copy">
             <div className="review-comment-row__metadata">
               <span className="review-comment-row__author-and-build">
-                <HubUserAvatar
-                  src={root.author.avatarUrl}
+                <Avatar
+                  {...getUserAvatarProps(root.author.avatarUrl, "review-comment-row__avatar")}
                   size={20}
-                  className="review-comment-row__avatar"
                 />
                 <span id={`${id}-author`} className="review-comment-row__author">
                   {author}

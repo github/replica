@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { MouseEvent, PropsWithChildren, SubmitEvent } from "react"
 import { useLocation, useNavigate, useNavigation } from "react-router"
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubLoadingBar } from "@components/hub-loading-bar"
@@ -149,7 +149,7 @@ export function HubNavigation({ children }: PropsWithChildren) {
             title={blockedAction}
             variant="warning"
             action={
-              <Button variant="subtle" size="small" onClick={() => setBlockedAction(null)}>
+              <Button variant="invisible" size="small" onClick={() => setBlockedAction(null)}>
                 Dismiss
               </Button>
             }

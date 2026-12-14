@@ -54,29 +54,7 @@
 }
 
 .conversation-inbox__filters {
-  display: flex;
-  padding: 0.1875rem;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-muted);
   flex-shrink: 0;
-}
-
-.conversation-inbox__filters button {
-  padding: 0.3125rem 0.75rem;
-  border: 0;
-  border-radius: var(--hub-radius-small);
-  background: transparent;
-  color: var(--hub-fg-muted);
-  cursor: pointer;
-  font-size: 0.8125rem;
-}
-
-.conversation-inbox__filters button[aria-pressed="true"] {
-  background: var(--hub-canvas-default);
-  box-shadow: var(--hub-shadow-control-raised);
-  color: var(--hub-fg-default);
-  font-weight: 600;
 }
 
 .conversation-inbox button:focus-visible {

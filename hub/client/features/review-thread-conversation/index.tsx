@@ -1,13 +1,11 @@
 import { XIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react"
+import { Button, Heading, IconButton, VisuallyHidden } from "@primer/react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { ReviewThreadReplyForm } from "@features/review-thread-reply-form"
 import { ReviewThreadMessage } from "@features/review-thread-message"
 import { HubAlert } from "@components/hub-alert"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { ReviewConversationFrame } from "@components/review-conversation-frame"
 import { useEmojiBurst } from "@hooks/use-emoji-burst"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
@@ -293,16 +291,17 @@ export function ReviewThreadConversation({
           "commentId" in mutation &&
           mutation.commentId === thread.root.id &&
           (mutation.kind === "resolve" || mutation.kind === "reopen") ? (
-            <HubVisuallyHidden role="status">
+            <VisuallyHidden role="status">
               {state.resolved ? copy.reopeningLabel : copy.resolvingLabel}
-            </HubVisuallyHidden>
+            </VisuallyHidden>
           ) : null}
 
-          <HubIconButton
+          <IconButton
             ref={closeButtonRef}
             icon={XIcon}
             aria-label={copy.backToCommentsLabel}
             title={copy.backToCommentsLabel}
+            unsafeDisableTooltip
             variant="invisible"
             onClick={actions.requestDismissal}
           />

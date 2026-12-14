@@ -1,5 +1,6 @@
 import { MarkGithubIcon, OrganizationIcon, PersonIcon } from "@primer/octicons-react"
-import { Button, Hero, Text } from "@primer/react-brand"
+import { Text } from "@primer/react"
+import { Button, Hero } from "@primer/react-brand"
 import { useEffect, useId, useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"

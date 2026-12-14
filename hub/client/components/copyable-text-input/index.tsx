@@ -1,9 +1,6 @@
 import { CopyIcon } from "@primer/octicons-react"
-import { TextInput } from "@primer/react"
+import { IconButton, TextInput, VisuallyHidden } from "@primer/react"
 import { useState } from "react"
-
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 
 import styles from "./styles.module.css"
 
@@ -52,7 +49,7 @@ export function CopyableTextInput({
         size={compact ? "small" : "medium"}
         className="copyable-text-input__input"
         trailingAction={
-          <HubIconButton
+          <IconButton
             icon={CopyIcon}
             aria-label={buttonLabel}
             description={buttonLabel}
@@ -63,9 +60,9 @@ export function CopyableTextInput({
         }
       />
 
-      <HubVisuallyHidden aria-live="polite" aria-atomic="true">
+      <VisuallyHidden aria-live="polite" aria-atomic="true">
         {status === "copied" ? copiedLabel : ""}
-      </HubVisuallyHidden>
+      </VisuallyHidden>
 
       {status === "failed" ? (
         <span role="alert" className={styles.error}>

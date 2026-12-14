@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Button, Checkbox, FormControl, Text, TextInput, Textarea } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, Text, TextInput, Textarea } from "@primer/react"
 
 import { previewCustomBody } from "../preview"
 import type { AnalyticsDestination, AnalyticsPageData } from "../types"
@@ -93,7 +93,7 @@ export function CustomFields({
 
   return (
     <>
-      <FormControl id={`${prefix}-name`} required fullWidth>
+      <FormControl id={`${prefix}-name`} required>
         <FormControl.Label>{copy.customName}</FormControl.Label>
         <TextInput
           aria-label={copy.customName}
@@ -105,7 +105,7 @@ export function CustomFields({
           disabled={disabled}
         />
       </FormControl>
-      <FormControl id={`${prefix}-endpoint`} required fullWidth>
+      <FormControl id={`${prefix}-endpoint`} required>
         <FormControl.Label>{copy.customEndpoint}</FormControl.Label>
         <TextInput
           aria-label={copy.customEndpoint}
@@ -123,12 +123,12 @@ export function CustomFields({
         />
       </FormControl>
       <Text as="p">{copy.customEndpointHelp}</Text>
-      <FormControl id={`${prefix}-headers`} required fullWidth>
+      <FormControl id={`${prefix}-headers`} required>
         <FormControl.Label>{copy.customHeaders}</FormControl.Label>
         <Textarea
           aria-label={copy.customHeaders}
           name="destination[headers]"
-          monospace
+          className="analytics-page__monospace"
           value={headers}
           onChange={(event) => {
             setHeaders(event.target.value)
@@ -148,12 +148,12 @@ export function CustomFields({
           {copy.customHeaderRetention}
         </Text>
       ) : null}
-      <FormControl id={`${prefix}-template`} required fullWidth>
+      <FormControl id={`${prefix}-template`} required>
         <FormControl.Label>{copy.customTemplate}</FormControl.Label>
         <Textarea
           aria-label={copy.customTemplate}
           name="destination[template]"
-          monospace
+          className="analytics-page__monospace"
           value={template}
           onChange={(event) => {
             setTemplate(event.target.value)
@@ -175,7 +175,7 @@ export function CustomFields({
         <legend>{copy.customSecrets}</legend>
         {secrets.map((secret, index) => (
           <div className="analytics-page__secret" key={secret.id}>
-            <FormControl id={`${prefix}-secret-${secret.id}-name`} required fullWidth>
+            <FormControl id={`${prefix}-secret-${secret.id}-name`} required>
               <FormControl.Label>{copy.customSecretName}</FormControl.Label>
               <TextInput
                 aria-label={copy.customSecretName}
@@ -195,7 +195,6 @@ export function CustomFields({
             <FormControl
               id={`${prefix}-secret-${secret.id}-value`}
               required={!config || !config.secret_names.includes(secret.name)}
-              fullWidth
             >
               <FormControl.Label>{copy.customSecretValue}</FormControl.Label>
               <TextInput
@@ -217,7 +216,7 @@ export function CustomFields({
             </FormControl>
             <Button
               type="button"
-              variant="secondary"
+              variant="default"
               aria-label={`${copy.cancel} ${copy.customSecretName} ${secret.name}`}
               onClick={() => setSecrets((rows) => rows.filter((row) => row.id !== secret.id))}
             >
@@ -228,7 +227,7 @@ export function CustomFields({
         {secrets.length < 8 ? (
           <Button
             type="button"
-            variant="secondary"
+            variant="default"
             onClick={() =>
               setSecrets((rows) => [
                 ...rows,
@@ -241,7 +240,7 @@ export function CustomFields({
         ) : null}
       </fieldset>
       {config ? <Text as="p">{copy.rotation}</Text> : null}
-      <FormControl id={`${prefix}-success-pointer`} fullWidth>
+      <FormControl id={`${prefix}-success-pointer`}>
         <FormControl.Label>{copy.customSuccessPointer}</FormControl.Label>
         <TextInput
           aria-label={copy.customSuccessPointer}
@@ -256,7 +255,7 @@ export function CustomFields({
         />
       </FormControl>
       {pointer ? (
-        <FormControl id={`${prefix}-success-value`} required fullWidth>
+        <FormControl id={`${prefix}-success-value`} required>
           <FormControl.Label>{copy.customSuccessValue}</FormControl.Label>
           <TextInput
             aria-label={copy.customSuccessValue}

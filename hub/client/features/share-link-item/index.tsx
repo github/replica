@@ -1,9 +1,8 @@
 import { TrashIcon } from "@primer/octicons-react"
-import { Button, Text } from "@primer/react-brand"
+import { Button, IconButton, Text } from "@primer/react"
 import { useRef, useState } from "react"
 
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
-import { HubIconButton } from "@components/hub-icon-button"
 import { ShareLinkRow } from "@features/share-link-row"
 import { SharePasswordFields } from "@features/share-password-fields"
 import type { ShareLinkItemProps } from "./types"
@@ -54,7 +53,7 @@ export function ShareLinkItem({
           href={shareLink.url}
           target={openInNewTab ? "_blank" : undefined}
           rel="noreferrer"
-          variant="secondary"
+          variant="default"
         >
           {openLabel}
         </Button>
@@ -76,12 +75,13 @@ export function ShareLinkItem({
         >
           <input type="hidden" name="_method" value="delete" />
           {hiddenFields}
-          <HubIconButton
+          <IconButton
             ref={deleteButton}
             type="submit"
             icon={TrashIcon}
             aria-label={deleteLabel}
             title={deleteLabel}
+            unsafeDisableTooltip
             variant="danger"
             disabled={busy}
           />
@@ -126,7 +126,7 @@ export function ShareLinkItem({
               <div className="share-link-item__password-actions">
                 <Button
                   type="submit"
-                  variant="secondary"
+                  variant="default"
                   name="share_link[password_action]"
                   value="set"
                   disabled={busy}
@@ -136,7 +136,7 @@ export function ShareLinkItem({
                 {shareLink.password.hasPassword && !passwordLabels.fields.required ? (
                   <Button
                     type="submit"
-                    variant="subtle"
+                    variant="invisible"
                     name="share_link[password_action]"
                     value="remove"
                     formNoValidate
@@ -147,7 +147,7 @@ export function ShareLinkItem({
                 ) : null}
               </div>
               {shareLink.password.hasPassword && !passwordLabels.fields.required ? (
-                <Text as="p" size="100" className="share-link-item__remove-note">
+                <Text as="p" size="small" className="share-link-item__remove-note">
                   {passwordLabels.removeNote}
                 </Text>
               ) : null}

@@ -21,9 +21,9 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem;
-  border: 1px solid var(--hub-border-default);
+  border: 1px solid var(--borderColor-default);
   border-radius: 0.5rem;
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
 }
 
 .hub-admins-page__user > div {

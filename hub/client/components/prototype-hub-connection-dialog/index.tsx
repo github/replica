@@ -1,8 +1,7 @@
 import { PencilIcon, SyncIcon } from "@primer/octicons-react"
-import { Button, TextInput } from "@primer/react"
+import { Button, IconButton, TextInput } from "@primer/react"
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
 import { useNativeRequired } from "@hooks/use-native-required"
 import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
@@ -144,7 +143,7 @@ export function HubConnectionDialog({
                   placeholder="https://hub.example.com"
                 />
                 {onResetHub ? (
-                  <HubIconButton
+                  <IconButton
                     icon={SyncIcon}
                     variant="invisible"
                     size="small"
@@ -170,7 +169,7 @@ export function HubConnectionDialog({
               >
                 {status?.hubOrigin}
               </a>
-              <HubIconButton
+              <IconButton
                 ref={editButtonRef}
                 icon={PencilIcon}
                 variant="invisible"
