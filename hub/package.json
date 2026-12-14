@@ -84,7 +84,7 @@
     "@opentelemetry/resources": "3.1.2",
     "@opentelemetry/sdk-trace": "3.1.2",
     "@primer/octicons-react": "19.43.0",
-    "@primer/react-brand": "0.82.0",
+    "@primer/react-brand": "0.78.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "ajv": "8.20.0",
