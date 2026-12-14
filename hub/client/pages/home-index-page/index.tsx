@@ -1,6 +1,6 @@
 import { MarkGithubIcon, OrganizationIcon, PersonIcon } from "@primer/octicons-react"
 import { Text } from "@primer/react"
-import { Button, Hero } from "@primer/react-brand"
+import { Button, Hero, ThemeProvider as BrandThemeProvider } from "@primer/react-brand"
 import { useEffect, useId, useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"
@@ -84,101 +84,105 @@ export function HomeIndexPage({
   }, [paused])
 
   return (
-    <main className="home">
-      <div className="home__content">
-        <header className="home__header">
-          <ReplicaLogo />
-        </header>
+    <BrandThemeProvider colorMode={colorMode}>
+      <main className="home">
+        <div className="home__content">
+          <header className="home__header">
+            <ReplicaLogo />
+          </header>
 
-        <div className="home__body">
-          <div className="home__composition">
-            <Hero
-              variant="gridline"
-              align="start"
-              enableAnimation
-              className="home__hero"
-              aria-labelledby={headingId}
-            >
-              <Hero.Label
-                animate
-                animationDelay={eyebrowSequence === 0 ? 1000 : 0}
-                initialText={previousEyebrowText}
-                className="home__eyebrow"
+          <div className="home__body">
+            <div className="home__composition">
+              <Hero
+                variant="gridline"
+                align="start"
+                enableAnimation
+                className="home__hero"
+                aria-labelledby={headingId}
               >
-                {eyebrowAnimated ? eyebrowText : <span>{eyebrowText}</span>}
-              </Hero.Label>
-
-              <Hero.Heading id={headingId} size="2" className="home__heading">
-                {data.heading}
-              </Hero.Heading>
-
-              <Hero.Description className="home__description">{data.description}</Hero.Description>
-
-              {data.alert ? (
-                <div className="home__alert">
-                  <HubAlert title={data.alert} variant="warning" layout="compact" />
-                </div>
-              ) : null}
-
-              {data.notice ? <HubToast title={data.notice} /> : null}
-
-              {data.signInActions.map((action) => (
-                <form
-                  action={action.path}
-                  method="post"
-                  id={`${signInFormPrefix}-${action.provider}`}
-                  key={action.provider}
+                <Hero.Label
+                  animate
+                  animationDelay={eyebrowSequence === 0 ? 1000 : 0}
+                  initialText={previousEyebrowText}
+                  className="home__eyebrow"
                 >
-                  {data.signInReturnTo ? (
-                    <input type="hidden" name="return_to" value={data.signInReturnTo} />
-                  ) : null}
-                </form>
-              ))}
+                  {eyebrowAnimated ? eyebrowText : <span>{eyebrowText}</span>}
+                </Hero.Label>
 
-              <Hero.ButtonGroup className="home__actions">
-                {data.signInActions.map((action) => {
-                  const SignInIcon =
-                    action.provider === "github"
-                      ? MarkGithubIcon
-                      : action.provider === "local"
-                        ? PersonIcon
-                        : OrganizationIcon
-                  return (
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      leadingVisual={<SignInIcon />}
-                      form={`${signInFormPrefix}-${action.provider}`}
-                      key={action.provider}
-                    >
-                      {action.label}
-                    </Button>
-                  )
-                })}
-              </Hero.ButtonGroup>
-            </Hero>
+                <Hero.Heading id={headingId} size="2" className="home__heading">
+                  {data.heading}
+                </Hero.Heading>
+
+                <Hero.Description className="home__description">
+                  {data.description}
+                </Hero.Description>
+
+                {data.alert ? (
+                  <div className="home__alert">
+                    <HubAlert title={data.alert} variant="warning" layout="compact" />
+                  </div>
+                ) : null}
+
+                {data.notice ? <HubToast title={data.notice} /> : null}
+
+                {data.signInActions.map((action) => (
+                  <form
+                    action={action.path}
+                    method="post"
+                    id={`${signInFormPrefix}-${action.provider}`}
+                    key={action.provider}
+                  >
+                    {data.signInReturnTo ? (
+                      <input type="hidden" name="return_to" value={data.signInReturnTo} />
+                    ) : null}
+                  </form>
+                ))}
+
+                <Hero.ButtonGroup className="home__actions">
+                  {data.signInActions.map((action) => {
+                    const SignInIcon =
+                      action.provider === "github"
+                        ? MarkGithubIcon
+                        : action.provider === "local"
+                          ? PersonIcon
+                          : OrganizationIcon
+                    return (
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        leadingVisual={<SignInIcon />}
+                        form={`${signInFormPrefix}-${action.provider}`}
+                        key={action.provider}
+                      >
+                        {action.label}
+                      </Button>
+                    )
+                  })}
+                </Hero.ButtonGroup>
+              </Hero>
+            </div>
           </div>
+
+          <footer className="home__footer">
+            <Text as="p" className="home__footer-note">
+              {data.footerNote}
+            </Text>
+          </footer>
         </div>
 
-        <footer className="home__footer">
-          <Text as="p" className="home__footer-note">
-            {data.footerNote}
-          </Text>
-        </footer>
-      </div>
-
-      <AsciiGradient
-        backgroundColor={colorTheme.backgroundColor}
-        className="home__art"
-        controlBorderColor={colorTheme.controlBorderColor}
-        controlColor={colorTheme.controlColor}
-        highlightColor={initialPalette.highlightColor}
-        palettes={colorTheme.palettes}
-        pauseLabel={data.pauseAnimationLabel}
-        pixelColor={initialPalette.pixelColor}
-        resumeLabel={data.resumeAnimationLabel}
-        onPauseChange={setPaused}
-      />
-    </main>
+        <AsciiGradient
+          backgroundColor={colorTheme.backgroundColor}
+          className="home__art"
+          controlBorderColor={colorTheme.controlBorderColor}
+          controlColor={colorTheme.controlColor}
+          highlightColor={initialPalette.highlightColor}
+          palettes={colorTheme.palettes}
+          pauseLabel={data.pauseAnimationLabel}
+          pixelColor={initialPalette.pixelColor}
+          resumeLabel={data.resumeAnimationLabel}
+          onPauseChange={setPaused}
+        />
+      </main>
+    </BrandThemeProvider>
   )
 }
