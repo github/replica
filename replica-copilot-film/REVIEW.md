@@ -7,7 +7,7 @@
   - `check` (0 errors).
   - Contact sheets at every photo moment and chip stage.
   - The customization cuts against the beat grid.
-  - Loudness of cut E (LOUDNESS_E); no speech in the music-only title and tail (speech detector).
+  - Loudness of cut E (-14.8 LUFS integrated, LRA 3.3, true peak -1.4 dBFS); no speech in the music-only title and tail (speech detector).
   - The music joins by waveform correlation (0.51 at the repeat, 0.92 at the end cut); no level step or click at either.
   - Caption times against the recording.
 - Not checked: nobody has listened to the mix. The music bed was set by measurement, about 16 dB under the voice.
