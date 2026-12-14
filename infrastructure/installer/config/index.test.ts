@@ -185,18 +185,33 @@ describe("deployment configuration", () => {
     expect(() => parseConfig({ ...configuration(), npmRegistry })).toThrow()
   })
 
-  it("accepts private preview settings with a reader hostname and writer repositories", () => {
+  it("accepts private preview settings with a reader hostname and publishing", () => {
     const config = {
       ...configuration(),
       privatePreview: {
         reader: "on",
         inline: true,
         hostname: "preview.replica.coreai.design",
+        publishing: true,
         writerRepositoryIds: ["123", "456"],
       },
     }
     expect(parseConfig(config)).toEqual(config)
   })
+
+  it.each([
+    [["123"], true],
+    [[], false],
+  ])(
+    "reads a configuration saved before the publishing setting from its repository list: %j",
+    (writerRepositoryIds, publishing) => {
+      const privatePreview = { reader: "off", inline: false, writerRepositoryIds }
+      expect(parseConfig({ ...configuration(), privatePreview }).privatePreview).toEqual({
+        ...privatePreview,
+        publishing,
+      })
+    },
+  )
 
   it.each([
     ["the largest signed 64-bit repository ID", "9223372036854775807", true],
@@ -218,6 +233,14 @@ describe("deployment configuration", () => {
     [
       "writer repositories when the reader is removed",
       { reader: "removed", inline: false, writerRepositoryIds: ["123"] },
+    ],
+    [
+      "publishing when the reader is removed",
+      { reader: "removed", inline: false, publishing: true, writerRepositoryIds: [] },
+    ],
+    [
+      "starting repositories while publishing is off",
+      { reader: "off", inline: false, publishing: false, writerRepositoryIds: ["123"] },
     ],
     [
       "an uppercase hostname",

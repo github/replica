@@ -27,11 +27,12 @@ export function hubPreviewInputs<T extends HubPreviewInputs>(
   {
     playback,
     readerSecret,
-    writerRepositoryIds,
+    writer,
   }: {
     playback?: { origin: string; inline: boolean }
     readerSecret?: SecretReference
-    writerRepositoryIds: readonly string[]
+    // Present when Hub publishes; its repositories start switched on in Hub.
+    writer?: { repositoryIds: readonly string[] }
   },
 ): T {
   const secrets = { ...inputs.runtime_secret_references }
@@ -56,10 +57,12 @@ export function hubPreviewInputs<T extends HubPreviewInputs>(
     // Keep the reference so the release does not delete Hub's secret grant; false ignores it.
     environment[enabledKey] = "false"
   }
-  if (writerRepositoryIds.length)
+  if (writer)
     Object.assign(environment, {
       HUB_PRIVATE_PREVIEW_WRITE_ENABLED: "true",
-      HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: writerRepositoryIds.join(","),
+      ...(writer.repositoryIds.length && {
+        HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: writer.repositoryIds.join(","),
+      }),
       HUB_PRIVATE_PREVIEW_WRITE_CONTAINER: "private-preview-artifacts",
     })
   const next: T = { ...inputs }

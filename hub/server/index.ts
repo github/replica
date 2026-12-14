@@ -6,7 +6,10 @@ import {
   PrivatePreviewConfigurationError,
   readPrivatePreviewSettings,
 } from "./domains/private-preview/read-settings/index.ts"
-import { PrivatePreviewWriterConfigurationError } from "./domains/private-preview/read-writer-settings/index.ts"
+import {
+  PrivatePreviewWriterConfigurationError,
+  readPrivatePreviewWriterSettings,
+} from "./domains/private-preview/read-writer-settings/index.ts"
 import { LocalSignInConfigurationError } from "./domains/authentication/errors.ts"
 import { readLearningConfiguration } from "./domains/learning/read-learning-configuration/index.ts"
 import { readDecisionRuntimeConfiguration } from "./domains/decision-model/read-decision-runtime-configuration/index.ts"
@@ -319,6 +322,8 @@ try {
               privatePreviewHubOrigin: privatePreviewSettings?.hubOrigin,
               privatePreviewInline: privatePreviewSettings?.inline,
               privatePreviewLocalSignIn: authenticationConfiguration.localConfigured,
+              privatePreviewPublishingDefaults: readPrivatePreviewWriterSettings(process.env)
+                ?.defaultRepositoryIds,
               withReviewCommentDeleteLock: (operation) =>
                 learningDependencies.serializeReviewCommentDeletion(operation),
             })

@@ -173,6 +173,7 @@ it("rechecks SKU support on resume and reselects an incompatible draft region wi
     confirm: vi.fn(async () => false),
     select: vi.fn<WizardUI["select"]>(async (message, options) => {
       if (message.startsWith("Private prototype service")) return "off"
+      if (message.startsWith("Publish Builds")) return "off"
       expect(options.map(({ value }) => value)).toEqual(["westus2"])
       return "westus2"
     }),
@@ -192,7 +193,7 @@ it("rechecks SKU support on resume and reselects an incompatible draft region wi
   expect(prerequisitePhases).toEqual(["checks"])
   expect(checkpointPhases).toEqual(["checks"])
   expect(resumed.field).not.toHaveBeenCalled()
-  expect(resumed.select).toHaveBeenCalledOnce()
+  expect(resumed.select).toHaveBeenCalledTimes(2)
   expect(run.mock.calls.some(([, args]) => args[0] === "account" && args[1] === "list")).toBe(true)
   expect(run.mock.calls.some(([, args]) => args[0] === "rest")).toBe(true)
   expect(run.mock.calls.filter(([, args]) => args[0] === "provider")).toHaveLength(4)

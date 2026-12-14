@@ -61,6 +61,8 @@ import { post as handleAdministratorAuthorizationCancelPost } from "./api/admini
 import { get as handleAdministratorAuthorizationGet } from "./api/administrators/authorizations/get/index.ts"
 import { rateLimit as administratorAuthorizationRateLimit } from "./api/administrators/authorizations/start/rate-limit/index.ts"
 import { get as handleSecurityAuditsGet } from "./api/security-audits/get/index.ts"
+import { get as handlePrototypePublishingGet } from "./api/settings/prototype-publishing/get/index.ts"
+import { patch as handlePrototypePublishingPatch } from "./api/settings/prototype-publishing/patch/index.ts"
 import { get as handleGitHubSetupStatusGet } from "./api/settings/github/status/get/index.ts"
 import { post as handleGitHubSetupTestPost } from "./api/settings/github/test/post/index.ts"
 import { get as handleSessionRevocationGet } from "./api/session-revocation/get/index.ts"
@@ -206,6 +208,24 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           sharingSettingsAvailable,
         ),
       )
+      if (product.privatePreviewPublishing) {
+        app.get(
+          "/api/settings/prototype-publishing",
+          handlePrototypePublishingGet(
+            authentication.currentSession,
+            product.privatePreviewPublishing,
+          ),
+        )
+        app.patch(
+          "/api/settings/prototype-publishing/:repositoryId",
+          requireOrigin(authentication.signOut.applicationOrigin),
+          express.json({ limit: "1kb", strict: true }),
+          handlePrototypePublishingPatch(
+            authentication.currentSession,
+            product.privatePreviewPublishing,
+          ),
+        )
+      }
       if (product.welcome) {
         app.patch(
           "/api/workspace/welcome",

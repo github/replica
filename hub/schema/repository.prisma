@@ -37,6 +37,7 @@ model Repository {
   analyticsState                     AnalyticsRepositoryState?
   analyticsDestinationAuthorizations AnalyticsDestinationAuthorization[]
   learningSetting                    RepositoryLearningSetting?
+  privatePreviewSetting              RepositoryPrivatePreviewSetting?
   pickAndPolishNoteReceipts          PickAndPolishNoteReceipt[]
 
   // Attribute columns

@@ -18,11 +18,11 @@ describe("hubPreviewInputs", () => {
   it("adds no private preview settings when everything stays off", () => {
     const inputs = { runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1" } }
 
-    expect(hubPreviewInputs(inputs, { writerRepositoryIds: [] })).toEqual(inputs)
+    expect(hubPreviewInputs(inputs, {})).toEqual(inputs)
   })
 
   it("turns on playback with the reader origin, inline setting, and shared secret", () => {
-    const next = hubPreviewInputs({}, { playback, readerSecret, writerRepositoryIds: [] })
+    const next = hubPreviewInputs({}, { playback, readerSecret })
 
     expect(next).toEqual({
       runtime_environment_variables: {
@@ -35,9 +35,9 @@ describe("hubPreviewInputs", () => {
   })
 
   it("keeps the reader secret reference and turns playback off after it was on", () => {
-    const enabled = hubPreviewInputs({}, { playback, readerSecret, writerRepositoryIds: [] })
+    const enabled = hubPreviewInputs({}, { playback, readerSecret })
 
-    expect(hubPreviewInputs(enabled, { writerRepositoryIds: [] })).toEqual({
+    expect(hubPreviewInputs(enabled, {})).toEqual({
       runtime_environment_variables: { HUB_PRIVATE_PREVIEW_ENABLED: "false" },
       runtime_secret_references: { HUB_PRIVATE_PREVIEW_READER_SECRET: readerSecret },
     })
@@ -53,7 +53,7 @@ describe("hubPreviewInputs", () => {
       },
     }
 
-    expect(hubPreviewInputs(inputs, { writerRepositoryIds: [] })).toEqual({
+    expect(hubPreviewInputs(inputs, {})).toEqual({
       runtime_environment_variables: { HUB_TRUSTED_PROXY_HOPS: "1" },
     })
   })
@@ -61,13 +61,14 @@ describe("hubPreviewInputs", () => {
   it("blocks a wizard-owned setting saved as a Key Vault reference", () => {
     const inputs = { runtime_secret_references: { HUB_PRIVATE_PREVIEW_ORIGIN: readerSecret } }
 
-    expect(() => hubPreviewInputs(inputs, { writerRepositoryIds: [] })).toThrow(
-      /Key Vault references/,
-    )
+    expect(() => hubPreviewInputs(inputs, {})).toThrow(/Key Vault references/)
   })
 
-  it("turns on the writer for the chosen repositories and container", () => {
-    const next = hubPreviewInputs<HubPreviewInputs>({}, { writerRepositoryIds: ["123", "456"] })
+  it("turns on the writer with the repositories that start switched on", () => {
+    const next = hubPreviewInputs<HubPreviewInputs>(
+      {},
+      { writer: { repositoryIds: ["123", "456"] } },
+    )
 
     expect(next.runtime_environment_variables).toEqual({
       HUB_PRIVATE_PREVIEW_WRITE_ENABLED: "true",
@@ -75,6 +76,19 @@ describe("hubPreviewInputs", () => {
       HUB_PRIVATE_PREVIEW_WRITE_CONTAINER: "private-preview-artifacts",
     })
     expect(next.runtime_secret_references).toBeUndefined()
+  })
+
+  it("turns on the writer without a repository list so Hub administrators choose", () => {
+    const inputs = {
+      runtime_environment_variables: { HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: "999" },
+    }
+
+    expect(
+      hubPreviewInputs(inputs, { writer: { repositoryIds: [] } }).runtime_environment_variables,
+    ).toEqual({
+      HUB_PRIVATE_PREVIEW_WRITE_ENABLED: "true",
+      HUB_PRIVATE_PREVIEW_WRITE_CONTAINER: "private-preview-artifacts",
+    })
   })
 })
 

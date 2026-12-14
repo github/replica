@@ -50,7 +50,8 @@ export async function askPrivatePreview(
       )) as PrivatePreviewChoice["reader"])
   if (!readerOptions.some(({ value }) => value === reader))
     throw new Error("Choose a supported private preview setting.")
-  if (reader === "removed") return { reader, inline: false, writerRepositoryIds: [] }
+  if (reader === "removed")
+    return { reader, inline: false, publishing: false, writerRepositoryIds: [] }
   let inline = false
   let hostname: string | undefined
   if (reader === "on") {
@@ -76,15 +77,29 @@ export async function askPrivatePreview(
         "Enter one lowercase hostname without a scheme, path, port, or wildcard.",
       )) ?? undefined
   }
-  const writerRepositoryIds = await ask(
-    ui,
-    "Publish new proto/* Builds for these numeric GitHub repository IDs, separated by commas. Leave blank to keep publishing off.",
-    saved?.writerRepositoryIds.join(",") ?? "",
-    (value) => {
-      const ids = value ? value.split(",").map((id) => id.trim()) : []
-      return ids.every(isRepositoryId) && new Set(ids).size === ids.length ? ids : undefined
+  const publishingOptions = [
+    { label: "Off: do not publish Builds (default)", value: "off" },
+    {
+      label: "On: publish new proto/* Builds from repositories a Hub administrator turns on",
+      value: "on",
     },
-    "Enter distinct numeric repository IDs separated by commas, or leave blank.",
-  )
-  return { reader, inline, ...(hostname ? { hostname } : {}), writerRepositoryIds }
+  ]
+  const publishing =
+    (await ui.select(
+      "Publish Builds to the private prototype service? Hub administrators then choose repositories in Hub Settings, under Prototype publishing.",
+      saved?.publishing ? [...publishingOptions].reverse() : publishingOptions,
+    )) === "on"
+  const writerRepositoryIds = publishing
+    ? await ask(
+        ui,
+        "Optional: numeric GitHub repository IDs that start switched on, separated by commas. Administrators can change them in Hub. Leave blank to start with every repository off.",
+        saved?.writerRepositoryIds.join(",") ?? "",
+        (value) => {
+          const ids = value ? value.split(",").map((id) => id.trim()) : []
+          return ids.every(isRepositoryId) && new Set(ids).size === ids.length ? ids : undefined
+        },
+        "Enter distinct numeric repository IDs separated by commas, or leave blank.",
+      )
+    : []
+  return { reader, inline, ...(hostname ? { hostname } : {}), publishing, writerRepositoryIds }
 }

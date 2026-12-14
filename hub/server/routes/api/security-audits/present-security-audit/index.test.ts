@@ -728,4 +728,29 @@ describe("presentSecurityAudit()", () => {
     expect(presented).toEqual(expected)
     expect(JSON.stringify(presented)).not.toContain("secret")
   })
+
+  it.each([true, false])(
+    "shows the administrator and repository for a publishing switch set to %s",
+    (enabled) => {
+      const repositoryId = "00000000-0000-4000-8000-000000000010"
+      expect(
+        presentSecurityAudit(
+          storedRecordFor({
+            id: auditId,
+            type: "private_preview_publishing_changed",
+            actorMembershipId,
+            repositoryId,
+            enabled,
+          }),
+        ),
+      ).toEqual(
+        expectedRecord({
+          action: `repository.private_preview_publishing.${enabled ? "enabled" : "disabled"}`,
+          actor: { membershipId: actorMembershipId },
+          context: { repositoryId },
+          outcome: "success",
+        }),
+      )
+    },
+  )
 })

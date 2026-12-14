@@ -6,6 +6,7 @@ import {
   PeopleIcon,
   ShieldCheckIcon,
   SignOutIcon,
+  UploadIcon,
 } from "@primer/octicons-react"
 
 import type { HubSettingsItem, HubSettingsLayoutData } from "@features/hub-settings-layout/types"
@@ -14,6 +15,7 @@ import type { WorkspaceNavData } from "@features/workspace-nav/types"
 const administrationIcons = {
   admins: PeopleIcon,
   sharing: LinkIcon,
+  publishing: UploadIcon,
   sessions: SignOutIcon,
   copilot: CopilotIcon,
 }

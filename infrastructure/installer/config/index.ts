@@ -100,11 +100,14 @@ function parsePrivatePreview(value: Record<string, unknown>): PrivatePreviewChoi
   const invalid = () => new Error("Invalid private preview settings in installation configuration.")
   if (
     Object.keys(value).some(
-      (key) => !["reader", "inline", "hostname", "writerRepositoryIds"].includes(key),
+      (key) => !["reader", "inline", "hostname", "publishing", "writerRepositoryIds"].includes(key),
     )
   )
     throw invalid()
   const { reader, inline, hostname, writerRepositoryIds } = value
+  // Configurations saved before the Hub setting published exactly the listed repositories.
+  const publishing =
+    value.publishing ?? (Array.isArray(writerRepositoryIds) && writerRepositoryIds.length > 0)
   if (
     (reader !== "off" && reader !== "on" && reader !== "removed") ||
     typeof inline !== "boolean" ||
@@ -114,13 +117,16 @@ function parsePrivatePreview(value: Record<string, unknown>): PrivatePreviewChoi
     !Array.isArray(writerRepositoryIds) ||
     writerRepositoryIds.some((id) => !isRepositoryId(id)) ||
     new Set(writerRepositoryIds).size !== writerRepositoryIds.length ||
-    (reader === "removed" && writerRepositoryIds.length > 0)
+    typeof publishing !== "boolean" ||
+    (reader === "removed" && publishing) ||
+    (!publishing && writerRepositoryIds.length > 0)
   )
     throw invalid()
   return {
     reader,
     inline,
     ...(typeof hostname === "string" ? { hostname } : {}),
+    publishing,
     writerRepositoryIds: [...(writerRepositoryIds as string[])],
   }
 }

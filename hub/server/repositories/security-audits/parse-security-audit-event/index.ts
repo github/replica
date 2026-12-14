@@ -297,6 +297,15 @@ const eventSchema = z.discriminatedUnion("type", [
   z
     .object({
       actorMembershipId: z.uuid(),
+      enabled: z.boolean(),
+      id: z.uuid(),
+      repositoryId: z.uuid(),
+      type: z.literal("private_preview_publishing_changed"),
+    })
+    .strict(),
+  z
+    .object({
+      actorMembershipId: z.uuid(),
       id: z.uuid(),
       learningId: z.string().min(1).max(255),
       repositoryId: z.uuid(),

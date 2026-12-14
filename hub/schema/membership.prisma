@@ -23,6 +23,7 @@ model Membership {
   agentConnections           AgentConnection[]
   noteConsentChanges         RepositoryLearningSetting[] @relation("NoteConsentChangedBy")
   reviewCommentSettingChanges RepositoryLearningSetting[] @relation("ReviewCommentConsentChangedBy")
+  privatePreviewPublishingChanges RepositoryPrivatePreviewSetting[] @relation("PrivatePreviewPublishingChangedBy")
 
   // Attribute columns
   lifecycle MembershipLifecycle @default(ACTIVE)

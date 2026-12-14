@@ -19,15 +19,28 @@ function fakeUI({ selects = [], texts = [] }: { selects?: string[]; texts?: stri
 }
 
 describe("askPrivatePreview", () => {
-  it("defaults to off and asks only for writer repositories", async () => {
+  it("defaults the reader and publishing to off without asking for repositories", async () => {
     const ui = fakeUI({})
 
     await expect(askPrivatePreview(ui, undefined)).resolves.toEqual({
       reader: "off",
       inline: false,
+      publishing: false,
       writerRepositoryIds: [],
     })
-    expect(ui.select).toHaveBeenCalledOnce()
+    expect(ui.select).toHaveBeenCalledTimes(2)
+    expect(ui.text).not.toHaveBeenCalled()
+  })
+
+  it("turns on publishing without a starting repository list", async () => {
+    const ui = fakeUI({ selects: ["off", "on"] })
+
+    await expect(askPrivatePreview(ui, undefined)).resolves.toEqual({
+      reader: "off",
+      inline: false,
+      publishing: true,
+      writerRepositoryIds: [],
+    })
     expect(ui.text).toHaveBeenCalledOnce()
   })
 
@@ -36,6 +49,7 @@ describe("askPrivatePreview", () => {
       reader: "on",
       inline: true,
       hostname: "preview.replica.coreai.design",
+      publishing: true,
       writerRepositoryIds: ["123"],
     }
     const ui = fakeUI({ texts: ["preview.replica.coreai.design", "123"] })
@@ -49,7 +63,7 @@ describe("askPrivatePreview", () => {
 
   it("asks again for an invalid hostname or repository list", async () => {
     const ui = fakeUI({
-      selects: ["on", "off"],
+      selects: ["on", "off", "on"],
       texts: [
         "https://Preview.example.com",
         "preview.replica.coreai.design",
@@ -62,6 +76,7 @@ describe("askPrivatePreview", () => {
       reader: "on",
       inline: false,
       hostname: "preview.replica.coreai.design",
+      publishing: true,
       writerRepositoryIds: ["123", "456"],
     })
     expect(ui.notice).toHaveBeenCalledTimes(2)
@@ -72,12 +87,14 @@ describe("askPrivatePreview", () => {
     const saved: PrivatePreviewChoice = {
       reader: "on",
       inline: false,
+      publishing: true,
       writerRepositoryIds: ["123"],
     }
 
     await expect(askPrivatePreview(ui, saved)).resolves.toEqual({
       reader: "removed",
       inline: false,
+      publishing: false,
       writerRepositoryIds: [],
     })
     expect(ui.text).not.toHaveBeenCalled()

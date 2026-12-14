@@ -8,6 +8,7 @@ export const settingsPageRoutes: RouteConfigEntry[] = [
   route("canvas/connections", "routes/canvas-connections/index.tsx"),
   route("settings/administrators", "routes/settings-administrators/index.tsx"),
   route("settings/sharing", "routes/product-sharing-settings/index.tsx"),
+  route("settings/publishing", "routes/settings-prototype-publishing/index.tsx"),
   route("settings/copilot", "routes/settings-copilot/index.tsx"),
   route("settings/sessions", "routes/settings-sessions/index.tsx"),
 ]

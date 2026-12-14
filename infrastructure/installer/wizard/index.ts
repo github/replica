@@ -165,9 +165,7 @@ export async function runWizard({
   // The default needs no saved setting, so earlier configurations stay unchanged.
   if (
     privatePreview &&
-    (existing?.privatePreview ||
-      privatePreview.reader !== "off" ||
-      privatePreview.writerRepositoryIds.length)
+    (existing?.privatePreview || privatePreview.reader !== "off" || privatePreview.publishing)
   )
     config.privatePreview = privatePreview
   if (

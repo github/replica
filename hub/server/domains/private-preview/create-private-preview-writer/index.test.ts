@@ -22,7 +22,7 @@ describe("createPrivatePreviewWriter()", () => {
     vi.mocked(withArtifactDirectory).mockImplementation((_mount, read) => read(directory))
     const { storage } = createPrivatePreviewWriter(
       {
-        repositoryIds: ["901"],
+        defaultRepositoryIds: ["901"],
         storage: { provider: "filesystem", directory: "/private-previews" },
         sourceDirectory: "/artifacts",
       },
@@ -51,7 +51,7 @@ describe("createPrivatePreviewWriter()", () => {
       delete: vi.fn(),
     })
     const { storage } = createPrivatePreviewWriter(
-      { repositoryIds: ["901"], storage: destination },
+      { defaultRepositoryIds: ["901"], storage: destination },
       "901",
     )
     expect(createArtifactStorage).not.toHaveBeenCalled()

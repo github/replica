@@ -27,6 +27,7 @@ import type { RepositoryPermission } from "../../../integrations/github/read-rep
 import type { findDefaultTemplateBuild } from "../../../repositories/build-artifacts/find-default-template-build/index.ts"
 import type { AnalyticsRouteDependencies } from "../repositories/analytics/types.ts"
 import type { createReviewInbox } from "../../../domains/review-comments/create-review-inbox/index.ts"
+import type { listPublishingSettings } from "../../../domains/private-preview/list-publishing-settings/index.ts"
 import type { createReviewMentionDirectory } from "../../../domains/review-comments/create-review-mention-directory/index.ts"
 
 export interface ReviewAccessActor extends ReviewRouteActor, ProductViewer {
@@ -149,6 +150,19 @@ export interface ProductRouteDependencies {
 }
 
 export interface WorkspaceProductRouteDependencies extends ProductRouteDependencies {
+  /** Per-repository switches for publishing Builds to the private prototype service. */
+  privatePreviewPublishing?: {
+    /** False when this deployment does not publish to the private prototype service. */
+    available: boolean
+    list(): ReturnType<typeof listPublishingSettings>
+    /** Rechecks the administrator's session and the repository's connection before saving. */
+    change(input: {
+      repositoryId: string
+      enabled: boolean
+      actorMembershipId: string
+      sessionDigest: string
+    }): Promise<"saved" | "forbidden" | "not_found">
+  }
   templates?: {
     findBuild(
       viewer: ProductViewer,

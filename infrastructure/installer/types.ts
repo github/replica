@@ -3,6 +3,9 @@ export interface PrivatePreviewChoice {
   reader: "off" | "on" | "removed"
   inline: boolean
   hostname?: string
+  // Publishes new prototype Builds; Hub administrators choose repositories in Hub Settings.
+  publishing: boolean
+  // Optional repositories that start switched on until an administrator changes them.
   writerRepositoryIds: string[]
 }
 

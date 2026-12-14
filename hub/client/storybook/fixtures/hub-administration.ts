@@ -34,6 +34,11 @@ export const hubAdministrationWorkspaceData: HubAdministrationWorkspaceData = {
     { section: "admins", label: "Hub administrators", path: `${adminsPath}?${repositoryQuery}` },
     { section: "sharing", label: "Public sharing", path: `${sharingPath}?${repositoryQuery}` },
     {
+      section: "publishing",
+      label: "Prototype publishing",
+      path: `/settings/publishing?${repositoryQuery}`,
+    },
+    {
       section: "sessions",
       label: "End all Hub sessions",
       path: `${sessionsPath}?${repositoryQuery}`,

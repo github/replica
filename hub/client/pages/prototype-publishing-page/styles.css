@@ -1,0 +1,27 @@
+.prototype-publishing-page__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--brand-borderWidth-thin) solid var(--brand-color-border-muted);
+  border-radius: var(--brand-borderRadius-medium);
+}
+
+.prototype-publishing-page__repository {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--base-size-16);
+  padding: var(--base-size-12) var(--base-size-16);
+}
+
+.prototype-publishing-page__repository + .prototype-publishing-page__repository {
+  border-top: var(--brand-borderWidth-thin) solid var(--brand-color-border-muted);
+}
+
+.prototype-publishing-page__details {
+  display: grid;
+  gap: var(--base-size-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
