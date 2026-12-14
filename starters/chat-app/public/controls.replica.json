@@ -14,6 +14,9 @@
           "default": "Scene gallery",
           "options": [
             "Scene gallery",
+            "Slack: Slash command reply only you can see",
+            "Slack: Rich message with many block types",
+            "Slack: Settings modal with input blocks",
             "Slack: App message with a modal",
             "Microsoft Teams: App card with a dialog"
           ],

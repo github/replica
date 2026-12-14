@@ -1,0 +1,21 @@
+.error {
+  display: flex;
+  flex-direction: column;
+  gap: var(--slack-space-1);
+  padding: var(--slack-space-3);
+  border: 1px solid var(--slack-error-border);
+  border-radius: var(--slack-radius-sm);
+  background: var(--slack-error-bg);
+  color: var(--slack-error-text);
+  font-size: var(--slack-text-sm);
+  line-height: 1.4;
+}
+
+.title {
+  font-size: var(--slack-text-md);
+}
+
+.location {
+  font-family: var(--slack-font-mono);
+  font-weight: 700;
+}

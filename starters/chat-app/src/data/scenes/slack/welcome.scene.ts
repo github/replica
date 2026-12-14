@@ -39,12 +39,30 @@ export default defineScene({
       text: "Track the launch checklist from this channel.",
       blocks: [
         {
+          type: "header",
+          text: { type: "plain_text", text: "Spring launch checklist", emoji: true },
+        },
+        {
           type: "section",
           text: {
             type: "mrkdwn",
-            text: "*Track the launch checklist here.* Tasks you create stay linked to this channel.",
+            text: "*Track the launch checklist here.* Tasks you create stay linked to this channel, and everyone in it can follow along.",
           },
         },
+        {
+          type: "section",
+          fields: [
+            { type: "mrkdwn", text: "*Open tasks*\n12" },
+            { type: "mrkdwn", text: "*Due this week*\n3" },
+            { type: "mrkdwn", text: "*Owner*\nMaya Chen" },
+            { type: "mrkdwn", text: "*Status*\n:large_green_circle: On track" },
+          ],
+        },
+        {
+          type: "context",
+          elements: [{ type: "mrkdwn", text: "Updated just now by *Acme Tasks*" }],
+        },
+        { type: "divider" },
         {
           type: "actions",
           elements: [
@@ -71,7 +89,32 @@ export default defineScene({
           type: "input",
           block_id: "title",
           label: { type: "plain_text", text: "Title" },
-          element: { type: "plain_text_input", action_id: "title" },
+          element: {
+            type: "plain_text_input",
+            action_id: "title",
+            placeholder: { type: "plain_text", text: "Write the announcement post" },
+          },
+        },
+        {
+          type: "input",
+          block_id: "assignee",
+          label: { type: "plain_text", text: "Assignee" },
+          element: {
+            type: "static_select",
+            action_id: "assignee",
+            placeholder: { type: "plain_text", text: "Choose a teammate" },
+            options: [
+              { text: { type: "plain_text", text: "Maya Chen" }, value: "maya" },
+              { text: { type: "plain_text", text: "Jon Okafor" }, value: "jon" },
+            ],
+          },
+        },
+        {
+          type: "input",
+          block_id: "notes",
+          optional: true,
+          label: { type: "plain_text", text: "Notes" },
+          element: { type: "plain_text_input", action_id: "notes", multiline: true },
         },
       ],
     },
@@ -81,4 +124,11 @@ export default defineScene({
     dismiss: { toast: "Dismissed" },
     submit: { toast: "Task created" },
   },
+  provenance: "Original Acme example",
+  approximations: [
+    "The workspace rail, search bar and composer are decorative.",
+    "The Today divider is always shown, and times are plain text.",
+    "Submitting a modal never checks required fields.",
+    "Emoji are drawn from your system emoji font.",
+  ],
 })

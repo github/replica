@@ -1,0 +1,44 @@
+.scroller {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: var(--slack-space-4);
+  overflow-y: auto;
+}
+
+.scroller:focus-visible {
+  outline: 2px solid var(--slack-focus);
+  outline-offset: -2px;
+}
+
+.day {
+  display: flex;
+  align-items: center;
+  margin: auto 0 var(--slack-space-2);
+  padding: var(--slack-space-3) var(--slack-content-gutter) 0;
+}
+
+.day::before,
+.day::after {
+  flex: 1;
+  height: 1px;
+  background: var(--slack-border);
+  content: "";
+}
+
+.day span {
+  margin: 0 var(--slack-space-3);
+  padding: 2px var(--slack-space-3);
+  border: 1px solid var(--slack-border);
+  border-radius: 999px;
+  color: var(--slack-muted);
+  font-size: var(--slack-text-xs);
+  font-weight: 700;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

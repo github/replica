@@ -1,0 +1,120 @@
+/*
+ * Design tokens for the Slack surface. A private repository can restyle the workspace shell by
+ * changing the values here and the chrome components, without touching scenes or payloads.
+ * Fonts live on :root because Block Kit popovers render outside the surface.
+ */
+:root {
+  --slack-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --slack-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Block Kit sets its own fonts on the same selectors, so repeat them to win on specificity. */
+:root:root:root,
+[data-theme][data-theme][data-theme] {
+  --sbk-font: var(--slack-font);
+  --sbk-font-mono: var(--slack-font-mono);
+}
+
+[data-slack-scheme] {
+  --slack-space-1: 4px;
+  --slack-space-2: 8px;
+  --slack-space-3: 12px;
+  --slack-space-4: 16px;
+  --slack-space-5: 20px;
+  --slack-space-6: 24px;
+  --slack-radius-sm: 4px;
+  --slack-radius-md: 8px;
+  --slack-radius-lg: 12px;
+  --slack-text-xs: 0.75rem;
+  --slack-text-sm: 0.8125rem;
+  --slack-text-md: 0.9375rem;
+  --slack-text-lg: 1.125rem;
+  --slack-sidebar-width: 260px;
+  --slack-rail-width: 68px;
+  --slack-topbar-height: 40px;
+  --slack-avatar-size: 36px;
+  --slack-content-gutter: 20px;
+  --slack-modal-width: 560px;
+}
+
+[data-slack-scheme="light"] {
+  color-scheme: light;
+  --slack-rail-bg: #1b2236;
+  --slack-rail-text: #ffffff;
+  --slack-rail-tile: #3b4766;
+  --slack-topbar-bg: #1b2236;
+  --slack-search-bg: rgba(255, 255, 255, 0.16);
+  --slack-search-text: #ffffff;
+  --slack-sidebar-bg: #263052;
+  --slack-sidebar-text: #e7eaf3;
+  --slack-sidebar-muted: #c3c9dc;
+  --slack-sidebar-hover: rgba(255, 255, 255, 0.1);
+  --slack-sidebar-active-bg: #2f5fb3;
+  --slack-sidebar-active-text: #ffffff;
+  --slack-sidebar-border: rgba(255, 255, 255, 0.18);
+  --slack-surface: #ffffff;
+  --slack-surface-raised: #ffffff;
+  --slack-text: #1d1c1d;
+  --slack-muted: #616061;
+  --slack-border: #dddddd;
+  --slack-hover: #f8f8f8;
+  --slack-ephemeral-bg: #f4f4f5;
+  --slack-ephemeral-rule: #8a8a8c;
+  --slack-badge-bg: #e8e8e8;
+  --slack-badge-text: #454447;
+  --slack-composer-border: #8a8a8c;
+  --slack-composer-toolbar: #616061;
+  --slack-modal-bg: #ffffff;
+  --slack-modal-backdrop: rgba(29, 28, 29, 0.6);
+  --slack-primary: #007a5a;
+  --slack-primary-text: #ffffff;
+  --slack-focus: #1264a3;
+  --slack-error-bg: #fdf0f2;
+  --slack-error-border: #c01343;
+  --slack-error-text: #6e0a25;
+  --slack-toast-bg: #1d1c1d;
+  --slack-toast-text: #ffffff;
+  --slack-avatar-text: #ffffff;
+  --slack-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+
+[data-slack-scheme="dark"] {
+  color-scheme: dark;
+  --slack-rail-bg: #0f1218;
+  --slack-rail-text: #f2f3f5;
+  --slack-rail-tile: #2b3140;
+  --slack-topbar-bg: #0f1218;
+  --slack-search-bg: rgba(255, 255, 255, 0.12);
+  --slack-search-text: #e7e9ee;
+  --slack-sidebar-bg: #181b22;
+  --slack-sidebar-text: #dfe2ea;
+  --slack-sidebar-muted: #aab0bf;
+  --slack-sidebar-hover: rgba(255, 255, 255, 0.07);
+  --slack-sidebar-active-bg: #2f5fb3;
+  --slack-sidebar-active-text: #ffffff;
+  --slack-sidebar-border: rgba(255, 255, 255, 0.14);
+  --slack-surface: #1a1d21;
+  --slack-surface-raised: #222529;
+  --slack-text: #f2f2f2;
+  --slack-muted: #b2b3b5;
+  --slack-border: #373a3f;
+  --slack-hover: #222529;
+  --slack-ephemeral-bg: #212428;
+  --slack-ephemeral-rule: #8d9096;
+  --slack-badge-bg: #383b41;
+  --slack-badge-text: #d4d5d8;
+  --slack-composer-border: #6f7277;
+  --slack-composer-toolbar: #b2b3b5;
+  --slack-modal-bg: #1a1d21;
+  --slack-modal-backdrop: rgba(0, 0, 0, 0.7);
+  --slack-primary: #177e56;
+  --slack-primary-text: #ffffff;
+  --slack-focus: #5cb4f0;
+  --slack-error-bg: #3a1a22;
+  --slack-error-border: #ff6b8b;
+  --slack-error-text: #ffd5dd;
+  --slack-toast-bg: #f2f2f2;
+  --slack-toast-text: #1d1c1d;
+  --slack-avatar-text: #ffffff;
+  --slack-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+}

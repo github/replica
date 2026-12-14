@@ -1,0 +1,27 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--slack-space-3);
+  min-height: 50px;
+  padding: var(--slack-space-2) var(--slack-content-gutter);
+  border-bottom: 1px solid var(--slack-border);
+}
+
+.name {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--slack-space-1);
+  margin: 0;
+  font-size: var(--slack-text-lg);
+  font-weight: 900;
+}
+
+.topic {
+  margin: 0;
+  overflow: hidden;
+  color: var(--slack-muted);
+  font-size: var(--slack-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

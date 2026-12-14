@@ -1,0 +1,28 @@
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--slack-topbar-height);
+  padding: 0 var(--slack-space-4);
+  background: var(--slack-topbar-bg);
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--slack-space-2);
+  width: min(100%, 560px);
+  height: 28px;
+  padding: 0 var(--slack-space-3);
+  border-radius: var(--slack-radius-md);
+  background: var(--slack-search-bg);
+  color: var(--slack-search-text);
+  font-size: var(--slack-text-sm);
+}
+
+/* Narrow screens keep the conversation and drop the workspace chrome around it. */
+@media (max-width: 640px) {
+  .topBar {
+    display: none;
+  }
+}
