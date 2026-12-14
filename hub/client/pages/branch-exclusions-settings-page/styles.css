@@ -88,12 +88,12 @@
 
 .branch-exclusions-settings__row[data-change="Added"] .branch-exclusions-settings__row-bar,
 .branch-exclusions-settings__row[data-change="Edited"] .branch-exclusions-settings__row-bar {
-  background: var(--brand-color-success-subtle);
+  background: color-mix(in srgb, currentColor 10%, var(--brand-color-canvas-default));
   color: var(--brand-color-success-fg);
 }
 
 .branch-exclusions-settings__row[data-change="Deleted"] .branch-exclusions-settings__row-bar {
-  background: var(--brand-color-danger-subtle);
+  background: color-mix(in srgb, currentColor 10%, var(--brand-color-canvas-default));
   color: var(--brand-color-danger-fg);
 }
 
