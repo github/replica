@@ -58,8 +58,7 @@
 }
 
 .review-shell__address-bar [data-component="IconButton"] {
-  --brand-button-subtle-borderColor-hover: transparent;
-  --brand-button-subtle-borderColor-active: transparent;
+  --button-invisible-borderColor-hover: transparent;
 
   border-color: transparent;
   background: transparent;

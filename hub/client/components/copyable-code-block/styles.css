@@ -11,7 +11,7 @@
   border: 1px solid var(--hub-border-default);
   border-radius: var(--hub-radius-medium);
   background: var(--hub-canvas-subtle);
-  font-family: var(--brand-fontStack-monospace);
+  font-family: var(--fontStack-monospace);
   font-size: var(--hub-text-size-small);
   line-height: 1.5;
   white-space: pre;

@@ -195,7 +195,7 @@
 .learning-activity__run-metrics dd {
   grid-row: 1;
   margin: 0;
-  font-size: var(--brand-text-size-500);
+  font-size: var(--text-title-size-medium);
   font-weight: 600;
   line-height: 1;
 }

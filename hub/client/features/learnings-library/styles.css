@@ -340,9 +340,8 @@
 /* Section labels stay smaller than the guidance so the learning itself reads first. */
 .learning-library__detail .learning-library__section-heading {
   color: var(--hub-fg-default);
-  font-family: var(--brand-body-fontFamily);
   font-size: 0.75rem;
-  font-weight: var(--brand-text-weight-semibold);
+  font-weight: var(--base-text-weight-semibold);
   letter-spacing: 0;
   line-height: 1.5;
 }
