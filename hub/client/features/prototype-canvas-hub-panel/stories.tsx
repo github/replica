@@ -160,6 +160,18 @@ function ConnectedDemo({
 const meta = {
   title: "Prototype canvas/Hub panel",
   component: PrototypeCanvasHubPanel,
+  render: (args) => (
+    <div
+      style={{
+        width: "min(24rem, 100%)",
+        height: "40rem",
+        position: "relative",
+        overflow: "hidden",
+      }}
+    >
+      <PrototypeCanvasHubPanel {...args} />
+    </div>
+  ),
   decorators: [
     (Story) => (
       <CanvasReviewFeedback>
