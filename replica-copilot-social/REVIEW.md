@@ -36,7 +36,28 @@ Measured on the delivered files with `python3 tools/verify.py`. The pass bar: 10
 an audio track, a first frame that matches the second (mean grey difference under 1), −16 to −13 LUFS integrated,
 and a true peak at or below −1 dBTP.
 
-MEASUREMENTS
+| Clip | Length | Frames (got / planned) | Size | First frame (diff) | Loudness | True peak | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 01-trailer | 29.100 s | 873 / 873 | 1080x1920 | 0.07 | -14.3 LUFS | -4.0 dBTP | pass |
+| 02-connect | 23.667 s | 710 / 710 | 1080x1920 | 0.07 | -14.3 LUFS | -3.0 dBTP | pass |
+| 03-spec | 23.667 s | 710 / 710 | 1080x1920 | 0.05 | -14.4 LUFS | -4.1 dBTP | pass |
+| 04-templates | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.1 dBTP | pass |
+| 05-lenses | 23.667 s | 710 / 710 | 1080x1920 | 0.07 | -14.4 LUFS | -4.0 dBTP | pass |
+| 06-questions | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -3.9 dBTP | pass |
+| 07-you-decide | 23.667 s | 710 / 710 | 1080x1920 | 0.05 | -14.4 LUFS | -4.0 dBTP | pass |
+| 08-build | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.0 dBTP | pass |
+| 09-changes | 23.667 s | 710 / 710 | 1080x1920 | 0.10 | -14.4 LUFS | -4.1 dBTP | pass |
+| 10-pick-polish | 23.667 s | 710 / 710 | 1080x1920 | 0.06 | -14.3 LUFS | -3.4 dBTP | pass |
+| 11-fix-all | 23.667 s | 710 / 710 | 1080x1920 | 0.06 | -14.4 LUFS | -3.9 dBTP | pass |
+| 12-suggest-memories | 23.667 s | 710 / 710 | 1080x1920 | 0.05 | -14.3 LUFS | -4.1 dBTP | pass |
+| 13-memory-graph | 23.667 s | 710 / 710 | 1080x1920 | 0.03 | -14.4 LUFS | -4.0 dBTP | pass |
+| 14-learnings | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.1 dBTP | pass |
+| 15-guardrails | 23.667 s | 710 / 710 | 1080x1920 | 0.08 | -14.4 LUFS | -4.0 dBTP | pass |
+| 16-skills | 23.667 s | 710 / 710 | 1080x1920 | 0.06 | -14.3 LUFS | -3.9 dBTP | pass |
+| 17-hooks | 23.667 s | 710 / 710 | 1080x1920 | 0.03 | -14.4 LUFS | -4.0 dBTP | pass |
+| 18-share | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.3 LUFS | -4.0 dBTP | pass |
+| 19-create-pr | 23.667 s | 710 / 710 | 1080x1920 | 0.04 | -14.4 LUFS | -4.1 dBTP | pass |
+| 20-agent-access | 23.667 s | 710 / 710 | 1080x1920 | 0.14 | -14.3 LUFS | -4.1 dBTP | pass |
 
 Contact sheets are in `deliver/sheets/`. `covers.jpg` shows every clip's first frame, and each `strip-<id>.jpg`
 shows one frame from each beat and the last frame.
