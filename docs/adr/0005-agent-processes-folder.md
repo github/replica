@@ -13,7 +13,6 @@ Any file-based process that AI agents must follow lives in the root `processes/`
 - The process file is the single source of truth for that process.
 - An ADR may explain why a process exists or changed, but it is not the live process.
 - Agent instructions, such as `AGENTS.md`, and relevant guides link to active processes instead of repeating their steps.
-- A draft process says it is a draft at the top. Agent instructions do not link to it until it is active.
 
 This is a placement rule for new and changed processes. It does not move existing guides, skills, or general conventions.
 
