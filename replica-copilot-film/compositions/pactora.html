@@ -11,53 +11,96 @@
   <div id="root" data-composition-id="pactora" data-width="1920" data-height="1080">
     <div id="pactora-win" class="win" data-layout-allow-overflow>
       <div id="pactora-cam" class="cam">
-        <img id="pactora-v0a" class="clip" data-start="0" data-duration="4.78" data-track-index="1" src="assets/ui/v0.png" alt="" />
-        <img id="pactora-t0" class="clip" data-start="4.78" data-duration="1.27" data-track-index="1" src="assets/ui/t0.png" alt="" />
-        <img id="pactora-t1" class="clip" data-start="6.05" data-duration="0.45" data-track-index="1" src="assets/ui/t1.png" alt="" />
-        <img id="pactora-p1" class="clip" data-start="6.5" data-duration="1.85" data-track-index="1" src="assets/ui/p1.png" alt="" />
-        <img id="pactora-b1" class="clip" data-start="8.35" data-duration="0.3" data-track-index="1" src="assets/ui/b1.png" alt="" />
-        <img id="pactora-b2" class="clip" data-start="8.65" data-duration="0.3" data-track-index="1" src="assets/ui/b2.png" alt="" />
-        <img id="pactora-v0b" class="clip" data-start="8.95" data-duration="0.8" data-track-index="1" src="assets/ui/v0.png" alt="" />
+        <!-- The whole beat stays at full-window size so the Copilot flow reads as one continuous session. -->
+        <img id="pactora-v0" class="clip" data-start="0" data-duration="4.75" data-track-index="1" src="assets/ui/v0.png" alt="" />
+        <img id="pactora-gallery" class="clip" data-start="4.75" data-duration="0.75" data-track-index="1" src="assets/ui/c-gallery.png" alt="" />
+        <img id="pactora-hover" class="clip" data-start="5.5" data-duration="0.5" data-track-index="1" src="assets/ui/c-gallery-hover.png" alt="" />
+        <img id="pactora-template" class="clip" data-start="6.0" data-duration="0.4" data-track-index="1" src="assets/ui/c-template.png" alt="" />
+        <video id="pactora-type" class="clip" data-start="6.4" data-duration="1.3" data-track-index="1" src="assets/ui/c-type.mp4" muted playsinline></video>
+        <img id="pactora-typed" class="clip" data-start="7.7" data-duration="0.35" data-track-index="1" src="assets/ui/c-typed.png" alt="" />
+        <img id="pactora-sent" class="clip" data-start="8.05" data-duration="0.45" data-track-index="1" src="assets/ui/c-sent.png" alt="" />
+        <img id="pactora-steps" class="clip" data-start="8.5" data-duration="2.45" data-track-index="1" src="assets/ui/c-steps.png" alt="" />
+        <img id="pactora-plantyping" class="clip" data-start="10.95" data-duration="0.45" data-track-index="1" src="assets/ui/c-plan-typing.png" alt="" />
+        <img id="pactora-plan" class="clip" data-start="11.4" data-duration="0.6" data-track-index="1" src="assets/ui/c-plan.png" alt="" />
+        <video id="pactora-scrollup" class="clip" data-start="12.0" data-duration="0.4333" data-track-index="1" src="assets/ui/c-scrollup.mp4" muted playsinline></video>
+        <img id="pactora-planq" class="clip" data-start="12.4333" data-duration="1.8867" data-track-index="1" src="assets/ui/c-plan-q.png" alt="" />
+        <img id="pactora-pick1" class="clip" data-start="14.32" data-duration="0.43" data-track-index="1" src="assets/ui/c-pick1.png" alt="" />
+        <video id="pactora-scrolldown" class="clip" data-start="14.75" data-duration="0.4333" data-track-index="1" src="assets/ui/c-scrolldown.mp4" muted playsinline></video>
+        <img id="pactora-pick1b" class="clip" data-start="15.1833" data-duration="0.4667" data-track-index="1" src="assets/ui/c-pick1-bottom.png" alt="" />
+        <img id="pactora-pick2" class="clip" data-start="15.65" data-duration="0.92" data-track-index="1" src="assets/ui/c-pick2.png" alt="" />
+        <img id="pactora-reply" class="clip" data-start="16.57" data-duration="1.18" data-track-index="1" src="assets/ui/c-reply.png" alt="" />
+        <img id="pactora-building" class="clip" data-start="17.75" data-duration="1.03" data-track-index="1" src="assets/ui/c-building.png" alt="" />
+        <img id="pactora-built" class="clip" data-start="18.78" data-duration="1.8791" data-track-index="1" src="assets/ui/c-built.png" alt="" />
         <div id="pactora-overdue" class="hl coral"></div>
-        <div id="pactora-plan" class="hl"></div>
-        <div id="pactora-rows" class="hl"></div>
+        <div id="pactora-brief" class="hl"></div>
+        <div id="pactora-ask" class="hl"></div>
       </div>
     </div>
-    
+
     <div id="pactora-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    tl.set("#pactora-cam",{x:-112.0,y:-247.0,scale:1.6},0);
-    tl.fromTo("#pactora-cam",{x:-112.0,y:-247.0,scale:1.6},{x:-602.0,y:-659.0,scale:2.2,duration:1.4,ease:"power3.inOut",immediateRender:false},2.3);
-    tl.set("#pactora-overdue",{x:824,y:531,width:78,height:112,transformOrigin:"50% 50%"},0);
-    tl.fromTo("#pactora-overdue",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},3.55);
-    tl.set("#pactora-overdue",{opacity:0},4.78);
-    tl.set("#pactora-cam",{x:0,y:0,scale:1.225},4.78);
-    tl.fromTo("#pactora-cursor",{x:1560,y:1120,opacity:1},{x:1355.4,y:714.5,opacity:1,duration:0.63,ease:"power3.inOut",immediateRender:false},5.21);
-    tl.fromTo("#pactora-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},5.96);
-    tl.set("#pactora-cursor",{opacity:0},6.05);
-    tl.set("#pactora-cam",{x:0,y:0,scale:1.225},6.05);
-    tl.set("#pactora-cam",{x:0,y:-285.0,scale:2.2},6.5);
-    tl.set("#pactora-plan",{x:87,y:211,width:348,height:33,transformOrigin:"50% 50%"},0);
-    tl.fromTo("#pactora-plan",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},6.99);
-    tl.to("#pactora-plan",{x:87,y:368,width:296,height:33,duration:0.3,ease:"power3.inOut"},7.3);
-    tl.to("#pactora-plan",{opacity:0,duration:0.12,ease:"power2.in"},7.62);
-    tl.fromTo("#pactora-cam",{x:0,y:-285.0,scale:2.2},{x:0,y:-702.0,scale:2.2,duration:0.6,ease:"power3.inOut",immediateRender:false},7.62);
-    tl.fromTo("#pactora-cursor",{x:1000,y:1100,opacity:1},{x:1122.4,y:602.5,opacity:1,duration:0.68,ease:"power3.inOut",immediateRender:false},7.38);
-    tl.fromTo("#pactora-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},8.18);
-    tl.set("#pactora-cursor",{opacity:0},8.35);
-    tl.set("#pactora-cam",{x:0,y:-774.0,scale:2.3},8.35);
-    tl.set("#pactora-cam",{x:-581.0,y:-630.0,scale:2.1},8.95);
-    tl.set("#pactora-rows",{x:338,y:526,width:584,height:123,transformOrigin:"50% 50%"},0);
-    tl.fromTo("#pactora-rows",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},9.1);
+    const C = "#pactora-cursor";
+    const press = (t) => tl.fromTo(C,{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},t);
+    const move = (t, x, y, d = .6) => tl.to(C,{x,y,duration:d,ease:"power3.inOut"},t);
+    const ring = (sel, t, box) => {
+      tl.set(sel,{...box,transformOrigin:"50% 50%"},0);
+      tl.fromTo(sel,{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},t);
+    };
+    tl.set("#pactora-cam",{x:0,y:0,scale:1.225,filter:"blur(0px)"},0);
+
+    // "A developer working on Pactora wants to help fundraising teams spot overdue follow-ups":
+    // the photo card comes up over the app, the app softens behind it, then sharpens as the card docks
+    tl.to("#pactora-cam",{filter:"blur(4.9px)",duration:.5,ease:"power2.out"},0.285);
+    tl.to("#pactora-cam",{filter:"blur(0px)",duration:.6,ease:"power2.inOut"},2.561);
+    ring("#pactora-overdue",3.55,{x:824,y:531,width:78,height:112});
+    tl.set("#pactora-overdue",{opacity:0},4.75);
+
+    // "She starts with her team's template and describes what she needs": pick the template, type the brief, send
+    tl.fromTo(C,{x:1560,y:1120,opacity:1},{x:1315,y:692.5,opacity:1,duration:.7,ease:"power3.inOut",immediateRender:false},4.85);
+    tl.set(C,{opacity:0},0);
+    press(5.85);
+    move(6.1,1165,872.5,.5);
+    move(7.4,1405,808.5,.5);
+    press(7.98);
+
+    // "Copilot reads her brief through the team's Product lens": her setup, memories, then the brief check (Product)
+    move(8.2,1095,592.5,.6);
+    ring("#pactora-brief",9.85,{x:80,y:315,width:412,height:34});
+    tl.to("#pactora-brief",{opacity:0,duration:.12,ease:"power2.in"},10.83);
+
+    // "and asks grounding questions, so the prototype stays consistent with their best practices":
+    // the plan types in, she scrolls up to the first question; Copilot has marked the answer it would choose
+    ring("#pactora-ask",12.6,{x:79,y:98,width:414,height:55});
+    tl.to("#pactora-ask",{x:81,y:263,width:360,height:44,duration:.3,ease:"power3.inOut"},13.3);
+    tl.to("#pactora-ask",{opacity:0,duration:.12,ease:"power2.in"},14.05);
+
+    // "She picks her answers": one per question, scrolling down as she goes; the third sends them
+    move(13.55,425,377.5,.6);
+    press(14.25);
+    move(15.2,405,255,.3);
+    press(15.58);
+    move(15.85,415,574.1,.5);
+    press(16.5);
+
+    // "and Copilot builds a working prototype": Build it, then the built preview beside the conversation
+    move(16.95,685,739,.6);
+    press(17.68);
+    move(17.95,1095,592.5,.65);
+    tl.to(C,{opacity:0,duration:.25,ease:"power2.in"},19.0);
+
     tl.addLabel("pactora", 0);
     tl.addLabel("spot-overdue", 3.55);
-    tl.addLabel("template", 4.78);
-    tl.addLabel("brief", 6.5);
-    tl.addLabel("build", 7.62);
-    tl.addLabel("built", 8.95);
-    tl.set({}, {}, 9.75);
+    tl.addLabel("template", 4.75);
+    tl.addLabel("brief", 6.4);
+    tl.addLabel("copilot-steps", 8.05);
+    tl.addLabel("product-lens", 9.85);
+    tl.addLabel("grounding-questions", 11.4);
+    tl.addLabel("answers", 14.25);
+    tl.addLabel("build", 17.68);
+    tl.addLabel("built", 18.78);
+    tl.set({}, {}, 20.6591);
     window.__timelines["pactora"] = tl;
   </script>
 </template>

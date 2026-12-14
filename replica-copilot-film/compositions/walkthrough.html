@@ -48,8 +48,11 @@
   <script>
     const tl = gsap.timeline({ paused: true });
     const press = (t) => tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},t);
-    tl.set("#walkthrough-cam",{x:-1504.0,y:0,scale:2.4},0);
-    // "During a user walkthrough": team photo card lands on the beat, the m-before panel slides over it at 2.05
+    tl.set("#walkthrough-cam",{x:0,y:0,scale:1.225,filter:"blur(0px)"},0);
+    // "During a user walkthrough": team photo card lands on the beat over the built prototype (full window, as the
+    // Pactora beat ended), which softens behind the photo; the m-before panel slides over it at 2.05
+    tl.to("#walkthrough-cam",{filter:"blur(4.9px)",duration:.5,ease:"power2.out"},0.085);
+    tl.to("#walkthrough-cam",{filter:"blur(0px)",duration:.45,ease:"power2.inOut"},1.85);
     tl.fromTo("#walkthrough-team-mv",{opacity:0,scale:1.04,transformOrigin:"50% 50%"},{opacity:1,scale:1,duration:.6,ease:"power4.out",immediateRender:false},0.085);
     tl.set("#walkthrough-team-mv",{opacity:0},0);
     tl.to("#walkthrough-team-mv",{opacity:0,scale:.98,duration:.25,ease:"power2.in"},1.85);

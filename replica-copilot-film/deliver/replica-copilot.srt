@@ -111,89 +111,113 @@ A developer working on Pactora
 wants to help fundraising teams
 
 29
-00:00:53,766 --> 00:00:55,270
+00:00:53,766 --> 00:00:55,470
 spot overdue follow-ups.
 
 30
-00:00:55,270 --> 00:00:56,903
-She starts with her team's template,
+00:00:55,470 --> 00:00:56,904
+She starts with her team's template
 
 31
-00:00:56,903 --> 00:00:58,471
-refines the brief with Copilot,
+00:00:56,904 --> 00:00:58,970
+and describes what she needs.
 
 32
-00:00:58,471 --> 00:01:00,283
-and builds a working prototype.
+00:00:58,970 --> 00:01:00,252
+Copilot reads her brief
 
 33
-00:01:00,283 --> 00:01:01,641
-During a user walkthrough,
+00:01:00,252 --> 00:01:01,723
+through the team's Product lens,
 
 34
-00:01:01,641 --> 00:01:03,075
-she discovers coordinators have to
+00:01:01,723 --> 00:01:03,308
+and asks grounding questions,
 
 35
-00:01:03,075 --> 00:01:04,132
-open the whole list
+00:01:03,308 --> 00:01:04,931
+so the prototype stays consistent
 
 36
-00:01:04,132 --> 00:01:05,413
-to find the overdue count.
+00:01:04,931 --> 00:01:06,985
+with their best practices.
 
 37
-00:01:05,413 --> 00:01:06,469
-She captures that feedback
+00:01:06,985 --> 00:01:08,117
+She picks her answers,
 
 38
-00:01:06,469 --> 00:01:07,375
-on the prototype,
+00:01:08,117 --> 00:01:11,192
+and Copilot builds a working prototype.
 
 39
-00:01:07,375 --> 00:01:08,356
-and asks Copilot
+00:01:11,192 --> 00:01:12,550
+During a user walkthrough,
 
 40
-00:01:08,356 --> 00:01:09,888
-to put the count on the tab.
+00:01:12,550 --> 00:01:13,984
+she discovers coordinators have to
 
 41
-00:01:09,888 --> 00:01:10,867
-She tests again.
+00:01:13,984 --> 00:01:15,041
+open the whole list
 
 42
-00:01:10,867 --> 00:01:12,922
-The answer is visible at a glance.
+00:01:15,041 --> 00:01:16,322
+to find the overdue count.
 
 43
-00:01:12,922 --> 00:01:14,583
-She saves that insight as a memory,
+00:01:16,322 --> 00:01:17,378
+She captures that feedback
 
 44
-00:01:14,583 --> 00:01:16,831
-so it can inform future iterations.
+00:01:17,378 --> 00:01:18,284
+on the prototype,
 
 45
-00:01:16,831 --> 00:01:18,746
-And with seamless GitHub integration,
+00:01:18,284 --> 00:01:19,265
+and asks Copilot
 
 46
-00:01:18,746 --> 00:01:20,150
-she opens a pull request,
+00:01:19,265 --> 00:01:20,797
+to put the count on the tab.
 
 47
-00:01:20,150 --> 00:01:22,434
-bringing her brief, prototype and decisions
+00:01:20,797 --> 00:01:21,776
+She tests again.
 
 48
-00:01:22,434 --> 00:01:23,619
-together for review.
+00:01:21,776 --> 00:01:23,831
+The answer is visible at a glance.
 
 49
-00:01:23,619 --> 00:01:25,651
-From creative idea to pull request,
+00:01:23,831 --> 00:01:25,492
+She saves that insight as a memory,
 
 50
-00:01:25,651 --> 00:01:27,717
+00:01:25,492 --> 00:01:27,740
+so it can inform future iterations.
+
+51
+00:01:27,740 --> 00:01:29,655
+And with seamless GitHub integration,
+
+52
+00:01:29,655 --> 00:01:31,059
+she opens a pull request,
+
+53
+00:01:31,059 --> 00:01:33,343
+bringing her brief, prototype and decisions
+
+54
+00:01:33,343 --> 00:01:34,528
+together for review.
+
+55
+00:01:34,528 --> 00:01:36,560
+From creative idea to pull request,
+
+56
+00:01:36,560 --> 00:01:38,626
 she's driven every decision.
