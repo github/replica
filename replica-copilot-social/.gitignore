@@ -4,3 +4,5 @@ node_modules/
 assets/audio/orbis-cut.flac
 __pycache__/
 deliver/sheets/_f.png
+deliver/clips/.*.hf-transaction-*/
+deliver/clips/work-*/
