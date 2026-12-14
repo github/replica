@@ -95,15 +95,16 @@ public static class ReplicaInstallerJob {
     return info.ActiveProcesses;
   }
 
-  static bool StopAndVerify(IntPtr job) {
-    if (ActiveProcesses(job) == 0) return true;
-    if (!TerminateJobObject(job, 1)) return false;
+  static int CompleteJob(IntPtr job, int exitCode, bool commandStarted = true) {
+    if (ActiveProcesses(job) == 0) return exitCode;
+    if (!TerminateJobObject(job, 1)) return CleanupFailed;
     var deadline = Stopwatch.StartNew();
     while (ActiveProcesses(job) != 0) {
-      if (deadline.ElapsedMilliseconds >= 2000) return false;
+      if (deadline.ElapsedMilliseconds >= 2000) return CleanupFailed;
       Thread.Sleep(20);
     }
-    return true;
+    // The leader's exit status cannot describe work that its descendants did not finish.
+    return commandStarted ? ForcedStop : exitCode;
   }
 
   public static int Run() {
@@ -145,11 +146,11 @@ public static class ReplicaInstallerJob {
         IntPtr.Zero, directory, ref startup, out child), "start suspended process");
       Require(AssignProcessToJobObject(job, child.Process), "assign process to job");
       assigned = true;
-      if (!OwnerAlive(pipe)) return StopAndVerify(job) ? Cancelled : CleanupFailed;
+      if (!OwnerAlive(pipe)) return CompleteJob(job, Cancelled, false);
       ready.WriteByte(1);
       ready.Flush();
       if (control.ReadByte() != 1 || !OwnerAlive(pipe))
-        return StopAndVerify(job) ? Cancelled : CleanupFailed;
+        return CompleteJob(job, Cancelled, false);
       Require(ResumeThread(child.Thread) != uint.MaxValue, "resume process");
       try {
         Stopwatch grace = null;
@@ -160,12 +161,12 @@ public static class ReplicaInstallerJob {
             grace = Stopwatch.StartNew();
             // Give Terraform a chance to persist state and release its lock.
             if (!GenerateConsoleCtrlEvent(1, child.ProcessId))
-              return StopAndVerify(job) ? ForcedStop : CleanupFailed;
+              return CompleteJob(job, Cancelled);
           }
           if (grace != null) {
             if (ActiveProcesses(job) == 0) return Cancelled;
             if (grace.ElapsedMilliseconds >= 5000)
-              return StopAndVerify(job) ? ForcedStop : CleanupFailed;
+              return CompleteJob(job, Cancelled);
             Thread.Sleep(25);
           } else {
             uint result = WaitForSingleObject(child.Process, 25);
@@ -176,7 +177,9 @@ public static class ReplicaInstallerJob {
             break;
           }
         }
-        return StopAndVerify(job) ? unchecked((int)code) : CleanupFailed;
+        var drain = Stopwatch.StartNew();
+        while (ActiveProcesses(job) != 0 && drain.ElapsedMilliseconds < 250) Thread.Sleep(20);
+        return CompleteJob(job, unchecked((int)code));
       } catch {
         return CleanupFailed;
       }

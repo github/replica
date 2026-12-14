@@ -4,7 +4,7 @@ import { existsSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { setTimeout } from "node:timers/promises"
 
-const [role, directory] = process.argv.slice(2)
+const [role, directory, leaderExitCode] = process.argv.slice(2)
 const script = process.argv[1]
 
 if (role === "command") {
@@ -25,7 +25,11 @@ if (role !== "exiting-parent") {
   const pidFile = join(directory, `${role}.pid`)
   writeFileSync(`${pidFile}.new`, String(process.pid))
   renameSync(`${pidFile}.new`, pidFile)
-  const keepAlive = join(directory, "keep-alive")
+  const keepAlive = join(
+    directory,
+    leaderExitCode === undefined ? "keep-alive" : "keep-leader-alive",
+  )
   const deadline = Date.now() + 60_000
   while (existsSync(keepAlive) && Date.now() < deadline) await setTimeout(50)
+  if (leaderExitCode !== undefined) process.exitCode = Number(leaderExitCode)
 }

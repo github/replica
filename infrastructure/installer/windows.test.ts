@@ -20,7 +20,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { terraformRecoveryCommand } from "../terraform/recovery-command/index.ts"
 import { execToolSync } from "./command/exec-sync/index.ts"
-import { CommandExecutionError, runCommand } from "./command/index.ts"
+import { CommandExecutionError, CommandStopError, runCommand } from "./command/index.ts"
 import { resolveInvocation } from "./command/invocation/index.ts"
 import { startWindowsJob } from "./command/windows-job/index.ts"
 import { privateDirectory, readPrivateFile, writePrivateFile } from "./private-files/index.ts"
@@ -30,6 +30,9 @@ const cancellationTimeout = 10_000
 const cancellationTestTimeout = 60_000
 const interruptFixture = fileURLToPath(
   new URL("./windows-test-fixtures/command-interrupt.mjs", import.meta.url),
+)
+const commandTreeFixture = fileURLToPath(
+  new URL("./windows-test-fixtures/command-tree.mjs", import.meta.url),
 )
 
 function icacls(...args: string[]): string {
@@ -401,18 +404,15 @@ describe.skipIf(process.platform !== "win32")("native Windows installer", () => 
     "awaits cancellation of an orphaned grandchild without stopping an unrelated process",
     async () => {
       const directory = await sandbox()
-      const fixture = fileURLToPath(
-        new URL("./windows-test-fixtures/command-tree.mjs", import.meta.url),
-      )
       const keepAlive = join(directory, "keep-alive")
       await writeFile(keepAlive, "")
       const abort = new AbortController()
-      const pending = runCommand(process.execPath, [fixture, "command", directory], {
+      const pending = runCommand(process.execPath, [commandTreeFixture, "command", directory], {
         signal: abort.signal,
         label: "Synthetic Windows process tree",
         env: { TEMP: directory, TMP: directory },
       }).catch((error: unknown) => error)
-      const unrelated = spawn(process.execPath, [fixture, "unrelated", directory], {
+      const unrelated = spawn(process.execPath, [commandTreeFixture, "unrelated", directory], {
         stdio: "ignore",
         windowsHide: true,
       })
@@ -459,6 +459,58 @@ describe.skipIf(process.platform !== "win32")("native Windows installer", () => 
           await vi.waitFor(() => expect(started.every((pid) => !isRunning(pid))).toBe(true), {
             timeout: 3000,
           })
+      }
+    },
+    cancellationTestTimeout,
+  )
+
+  it(
+    "reports a forced stop when a Windows command exits with a detached descendant still running",
+    async () => {
+      const directory = await sandbox()
+      const keepAlive = join(directory, "keep-alive")
+      const keepLeaderAlive = join(directory, "keep-leader-alive")
+      await Promise.all([writeFile(keepAlive, ""), writeFile(keepLeaderAlive, "")])
+      const cleanup = new AbortController()
+      const pending = runCommand(
+        process.execPath,
+        [commandTreeFixture, "command", directory, "7"],
+        {
+          signal: cleanup.signal,
+          label: "Synthetic Windows process tree",
+          env: { TEMP: directory, TMP: directory },
+        },
+      ).catch((error: unknown) => error)
+      let completed = false
+
+      try {
+        const [leader, descendant] = await vi.waitFor(
+          () =>
+            Promise.all([fixturePid(directory, "command"), fixturePid(directory, "grandchild")]),
+          { timeout: startupTimeout },
+        )
+        expect(
+          [leader, descendant].map(isRunning),
+          "Both fixtures must be alive before exit",
+        ).toEqual([true, true])
+
+        await rm(keepLeaderAlive)
+        const failure = await finishWithin(
+          pending,
+          cancellationTimeout,
+          "The Windows command did not finish cleanup after its leader exited.",
+        )
+        completed = true
+        expect(isRunning(descendant), "The detached descendant is still running").toBe(false)
+        expect(failure).toBeInstanceOf(CommandStopError)
+        expect(failure).toMatchObject({
+          aborted: true,
+          message: expect.stringMatching(/\bforcibly stopped\b/i),
+        })
+      } finally {
+        if (!completed) cleanup.abort()
+        await Promise.all([rm(keepAlive, { force: true }), rm(keepLeaderAlive, { force: true })])
+        await finishWithin(pending, 12_000, "The Windows process tree fixture did not stop.")
       }
     },
     cancellationTestTimeout,

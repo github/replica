@@ -104,6 +104,9 @@ export function terraformModule({
       ...(signal && { signal }),
     })
   }
+  const rethrowInterrupted = (error: unknown) => {
+    if (signal?.aborted || (error instanceof CommandExecutionError && error.aborted)) throw error
+  }
   // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
   // An apply rechecks the caller's leases and state guards first, since they may have changed during the wait.
   let backendFile: string | undefined
@@ -120,8 +123,8 @@ export function terraformModule({
         return true
       } catch (error) {
         if (leaseAlreadyReleased(error)) return true
-        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error))
-          return false
+        rethrowInterrupted(error)
+        if (attempt >= lockRetryDelays.length || !transientFailure(error)) return false
         await delay(lockRetryDelays[attempt]!, undefined, signal && { signal })
       }
     }
@@ -169,7 +172,7 @@ export function terraformModule({
         ),
       ].join("\n")
     } catch (error) {
-      if (signal?.aborted) throw error
+      rethrowInterrupted(error)
       return "Saved Terraform state could not be read now; this does not mean saved state was lost."
     }
   }
@@ -234,7 +237,7 @@ export function terraformModule({
             const id = await lookup({ address, type, after: change.after })
             if (id) found.push({ address, id })
           } catch (error) {
-            if (signal?.aborted) throw error
+            rethrowInterrupted(error)
             const conflicting = error instanceof Error && error.name === "ConflictingRoleAssignment"
             if (!conflicting && !requireUntrackedCheck && !uncertainAddresses.has(address)) {
               ui.status(
