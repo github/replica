@@ -149,6 +149,23 @@ describe("remembered prototype User filter", () => {
     expect(new URLSearchParams(router.state.location.search).get("author")).toBe("me")
   })
 
+  it.each([/^Me\b/, "All users", /@mona\b/])(
+    "does not navigate when the active Prototypes link already shows the saved choice %s",
+    async (option) => {
+      const data = previewRecords()
+      const { api } = authorFilterApi([data])
+      const router = await renderHubFlow(api, data.galleryPath)
+      await chooseAuthor(router, option)
+      const locationKey = router.state.location.key
+      const requestCount = api.requests.length
+
+      await router.settle(() => fireEvent.click(screen.getByRole("link", { name: "Prototypes" })))
+
+      expect(router.state.location.key).toBe(locationKey)
+      expect(api.requests).toHaveLength(requestCount)
+    },
+  )
+
   it("keeps the gallery visible while restoring a filter after leaving a search", async () => {
     const data = previewRecords()
     let release!: () => void

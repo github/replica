@@ -80,19 +80,20 @@ export function HubNavigation({ children }: PropsWithChildren) {
       return
     event.preventDefault()
     const repositoryId = /^\/repositories\/([^/]+)\/?$/.exec(current.pathname)?.[1]
-    const sameDefaultPrototypeListing =
+    const sameSavedPrototypeListing =
       viewerId !== undefined &&
       repositoryId !== undefined &&
       current.searchParams.size === 1 &&
-      current.searchParams.get("author") === "" &&
+      current.searchParams.has("author") &&
       destination.pathname === current.pathname &&
       !destination.search &&
       destination.hash === current.hash &&
-      prototypeAuthorPreference(viewerId, decodeURIComponent(repositoryId)).read() === ""
+      prototypeAuthorPreference(viewerId, decodeURIComponent(repositoryId)).read() ===
+        current.searchParams.get("author")
     if (
       navigation.state === "idle" &&
       anchor.getAttribute("aria-current") === "page" &&
-      (destination.href === current.href || sameDefaultPrototypeListing)
+      (destination.href === current.href || sameSavedPrototypeListing)
     ) {
       return
     }
