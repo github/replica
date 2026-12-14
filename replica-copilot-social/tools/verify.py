@@ -4,7 +4,7 @@ python3 tools/verify.py [sheet-dir]. Prints a Markdown table for REVIEW.md, writ
 and one strip per clip (a frame from each beat and the end card) to the sheet directory (default: deliver/sheets).
 """
 import json, os, re, subprocess, sys
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -38,7 +38,7 @@ def first_frame_diff(p):
     tmp = os.path.join(OUT, "_f%d.png")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", p, "-vf", "select=lte(n\\,1)", "-vsync", "0", "-frames:v", "2", tmp], check=True)
     a, b = (Image.open(tmp % k).convert("L") for k in (1, 2))
-    d = sum(abs(x - y) for x, y in zip(a.getdata(), b.getdata())) / (a.size[0] * a.size[1])
+    d = ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
     for k in (1, 2):
         os.remove(tmp % k)
     return d
