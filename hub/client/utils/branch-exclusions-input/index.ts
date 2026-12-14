@@ -1,16 +1,20 @@
-/** Validates the editable prefix list without changing matching rules. */
-export function branchExclusionsInput(value: string) {
+import { branchPrefixError } from "../branch-prefix-error"
+
+export function branchExclusionsInput(value: string, existing: string[] = []) {
   const prefixes = value
-    .split(/\r?\n/)
+    .split(/[,\s]+/u)
     .map((prefix) => prefix.trim())
     .filter(Boolean)
+    .map((prefix) => (prefix.endsWith("/") ? prefix : `${prefix}/`))
+  const invalid = prefixes.find((prefix) => branchPrefixError(prefix))
+  const combined = [...existing, ...prefixes]
   const error =
-    prefixes.length > 50
+    combined.length > 50
       ? "Use at most 50 prefixes."
-      : prefixes.some((prefix) => prefix.length > 100 || /[\s\p{Cc}]/u.test(prefix))
-        ? "Use prefixes of 1-100 characters without spaces or control characters."
-        : new Set(prefixes).size !== prefixes.length
-          ? "Remove duplicate prefixes."
+      : invalid
+        ? `Cannot add "${invalid}": ${branchPrefixError(invalid)}`
+        : new Set(combined).size !== combined.length
+          ? "This list already contains one of these prefixes. Remove duplicate entries."
           : null
   return { prefixes, error }
 }

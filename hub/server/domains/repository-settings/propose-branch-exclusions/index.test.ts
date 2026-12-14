@@ -70,6 +70,52 @@ describe("proposeBranchExclusions()", () => {
     expect(authorize).toHaveBeenCalledTimes(8)
   })
 
+  it("preserves valid saved bare prefixes byte-for-byte when another prefix is added", async () => {
+    const { client, snapshot } = repositoryClient()
+    const repositoryId = "11111111-1111-4111-8111-111111111111"
+    const saved = ["fix", "@", "@/", "release./", "feature/x.lock"]
+    client.readConfiguration.mockResolvedValue({
+      ...snapshot,
+      configText: JSON.stringify({ version: 1, hub: { excludedBranches: saved } }),
+    })
+    const { settings } = await readBranchExclusions(client, repositoryId)
+
+    const result = await proposeBranchExclusions(
+      client,
+      repositoryId,
+      { prefixes: [...saved, "docs/"], revision: settings.revision },
+      vi.fn().mockResolvedValue(undefined),
+    )
+
+    expect(result.state).toBe("created")
+    const [, text] = client.commitConfiguration.mock.calls[0]!
+    expect(JSON.parse(text)).toEqual({
+      version: 1,
+      hub: { excludedBranches: [...saved, "docs/"] },
+    })
+  })
+
+  it.each(["bad//prefix/", "feature/.hidden/", "feature/x.lock/"])(
+    "rejects a malformed Git prefix before any GitHub reads, probes, or writes: %j",
+    async (prefix) => {
+      const { client } = repositoryClient()
+
+      await expect(
+        proposeBranchExclusions(
+          client,
+          "11111111-1111-4111-8111-111111111111",
+          { prefixes: [prefix], revision: "a".repeat(64) },
+          vi.fn().mockResolvedValue(undefined),
+        ),
+      ).rejects.toMatchObject({ status: 422, code: "invalid_prefixes" })
+      expect(client.readConfiguration).not.toHaveBeenCalled()
+      expect(client.probePermissions).not.toHaveBeenCalled()
+      expect(client.createBranch).not.toHaveBeenCalled()
+      expect(client.commitConfiguration).not.toHaveBeenCalled()
+      expect(client.createPullRequest).not.toHaveBeenCalled()
+    },
+  )
+
   it("rejects a stale revision before probing or writing", async () => {
     const { client, snapshot } = repositoryClient()
     const repositoryId = "11111111-1111-4111-8111-111111111111"

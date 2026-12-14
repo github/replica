@@ -12,7 +12,13 @@ export const branchPrefixesSchema = z
   .refine((prefixes) => new Set(prefixes).size === prefixes.length)
 
 export const branchExclusionsInputSchema = z.strictObject({
-  prefixes: branchPrefixesSchema,
+  prefixes: branchPrefixesSchema.refine((prefixes) =>
+    prefixes.every(
+      (prefix) =>
+        !/^[/-]|\/\/|\.\.|@\{|(?:^|\/)\.|\.lock(?:\/|$)/u.test(`${prefix}replica-prefix-check`) &&
+        !["~", "^", ":", "?", "*", "[", "\\"].some((character) => prefix.includes(character)),
+    ),
+  ),
   revision: z.string().regex(/^[0-9a-f]{64}$/),
 })
 

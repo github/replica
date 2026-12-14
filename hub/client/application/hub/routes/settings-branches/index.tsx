@@ -56,6 +56,8 @@ export async function clientAction({ request }: ActionFunctionArgs) {
     )
     return data({ saved: proposal.state === "created", proposal })
   } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 409)
+      return data({ saved: false, error: error.message, conflict: true }, { status: 409 })
     if (error instanceof ApiRequestError && error.status >= 400 && error.status < 500)
       return productActionError(error)
     if (
@@ -87,6 +89,7 @@ export default function SettingsBranches({
   const fetcher = useFetcher<{
     saved: boolean
     error?: string
+    conflict?: boolean
     proposal?: BranchExclusionsProposal
   }>()
   const revalidator = useRevalidator()
@@ -128,9 +131,10 @@ export default function SettingsBranches({
       }}
       busy={busy}
       checking={revalidator.state !== "idle"}
-      stale={stale}
+      stale={stale || fetcher.data?.conflict === true}
       error={!busy && !stale ? (fetcher.data?.error ?? null) : null}
       proposal={proposal}
+      onReload={() => window.location.reload()}
       onCheck={() => void revalidator.revalidate()}
       onSubmit={(prefixes) => {
         if (pending.current || stale) return

@@ -18,7 +18,7 @@ export async function proposeBranchExclusions(
     throw new BranchExclusionsError(
       422,
       "invalid_prefixes",
-      "Enter up to 50 distinct prefixes of 1–100 characters without spaces or control characters, and reload the current settings.",
+      "Use up to 50 distinct prefixes of 1–100 characters that can start a Git branch name. Remove invalid characters, spaces, and path components.",
     )
   await authorize()
   const { settings, configuration, headSha, configSha } = await readBranchExclusions(

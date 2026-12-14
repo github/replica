@@ -1,3 +1,5 @@
+import { useState } from "react"
+
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { GitBranchIcon, LinkIcon, PaintbrushIcon, ShieldCheckIcon } from "@primer/octicons-react"
 
@@ -102,7 +104,31 @@ const meta = {
       </HubWorkspace>
     ),
   ],
-  args: { data, onCheck: () => {}, onSubmit: () => {} },
+  render: function SettingsStory(args) {
+    const [currentData, setCurrentData] = useState(args.data)
+    const [proposal, setProposal] = useState(args.proposal ?? null)
+    const [revision, setRevision] = useState(0)
+    return (
+      <BranchExclusionsSettingsPage
+        {...args}
+        key={revision}
+        data={currentData}
+        proposal={proposal}
+        stale={revision === 0 && args.stale}
+        error={revision === 0 ? args.error : null}
+        onCheck={() => setCurrentData({ ...currentData, permissions: data.permissions })}
+        onReload={() => setRevision(revision + 1)}
+        onSubmit={() =>
+          setProposal({
+            state: "created",
+            message: "Pull request created. Merge it on GitHub to apply these exclusions.",
+            pullRequestUrl: "https://github.com/github/prototype/pull/42",
+          })
+        }
+      />
+    )
+  },
+  args: { data, onCheck: () => {}, onSubmit: () => {}, onReload: () => {} },
 } satisfies Meta<typeof BranchExclusionsSettingsPage>
 
 export default meta
@@ -122,9 +148,31 @@ export const NoExclusions: Story = {
 
 export const Editing: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(
-      canvas.getByRole("textbox", { name: "Excluded branch prefixes" }),
-      "\nmeta/",
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
+    await userEvent.type(canvas.getByRole("textbox", { name: "Add prefixes" }), "meta, security")
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }))
+  },
+}
+
+export const InvalidPrefix: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
+    await userEvent.type(canvas.getByRole("textbox", { name: "Add prefixes" }), "docs*, meta")
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }))
+  },
+}
+
+export const WorkflowExplanation: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText("About workflow support"))
+  },
+}
+
+export const ProposalDialog: Story = {
+  play: async (context) => {
+    await Editing.play?.(context)
+    await context.userEvent.click(
+      context.canvas.getByRole("button", { name: "Create pull request" }),
     )
   },
 }
@@ -146,14 +194,16 @@ export const MissingPermissions: Story = {
 export const PermissionHelp: Story = {
   ...MissingPermissions,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Permissions need attention" }))
+    await userEvent.click(canvas.getByRole("button", { name: "Review setup" }))
   },
 }
 
 export const ManualFallback: Story = {
   ...MissingPermissions,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Permissions need attention" }))
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
+    await userEvent.type(canvas.getByRole("textbox", { name: "Add prefixes" }), "meta")
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }))
     await userEvent.click(canvas.getByText("Make this change manually"))
   },
 }
@@ -175,7 +225,7 @@ export const PullRequestCreated: Story = {
     proposal: {
       state: "created",
       message: "Pull request created. Merge it on GitHub to apply these exclusions.",
-      pullRequestUrl: "https://github.com/octo/prototype/pull/42",
+      pullRequestUrl: "https://github.com/github/prototype/pull/42",
     },
   },
 }
@@ -186,7 +236,7 @@ export const PartialCreation: Story = {
       state: "partial",
       message:
         "The proposal branch was created, but Hub could not open the pull request. Open the branch on GitHub to continue.",
-      branchUrl: "https://github.com/octo/prototype/tree/replica/branch-exclusions/proposal",
+      branchUrl: "https://github.com/github/prototype/tree/replica/branch-exclusions/proposal",
     },
   },
 }
@@ -203,6 +253,10 @@ export const ResultUnconfirmed: Story = {
 
 export const SaveFailed: Story = {
   args: {
+    stale: true,
     error: "The repository configuration changed. Reload this page before proposing changes.",
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
   },
 }

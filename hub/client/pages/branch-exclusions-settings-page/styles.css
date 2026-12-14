@@ -3,41 +3,92 @@
   padding: var(--base-size-24);
 }
 
-.branch-exclusions-settings__form,
+.branch-exclusions-settings__content,
+.branch-exclusions-settings__editor,
 .branch-exclusions-settings__help,
+.branch-exclusions-settings__help-inline,
 .branch-exclusions-settings__result {
   display: grid;
   gap: var(--base-size-16);
 }
 
-.branch-exclusions-settings__form {
+.branch-exclusions-settings__content {
   margin-top: var(--base-size-24);
 }
 
+.branch-exclusions-settings__list-heading,
+.branch-exclusions-settings__add,
 .branch-exclusions-settings__actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--base-size-16);
 }
 
-.branch-exclusions-settings__permission-error,
-.branch-exclusions-settings__validation {
-  color: var(--base-color-scale-red-5);
+.branch-exclusions-settings__list-heading {
+  justify-content: space-between;
+  margin-bottom: var(--base-size-16);
 }
 
-.branch-exclusions-settings__permission-error {
-  border-color: var(--base-color-scale-red-5);
+.branch-exclusions-settings__actions {
+  flex-wrap: wrap;
+}
+
+.branch-exclusions-settings__add > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.branch-exclusions-settings__add > button {
+  flex-shrink: 0;
+}
+
+.branch-exclusions-settings__saved-list,
+.branch-exclusions-settings__rows {
+  padding: 0;
+  list-style: none;
+}
+
+.branch-exclusions-settings__saved-list li {
+  padding-block: var(--base-size-8);
+  overflow-wrap: anywhere;
+}
+
+.branch-exclusions-settings__rows {
+  display: grid;
+  gap: var(--base-size-12);
+  margin: 0;
+}
+
+.branch-exclusions-settings__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--base-size-8);
+}
+
+.branch-exclusions-settings__validation {
+  color: var(--base-color-scale-red-5);
 }
 
 .branch-exclusions-settings__dialog {
   width: min(38rem, calc(100vw - 2rem));
 }
 
-.branch-exclusions-settings__help {
+.branch-exclusions-settings__help,
+.branch-exclusions-settings__editor {
   padding: var(--base-size-24);
 }
 
-.branch-exclusions-settings__help details > p {
+.branch-exclusions-settings details > p {
   margin-block: var(--base-size-16);
+}
+
+.branch-exclusions-settings__explanation {
+  margin-top: var(--base-size-8);
+}
+
+.branch-exclusions-settings__explanation summary,
+.branch-exclusions-settings__help-inline summary {
+  cursor: pointer;
+  text-decoration: underline;
 }

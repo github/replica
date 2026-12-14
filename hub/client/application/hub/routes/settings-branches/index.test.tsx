@@ -22,12 +22,22 @@ function response() {
     revision: "default-branch-revision",
     configText: JSON.stringify({ version: 1, hub: { excludedBranches: ["fix/"] } }),
     permissions: { state: "available", detail: "Write access is available." },
-    workflow: { state: "configured", detail: "Build workflow is configured." },
+    workflow: { state: "unknown", detail: "Hub cannot verify that workflows read exclusions." },
   }
 }
 
+function editAndAdd(value: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+  const editor = screen.getByRole("dialog", { name: "Edit branch exclusions" })
+  fireEvent.change(within(editor).getByRole("textbox", { name: "Add prefixes" }), {
+    target: { value },
+  })
+  fireEvent.click(within(editor).getByRole("button", { name: "Add" }))
+  return editor
+}
+
 describe("SettingsBranches()", () => {
-  it("opens in the shared Settings layout and refreshes permission checks without discarding edits", async () => {
+  it("uses the shared Settings layout and refreshes permission checks without discarding editor rows", async () => {
     const data = response()
     const path = `/api/repositories/${data.repository.id}/branch-exclusions`
     let available = false
@@ -54,20 +64,25 @@ describe("SettingsBranches()", () => {
         .getByText("Branch exclusions")
         .closest("a"),
     ).toHaveAttribute("aria-current", "page")
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "docs/" } })
-    fireEvent.click(screen.getByRole("button", { name: /permissions/i }))
+    const editor = editAndAdd("docs")
+    const add = within(editor).getByRole("textbox", { name: "Add prefixes" })
+    fireEvent.change(add, { target: { value: "not-added-yet" } })
     available = true
-    await router.settle(() => fireEvent.click(screen.getByRole("button", { name: "Check again" })))
-    fireEvent.click(screen.getByRole("button", { name: "Close permission help" }))
+    await router.settle(() =>
+      fireEvent.click(within(editor).getByRole("button", { name: "Check again" })),
+    )
 
-    expect(screen.getByRole("textbox")).toHaveValue("docs/")
-    expect(screen.getByRole("button", { name: "Create pull request" })).toBeEnabled()
+    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(add).toHaveValue("not-added-yet")
+    expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+    fireEvent.change(add, { target: { value: "" } })
+    expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeEnabled()
     expect(api.requests.filter(({ url }) => new URL(url).pathname === path)).toHaveLength(2)
     expect(api.requests.every(({ method }) => method === "GET")).toBe(true)
     expect(open).not.toHaveBeenCalled()
   })
 
-  it("submits prefixes with their revision once and opens only the confirmed pull request", async () => {
+  it("submits the draft and revision once, opens the confirmed PR, and never shows the draft as saved", async () => {
     const data = response()
     let respond!: (response: Response) => void
     const result = new Promise<Response>((resolve) => {
@@ -83,9 +98,9 @@ describe("SettingsBranches()", () => {
       http.post("/api/repositories/:id/branch-exclusions", () => result),
     )
     const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
+    const editor = editAndAdd("docs, chore")
     expect(open).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: " docs/ \n chore/" } })
-    const submit = screen.getByRole("button", { name: "Create pull request" })
+    const submit = within(editor).getByRole("button", { name: "Create pull request" })
     fireEvent.click(submit)
     fireEvent.click(submit)
     expect(open).toHaveBeenCalledOnce()
@@ -104,88 +119,122 @@ describe("SettingsBranches()", () => {
       `/api/repositories/${data.repository.id}/branch-exclusions`,
     )
     expect(await writes[0]!.json()).toEqual({
-      prefixes: ["docs/", "chore/"],
+      prefixes: ["fix/", "docs/", "chore/"],
       revision: data.revision,
     })
+    expect(
+      within(editor).getByRole("link", { name: "Open pull request on GitHub" }),
+    ).toHaveAttribute("href", pullRequestUrl)
+    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(submit).toBeDisabled()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(pullRequestUrl)
+    expect(close).not.toHaveBeenCalled()
+    fireEvent.click(within(editor).getByRole("button", { name: "Close" }))
 
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Open pull request on GitHub" })).toHaveAttribute(
       "href",
       pullRequestUrl,
     )
-    expect(replace).toHaveBeenCalledExactlyOnceWith(pullRequestUrl)
-    expect(close).not.toHaveBeenCalled()
-    expect(screen.getByRole("button", { name: "Create pull request" })).toBeDisabled()
+    expect(screen.getByText("fix/")).toBeVisible()
+    expect(screen.queryByText("docs/")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled()
   })
 
-  it("keeps a stale draft visible but blocks submitting and copying it against a newer revision", async () => {
+  it("keeps stale drafts visible and offers explicit reload and discard instead of silently adopting a revision", async () => {
     const data = response()
-    let revision = data.revision
+    let changed = false
     const open = vi.spyOn(window, "open").mockReturnValue(null)
     const api = stubHubFetch(
       ...authenticatedWorkspace([data.repository]),
       http.get("/api/repositories/:id/branch-exclusions", () =>
         Response.json({
           ...data,
-          revision,
+          ...(changed
+            ? {
+                prefixes: ["updated/"],
+                revision: "new-default-branch-revision",
+                configText: JSON.stringify({ version: 1, hub: { excludedBranches: ["updated/"] } }),
+              }
+            : {}),
           permissions: { state: "unknown", detail: "Check GitHub permissions." },
         }),
       ),
     )
     const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "my-draft/" } })
-    fireEvent.click(screen.getByRole("button", { name: /permissions/i }))
-    revision = "new-default-branch-revision"
-    await router.settle(() => fireEvent.click(screen.getByRole("button", { name: "Check again" })))
-    const help = screen.getByRole("dialog")
-    fireEvent.click(within(help).getByText("Make this change manually"))
-    expect(within(help).queryByRole("button", { name: /^Copy:/ })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Close permission help" }))
-
-    expect(screen.getByRole("textbox")).toHaveValue("my-draft/")
-    expect(screen.getByRole("textbox")).toBeEnabled()
-    expect(screen.getByRole("alert")).toHaveTextContent(/reload/i)
-    const submit = screen.getByRole("button", { name: "Create pull request" })
+    const editor = editAndAdd("my-draft")
+    changed = true
+    await router.settle(() =>
+      fireEvent.click(within(editor).getByRole("button", { name: "Check again" })),
+    )
+    fireEvent.click(within(editor).getByText("Make this change manually"))
+    expect(within(editor).queryByRole("button", { name: /^Copy:/ })).not.toBeInTheDocument()
+    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue(
+      "my-draft/",
+    )
+    const submit = within(editor).getByRole("button", { name: "Create pull request" })
     expect(submit).toBeDisabled()
     fireEvent.submit(submit.closest("form")!)
     expect(api.requests.every(({ method }) => method === "GET")).toBe(true)
     expect(open).not.toHaveBeenCalled()
+
+    expect(within(editor).getByRole("button", { name: "Reload and discard edits" })).toBeEnabled()
   })
 
-  it("keeps a partial proposal branch visible and prevents a duplicate proposal", async () => {
-    const data = response()
-    const close = vi.fn()
-    const replace = vi.fn()
-    vi.spyOn(window, "open").mockReturnValue({
-      closed: false,
-      close,
-      location: { replace },
-    } as unknown as Window)
-    const branchUrl = "https://github.com/team/alpha/tree/replica/branch-exclusions/unique"
-    const api = stubHubFetch(
-      ...authenticatedWorkspace([data.repository]),
-      http.get("/api/repositories/:id/branch-exclusions", () => Response.json(data)),
-      http.post("/api/repositories/:id/branch-exclusions", () =>
-        Response.json({ state: "partial", message: "Open a pull request manually.", branchUrl }),
-      ),
-    )
-    const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "docs/" } })
-    await router.settle(() =>
-      fireEvent.click(screen.getByRole("button", { name: "Create pull request" })),
-    )
+  it.each(["partial", "uncertain"] as const)(
+    "keeps a %s proposal and its branch link in the dialog and then on the saved page",
+    async (state) => {
+      const data = response()
+      const close = vi.fn()
+      const replace = vi.fn()
+      vi.spyOn(window, "open").mockReturnValue({
+        closed: false,
+        close,
+        location: { replace },
+      } as unknown as Window)
+      const branchUrl = "https://github.com/team/alpha/tree/replica/branch-exclusions/unique"
+      const api = stubHubFetch(
+        ...authenticatedWorkspace([data.repository]),
+        http.get("/api/repositories/:id/branch-exclusions", () => Response.json(data)),
+        http.post("/api/repositories/:id/branch-exclusions", () =>
+          Response.json({
+            state,
+            message: "Check the proposal branch before continuing.",
+            branchUrl,
+          }),
+        ),
+      )
+      const router = await renderHubFlow(
+        api,
+        `/settings/branches?repositoryId=${data.repository.id}`,
+      )
+      const editor = editAndAdd("docs")
+      await router.settle(() =>
+        fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
+      )
 
-    expect(screen.getByRole("link", { name: "Open proposal branch on GitHub" })).toHaveAttribute(
-      "href",
-      branchUrl,
-    )
-    expect(screen.getByRole("button", { name: "Create pull request" })).toBeDisabled()
-    expect(close).toHaveBeenCalledOnce()
-    expect(replace).not.toHaveBeenCalled()
-    expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
-  })
+      expect(
+        within(editor).getByRole("link", { name: "Open proposal branch on GitHub" }),
+      ).toHaveAttribute("href", branchUrl)
+      expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+      expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+      expect(close).toHaveBeenCalledOnce()
+      expect(replace).not.toHaveBeenCalled()
+      fireEvent.click(within(editor).getByRole("button", { name: "Close" }))
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(screen.getByRole("link", { name: "Open proposal branch on GitHub" })).toHaveAttribute(
+        "href",
+        branchUrl,
+      )
+      expect(screen.getByText("fix/")).toBeVisible()
+      expect(screen.queryByText("docs/")).not.toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled()
+      expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
+    },
+  )
 
   it.each(["network", "interrupted body", "invalid response", "untrusted URL", "server failure"])(
-    "treats a mutation %s as uncertain without retrying or navigating to an untrusted target",
+    "keeps a mutation %s uncertain without retrying or navigating to an untrusted target",
     async (failure) => {
       const data = response()
       const replace = vi.fn()
@@ -222,20 +271,23 @@ describe("SettingsBranches()", () => {
         api,
         `/settings/branches?repositoryId=${data.repository.id}`,
       )
-      fireEvent.change(screen.getByRole("textbox"), { target: { value: "docs/" } })
+      const editor = editAndAdd("docs")
       await router.settle(() =>
-        fireEvent.click(screen.getByRole("button", { name: "Create pull request" })),
+        fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
       )
 
-      expect(screen.getByRole("status")).toHaveTextContent(/could not confirm/i)
-      expect(screen.getByRole("button", { name: "Create pull request" })).toBeDisabled()
-      expect(screen.queryByRole("link", { name: /Open .* on GitHub/ })).not.toBeInTheDocument()
+      expect(within(editor).getByRole("status")).toHaveTextContent(/could not confirm/i)
+      expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+      expect(within(editor).queryByRole("link", { name: /Open .* on GitHub/ })).toBeNull()
       expect(replace).not.toHaveBeenCalled()
+      fireEvent.click(within(editor).getByRole("button", { name: "Close" }))
+      expect(screen.getByRole("status")).toHaveTextContent(/could not confirm/i)
+      expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled()
       expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
     },
   )
 
-  it("shows a known rejection, closes the placeholder, and keeps the draft editable", async () => {
+  it("shows a known rejection, closes the placeholder, and keeps the editor draft editable", async () => {
     const data = response()
     const close = vi.fn()
     vi.spyOn(window, "open").mockReturnValue({ closed: false, close } as unknown as Window)
@@ -243,19 +295,44 @@ describe("SettingsBranches()", () => {
       ...authenticatedWorkspace([data.repository]),
       http.get("/api/repositories/:id/branch-exclusions", () => Response.json(data)),
       http.post("/api/repositories/:id/branch-exclusions", () =>
-        Response.json({ error: "The default branch changed. Reload settings." }, { status: 409 }),
+        Response.json({ error: "GitHub rejected the proposal." }, { status: 422 }),
       ),
     )
     const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "docs/" } })
+    const editor = editAndAdd("docs")
     await router.settle(() =>
-      fireEvent.click(screen.getByRole("button", { name: "Create pull request" })),
+      fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
     )
 
-    expect(screen.getByRole("alert")).toHaveTextContent("The default branch changed.")
-    expect(screen.getByRole("textbox")).toHaveValue("docs/")
-    expect(screen.getByRole("textbox")).toBeEnabled()
+    expect(within(editor).getByRole("alert")).toHaveTextContent("GitHub rejected the proposal.")
+    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toBeEnabled()
+    expect(within(editor).getByRole("button", { name: "Cancel" })).toBeEnabled()
     expect(close).toHaveBeenCalledOnce()
+    expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
+  })
+
+  it("blocks a revision-conflicted draft even when revalidation still returns its original revision", async () => {
+    const data = response()
+    vi.spyOn(window, "open").mockReturnValue(null)
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([data.repository]),
+      http.get("/api/repositories/:id/branch-exclusions", () => Response.json(data)),
+      http.post("/api/repositories/:id/branch-exclusions", () =>
+        Response.json({ error: "The default branch changed." }, { status: 409 }),
+      ),
+    )
+    const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
+    const editor = editAndAdd("docs")
+    await router.settle(() =>
+      fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
+    )
+
+    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    const submit = within(editor).getByRole("button", { name: "Create pull request" })
+    expect(submit).toBeDisabled()
+    expect(within(editor).getByRole("button", { name: "Reload and discard edits" })).toBeEnabled()
+    fireEvent.submit(submit.closest("form")!)
     expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
   })
 
@@ -272,7 +349,7 @@ describe("SettingsBranches()", () => {
     )
     await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
 
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument()
     expect(screen.getByRole("alert")).toBeVisible()
   })
 })
