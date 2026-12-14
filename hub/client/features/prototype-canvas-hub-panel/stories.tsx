@@ -681,21 +681,6 @@ export const PostedCommentWithCommentsClosed: Story = {
   },
 }
 
-export const PreviewMarker: Story = {
-  render: () => (
-    <div style={{ position: "relative", width: "20rem", height: "12rem", background: "#fff" }}>
-      <button
-        type="button"
-        className="canvas-marker"
-        style={{ left: "50%", top: "50%" }}
-        aria-label="Open review thread 1"
-      >
-        6
-      </button>
-    </div>
-  ),
-}
-
 export const CheckingConnection: Story = { args: { status: null } }
 export const AccessDenied: Story = {
   args: {
