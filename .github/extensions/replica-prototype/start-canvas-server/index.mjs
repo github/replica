@@ -54,9 +54,17 @@ const ASSET_PATHS = new Map([
       fileUrl: new URL("../assets/renderer.css", import.meta.url),
     },
   ],
+  [
+    "/assets/renderer-overflow.css",
+    {
+      contentType: "text/css; charset=utf-8",
+      fileUrl: new URL("../assets/renderer-overflow.css", import.meta.url),
+    },
+  ],
   ...[
     "renderer.js",
     "renderer-vendor.js",
+    "renderer-react-dom-vendor.js",
     "renderer-rolldown-runtime.js",
     "renderer-improvement-notes-prototype.js",
     "renderer-prototype-canvas-improvement-notes.js",

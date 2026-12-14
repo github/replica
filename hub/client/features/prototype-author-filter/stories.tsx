@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
 import { fn } from "storybook/test"
 
 import { prototypeListing } from "@/storybook/fixtures/prototype-listing"
@@ -13,7 +13,7 @@ const meta = {
   args: {
     listing: prototypeListing,
     onChange: fn(),
-    onSearch: fn(() =>
+    onSearch: fn<ComponentProps<typeof PrototypeAuthorFilter>["onSearch"]>(() =>
       Promise.resolve({
         authors: [{ id: "2", ...mona }],
         nextCursor: null,
