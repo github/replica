@@ -6670,5 +6670,16 @@
         "attribution": "unversioned"
       }
     ]
-  }
+  },
+  "renders": {
+    "latest": {
+      "id": "b0b32810-34c4-4c5e-8386-b2c6b8416783",
+      "completedAt": 1797206648163,
+      "output": "/tmp/claude-0/s/901136922073/scratchpad/cut-b.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  },
+  "pendingArtifactCleanup": []
 }
