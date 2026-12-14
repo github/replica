@@ -492,15 +492,14 @@ describe("real prototype index", () => {
     const successful = buildOption(/v3.*Successful/i)
     const failed = buildOption(/v2.*Failed/i)
     const running = buildOption(/v4.*Running/i)
-    const successfulLink = within(successful).getByRole("link")
-    expect(successfulLink).toHaveAttribute(
+    expect(successful).toHaveAttribute(
       "href",
       `/repositories/${repositoryId}/prototypes/${prototypeId}?build=3`,
     )
     expect(failed).toHaveAttribute("aria-disabled", "true")
     expect(running).toHaveAttribute("aria-disabled", "true")
-    expect(within(failed).queryByRole("link")).not.toBeInTheDocument()
-    expect(within(running).queryByRole("link")).not.toBeInTheDocument()
+    expect(failed).not.toHaveAttribute("href")
+    expect(running).not.toHaveAttribute("href")
     failed.focus()
     fireEvent.keyDown(failed, { key: "Enter" })
     fireEvent.click(buildOption(/v2.*Failed/i))
@@ -515,7 +514,7 @@ describe("real prototype index", () => {
     expect(router.state.location.search).toBe("")
 
     fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }))
-    fireEvent.click(within(buildOption(/v3.*Successful/i)).getByRole("link"))
+    fireEvent.click(buildOption(/v3.*Successful/i))
     await waitFor(() => expect(router.state.location.search).toBe("?build=3"))
     expect(await screen.findByText("Build 3 has no preview")).toBeVisible()
     expect(screen.getByRole("button", { name: "Collapse sidebar", expanded: true })).toBeVisible()
@@ -746,7 +745,7 @@ describe("real prototype index", () => {
     expect(screen.getByRole("button", { name: "More actions" })).toBeVisible()
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
     const editor = screen.getByRole("dialog", { name: "Edit prototype details" })
-    fireEvent.change(within(editor).getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(within(editor).getByRole("textbox", { name: /^Name/ }), {
       target: { value: ` ${details.name} ` },
     })
     fireEvent.change(within(editor).getByRole("textbox", { name: "Description" }), {
@@ -765,7 +764,7 @@ describe("real prototype index", () => {
     expect(screen.getByLabelText("By Member")).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const reopened = screen.getByRole("dialog", { name: "Edit prototype details" })
-    expect(within(reopened).getByRole("textbox", { name: "Name" })).toHaveValue(details.name)
+    expect(within(reopened).getByRole("textbox", { name: /^Name/ })).toHaveValue(details.name)
     expect(within(reopened).getByRole("textbox", { name: "Description" })).toHaveValue(
       details.description,
     )
@@ -851,7 +850,7 @@ describe("real prototype index", () => {
     await renderHubFlow(api, path)
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
     const editor = screen.getByRole("dialog", { name: "Edit prototype details" })
-    const name = within(editor).getByRole("textbox", { name: "Name" })
+    const name = within(editor).getByRole("textbox", { name: /^Name/ })
     const description = within(editor).getByRole("textbox", { name: "Description" })
     const startPage = within(editor).getByRole("textbox", { name: "Start page (optional)" })
     fireEvent.change(name, { target: { value: "Revised welcome" } })
