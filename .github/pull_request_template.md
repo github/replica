@@ -2,7 +2,7 @@
 
 ## Why
 
-<!-- Explain the problem and why this change matters in a short, plain-English paragraph. Link the issue when applicable. -->
+<!-- Explain the problem and why this change matters in a short, plain-English paragraph. Link the issue when applicable. For Hub agent PRs, follow the cross-repository linking and privacy rules in processes/human-review-readiness.md#work-across-repositories. -->
 
 ## What changes
 

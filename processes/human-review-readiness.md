@@ -2,6 +2,18 @@
 
 This policy applies only to agent PRs for Replica Hub. Apply it even when there is no automated gate.
 
+## Work across repositories
+
+Issues live in private `github/replica-internal`. Code and PRs live in public `github/replica`.
+
+1. Read the issue and change its work state labels in `github/replica-internal`.
+2. Create the branch, push commits, and open the PR in `github/replica`.
+3. Link the issue from the PR using the full reference `github/replica-internal#<number>`.
+
+The agent needs access to both repositories. If you cannot read the issue or change its labels, stop and report an access blocker. Report it on the private issue when possible; otherwise, report it in the requesting session. Keep any existing PR in draft.
+
+Keep private issue text out of public PR descriptions, readiness records, commits, and review threads. This includes issue titles, descriptions, comments, and acceptance criteria wording. Describe the change and its evidence in the PR's own words, using only information safe to publish; paraphrasing does not make private information public. Keep sensitive supporting evidence on the private issue and reference it without copying its contents.
+
 ## Ready for human review
 
 Every Hub agent PR links the issue it resolves. Request human review only when every requirement below is marked PASS or N/A.
@@ -76,7 +88,7 @@ You get the initial assessment plus at most two repair cycles, counted across al
 
 ## Labels
 
-For Hub agent PRs, put work state labels on the linked issue only, never on the PR. The PR shows its state through GitHub: draft means not ready, and a review request means ready. The linked issue has at most one of these labels:
+For Hub agent PRs, put work state labels on the linked issue in `github/replica-internal` only, never on the PR in `github/replica`. These labels exist only in `github/replica-internal`. The PR shows its state through GitHub: draft means not ready, and a review request means ready. The linked issue has at most one of these labels:
 
 - `agent-ready`: approved for an agent to start or resume.
 - `agent-working`: an agent has claimed it.
@@ -90,6 +102,10 @@ If the bar is still unmet when you stop:
 
 1. Leave the PR in draft and do not request human review.
 2. On the issue, replace `agent-working` with `blocked`.
-3. Comment on the issue with each BLOCKED requirement, what you tried, what is needed to unblock it, and a link to the PR. If you could not change the labels, say so in the comment.
+3. Comment on the private issue with each BLOCKED requirement, what you tried, what is needed to unblock it, and a link to the public PR. If you could not change the labels, say so in the comment. If you cannot comment on the issue, report the blocker in the requesting session.
 
 When the blocker is resolved, a person replaces `blocked` with `agent-ready`. This returns the work to the agent queue. It does not mean the PR is ready for review; the agent reassesses every requirement with a new retry budget.
+
+## After merge
+
+Closing keywords across this public PR and private issue pair are unverified. The implementing agent checks the issue in `github/replica-internal` after the PR merges in `github/replica`. If the issue is still open, the agent closes it and comments on it with the merged PR link. If the agent cannot close or comment on the issue, report the blocker in the requesting session and hand it to the maintainer responsible for the merge.
