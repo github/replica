@@ -1,6 +1,6 @@
 # Decision-model control plane
 
-Hub provides the backend contracts for customer-specific decision-model training, review, promotion, rollback, and Build evaluation. The model runtime stays on customer-operated infrastructure. Hub stores references, digests, decisions, and usage metadata, not taskset contents, credentials, adapters, reports, or model weights.
+Hub provides the backend contracts for customer-specific decision-model training, review, promotion, rollback, and Build evaluation. Replica does not ship a decision-model environment, trainer, or serving runtime; the team supplies compatible runtime software and operates it on customer-controlled infrastructure. Hub stores references, digests, decisions, and usage metadata, not taskset contents, credentials, adapters, reports, or model weights.
 
 The control plane is not enabled by default. Configuring the decision runtime registers the API and workers only when Hub also has private learning storage and provider-neutral artifact storage. The runtime client uses the merged taskset upload, cancellation, hard-credit-budget, authoritative usage, and generation-checked promotion contracts.
 

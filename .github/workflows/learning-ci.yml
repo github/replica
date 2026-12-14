@@ -50,10 +50,3 @@ jobs:
       - run: npm run test:database
         env:
           REPLICA_LEARNING_TEST_DATABASE_URL: postgresql://replica:replica@127.0.0.1:5432/replica_learning_test
-      - name: Brand check environment tests
-        if: matrix.node == 24
-        working-directory: packages/learning/environments/brand-check
-        run: |
-          python3 -m venv .venv
-          .venv/bin/pip install -e .
-          .venv/bin/python -m unittest discover -s tests -t .
