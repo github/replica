@@ -25,6 +25,8 @@ import { templateRoutes } from "./api/repositories/templates/index.ts"
 import { canBrowseTemplates } from "./api/product/template-repository-access/index.ts"
 import { get as handleRepositoryAuthorsGet } from "./api/repositories/authors/get/index.ts"
 import { get as handleRepositoryGet } from "./api/repositories/show/get/index.ts"
+import { get as handleBranchExclusionsGet } from "./api/repositories/branch-exclusions/get/index.ts"
+import { post as handleBranchExclusionsPost } from "./api/repositories/branch-exclusions/post/index.ts"
 import { mountRepositoryAnalytics } from "./api/repositories/analytics/index.ts"
 import { repositoryAnalyticsCallback } from "./api/repositories/analytics/callback/index.ts"
 import { get as handlePrototypeGet } from "./api/repositories/prototypes/show/get/index.ts"
@@ -197,6 +199,19 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           product.analytics,
           authentication.github?.repositoryAnalyticsProof,
         )
+      if (product.branchExclusions) {
+        const path = "/api/repositories/:repositoryId/branch-exclusions"
+        app.get(
+          path,
+          handleBranchExclusionsGet(authentication.currentSession, product.branchExclusions),
+        )
+        app.post(
+          path,
+          requireOrigin(authentication.signOut.applicationOrigin),
+          express.json({ limit: "32kb", inflate: false, strict: true }),
+          handleBranchExclusionsPost(authentication.currentSession, product.branchExclusions),
+        )
+      }
       app.get(
         "/api/workspace",
         handleWorkspaceGet(

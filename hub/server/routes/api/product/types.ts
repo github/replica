@@ -28,6 +28,7 @@ import type { findDefaultTemplateBuild } from "../../../repositories/build-artif
 import type { AnalyticsRouteDependencies } from "../repositories/analytics/types.ts"
 import type { createReviewInbox } from "../../../domains/review-comments/create-review-inbox/index.ts"
 import type { createReviewMentionDirectory } from "../../../domains/review-comments/create-review-mention-directory/index.ts"
+import type { BranchExclusionsRouteDependencies } from "../repositories/branch-exclusions/types.ts"
 
 export interface ReviewAccessActor extends ReviewRouteActor, ProductViewer {
   provider: string
@@ -54,6 +55,7 @@ export interface ProductViewer {
 }
 
 export interface ProductRouteDependencies {
+  branchExclusions?: BranchExclusionsRouteDependencies
   analytics?: AnalyticsRouteDependencies
   /** Fresh, installation-bound permission. An unavailable or inaccessible grant can return none. */
   getRepositoryPermission?(

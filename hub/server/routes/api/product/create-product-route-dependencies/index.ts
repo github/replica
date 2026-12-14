@@ -68,6 +68,11 @@ import { resolvePersistedRepositoryScope } from "../resolve-persisted-repository
 import type { resolveRepositoryScope } from "../resolve-repository-scope/index.ts"
 import type { ProductViewer, WorkspaceProductRouteDependencies } from "../types.ts"
 import { canViewPrivatePreview } from "../../../../domains/private-preview/can-view-private-preview/index.ts"
+import { authorizeRepositoryAdministration } from "../../../../domains/learning/authorize-repository-administration/index.ts"
+import { BranchExclusionsError } from "../../../../domains/repository-settings/errors.ts"
+import { readBranchExclusions } from "../../../../domains/repository-settings/read-branch-exclusions/index.ts"
+import { proposeBranchExclusions } from "../../../../domains/repository-settings/propose-branch-exclusions/index.ts"
+import { createRepositorySettingsClient } from "../../../../integrations/github/create-repository-settings-client/index.ts"
 
 interface CreateProductRouteDependenciesOptions {
   analyticsSettings?: AnalyticsSettings
@@ -252,6 +257,33 @@ export function createProductRouteDependencies({
     if (permissionOverride) return permissionOverride(viewer, repositoryId)
     return (await getRepositoryPermissionEvidence(viewer, repositoryId)).permission ?? "none"
   }
+  async function branchExclusionsClient(repositoryId: string) {
+    const repository = await prisma.repository.findFirst({
+      where: { id: repositoryId, removedAt: null },
+      select: { githubRepositoryId: true, localPath: true },
+    })
+    if (!repository)
+      throw new BranchExclusionsError(404, "repository_not_found", "Repository not found.")
+    if (repository.localPath !== null || !repository.githubRepositoryId)
+      throw new BranchExclusionsError(
+        422,
+        "unsupported_repository",
+        "Branch exclusion settings are available only for GitHub-connected repositories.",
+      )
+    if (!githubRepositoryCredentials)
+      throw new BranchExclusionsError(
+        503,
+        "github_unavailable",
+        "The GitHub App connection is unavailable.",
+      )
+    return createRepositorySettingsClient(
+      {
+        credentials: githubRepositoryCredentials,
+        githubRepositoryId: repository.githubRepositoryId,
+      },
+      requestGitHub,
+    )
+  }
   async function isLocalAnalyticsAdministrator(
     viewer: Pick<AnalyticsViewer, "sessionProvider" | "role" | "userId" | "externalIdentityId">,
     repositoryId: string,
@@ -354,6 +386,54 @@ export function createProductRouteDependencies({
     )
   }
   return {
+    branchExclusions: {
+      async authorizeAdministration(viewer, repositoryId) {
+        if (!(await repositoryIsVisible(prisma, repositoryId, viewer)))
+          throw new BranchExclusionsError(404, "repository_not_found", "Repository not found.")
+        await branchExclusionsClient(repositoryId)
+        if (
+          viewer.sessionProvider !== "entra" &&
+          (viewer.sessionProvider !== "github" ||
+            (await getRepositoryPermission(viewer, repositoryId)) !== "admin")
+        )
+          return false
+        return authorizeRepositoryAdministration(prisma, {
+          membershipId: viewer.membershipId,
+          repositoryId,
+        })
+      },
+      async read(repositoryId) {
+        const client = await branchExclusionsClient(repositoryId)
+        const [loaded, permissions] = await Promise.all([
+          readBranchExclusions(client, repositoryId),
+          client.probePermissions(),
+        ])
+        return { ...loaded.settings, permissions }
+      },
+      async propose(repositoryId, input, authorize, actorMembershipId) {
+        const result = await proposeBranchExclusions(
+          await branchExclusionsClient(repositoryId),
+          repositoryId,
+          input,
+          authorize,
+        )
+        try {
+          await recordRepositoryAudit(prisma, {
+            repositoryId,
+            actorMembershipId,
+            action: `repository.branch_exclusions.${result.state}`,
+            targetId: repositoryId,
+          })
+        } catch {
+          return {
+            ...result,
+            state: result.state === "uncertain" ? "uncertain" : "partial",
+            message: `${result.message} Hub could not record the security audit. Check the linked proposal before trying again.`,
+          }
+        }
+        return result
+      },
+    },
     getRepositoryPermission,
     async getVerifiedRepositoryPermission(viewer, repositoryId, knownGitHubRepositoryId) {
       if (permissionOverride) return permissionOverride(viewer, repositoryId)

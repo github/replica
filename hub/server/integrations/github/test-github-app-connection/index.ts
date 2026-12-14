@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { githubInstallationSettingsUrl } from "../../../utils/github-installation-settings-url/index.ts"
 import { createGitHubAppJwt } from "../create-github-app-jwt/index.ts"
 import {
   permissionRank,
@@ -21,7 +22,6 @@ const installationSchema = z.object({
   target_type: z.string().optional(),
   permissions: z.record(z.string(), z.string()).optional(),
 })
-const githubUrlSchema = z.url({ protocol: /^https$/, hostname: /^github\.com$/ })
 
 const callbackCheck: GitHubConnectionCheck = {
   name: "callback_url",
@@ -227,21 +227,10 @@ export async function testGitHubAppConnection(
       detail: "The installation is suspended. Unsuspend it in GitHub.",
     })
   } else {
-    const parsedUrl = githubUrlSchema.safeParse(parsedInstallation.data.html_url)
-    const url = parsedUrl.success ? new URL(parsedUrl.data) : null
-    const path = url?.pathname.match(
-      /^\/(?:settings|organizations\/[a-z0-9-]+\/settings)\/installations\/([1-9]\d*)\/?$/i,
+    const settingsUrl = githubInstallationSettingsUrl(
+      parsedInstallation.data.html_url,
+      input.installationId,
     )
-    const settingsUrl =
-      url &&
-      !url.username &&
-      !url.password &&
-      !url.port &&
-      !url.search &&
-      !url.hash &&
-      path?.[1] === input.installationId
-        ? url.href
-        : undefined
     checks.push({
       name: "installation",
       result: "pass",
