@@ -163,7 +163,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
         {
           type: "replica:canvas:theme",
           nonce,
-          accent: window.getComputedStyle(theme).getPropertyValue("--hub-accent").trim(),
+          accent: window.getComputedStyle(theme).getPropertyValue("--fgColor-accent").trim(),
         },
         origin,
       )

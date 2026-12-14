@@ -5,7 +5,7 @@
   justify-items: center;
   gap: 2rem;
   padding: 2rem;
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
 }
 
 .session-loading-page__status {

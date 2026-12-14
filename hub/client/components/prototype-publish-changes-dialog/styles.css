@@ -12,8 +12,8 @@
   max-height: 10rem;
   margin: 0;
   padding: var(--base-size-12);
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-muted);
+  border-radius: var(--borderRadius-small);
+  background: var(--bgColor-muted);
   overflow-y: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;

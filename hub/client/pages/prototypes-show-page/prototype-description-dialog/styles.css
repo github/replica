@@ -21,7 +21,7 @@
 }
 
 .prototype-description-dialog__author a {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   text-decoration: none;
 }
 
@@ -59,7 +59,7 @@
 
 .prototype-description-dialog__form {
   display: grid;
-  gap: var(--hub-space-16);
+  gap: var(--base-size-16);
   margin-top: var(--base-size-24);
 }
 

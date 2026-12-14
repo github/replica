@@ -6,7 +6,7 @@
   align-items: center;
   gap: calc(var(--replica-logo-size) / 4);
   width: max-content;
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   vertical-align: middle;
 }
 

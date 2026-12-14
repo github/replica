@@ -3,7 +3,7 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  border: 1px solid var(--hub-border-muted);
+  border: 1px solid var(--borderColor-muted);
   border-radius: 0.75rem;
   overflow-x: hidden;
   overflow-y: auto;
@@ -11,8 +11,8 @@
 
 .review-comments-sidebar__header {
   display: flex;
-  min-height: calc(var(--hub-space-32) + var(--hub-space-16));
-  padding: var(--hub-space-8) var(--hub-space-16);
+  min-height: calc(var(--base-size-32) + var(--base-size-16));
+  padding: var(--base-size-8) var(--base-size-16);
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -29,7 +29,7 @@
 }
 
 .review-comments-sidebar > .review-comment-filter-controls {
-  padding-inline: var(--hub-space-16);
+  padding-inline: var(--base-size-16);
 }
 
 .review-comments-sidebar__body {
@@ -38,8 +38,8 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  margin-inline: calc(-1 * var(--hub-space-8)) calc(-1 * var(--hub-space-4));
-  padding-inline: var(--hub-space-8) var(--hub-space-4);
+  margin-inline: calc(-1 * var(--base-size-8)) calc(-1 * var(--base-size-4));
+  padding-inline: var(--base-size-8) var(--base-size-4);
 }
 
 .review-comments-sidebar > .review-comments-sidebar__body {
@@ -56,23 +56,23 @@
   flex-direction: column;
   gap: 0.75rem;
   text-align: center;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .review-comments-sidebar__error {
-  padding-top: var(--hub-space-8);
+  padding-top: var(--base-size-8);
 }
 
 .review-comments-sidebar__threads {
   display: flex;
-  padding: var(--hub-space-8) 0 0;
+  padding: var(--base-size-8) 0 0;
   flex-direction: column;
   gap: 0.25rem;
 }
 
 .review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__threads,
 .review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__error {
-  padding-inline: var(--hub-space-16);
+  padding-inline: var(--base-size-16);
 }
 
 .review-comments-sidebar__loading {
@@ -81,7 +81,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-top: 1px solid var(--hub-border-muted);
+  border-top: 1px solid var(--borderColor-muted);
   margin-top: auto;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }

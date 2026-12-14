@@ -11,7 +11,7 @@
   display: block;
   inline-size: 40%;
   block-size: 100%;
-  background: linear-gradient(90deg, transparent, var(--hub-fg-success), transparent);
+  background: linear-gradient(90deg, transparent, var(--fgColor-success), transparent);
   content: "";
   animation: hub-loading-pulse 1.2s ease-in-out infinite;
 }
@@ -35,7 +35,7 @@
 @media (prefers-reduced-motion: reduce) {
   .hub-loading-bar::after {
     inline-size: 100%;
-    background: var(--hub-fg-success);
+    background: var(--fgColor-success);
     animation: none;
   }
 }

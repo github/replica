@@ -13,5 +13,5 @@
   max-inline-size: 42rem;
   margin-inline: auto;
   outline: none;
-  box-shadow: var(--hub-shadow-floating);
+  box-shadow: var(--shadow-floating-medium);
 }

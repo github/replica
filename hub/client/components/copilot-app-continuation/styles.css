@@ -19,6 +19,6 @@
 
 .copilot-app-continuation__copy-error {
   margin: 0;
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
   font-size: 0.875rem;
 }

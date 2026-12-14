@@ -1,12 +1,12 @@
 .review-thread-reply-form__blocked {
   display: block;
-  padding: var(--hub-space-8) var(--hub-space-12);
-  color: var(--hub-fg-muted);
+  padding: var(--base-size-8) var(--base-size-12);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
 }
 
 .review-thread-reply-form__error {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .review-thread-reply-form {

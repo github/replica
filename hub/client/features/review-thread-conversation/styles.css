@@ -4,7 +4,7 @@
   padding: 0.5rem 1rem;
   align-items: center;
   gap: 0.5rem;
-  border-bottom: 1px solid var(--hub-border-default);
+  border-bottom: 1px solid var(--borderColor-default);
   flex: none;
 }
 
@@ -14,7 +14,7 @@
 }
 
 .review-thread-conversation__banner {
-  margin: var(--hub-space-8);
+  margin: var(--base-size-8);
 }
 
 .review-thread-conversation__messages {
@@ -30,7 +30,7 @@
 
 .review-thread-conversation__footer--blocked {
   padding: 0;
-  border-top: 1px solid var(--hub-border-muted);
+  border-top: 1px solid var(--borderColor-muted);
 }
 
 @container (min-width: 48rem) {

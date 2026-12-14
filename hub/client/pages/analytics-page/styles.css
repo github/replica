@@ -21,7 +21,7 @@
 }
 
 .analytics-page__description {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .analytics-page__card {
@@ -29,9 +29,9 @@
   display: grid;
   gap: 1rem;
   padding: 1.25rem;
-  border: 1px solid var(--hub-border-default);
+  border: 1px solid var(--borderColor-default);
   border-radius: 0.75rem;
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
 }
 
 .analytics-page__form {
@@ -55,15 +55,15 @@
 }
 
 .analytics-page__disconnect {
-  border-color: var(--hub-danger-emphasis);
-  background: var(--hub-danger-emphasis);
-  color: var(--hub-fg-on-danger);
+  border-color: var(--bgColor-danger-emphasis);
+  background: var(--bgColor-danger-emphasis);
+  color: var(--fgColor-onEmphasis);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .analytics-page__disconnect:not(:disabled):hover {
-    border-color: color-mix(in srgb, var(--hub-danger-emphasis) 85%, var(--hub-fg-default));
-    background: color-mix(in srgb, var(--hub-danger-emphasis) 85%, var(--hub-fg-default));
+    border-color: color-mix(in srgb, var(--bgColor-danger-emphasis) 85%, var(--fgColor-default));
+    background: color-mix(in srgb, var(--bgColor-danger-emphasis) 85%, var(--fgColor-default));
   }
 }
 
@@ -85,7 +85,7 @@
 
 .analytics-page__hint {
   margin-block: -0.5rem 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .analytics-page__monospace {
@@ -106,9 +106,9 @@
   overflow-x: auto;
   margin: 0;
   padding: 1rem;
-  border: 1px solid var(--hub-border-muted);
+  border: 1px solid var(--borderColor-muted);
   border-radius: 0.5rem;
-  background: var(--hub-canvas-muted);
+  background: var(--bgColor-muted);
   font-size: 0.875rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -118,7 +118,7 @@
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--hub-border-muted);
+  border: 1px solid var(--borderColor-muted);
   border-radius: 0.5rem;
 }
 

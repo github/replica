@@ -64,29 +64,29 @@
   gap: 0.5rem;
   min-height: 2rem;
   padding: 0.375rem 0.75rem;
-  border-radius: var(--hub-radius-medium);
-  color: var(--hub-fg-muted);
+  border-radius: var(--borderRadius-medium);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   text-decoration: none;
   white-space: nowrap;
 }
 
 .learning-library__filter:hover {
-  background: var(--hub-canvas-subtle);
-  color: var(--hub-fg-default);
+  background: var(--bgColor-inset);
+  color: var(--fgColor-default);
 }
 
 /* Matches the selected item in the left sidebar, so "you are here" looks the same
    everywhere in Hub. */
 .learning-library__filter[aria-current="true"] {
-  background: var(--hub-border-muted);
-  color: var(--hub-fg-default);
+  background: var(--borderColor-muted);
+  color: var(--fgColor-default);
   font-weight: 600;
 }
 
 .learning-library__filter:focus-visible,
 .learning-library__learning-link:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 2px;
 }
 
@@ -96,8 +96,8 @@
 
 .learning-library__table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
 }
 
 .learning-library__table {
@@ -108,13 +108,13 @@
 .learning-library__table th,
 .learning-library__table td {
   padding: 0.875rem 1rem;
-  border-bottom: 1px solid var(--hub-border-muted);
+  border-bottom: 1px solid var(--borderColor-muted);
   text-align: start;
   vertical-align: top;
 }
 
 .learning-library__table th {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
   font-weight: 500;
 }
@@ -124,7 +124,7 @@
 }
 
 .learning-library__table td {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
 }
 
@@ -151,19 +151,19 @@
 }
 
 .learning-library__state-icon--suggested {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learning-library__state-icon--active {
-  color: var(--hub-fg-success);
+  color: var(--fgColor-success);
 }
 
 .learning-library__state-icon--rejected {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .learning-library__learning-link {
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   font-weight: 600;
   overflow-wrap: anywhere;
   text-decoration: none;
@@ -172,13 +172,13 @@
 .learning-library__source {
   display: block;
   margin-top: 0.125rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
 }
 
 .learning-library__learning-link:hover,
 .learning-library__evidence-meta a:hover {
-  color: var(--hub-fg-link);
+  color: var(--fgColor-link);
   text-decoration: underline;
 }
 
@@ -193,7 +193,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--hub-border-default);
+  border-bottom: 1px solid var(--borderColor-default);
 }
 
 .learning-library__detail-header > div:first-child {
@@ -232,9 +232,9 @@
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-subtle);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-inset);
 }
 
 .learning-library__update-wording {
@@ -245,7 +245,7 @@
 
 .learning-library__update-wording dt {
   margin-bottom: 0.125rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -258,19 +258,19 @@
 .learning-library__update-diff del,
 .learning-library__update-diff ins {
   padding: 0 0.125rem;
-  border-radius: var(--hub-radius-small);
+  border-radius: var(--borderRadius-small);
   box-decoration-break: clone;
 }
 
 .learning-library__update-diff del {
-  color: color-mix(in srgb, var(--hub-fg-danger) 70%, var(--hub-fg-default));
-  background: color-mix(in srgb, var(--hub-fg-danger) 10%, transparent);
+  color: color-mix(in srgb, var(--fgColor-danger) 70%, var(--fgColor-default));
+  background: color-mix(in srgb, var(--fgColor-danger) 10%, transparent);
   text-decoration: line-through;
 }
 
 .learning-library__update-diff ins {
-  color: color-mix(in srgb, var(--hub-fg-success) 70%, var(--hub-fg-default));
-  background: color-mix(in srgb, var(--hub-fg-success) 10%, transparent);
+  color: color-mix(in srgb, var(--fgColor-success) 70%, var(--fgColor-default));
+  background: color-mix(in srgb, var(--fgColor-success) 10%, transparent);
   text-decoration: none;
 }
 
@@ -286,7 +286,7 @@
   gap: 0.25rem 1rem;
   margin: 0;
   padding: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   list-style: none;
 }
@@ -312,25 +312,25 @@
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--hub-fg-danger) 40%, transparent);
-  border-radius: var(--hub-radius-medium);
+  border: 1px solid color-mix(in srgb, var(--fgColor-danger) 40%, transparent);
+  border-radius: var(--borderRadius-medium);
   /* Brand's danger-subtle is close to the heading red in dark mode, so this tints
      the canvas instead. */
-  background: color-mix(in srgb, var(--hub-fg-danger) 8%, var(--hub-canvas-default));
+  background: color-mix(in srgb, var(--fgColor-danger) 8%, var(--bgColor-default));
 }
 
 .learning-library__reason strong {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .learning-library__section {
   display: grid;
   gap: 0.75rem;
   padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--hub-border-muted);
+  border-bottom: 1px solid var(--borderColor-muted);
 }
 
 .learning-library__section:last-child {
@@ -339,7 +339,7 @@
 
 /* Section labels stay smaller than the guidance so the learning itself reads first. */
 .learning-library__detail .learning-library__section-heading {
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   font-size: 0.75rem;
   font-weight: var(--base-text-weight-semibold);
   letter-spacing: 0;
@@ -352,7 +352,7 @@
 }
 
 .learning-library__section-header p {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
 }
 
@@ -373,16 +373,16 @@
 }
 
 .learning-library__history-reason {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learning-library__evidence-item {
   display: grid;
   gap: 0.375rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-subtle);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-inset);
   overflow-wrap: anywhere;
 }
 
@@ -396,27 +396,27 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.375rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
 }
 
 .learning-library__evidence-meta a {
-  color: var(--hub-fg-link);
+  color: var(--fgColor-link);
 }
 
 .learning-library__outcome-result {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
 }
 
 .learning-library__outcome-result--supports svg {
-  color: var(--hub-fg-success);
+  color: var(--fgColor-success);
 }
 
 .learning-library__outcome-result--concern svg {
-  color: var(--hub-attention);
+  color: var(--fgColor-attention);
 }
 
 @container (max-width: 40rem) {

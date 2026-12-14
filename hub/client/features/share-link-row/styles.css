@@ -1,13 +1,13 @@
 .share-link-item {
-  padding: var(--hub-space-16) 0;
+  padding: var(--base-size-16) 0;
 }
 
 .share-link-item + .share-link-item {
-  border-top: 1px solid var(--hub-border-muted);
+  border-top: 1px solid var(--borderColor-muted);
 }
 
 .share-link-item__metadata {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .share-link-item__layout,
@@ -24,7 +24,7 @@
 .share-link-item__actions {
   display: flex;
   align-items: center;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
   flex-wrap: wrap;
 }
 
@@ -44,14 +44,14 @@
 }
 
 .share-link-item--created {
-  outline: 1px solid var(--hub-accent);
+  outline: 1px solid var(--fgColor-accent);
   outline-offset: -1px;
 }
 
 .share-link-item__status,
 .share-link-item__hint {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 /* Sits on its own line under the copy control and buttons, before any other full-width control. */

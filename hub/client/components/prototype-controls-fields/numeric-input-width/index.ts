@@ -16,6 +16,6 @@ export function numericInputWidth(control: Extract<Control, { type: "number" | "
     String(step).length,
   )
   return control.type === "slider"
-    ? `calc(${characters}ch + var(--hub-space-8) * 2)`
-    : `calc(${characters}ch + var(--hub-space-8) * 2 + 1.25rem)`
+    ? `calc(${characters}ch + var(--base-size-8) * 2)`
+    : `calc(${characters}ch + var(--base-size-8) * 2 + 1.25rem)`
 }

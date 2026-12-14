@@ -6,28 +6,28 @@
   overflow-y: auto;
   container-type: inline-size;
   background: var(--bgColor-muted);
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
 }
 
 .canvas-share-internal {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .canvas-share-internal p,
 .canvas-share-public-header p {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .canvas-share-public-header {
   display: flex;
   flex-direction: column;
-  gap: var(--hub-space-8);
-  padding-block-start: var(--hub-space-24);
-  border-top: 1px solid var(--hub-border-muted);
+  gap: var(--base-size-8);
+  padding-block-start: var(--base-size-24);
+  border-top: 1px solid var(--borderColor-muted);
 }
 
 .canvas-share-internal-actions {
@@ -41,14 +41,14 @@
 }
 
 .canvas-share-page .canvas-share-link--older-build .share-link-item__details h3 {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .canvas-share-list-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .canvas-share-close {

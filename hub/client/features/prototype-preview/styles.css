@@ -38,7 +38,7 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border: 1px solid var(--hub-border-muted);
+  border: 1px solid var(--borderColor-muted);
   border-radius: 0.75rem;
   /* Keep preview layers below menus and popovers. */
   position: relative;
@@ -49,12 +49,12 @@
 .review-shell__address-bar {
   display: flex;
   min-width: 0;
-  padding: var(--hub-space-8) var(--hub-space-12);
+  padding: var(--base-size-8) var(--base-size-12);
   align-items: center;
   gap: 1px;
-  border-bottom: 1px solid var(--hub-border-muted);
+  border-bottom: 1px solid var(--borderColor-muted);
   border-radius: 0.75rem 0.75rem 0 0;
-  background: var(--hub-canvas-muted);
+  background: var(--bgColor-muted);
 }
 
 .review-shell__address-bar [data-component="IconButton"] {
@@ -78,7 +78,7 @@
 }
 
 .review-shell__frame {
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
   display: block;
   width: 100%;
   height: 100%;

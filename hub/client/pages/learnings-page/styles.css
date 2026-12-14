@@ -20,9 +20,9 @@
   align-items: flex-start;
   gap: 0.75rem;
   padding: 0.625rem 0.875rem;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-medium);
-  color: var(--hub-fg-muted);
+  border: 1px solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-medium);
+  color: var(--fgColor-muted);
   font-size: 0.875rem;
 }
 
@@ -36,12 +36,12 @@
 
 .learnings-page__agent-connection-icon {
   flex: none;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learnings-page__agent-connection a {
   margin-inline-start: auto;
-  color: var(--hub-fg-link);
+  color: var(--fgColor-link);
   font-weight: 600;
 }
 

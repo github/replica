@@ -1,7 +1,7 @@
 .review-comment-reactions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--hub-space-4);
+  gap: var(--base-size-4);
   align-items: center;
 }
 
@@ -16,7 +16,7 @@
 }
 
 .review-comment-reactions__error {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .review-comment-reactions__layout {

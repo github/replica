@@ -17,7 +17,7 @@
 .review-thread-message__byline time,
 .review-thread-message__byline > span:not(.review-thread-message__identity) {
   font-size: 0.75rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .review-thread-message__identity {

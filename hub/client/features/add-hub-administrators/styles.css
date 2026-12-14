@@ -63,7 +63,7 @@
 .add-hub-administrators__search-error {
   display: grid;
   justify-items: start;
-  gap: var(--hub-space-12);
+  gap: var(--base-size-12);
 }
 
 .add-hub-administrators__confirmation {
@@ -93,7 +93,7 @@
 }
 
 .add-hub-administrators__identity > span {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .add-hub-administrators__user > :first-child,
@@ -106,5 +106,5 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }

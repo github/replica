@@ -46,15 +46,15 @@
 
 .review-thread-message__body--deleted {
   font-style: italic;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .review-thread-message__error {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .review-thread-message[data-notification-target="true"] {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: -2px;
-  border-radius: var(--hub-radius-medium);
+  border-radius: var(--borderRadius-medium);
 }

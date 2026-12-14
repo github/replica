@@ -12,7 +12,7 @@
 
 .inbox-prototype-conversation__header span,
 .inbox-prototype-conversation__thread header span {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
 }
 
@@ -25,23 +25,23 @@
 .inbox-prototype-conversation iframe {
   width: 100%;
   min-height: 30rem;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-large);
-  background: var(--hub-canvas-default);
+  border: 1px solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
 }
 
 .inbox-prototype-conversation__thread {
   overflow: hidden;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-large);
-  background: var(--hub-canvas-default);
+  border: 1px solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
   align-self: start;
 }
 
 .inbox-prototype-conversation__thread > header {
   display: flex;
   padding: 1rem;
-  border-bottom: 1px solid var(--hub-border-muted);
+  border-bottom: 1px solid var(--borderColor-muted);
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;

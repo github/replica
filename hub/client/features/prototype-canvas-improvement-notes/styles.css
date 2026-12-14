@@ -5,7 +5,7 @@
 .improvement-demo__notice {
   flex: none;
   margin: 0;
-  padding: var(--hub-space-8);
+  padding: var(--base-size-8);
   overflow-wrap: anywhere;
 }
 
@@ -24,6 +24,6 @@
 
 .improvement-demo button:focus-visible,
 .improvement-demo [tabindex]:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 3px;
 }
