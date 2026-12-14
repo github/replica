@@ -4,7 +4,7 @@ A React Router single-page app for prototyping experiences with `@coreai-ds/reac
 
 The profile displays a sample identity. Theme settings are available from its menu.
 
-Choose `--starter coreai` when creating a repository with Replica. See [prototype repository setup](https://github.com/github/replica/blob/main/docs/prototype-repository-setup.md) for installation. The copied app includes [Replica setup and workflows](REPLICA.md) for canvas activation, Controls, optional product guidance and publishing.
+Choose `--starter coreai` when creating a repository with Replica. See [prototype repository setup](https://github.com/github/replica/blob/main/processes/prototype-repository-setup.md) for installation. The copied app includes [Replica setup and workflows](REPLICA.md) for canvas activation, Controls, optional product guidance and publishing.
 
 ## Run locally
 

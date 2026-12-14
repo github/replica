@@ -2,7 +2,7 @@
 
 A small React, TypeScript and Vite app with TanStack Router and no component library. It includes a start page, a linked sub-page and a seed-backed activity example. Replace the examples with your prototype.
 
-Choose `--starter minimal` when creating a repository with Replica. Omitting the selection also chooses Minimal. See [prototype repository setup](https://github.com/github/replica/blob/main/docs/prototype-repository-setup.md) for installation.
+Choose `--starter minimal` when creating a repository with Replica. Omitting the selection also chooses Minimal. See [prototype repository setup](https://github.com/github/replica/blob/main/processes/prototype-repository-setup.md) for installation.
 
 The copied app includes [Replica setup and workflows](REPLICA.md) for canvas activation, Controls, optional product guidance and publishing. Follow the [app instructions](AGENTS.md) when editing code.
 
