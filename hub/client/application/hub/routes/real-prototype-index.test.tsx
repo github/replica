@@ -403,6 +403,7 @@ describe("real prototype index", () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(`/repositories/${repositoryId}`),
     )
+    await router.settle(() => router.navigate(`/repositories/${repositoryId}?author=`))
     const results = await screen.findByRole("region", { name: "Prototypes" })
     expect(within(results).getByText("Welcome flow")).toBeVisible()
     expect(within(results).getByText("Unattributed flow")).toBeVisible()

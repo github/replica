@@ -289,7 +289,7 @@ describe("real workspace navigation", () => {
       ).toBeEnabled()
       expect(within(current).getByRole("link", { current: "page" })).toHaveAttribute("href", path)
       expect(window.location.pathname + window.location.search).toBe(
-        destination === "Prototypes" ? `${path}?author=` : path,
+        destination === "Prototypes" ? `${path}?author=me` : path,
       )
     }
 
@@ -322,7 +322,7 @@ describe("real workspace navigation", () => {
     fireEvent.keyDown(searchBox, { key: "Enter" })
     expect(await screen.findByRole("heading", { name: "No prototypes found" })).toBeVisible()
     expect(new URLSearchParams(window.location.search).get("q")).toBe("landing")
-    expect(new URLSearchParams(window.location.search).get("author")).toBe("")
+    expect(new URLSearchParams(window.location.search).get("author")).toBe("me")
     expect(galleryReads).toContain("landing")
     expect(navLink("Inbox")).toBeVisible()
 
@@ -330,7 +330,7 @@ describe("real workspace navigation", () => {
     await waitFor(() =>
       expect(screen.getByRole("searchbox", { name: "Search prototypes" })).toHaveValue(""),
     )
-    expect(window.location.pathname + window.location.search).toBe(`${galleryPath}?author=`)
+    expect(window.location.pathname + window.location.search).toBe(`${galleryPath}?author=me`)
     await act(() => router.navigate(`${galleryPath}#prototypes`))
     expect(window.location.hash).toBe("#prototypes")
     expect(inboxReads).toEqual(["50"])
@@ -713,7 +713,7 @@ describe("real workspace navigation", () => {
 
     repositories = [repository]
     fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))
-    await waitFor(() => expect(router.state.location.search).toBe("?author="))
+    await waitFor(() => expect(router.state.location.search).toBe("?author=me"))
     expect(galleryReads.mock.calls).toEqual([["prototype"], ["prototype"], [null], [null]])
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
     expect(screen.getByRole("link", { name: repository.nameWithOwner })).toBeVisible()

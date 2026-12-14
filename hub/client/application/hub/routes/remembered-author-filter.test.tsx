@@ -46,6 +46,36 @@ async function chooseAuthor(
 }
 
 describe("remembered prototype User filter", () => {
+  it("shows only my prototypes when no user filter is set or remembered", async () => {
+    const data = previewRecords()
+    const { api, author } = authorFilterApi([data])
+    const otherPrototype = {
+      ...data.prototype,
+      id: "44444444-4444-4444-8444-444444444444",
+      name: "Team prototype",
+      authorId: author.id,
+      authorLogin: author.login,
+    }
+    api.use(
+      http.get(`/api${data.galleryPath}`, ({ request }) => {
+        const mine = new URL(request.url).searchParams.get("author") === "me"
+        return Response.json({
+          repository: data.repository,
+          prototypes: mine ? [data.prototype] : [data.prototype, otherPrototype],
+          authors: [author],
+          pagination: { page: 1, pageSize: 24, pageCount: 1, totalCount: mine ? 1 : 2 },
+        })
+      }),
+    )
+
+    await renderHubFlow(api, data.galleryPath)
+
+    expect(screen.getByRole("button", { name: "User: Me" })).toBeVisible()
+    const results = within(screen.getByRole("region", { name: "Prototypes" }))
+    expect(results.getByRole("link", { name: data.prototype.name })).toBeVisible()
+    expect(results.queryByRole("link", { name: otherPrototype.name })).not.toBeInTheDocument()
+  })
+
   it.each([
     { choice: "Me", option: /^Me\b/, value: "me", label: "Me" },
     { choice: "All users", option: "All users", value: "", label: "All users" },
@@ -60,8 +90,8 @@ describe("remembered prototype User filter", () => {
     async ({ option, value, label }) => {
       const data = previewRecords()
       const { api } = authorFilterApi([data])
-      const initial = `${data.galleryPath}?view=list${value === "" ? "&author=me" : ""}`
-      let router = await renderHubFlow(api, initial)
+      let router = await renderHubFlow(api, `${data.galleryPath}?view=list`)
+      if (value === "me") await chooseAuthor(router, "All users")
       await chooseAuthor(router, option)
       await router.settle(() =>
         fireEvent.click(
@@ -93,7 +123,7 @@ describe("remembered prototype User filter", () => {
     async (explicit) => {
       const data = previewRecords()
       const { api } = authorFilterApi([data])
-      let router = await renderHubFlow(api, data.galleryPath)
+      let router = await renderHubFlow(api, `${data.galleryPath}?author=`)
       const remembered = explicit === "me" ? /@mona\b/ : /^Me\b/
       const rememberedLabel = explicit === "me" ? "@mona" : "Me"
       const explicitLabel = explicit === "" ? "All users" : explicit === "me" ? "Me" : "@mona"
@@ -115,7 +145,7 @@ describe("remembered prototype User filter", () => {
   it("keeps back and forward selections and does not add a restore history entry", async () => {
     const data = previewRecords()
     const { api } = authorFilterApi([data])
-    const router = await renderHubFlow(api, data.galleryPath)
+    const router = await renderHubFlow(api, `${data.galleryPath}?author=`)
     await chooseAuthor(router, /^Me\b/)
     await chooseAuthor(router, "All users")
 
@@ -139,14 +169,13 @@ describe("remembered prototype User filter", () => {
     const data = previewRecords()
     const { api } = authorFilterApi([data])
     const router = await renderHubFlow(api, data.galleryPath)
-    await chooseAuthor(router, /^Me\b/)
+    await chooseAuthor(router, /@mona\b/)
     await router.settle(() => router.navigate(`${data.galleryPath}?author=`))
     expect(screen.getByRole("button", { name: "User: All users" })).toBeVisible()
 
     await router.settle(() => fireEvent.click(screen.getByRole("link", { name: "Prototypes" })))
 
-    expect(screen.getByRole("button", { name: "User: Me" })).toBeVisible()
-    expect(new URLSearchParams(router.state.location.search).get("author")).toBe("me")
+    expect(screen.getByRole("button", { name: "User: @mona" })).toBeVisible()
   })
 
   it.each([/^Me\b/, "All users", /@mona\b/])(
@@ -154,7 +183,8 @@ describe("remembered prototype User filter", () => {
     async (option) => {
       const data = previewRecords()
       const { api } = authorFilterApi([data])
-      const router = await renderHubFlow(api, data.galleryPath)
+      const initial = option === "All users" ? data.galleryPath : `${data.galleryPath}?author=`
+      const router = await renderHubFlow(api, initial)
       await chooseAuthor(router, option)
       const locationKey = router.state.location.key
       const requestCount = api.requests.length
@@ -166,7 +196,7 @@ describe("remembered prototype User filter", () => {
     },
   )
 
-  it("keeps the gallery visible while restoring a filter after leaving a search", async () => {
+  it("keeps the gallery visible while applying the default filter after leaving a search", async () => {
     const data = previewRecords()
     let release!: () => void
     const pending = new Promise<void>((resolve) => {
@@ -190,11 +220,11 @@ describe("remembered prototype User filter", () => {
     )
 
     fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))
-    await waitFor(() => expect(router.state.navigation.location?.search).toBe("?author="))
+    await waitFor(() => expect(router.state.navigation.location?.search).toBe("?author=me"))
 
     expect(screen.getByRole("region", { name: "Prototypes" })).toBeVisible()
     await router.settle(() => release())
-    expect(router.state.location.search).toBe("?author=")
+    expect(router.state.location.search).toBe("?author=me")
   })
 
   it("isolates choices by repository and signed-in viewer, even with the same login", async () => {
@@ -205,13 +235,13 @@ describe("remembered prototype User filter", () => {
     second.repository.nameWithOwner = "github/another-prototype"
     const { api } = authorFilterApi([first, second])
     const router = await renderHubFlow(api, first.galleryPath)
-    await chooseAuthor(router, /^Me\b/)
+    await chooseAuthor(router, /@mona\b/)
 
     await router.settle(() => router.navigate(second.galleryPath))
-    expect(screen.getByRole("button", { name: "User: All users" })).toBeVisible()
-    await chooseAuthor(router, /@mona\b/)
-    await router.settle(() => router.navigate(first.galleryPath))
     expect(screen.getByRole("button", { name: "User: Me" })).toBeVisible()
+    await chooseAuthor(router, "All users")
+    await router.settle(() => router.navigate(first.galleryPath))
+    expect(screen.getByRole("button", { name: "User: @mona" })).toBeVisible()
 
     const workspaceHandler = authenticatedWorkspace([first.repository, second.repository])[0]!
     const workspace = (await (
@@ -231,19 +261,19 @@ describe("remembered prototype User filter", () => {
     router.dispose()
     cleanup()
     const otherViewer = await renderHubFlow(api, first.galleryPath)
-    expect(screen.getByRole("button", { name: "User: All users" })).toBeVisible()
-    await chooseAuthor(otherViewer, /@mona\b/)
+    expect(screen.getByRole("button", { name: "User: Me" })).toBeVisible()
+    await chooseAuthor(otherViewer, "All users")
     otherViewer.dispose()
     cleanup()
     api.use(workspaceHandler)
     await renderHubFlow(api, first.galleryPath)
-    expect(screen.getByRole("button", { name: "User: Me" })).toBeVisible()
+    expect(screen.getByRole("button", { name: "User: @mona" })).toBeVisible()
   })
 
   it("falls back to All users without an error when saving a menu choice fails", async () => {
     const data = previewRecords()
     const { api } = authorFilterApi([data])
-    const router = await renderHubFlow(api, data.galleryPath)
+    const router = await renderHubFlow(api, `${data.galleryPath}?author=`)
     await chooseAuthor(router, /^Me\b/)
     const setItem = localStorage.setItem.bind(localStorage)
     vi.spyOn(Storage.prototype, "setItem").mockImplementation((key, value) => {

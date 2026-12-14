@@ -8,7 +8,7 @@ export function prototypeAuthorPreference(viewerId: string, repositoryId: string
     read() {
       try {
         const saved = localStorage.getItem(key)
-        if (saved === null || saved === "" || saved === "me") return saved ?? ""
+        if (saved === null || saved === "" || saved === "me") return saved ?? "me"
         if (z.uuid().safeParse(saved).success) return saved
         console.error("The saved prototype user filter is invalid.")
         localStorage.removeItem(key)

@@ -75,7 +75,7 @@ describe("Hub repository journey", () => {
         })
       }),
     )
-    const router = await renderHubFlow(api, `${galleryPath}?q=journey&page=2&view=list`)
+    const router = await renderHubFlow(api, `${galleryPath}?q=journey&page=2&view=list&author=`)
     const results = await screen.findByRole("region", { name: "Prototypes" })
     expect(within(results).getByRole("link", { name: "Settings" })).toBeInTheDocument()
     expect(screen.getByRole("searchbox", { name: "Search prototypes" })).toHaveValue("journey")
@@ -118,7 +118,6 @@ describe("Hub repository journey", () => {
     expect(new URLSearchParams(router.state.location.search).get("page")).toBe("2")
     expect(new URLSearchParams(router.state.location.search).get("author")).toBe("")
     expect(searchReads).toEqual([
-      "?q=journey&page=2",
       "?q=journey&page=2",
       "?q=journey",
       `?q=journey&author=${author.id}`,
