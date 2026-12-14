@@ -70,7 +70,8 @@ shows one frame from each beat and the last frame.
   maintainers.
 - No numbers or counts appear in the edit's own text. Counts the app shows (Follow-ups 3, requests analyzed)
   stay as captured.
-- The end card credits Replica as "Open-sourced by GitHub Design." and uses no GitHub mark.
+- The end card shows the GitHub mark over the title and credits Replica as "Open-sourced by GitHub Design." The
+  mark is GitHub's own, unmodified, as on the film's end card. Nothing on the card says GitHub made the clips.
 - Agent tokens on the Agent access screens are sample names and dates with no token values. The `REPLICA_TOKEN`
   shown is the app's own placeholder.
 

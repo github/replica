@@ -130,9 +130,11 @@ STYLE = """@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.wo
 .hl{position:absolute;left:0;top:0;border-style:solid;border-color:color-mix(in srgb,%(green)s 55%%,transparent);background:color-mix(in srgb,%(green)s 6%%,transparent);opacity:0}
 .cur{position:absolute;left:0;top:0;opacity:0}
 .cur svg{display:block;width:100%%;height:100%%}
-.lab{position:absolute;left:120px;top:858px;font-size:28px;line-height:36px;font-weight:500;color:%(grey)s;white-space:nowrap;padding-left:26px;opacity:0}
-.lab::before{content:"";position:absolute;left:0;top:11px;width:14px;height:14px;background:%(grey)s}
-.line{position:absolute;left:120px;top:918px;width:660px;font-size:58px;line-height:1.1;font-weight:600;letter-spacing:-.02em;text-wrap:balance;opacity:0}
+/* Under the window (below y 840) TikTok's buttons start at x 780, so captions stay 660 wide; 66 px keeps every one to
+   three lines. On the end card, the credit line (661 px of text) ends above y 840. */
+.lab{position:absolute;left:120px;top:862px;font-size:34px;line-height:44px;font-weight:500;color:%(grey)s;white-space:nowrap;padding-left:32px;opacity:0}
+.lab::before{content:"";position:absolute;left:0;top:13px;width:18px;height:18px;background:%(grey)s}
+.line{position:absolute;left:120px;top:930px;width:660px;font-size:66px;line-height:1.1;font-weight:600;letter-spacing:-.02em;text-wrap:balance;opacity:0}
 .line .w{display:inline-block}
 .line.hook{opacity:1}
 .line.in .w{opacity:0}
@@ -147,11 +149,18 @@ STYLE = """@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.wo
 .cta .hero{position:absolute;left:0;font-size:76px;line-height:1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
 .cta .hero .x{font-weight:400;color:#6e7781;margin-left:.16em}
 .cta .ch,.cta .wd{display:inline-block;opacity:0}
-.cta .l1{position:absolute;left:0;top:676px;width:768px;font-size:44px;line-height:1.15;font-weight:500;letter-spacing:-.02em}
-.cta .l2{position:absolute;left:0;top:746px;width:640px;font-size:40px;line-height:1.25;font-weight:400;letter-spacing:-.01em;color:#424a53;text-wrap:balance}
-.cta .url{position:absolute;left:0;top:918px;font-size:44px;line-height:1.2;font-weight:600;letter-spacing:-.01em;color:#1a7f37;white-space:nowrap;clip-path:inset(0%% 100%% -30%% 0%%)}
+.cta .mark{position:absolute;left:0;top:440px;width:88px;height:88px;opacity:0}
+.cta .l1{position:absolute;left:0;top:780px;width:768px;font-size:44px;line-height:1.15;font-weight:500;letter-spacing:-.02em}
+.cta .l2{position:absolute;left:0;top:850px;width:640px;font-size:40px;line-height:1.25;font-weight:400;letter-spacing:-.01em;color:#424a53;text-wrap:balance}
+.cta .url{position:absolute;left:0;top:1022px;font-size:44px;line-height:1.2;font-weight:600;letter-spacing:-.01em;color:#1a7f37;white-space:nowrap;clip-path:inset(0%% 100%% -30%% 0%%)}
 .cta .rule{position:absolute;left:0;top:60px;width:100%%;height:3px;background:color-mix(in srgb,#1a7f37 55%%,transparent);transform-origin:0 50%%;transform:scaleX(0)}
 """ % dict(ink=INK, grey=GREY, green=GREEN, wx=WIN["x"], wy=WIN["y"], ww=WIN["w"], wh=WIN["h"])
+
+# GitHub's mark (Primer Octicons mark-github), unmodified and in ink, as on the film's end card.
+GITHUB_MARK = (
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="%s" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>'
+    % INK
+)
 
 CURSOR_SVG = (
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" '
@@ -330,6 +339,7 @@ def build_clip(n, c):
     js.append(f'tl.fromTo(["#{cid}-brand","#{cid}-stage"],{{opacity:1}},{{opacity:0,duration:.3,ease:"power2.in",immediateRender:false}},{rnd(cta)});')
     js.append(f'tl.set("#{cid}-cta",{{opacity:1}},{rnd(cta + 0.4)});')
     k0 = cta + 0.42
+    js.append(f'tl.fromTo("#{cid}-mark",{{opacity:0,filter:"blur(8px)"}},{{opacity:1,filter:"blur(0px)",duration:.2,ease:"power2.out",immediateRender:false}},{rnd(k0)});')
     js.append(f'tl.fromTo("#{cid}-cta .h1 .ch",{{opacity:0,filter:"blur(6px)"}},{{opacity:1,filter:"blur(0px)",duration:.16,stagger:.06,ease:"power2.out",immediateRender:false}},{rnd(k0)});')
     js.append(f'tl.fromTo("#{cid}-cta .h2 .wd",{{opacity:0,filter:"blur(6px)"}},{{opacity:1,filter:"blur(0px)",duration:.16,stagger:.14,ease:"power2.out",immediateRender:false}},{rnd(k0 + 0.62)});')
     js.append(f'tl.fromTo("#{cid}-cta .l1 .wd",{{opacity:0,filter:"blur(6px)"}},{{opacity:1,filter:"blur(0px)",duration:.14,stagger:.09,ease:"power2.out",immediateRender:false}},{rnd(k0 + 1.25)});')
@@ -341,8 +351,9 @@ def build_clip(n, c):
     hero2 = words("Agents and Humans", "wd")
     cta_html = (
         f'<div id="{cid}-cta" class="cta">'
-        f'<div class="hero h1" style="top:430px" aria-label="Replica ×">{hero1}</div>'
-        f'<div class="hero h2" style="top:530px">{hero2}</div>'
+        f'<div id="{cid}-mark" class="mark" role="img" aria-label="GitHub">{GITHUB_MARK}</div>'
+        f'<div class="hero h1" style="top:552px" aria-label="Replica ×">{hero1}</div>'
+        f'<div class="hero h2" style="top:652px">{hero2}</div>'
         f'<div class="l1">{words("Open-sourced by GitHub Design.", "wd")}</div>'
         f'<div class="l2">{words("Your team’s expertise, orchestrated by Copilot.", "wd")}</div>'
         f'<div id="{cid}-url" class="url"><span>replica.agentsandhumans.ai</span><div id="{cid}-rule" class="rule"></div></div>'
