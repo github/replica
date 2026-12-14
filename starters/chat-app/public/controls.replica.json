@@ -18,6 +18,10 @@
             "Slack: Rich message with many block types",
             "Slack: Settings modal with input blocks",
             "Slack: App message with a modal",
+            "Microsoft Teams: Private bot reply",
+            "Microsoft Teams: Rich card with sections",
+            "Microsoft Teams: Settings card with inputs",
+            "Microsoft Teams: Task dialog from a message card",
             "Microsoft Teams: App card with a dialog"
           ],
           "binding": {

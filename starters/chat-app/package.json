@@ -20,6 +20,7 @@
     "@nkootstra/block-kit": "0.8.11",
     "@tanstack/history": "1.162.4",
     "@tanstack/react-router": "1.170.41",
+    "adaptivecards": "3.0.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

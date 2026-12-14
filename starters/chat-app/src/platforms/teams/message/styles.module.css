@@ -1,0 +1,89 @@
+.message {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.bubble {
+  min-width: 0;
+  padding: 10px 14px 12px;
+  border-radius: 6px;
+  background: var(--teams-post);
+  box-shadow: var(--teams-shadow-post);
+}
+
+.bubble[data-kind="direct"] {
+  justify-self: start;
+  max-width: 100%;
+  border-radius: 4px 12px 12px 12px;
+  background: var(--teams-bubble);
+  box-shadow: none;
+}
+
+.bubble[data-private] {
+  border: 1px dashed var(--teams-private-stroke);
+  background: var(--teams-private);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  line-height: 20px;
+}
+
+.author {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tag {
+  padding: 0 6px;
+  border: 1px solid var(--teams-stroke-strong);
+  border-radius: 4px;
+  color: var(--teams-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.time {
+  color: var(--teams-muted);
+  font-size: 12px;
+}
+
+.private {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: var(--teams-private-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.text {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.text code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--teams-emphasis);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.mention {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--teams-mention);
+  color: var(--teams-brand-text);
+  font-weight: 600;
+}

@@ -1,0 +1,68 @@
+.header {
+  flex: none;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--teams-stroke);
+  background: var(--teams-feed);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.text {
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic {
+  margin: 0;
+  overflow: hidden;
+  color: var(--teams-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tab {
+  position: relative;
+  padding: 6px 10px 8px;
+  color: var(--teams-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tab[aria-current="page"] {
+  color: var(--teams-fg);
+  font-weight: 600;
+}
+
+.tab[aria-current="page"]::after {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 3px;
+  border-radius: 2px 2px 0 0;
+  background: var(--teams-brand);
+  content: "";
+}
