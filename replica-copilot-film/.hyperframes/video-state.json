@@ -8877,11 +8877,11 @@
   },
   "renders": {
     "latest": {
-      "id": "19be1c30-e94f-4e6b-acfd-bbbd8d1bbeb0",
-      "completedAt": 1797209036537,
-      "output": "/tmp/claude-0/s/901136922073/scratchpad/cut-c.mp4",
+      "id": "9d02aaa9-4346-4005-9c96-ad14f6fe3a19",
+      "completedAt": 1797211823045,
+      "output": "/tmp/claude-0/s/901136922073/scratchpad/cut-d.mp4",
       "status": "completed",
-      "revision": "2e05af7a-8ce6-4d2e-8b58-7ed4c400891e"
+      "revision": null
     },
     "retainedRevisions": [
       "2e05af7a-8ce6-4d2e-8b58-7ed4c400891e"

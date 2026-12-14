@@ -7,7 +7,7 @@
   - `check` (0 errors).
   - Contact sheets at every photo moment and chip stage.
   - The customization cuts against the beat grid.
-  - Loudness of the draft (-15.1 LUFS integrated, LRA 2.4).
+  - Loudness of cut D (-14.7 LUFS integrated, LRA 3.2); no speech in the music-only title and tail (speech detector).
   - Caption times against the recording.
 - Not checked: nobody has listened to the mix. The music bed was set by measurement, about 16 dB under the voice.
 - Cut D: the walkthrough is recorded from the app (Pick & polish, Save, comments panel, Fix all, resolved), the tested shot is the
