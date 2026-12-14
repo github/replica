@@ -35,6 +35,8 @@ The preview command builds the app before serving it from `dist`. A production h
 
 Vitest runs automated hook tests in jsdom with React Testing Library. Chat tests exercise the local reply cycle and cancellation with simulated timers. Run only chat tests with `npm test -- app/hooks/useChat.test.ts`. `npm run check:starter` runs the formatting check, type checks, lint, tests and the build. Use `npm run format` to format authored code. Use manual browser checks for visual changes.
 
+[accessibility.json](accessibility.json) lists the starter routes that Replica's own CI scans for automated accessibility violations. Your prototype does not use it, and its workflow runs no accessibility scan.
+
 ## Features and variants
 
 Use [app/features.json](app/features.json) to register prototype features and design
