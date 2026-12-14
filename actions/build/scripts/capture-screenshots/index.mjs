@@ -24,7 +24,8 @@ export async function captureScreenshots(
   basePath = "/",
 ) {
   const base = normalizeBasePath(basePath)
-  await validateBuildOutput(root)
+  const { files } = await validateBuildOutput(root)
+  const controlsDeclared = files.some((file) => file.path === "controls.replica.json")
   const manifest = await readTemplates(configRoot, configFile)
   const controlsAdapter = await readFile(
     new URL("../../../../hub/client/utils/prototype-controls/browser.js", import.meta.url),
@@ -76,12 +77,7 @@ export async function captureScreenshots(
           await context.route("**/*", async (route) => {
             const requestUrl = new URL(route.request().url())
 
-            if (requestUrl.href === adapterUrl) {
-              await route.fulfill({
-                contentType: "text/javascript",
-                body: controlsAdapter,
-              })
-            } else if (requestUrl.origin === allowedOrigin) {
+            if (requestUrl.origin === allowedOrigin) {
               await route.continue()
             } else {
               await route.abort("blockedbyclient")
@@ -101,7 +97,18 @@ export async function captureScreenshots(
                 `Screenshot route ${destination.path} did not load a local successful page.`,
               )
             await page.evaluate(() => document.fonts.ready)
-            await page.addScriptTag({ url: adapterUrl })
+            if (!controlsDeclared) break
+            // The adapter reads the Build's mount from its script address. Evaluating it, rather
+            // than adding a script element, keeps the prototype's Content Security Policy in force
+            // for the prototype's own scripts without letting that policy block the adapter.
+            await page.evaluate(
+              `Object.defineProperty(document, "currentScript", { configurable: true, value: { src: ${JSON.stringify(adapterUrl)} } })
+              try {
+              ${controlsAdapter}
+              } finally {
+                delete document.currentScript
+              }`,
+            )
             const navigation = await page.evaluate(async () => {
               const bindings = await globalThis.ReplicaControls.ready
               return bindings?.takeNavigation()
