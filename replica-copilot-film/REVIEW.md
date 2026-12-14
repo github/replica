@@ -1,6 +1,24 @@
-# Review
-- Creative calls: one window that never moves once Copilot is inside Replica; coral field for an open question, green for an answered one.
-- Measured: lint and check, every cut (before/at/after), caption times against the recording, loudness, first and last frames.
-- Not checked: nobody has listened to it. The sound was measured, not heard.
-- Weakest shot: 0:31, the local settings screen, is dense for 1.65 s. With more time, record a full local build.
-- Kept warnings: track density (captions and screen states are separate clips so they stay editable); one clip start time is scene-local on purpose.
+# Review (v2)
+- Creative calls:
+  - The developer is the hero. Her portrait opens the story, then condenses into a byline avatar that changes expression on the story beats and opens back into the closing portrait on "she's driven every decision".
+  - Every stage has an ink lower-third saying what she does with Copilot and what it gets her. The only figures are measured ones: the 20 s build and the 9 s revision.
+  - The music's two drops are placed on the Agents and Humans section and on Pick & polish.
+- Measured:
+  - `check` (0 errors).
+  - Contact sheets at every photo moment and chip stage.
+  - The customization cuts against the beat grid.
+  - Loudness of the draft (-15.1 LUFS integrated, LRA 2.4).
+  - Caption times against the recording.
+- Not checked: nobody has listened to the mix. The music bed was set by measurement, about 10 dB under the voice.
+- Weak spots:
+  - The person in front in the team photo is not the developer, so viewers may read them as "she".
+  - In dev-direct she wears a different top from the other three photos.
+  - The closing portrait is at full size for only ~0.6 s.
+  - The photos are 612 px previews, and they go soft at this size.
+  - The walkthrough's m-before panel is low resolution.
+  - The PR moment is a drawn card, not a capture of Create PR.
+- Kept warnings:
+  - Track density: captions, labels and screen states are separate clips so they stay editable.
+  - One clip start is scene-local on purpose.
+  - `duplicate_media_discovery_risk` in hero.html: the card and the avatar share photo files.
+  - pr.html `#pr-r3` is on screen 0.05 s under its reading floor.

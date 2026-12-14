@@ -1,171 +1,199 @@
 1
-00:00:00,380 --> 00:00:01,620
-A developer working
+00:00:00,340 --> 00:00:02,114
+When you have a creative idea,
 
 2
-00:00:01,620 --> 00:00:03,340
-on Pactora has a question.
+00:00:02,114 --> 00:00:04,273
+or want to iterate quickly on a product,
 
 3
-00:00:03,340 --> 00:00:05,340
-When staff open the donor dashboard,
+00:00:04,273 --> 00:00:05,551
+how do you bring it to life?
 
 4
-00:00:05,340 --> 00:00:08,140
-can they see who needs a follow-up today?
+00:00:05,551 --> 00:00:07,335
+That's where Replica comes in.
 
 5
-00:00:08,140 --> 00:00:09,510
-She wants to try it on a screen
+00:00:07,335 --> 00:00:08,882
+Released as an open-source project
 
 6
-00:00:09,510 --> 00:00:11,540
-before the team commits.
+00:00:08,882 --> 00:00:09,993
+by GitHub Design,
 
 7
-00:00:11,540 --> 00:00:13,650
-Replica already gave her team one place
+00:00:09,993 --> 00:00:11,993
+Replica empowers you to turn ideas
 
 8
-00:00:13,650 --> 00:00:15,926
-to prototype with its own components.
+00:00:11,993 --> 00:00:13,690
+into interactive prototypes,
 
 9
-00:00:15,926 --> 00:00:17,690
-But to build, she had to leave
+00:00:13,690 --> 00:00:15,162
+with seamless GitHub integration
 
 10
-00:00:17,690 --> 00:00:19,140
-for the Copilot app.
+00:00:15,162 --> 00:00:16,669
+and the power of Copilot.
 
 11
-00:00:19,140 --> 00:00:21,913
-Now Copilot works inside Replica.
+00:00:16,669 --> 00:00:18,481
+Now, Agents and Humans has taken
 
 12
-00:00:21,913 --> 00:00:23,900
-The brief, the plan, the preview
+00:00:18,481 --> 00:00:19,783
+that foundation further.
 
 13
-00:00:23,900 --> 00:00:26,380
-and the notes share one window.
+00:00:19,783 --> 00:00:21,255
+An enhanced Copilot harness
 
 14
-00:00:26,380 --> 00:00:28,420
-She picks where Copilot runs.
+00:00:21,255 --> 00:00:23,330
+brings your team's collective expertise
 
 15
-00:00:28,420 --> 00:00:30,690
-In the cloud, there's nothing to install.
+00:00:23,330 --> 00:00:25,262
+directly into the creative workflow.
 
 16
-00:00:30,690 --> 00:00:32,980
-Or locally, on her own machine.
+00:00:25,262 --> 00:00:27,030
+Four customizable lenses,
 
 17
-00:00:32,980 --> 00:00:34,720
-Either way, the conversation
+00:00:27,030 --> 00:00:29,569
+Product, Engineering, Design and Content,
 
 18
-00:00:34,720 --> 00:00:35,980
-stays right here.
+00:00:29,569 --> 00:00:31,003
+help you consider outcomes,
 
 19
-00:00:35,980 --> 00:00:38,340
-For this pass, she picks the cloud.
+00:00:31,003 --> 00:00:33,910
+reliability, accessibility and ease of use.
 
 20
-00:00:38,340 --> 00:00:40,660
-She starts from a list with a detail pane,
+00:00:33,910 --> 00:00:35,193
+A growing memory graph
 
 21
-00:00:40,660 --> 00:00:43,740
-adds the team's notes, and asks for a plan.
+00:00:35,193 --> 00:00:37,417
+connects decisions across conversations,
 
 22
-00:00:43,740 --> 00:00:45,820
-Copilot comes back with a question.
+00:00:37,417 --> 00:00:39,380
+and customizable skills and guardrails
 
 23
-00:00:45,820 --> 00:00:48,100
-Where should overdue follow-ups go?
+00:00:39,380 --> 00:00:40,957
+help maintain consistency,
 
 24
-00:00:48,100 --> 00:00:49,260
-She decides.
+00:00:40,957 --> 00:00:42,127
+and uphold a high bar
 
 25
-00:00:49,260 --> 00:00:50,940
-Overdue first.
+00:00:42,127 --> 00:00:43,931
+for design and engineering craft.
 
 26
-00:00:50,940 --> 00:00:52,500
-Then she builds it.
+00:00:43,931 --> 00:00:45,065
+Let's see it in action.
 
 27
-00:00:52,500 --> 00:00:53,740
-Now the idea is something
+00:00:45,065 --> 00:00:46,801
+A developer working on Pactora
 
 28
-00:00:53,740 --> 00:00:55,830
-she can look at: sample donors,
+00:00:46,801 --> 00:00:48,311
+wants to help fundraising teams
 
 29
-00:00:55,830 --> 00:00:58,500
-with the overdue ones right at the top.
+00:00:48,311 --> 00:00:49,815
+spot overdue follow-ups.
 
 30
-00:00:58,500 --> 00:01:00,309
-She sends a teammate the link.
+00:00:49,815 --> 00:00:51,448
+She starts with her team's template,
 
 31
-00:01:00,309 --> 00:01:03,020
-The note that comes back is specific.
+00:00:51,448 --> 00:00:53,016
+refines the brief with Copilot,
 
 32
-00:01:03,020 --> 00:01:05,270
-That tab counts every follow-up.
+00:00:53,016 --> 00:00:54,828
+and builds a working prototype.
 
 33
-00:01:05,270 --> 00:01:06,590
-Show the overdue ones,
+00:00:54,828 --> 00:00:56,186
+During a user walkthrough,
 
 34
-00:01:06,590 --> 00:01:08,540
-so we know before we open it.
+00:00:56,186 --> 00:00:57,620
+she discovers coordinators have to
 
 35
-00:01:08,540 --> 00:01:09,990
-So she picks the tab,
+00:00:57,620 --> 00:00:58,677
+open the whole list
 
 36
-00:01:09,990 --> 00:01:11,260
-says what should change,
+00:00:58,677 --> 00:00:59,958
+to find the overdue count.
 
 37
-00:01:11,260 --> 00:01:13,580
-and Copilot revises the screen.
+00:00:59,958 --> 00:01:01,014
+She captures that feedback
 
 38
-00:01:13,580 --> 00:01:15,580
-Seven becomes three.
+00:01:01,014 --> 00:01:01,920
+on the prototype,
 
 39
-00:01:15,580 --> 00:01:17,860
-In one sitting, she's tried an idea,
+00:01:01,920 --> 00:01:02,901
+and asks Copilot
 
 40
-00:01:17,860 --> 00:01:18,910
-heard from her team,
+00:01:02,901 --> 00:01:04,433
+to put the count on the tab.
 
 41
-00:01:18,910 --> 00:01:21,540
-and put their note into the prototype.
+00:01:04,433 --> 00:01:05,412
+She tests again.
 
 42
-00:01:21,540 --> 00:01:23,060
-Copilot did the building.
+00:01:05,412 --> 00:01:07,467
+The answer is visible at a glance.
 
 43
-00:01:23,060 --> 00:01:24,810
-She made the calls.
+00:01:07,467 --> 00:01:09,128
+She saves that insight as a memory,
+
+44
+00:01:09,128 --> 00:01:11,376
+so it can inform future iterations.
+
+45
+00:01:11,376 --> 00:01:13,291
+And with seamless GitHub integration,
+
+46
+00:01:13,291 --> 00:01:14,695
+she opens a pull request,
+
+47
+00:01:14,695 --> 00:01:16,979
+bringing her brief, prototype and decisions
+
+48
+00:01:16,979 --> 00:01:18,164
+together for review.
+
+49
+00:01:18,164 --> 00:01:20,196
+From creative idea to pull request,
+
+50
+00:01:20,196 --> 00:01:22,262
+she's driven every decision.
