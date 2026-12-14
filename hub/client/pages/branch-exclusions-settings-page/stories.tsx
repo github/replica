@@ -151,6 +151,21 @@ export const Editing: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
     await userEvent.type(canvas.getByRole("textbox", { name: "Add prefixes" }), "meta, security")
     await userEvent.click(canvas.getByRole("button", { name: "Add" }))
+    await userEvent.click(canvas.getByRole("button", { name: "Edit fix/" }))
+    const input = canvas.getByRole("textbox", { name: "Branch prefix 1" })
+    await userEvent.clear(input)
+    await userEvent.type(input, "bugfix{Enter}")
+    await userEvent.click(canvas.getByRole("button", { name: "Remove chore/" }))
+  },
+}
+
+export const InlineEditing: Story = {
+  play: async (context) => {
+    await Editing.play?.(context)
+    await context.userEvent.click(context.canvas.getByRole("button", { name: "Edit docs/" }))
+    const input = context.canvas.getByRole("textbox", { name: "Branch prefix 3" })
+    await context.userEvent.clear(input)
+    await context.userEvent.type(input, "documentation")
   },
 }
 

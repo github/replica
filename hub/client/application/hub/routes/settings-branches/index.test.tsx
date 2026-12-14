@@ -67,12 +67,17 @@ describe("SettingsBranches()", () => {
     const editor = editAndAdd("docs")
     const add = within(editor).getByRole("textbox", { name: "Add prefixes" })
     fireEvent.change(add, { target: { value: "not-added-yet" } })
+    fireEvent.click(within(editor).getByRole("button", { name: "Edit fix/" }))
+    const activeEdit = within(editor).getByRole("textbox", { name: /^Branch prefix/ })
+    fireEvent.change(activeEdit, { target: { value: "pending-edit" } })
     available = true
     await router.settle(() =>
       fireEvent.click(within(editor).getByRole("button", { name: "Check again" })),
     )
 
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(within(editor).getByText("Added", { exact: true })).toBeVisible()
+    expect(activeEdit).toHaveValue("pending-edit")
     expect(add).toHaveValue("not-added-yet")
     expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
     fireEvent.change(add, { target: { value: "" } })
@@ -101,8 +106,12 @@ describe("SettingsBranches()", () => {
     const editor = editAndAdd("docs, chore")
     expect(open).not.toHaveBeenCalled()
     const submit = within(editor).getByRole("button", { name: "Create pull request" })
+    fireEvent.click(within(editor).getByRole("button", { name: "Remove fix/" }))
     fireEvent.click(submit)
     fireEvent.click(submit)
+    expect(within(editor).getByRole("button", { name: "Edit docs/" })).toBeDisabled()
+    expect(within(editor).getByRole("button", { name: "Remove docs/" })).toBeDisabled()
+    expect(within(editor).getByRole("button", { name: /^(Restore|Undo).*fix/ })).toBeDisabled()
     expect(open).toHaveBeenCalledOnce()
     expect(popup.opener).toBeNull()
     expect(replace).not.toHaveBeenCalled()
@@ -119,13 +128,17 @@ describe("SettingsBranches()", () => {
       `/api/repositories/${data.repository.id}/branch-exclusions`,
     )
     expect(await writes[0]!.json()).toEqual({
-      prefixes: ["fix/", "docs/", "chore/"],
+      prefixes: ["docs/", "chore/"],
       revision: data.revision,
     })
     expect(
       within(editor).getByRole("link", { name: "Open pull request on GitHub" }),
     ).toHaveAttribute("href", pullRequestUrl)
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(within(editor).getByText("Deleted", { exact: true })).toBeVisible()
+    expect(within(editor).getByRole("button", { name: "Edit docs/" })).toBeDisabled()
+    expect(within(editor).getByRole("button", { name: "Remove docs/" })).toBeDisabled()
+    expect(within(editor).getByRole("button", { name: /^(Restore|Undo).*fix/ })).toBeDisabled()
     expect(submit).toBeDisabled()
     expect(replace).toHaveBeenCalledExactlyOnceWith(pullRequestUrl)
     expect(close).not.toHaveBeenCalled()
@@ -160,6 +173,9 @@ describe("SettingsBranches()", () => {
     )
     const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
     const editor = editAndAdd("docs")
+    fireEvent.click(within(editor).getByRole("button", { name: "Edit fix/" }))
+    const activeEdit = within(editor).getByRole("textbox", { name: /^Branch prefix/ })
+    fireEvent.change(activeEdit, { target: { value: "pending-edit" } })
     fireEvent.change(within(editor).getByRole("textbox", { name: "Add prefixes" }), {
       target: { value: "not-added-yet" },
     })
@@ -169,7 +185,9 @@ describe("SettingsBranches()", () => {
     )
 
     expect(screen.getByRole("dialog", { name: "Edit branch exclusions" })).toBeVisible()
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(within(editor).getByText("Added", { exact: true })).toBeVisible()
+    expect(activeEdit).toHaveValue("pending-edit")
     const entry = within(editor).getByRole("textbox", { name: "Add prefixes" })
     expect(entry).toHaveValue("not-added-yet")
     expect(within(editor).getByText("GitHub is temporarily unavailable.")).toBeVisible()
@@ -181,7 +199,8 @@ describe("SettingsBranches()", () => {
 
     expect(screen.getByRole("dialog", { name: "Edit branch exclusions" })).toBeVisible()
     expect(within(editor).queryByText("GitHub is temporarily unavailable.")).not.toBeInTheDocument()
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(activeEdit).toHaveValue("pending-edit")
     expect(entry).toHaveValue("not-added-yet")
     expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
     fireEvent.change(entry, { target: { value: "" } })
@@ -226,7 +245,7 @@ describe("SettingsBranches()", () => {
     expect(
       within(editor).getByRole("link", { name: "Open pull request on GitHub" }),
     ).toHaveAttribute("href", pullRequestUrl)
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(within(editor).getByText("docs/")).toBeVisible()
     const submit = within(editor).getByRole("button", { name: "Create pull request" })
     expect(submit).toBeDisabled()
     await router.settle(() => fireEvent.click(submit))
@@ -299,15 +318,18 @@ describe("SettingsBranches()", () => {
     )
     const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
     const editor = editAndAdd("my-draft")
+    fireEvent.click(within(editor).getByRole("button", { name: "Edit fix/" }))
+    const activeEdit = within(editor).getByRole("textbox", { name: /^Branch prefix/ })
+    fireEvent.change(activeEdit, { target: { value: "keep-editing" } })
     changed = true
     await router.settle(() =>
       fireEvent.click(within(editor).getByRole("button", { name: "Check again" })),
     )
     fireEvent.click(within(editor).getByText("Make this change manually"))
     expect(within(editor).queryByRole("button", { name: /^Copy:/ })).not.toBeInTheDocument()
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue(
-      "my-draft/",
-    )
+    expect(within(editor).getByText("my-draft/")).toBeVisible()
+    expect(within(editor).getByText("Added", { exact: true })).toBeVisible()
+    expect(activeEdit).toHaveValue("keep-editing")
     const submit = within(editor).getByRole("button", { name: "Create pull request" })
     expect(submit).toBeDisabled()
     fireEvent.submit(submit.closest("form")!)
@@ -321,9 +343,8 @@ describe("SettingsBranches()", () => {
     )
 
     expect(screen.getByRole("dialog", { name: "Edit branch exclusions" })).toBeVisible()
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue(
-      "my-draft/",
-    )
+    expect(within(editor).getByText("my-draft/")).toBeVisible()
+    expect(activeEdit).toHaveValue("keep-editing")
     expect(within(editor).queryByRole("button", { name: /^Copy:/ })).not.toBeInTheDocument()
     expect(within(editor).getByRole("button", { name: "Reload and discard edits" })).toBeEnabled()
     expect(submit).toBeDisabled()
@@ -367,7 +388,8 @@ describe("SettingsBranches()", () => {
       expect(
         within(editor).getByRole("link", { name: "Open proposal branch on GitHub" }),
       ).toHaveAttribute("href", branchUrl)
-      expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+      expect(within(editor).getByText("docs/")).toBeVisible()
+      expect(within(editor).getByRole("button", { name: "Edit docs/" })).toBeDisabled()
       expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
       expect(close).toHaveBeenCalledOnce()
       expect(replace).not.toHaveBeenCalled()
@@ -456,8 +478,8 @@ describe("SettingsBranches()", () => {
     )
 
     expect(within(editor).getByRole("alert")).toHaveTextContent("GitHub rejected the proposal.")
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toBeEnabled()
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(within(editor).getByRole("button", { name: "Edit docs/" })).toBeEnabled()
     expect(within(editor).getByRole("button", { name: "Cancel" })).toBeEnabled()
     expect(close).toHaveBeenCalledOnce()
     expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
@@ -479,7 +501,7 @@ describe("SettingsBranches()", () => {
       fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
     )
 
-    expect(within(editor).getByRole("textbox", { name: "Branch prefix 2" })).toHaveValue("docs/")
+    expect(within(editor).getByText("docs/")).toBeVisible()
     const submit = within(editor).getByRole("button", { name: "Create pull request" })
     expect(submit).toBeDisabled()
     expect(within(editor).getByRole("button", { name: "Reload and discard edits" })).toBeEnabled()

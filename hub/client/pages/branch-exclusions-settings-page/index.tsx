@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react"
 
-import { XIcon } from "@primer/octicons-react"
+import { PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import { Button, FormControl, Heading, IconButton, Text, TextInput } from "@primer/react-brand"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
@@ -37,23 +37,30 @@ export function BranchExclusionsSettingsPage({
   const id = useId()
   const [editing, setEditing] = useState(false)
   const sequence = useRef(data.prefixes.length)
-  const [rows, setRows] = useState(
-    data.prefixes.map((value, key) => ({ key, value, original: value })),
-  )
+  const [rows, setRows] = useState<
+    { key: number; value: string; original: string | null; removed: boolean }[]
+  >(data.prefixes.map((value, key) => ({ key, value, original: value, removed: false })))
+  const [rowEdit, setRowEdit] = useState<{ key: number; value: string } | null>(null)
+  const editingKey = useRef<number | null>(null)
   const [entry, setEntry] = useState("")
   const [addError, setAddError] = useState<string | null>(null)
   const [help, setHelp] = useState(false)
   const helpButton = useRef<HTMLButtonElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   const addInput = useRef<HTMLInputElement>(null)
-  const form = useRef<HTMLFormElement>(null)
-  const prefixes = rows.map(({ value, original }) =>
-    value === original ? value : value.trim().replace(/([^/])$/u, "$1/"),
-  )
-  const rowErrors = prefixes.map(
-    (prefix, index) =>
-      branchPrefixError(prefix) ??
-      (prefixes.indexOf(prefix) !== index ? "This prefix is already in the list." : null),
+  const activeRows = rows.filter((row) => !row.removed)
+  const prefixes = activeRows.map((row) => {
+    const value = rowEdit?.key === row.key ? rowEdit.value : row.value
+    return value === row.original ? value : value.trim().replace(/([^/])$/u, "$1/")
+  })
+  const rowErrors = new Map(
+    activeRows.map((row, index) => [
+      row.key,
+      branchPrefixError(prefixes[index]!) ??
+        (prefixes.indexOf(prefixes[index]!) !== prefixes.lastIndexOf(prefixes[index]!)
+          ? "This prefix is already in the list."
+          : null),
+    ]),
   )
   const dirty = JSON.stringify(prefixes) !== JSON.stringify(data.prefixes)
   const permissionProblem = data.permissions.state !== "available"
@@ -71,7 +78,7 @@ export function BranchExclusionsSettingsPage({
       ? "The repository configuration changed. Reload this page before proposing changes."
       : prefixes.length > 50
         ? "Use at most 50 prefixes."
-        : rowErrors.some(Boolean)
+        : activeRows.some((row) => rowErrors.get(row.key))
           ? "Fix the highlighted prefixes before creating a pull request."
           : null) ??
     (entry.trim()
@@ -108,12 +115,26 @@ export function BranchExclusionsSettingsPage({
     const additions = parsed.prefixes.map((value) => ({
       key: sequence.current++,
       value,
-      original: value,
+      original: null,
+      removed: false,
     }))
     setRows((current) => [...current, ...additions])
     setEntry("")
     setAddError(null)
     addInput.current?.focus()
+  }
+
+  function finishRow(key: number) {
+    if (locked || editingKey.current !== key || rowErrors.get(key)) return false
+    const value = prefixes[activeRows.findIndex((row) => row.key === key)]
+    if (value === undefined) return false
+    // A delayed blur must not commit a canceled edit or restore a removed row.
+    editingKey.current = null
+    setRowEdit(null)
+    setRows((current) =>
+      current.map((row) => (row.key === key && !row.removed ? { ...row, value } : row)),
+    )
+    return true
   }
 
   return (
@@ -190,8 +211,11 @@ export function BranchExclusionsSettingsPage({
                     key: sequence.current++,
                     value,
                     original: value,
+                    removed: false,
                   })),
                 )
+                editingKey.current = null
+                setRowEdit(null)
                 setEntry("")
                 setAddError(null)
                 setEditing(true)
@@ -231,11 +255,21 @@ export function BranchExclusionsSettingsPage({
           className="branch-exclusions-settings__dialog"
         >
           <form
-            ref={form}
             className="branch-exclusions-settings__editor"
+            onKeyDownCapture={(event) => {
+              if (event.key !== "Escape" || !rowEdit || locked) return
+              event.preventDefault()
+              event.stopPropagation()
+              editingKey.current = null
+              setRowEdit(null)
+              addInput.current?.focus()
+            }}
             onSubmit={(event) => {
               event.preventDefault()
-              if (!locked && !permissionProblem && dirty && !validation) onSubmit(prefixes)
+              if (!locked && !permissionProblem && dirty && !validation) {
+                if (rowEdit) finishRow(rowEdit.key)
+                onSubmit(prefixes)
+              }
             }}
           >
             <Text as="p" size="200" variant="muted">
@@ -295,69 +329,139 @@ export function BranchExclusionsSettingsPage({
             ) : null}
 
             <ol className="branch-exclusions-settings__rows">
-              {rows.map((row, index) => (
-                <li key={row.key} className="branch-exclusions-settings__row">
-                  <div>
-                    <TextInput
-                      fullWidth
-                      monospace
-                      value={row.value}
-                      disabled={locked}
-                      aria-label={`Branch prefix ${index + 1}`}
-                      aria-invalid={!!rowErrors[index]}
-                      aria-describedby={rowErrors[index] ? `${id}-row-${row.key}` : undefined}
-                      onChange={(event) => {
-                        const value = event.target.value
-                        setRows((current) =>
-                          current.map((item) => (item.key === row.key ? { ...item, value } : item)),
-                        )
-                      }}
-                      onBlur={() => {
-                        if (rowErrors[index]) return
-                        setRows((current) =>
-                          current.map((item) =>
-                            item.key === row.key ? { ...item, value: prefixes[index]! } : item,
-                          ),
-                        )
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                          event.preventDefault()
-                          event.currentTarget.blur()
-                          addInput.current?.focus()
-                        }
-                      }}
-                    />
-                    {rowErrors[index] ? (
+              {rows.map((row, index) => {
+                const change = row.removed
+                  ? "Deleted"
+                  : row.original === null
+                    ? "Added"
+                    : row.value !== row.original
+                      ? "Edited"
+                      : null
+                const invalidEdit = rowEdit !== null && !!rowErrors.get(rowEdit.key)
+                return (
+                  <li
+                    key={row.key}
+                    className="branch-exclusions-settings__row"
+                    data-change={change}
+                    aria-label={`${row.value}${change ? ` (${change})` : ""}`}
+                  >
+                    <div className="branch-exclusions-settings__row-bar">
+                      <div className="branch-exclusions-settings__row-value">
+                        {rowEdit?.key === row.key ? (
+                          <TextInput
+                            autoFocus
+                            fullWidth
+                            monospace
+                            value={rowEdit.value}
+                            disabled={locked}
+                            aria-label={`Branch prefix ${index + 1}`}
+                            aria-invalid={!!rowErrors.get(row.key)}
+                            aria-describedby={
+                              rowErrors.get(row.key) ? `${id}-row-${row.key}` : undefined
+                            }
+                            onChange={(event) =>
+                              setRowEdit({ key: row.key, value: event.target.value })
+                            }
+                            onBlur={() => finishRow(row.key)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                                event.preventDefault()
+                                event.stopPropagation()
+                                if (finishRow(row.key)) addInput.current?.focus()
+                              }
+                            }}
+                          />
+                        ) : row.removed ? (
+                          <del>{row.value}</del>
+                        ) : (
+                          <code>{row.value}</code>
+                        )}
+                      </div>
+                      {change ? (
+                        <span className="branch-exclusions-settings__row-status">{change}</span>
+                      ) : null}
+                      <div className="branch-exclusions-settings__row-actions">
+                        {row.removed ? (
+                          <IconButton
+                            type="button"
+                            icon={UndoIcon}
+                            size="small"
+                            variant="invisible"
+                            aria-label={`Restore ${row.value}`}
+                            disabled={locked}
+                            onClick={() => {
+                              setRows((current) =>
+                                current.map((item) =>
+                                  item.key === row.key ? { ...item, removed: false } : item,
+                                ),
+                              )
+                              addInput.current?.focus()
+                            }}
+                          />
+                        ) : (
+                          <>
+                            <IconButton
+                              type="button"
+                              icon={PencilIcon}
+                              size="small"
+                              variant="invisible"
+                              aria-label={`Edit ${row.value}`}
+                              disabled={locked || rowEdit?.key === row.key || invalidEdit}
+                              onClick={() => {
+                                if (rowEdit && !finishRow(rowEdit.key)) return
+                                editingKey.current = row.key
+                                setRowEdit({ key: row.key, value: row.value })
+                              }}
+                            />
+                            <IconButton
+                              type="button"
+                              icon={XIcon}
+                              size="small"
+                              variant="invisible"
+                              aria-label={`Remove ${row.value}`}
+                              disabled={locked}
+                              onClick={() => {
+                                const value =
+                                  rowEdit?.key === row.key && !rowErrors.get(row.key)
+                                    ? prefixes[
+                                        activeRows.findIndex((item) => item.key === row.key)
+                                      ]!
+                                    : row.value
+                                if (editingKey.current === row.key) {
+                                  editingKey.current = null
+                                  setRowEdit(null)
+                                }
+                                setRows((current) =>
+                                  current.flatMap((item) =>
+                                    item.key !== row.key
+                                      ? [item]
+                                      : item.original === null
+                                        ? []
+                                        : [{ ...item, value, removed: true }],
+                                  ),
+                                )
+                                addInput.current?.focus()
+                              }}
+                            />
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {rowErrors.get(row.key) ? (
                       <Text
                         as="p"
                         size="100"
                         id={`${id}-row-${row.key}`}
                         className="branch-exclusions-settings__validation"
                       >
-                        {rowErrors[index]}
+                        {rowErrors.get(row.key)}
                       </Text>
                     ) : null}
-                  </div>
-                  <IconButton
-                    type="button"
-                    icon={XIcon}
-                    variant="invisible"
-                    aria-label={`Remove ${row.value || `prefix ${index + 1}`}`}
-                    disabled={locked}
-                    onClick={() => {
-                      const next = form.current?.querySelector<HTMLInputElement>(
-                        `[aria-label="Branch prefix ${index + 2}"]`,
-                      )
-                      setRows((current) => current.filter((item) => item.key !== row.key))
-                      if (next) next.focus()
-                      else addInput.current?.focus()
-                    }}
-                  />
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ol>
-            {!rows.length ? (
+            {!activeRows.length ? (
               <Text as="p" variant="muted">
                 No branch prefixes will be excluded.
               </Text>

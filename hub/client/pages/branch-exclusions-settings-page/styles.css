@@ -55,19 +55,50 @@
 
 .branch-exclusions-settings__rows {
   display: grid;
-  gap: var(--base-size-12);
+  gap: var(--base-size-8);
   margin: 0;
 }
 
-.branch-exclusions-settings__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+.branch-exclusions-settings__row-bar {
+  display: flex;
+  align-items: center;
   gap: var(--base-size-8);
+  padding: var(--base-size-4) var(--base-size-8);
+  border-radius: var(--brand-borderRadius-small);
+  background: var(--brand-color-canvas-subtle);
+}
+
+.branch-exclusions-settings__row-value {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-family: var(--brand-fontStack-monospace);
+  font-size: 0.875rem;
+}
+
+.branch-exclusions-settings__row-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.branch-exclusions-settings__row-status {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.branch-exclusions-settings__row[data-change="Added"] .branch-exclusions-settings__row-bar,
+.branch-exclusions-settings__row[data-change="Edited"] .branch-exclusions-settings__row-bar {
+  background: var(--brand-color-success-subtle);
+  color: var(--brand-color-success-fg);
+}
+
+.branch-exclusions-settings__row[data-change="Deleted"] .branch-exclusions-settings__row-bar {
+  background: var(--brand-color-danger-subtle);
+  color: var(--brand-color-danger-fg);
 }
 
 .branch-exclusions-settings__validation {
-  color: var(--base-color-scale-red-5);
+  color: var(--brand-color-danger-fg);
 }
 
 .branch-exclusions-settings__dialog {
