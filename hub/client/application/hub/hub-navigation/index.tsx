@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import type { MouseEvent, PropsWithChildren, SubmitEvent } from "react"
-import { useLocation, useNavigate, useNavigation } from "react-router"
+import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router"
 import { Button } from "@primer/react-brand"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubLoadingBar } from "@components/hub-loading-bar"
+
+import type { WorkspaceResponse } from "../contracts/types"
+import { prototypeAuthorPreference } from "../prototype-author-preference"
 
 import "./styles.css"
 
@@ -12,6 +15,9 @@ export function HubNavigation({ children }: PropsWithChildren) {
   const location = useLocation()
   const navigate = useNavigate()
   const navigation = useNavigation()
+  const viewerId = useRouteLoaderData<{ workspace: WorkspaceResponse } | null>(
+    "routes/workspace/index",
+  )?.workspace.viewer.id
   const content = useRef<HTMLDivElement>(null)
   const warning = useRef<HTMLDivElement>(null)
   const [blockedAction, setBlockedAction] = useState<string | null>(null)
@@ -73,13 +79,16 @@ export function HubNavigation({ children }: PropsWithChildren) {
     )
       return
     event.preventDefault()
+    const repositoryId = /^\/repositories\/([^/]+)\/?$/.exec(current.pathname)?.[1]
     const sameDefaultPrototypeListing =
-      /^\/repositories\/[^/]+\/?$/.test(current.pathname) &&
+      viewerId !== undefined &&
+      repositoryId !== undefined &&
       current.searchParams.size === 1 &&
       current.searchParams.get("author") === "" &&
       destination.pathname === current.pathname &&
       !destination.search &&
-      destination.hash === current.hash
+      destination.hash === current.hash &&
+      prototypeAuthorPreference(viewerId, decodeURIComponent(repositoryId)).read() === ""
     if (
       navigation.state === "idle" &&
       anchor.getAttribute("aria-current") === "page" &&

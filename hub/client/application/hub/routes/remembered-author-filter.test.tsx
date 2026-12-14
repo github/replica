@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import { http, stubHubFetch } from "@/test/stub-hub-fetch"
@@ -133,6 +133,51 @@ describe("remembered prototype User filter", () => {
     expect(screen.getByRole("button", { name: "User: All users" })).toBeVisible()
     await router.go(-1)
     expect(screen.getByTitle("Welcome, Build 3 preview")).toBeVisible()
+  })
+
+  it("restores a remembered user from the active Prototypes link on an explicit All users view", async () => {
+    const data = previewRecords()
+    const { api } = authorFilterApi([data])
+    const router = await renderHubFlow(api, data.galleryPath)
+    await chooseAuthor(router, /^Me\b/)
+    await router.settle(() => router.navigate(`${data.galleryPath}?author=`))
+    expect(screen.getByRole("button", { name: "User: All users" })).toBeVisible()
+
+    await router.settle(() => fireEvent.click(screen.getByRole("link", { name: "Prototypes" })))
+
+    expect(screen.getByRole("button", { name: "User: Me" })).toBeVisible()
+    expect(new URLSearchParams(router.state.location.search).get("author")).toBe("me")
+  })
+
+  it("keeps the gallery visible while restoring a filter after leaving a search", async () => {
+    const data = previewRecords()
+    let release!: () => void
+    const pending = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    onTestFinished(release)
+    const { api } = authorFilterApi([data])
+    const router = await renderHubFlow(api, `${data.galleryPath}?author=&q=welcome`)
+    let readsAfterClick = 0
+    api.use(
+      http.get(`/api${data.galleryPath}`, async () => {
+        readsAfterClick += 1
+        if (readsAfterClick === 2) await pending
+        return Response.json({
+          repository: data.repository,
+          prototypes: [data.prototype],
+          authors: [],
+          pagination: { page: 1, pageSize: 24, pageCount: 1, totalCount: 1 },
+        })
+      }),
+    )
+
+    fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))
+    await waitFor(() => expect(router.state.navigation.location?.search).toBe("?author="))
+
+    expect(screen.getByRole("region", { name: "Prototypes" })).toBeVisible()
+    await router.settle(() => release())
+    expect(router.state.location.search).toBe("?author=")
   })
 
   it("isolates choices by repository and signed-in viewer, even with the same login", async () => {
