@@ -10,6 +10,7 @@ import { quoteWindowsArgument } from "../windows-argument/index.ts"
 let script: string | undefined
 
 export const windowsCleanupFailed = 0xe0550001
+export const windowsForcedStop = 0xe0550002
 
 const value = (env: NodeJS.ProcessEnv, name: string) =>
   Object.entries(env).find(([key]) => key.toUpperCase() === name)?.[1]

@@ -21,7 +21,16 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { terraformRecoveryCommand } from "../terraform/recovery-command/index.ts"
 import { execToolSync } from "./command/exec-sync/index.ts"
 import { CommandExecutionError, runCommand } from "./command/index.ts"
+import { resolveInvocation } from "./command/invocation/index.ts"
+import { startWindowsJob } from "./command/windows-job/index.ts"
 import { privateDirectory, readPrivateFile, writePrivateFile } from "./private-files/index.ts"
+
+const startupTimeout = 25_000
+const cancellationTimeout = 10_000
+const cancellationTestTimeout = 60_000
+const interruptFixture = fileURLToPath(
+  new URL("./windows-test-fixtures/command-interrupt.mjs", import.meta.url),
+)
 
 function icacls(...args: string[]): string {
   return execFileSync("icacls.exe", args, { encoding: "utf8", windowsHide: true, timeout: 5000 })
@@ -44,11 +53,30 @@ async function fixturePid(directory: string, role: string): Promise<number> {
   return pid
 }
 
-function runInterruptFixture(directory: string, signal: AbortSignal) {
-  const fixture = fileURLToPath(
-    new URL("./windows-test-fixtures/command-interrupt.mjs", import.meta.url),
+async function finishWithin<T>(pending: Promise<T>, timeout: number, message: string): Promise<T> {
+  const deadline = new AbortController()
+  try {
+    return await Promise.race([
+      pending,
+      setTimeout(timeout, undefined, { signal: deadline.signal }).then(() => {
+        throw new Error(message)
+      }),
+    ])
+  } finally {
+    deadline.abort()
+  }
+}
+
+function waitForCancellation(pending: Promise<unknown>) {
+  return finishWithin(
+    pending,
+    cancellationTimeout,
+    "Windows command cancellation did not finish within 10 seconds.",
   )
-  return runCommand(process.execPath, [fixture, directory], {
+}
+
+function runInterruptFixture(directory: string, signal: AbortSignal) {
+  return runCommand(process.execPath, [interruptFixture, directory], {
     signal,
     env: { TEMP: directory, TMP: directory },
   })
@@ -87,12 +115,16 @@ describe.skipIf(process.platform !== "win32")("native Windows installer", () => 
       TEMP: cwd,
       TMP: cwd,
     }
-    const asyncOutput = await runCommand("az", args, { cwd, env })
+    const asyncOutput = await runCommand("az", args, {
+      cwd,
+      env,
+      signal: AbortSignal.timeout(40_000),
+    })
     const syncOutput = execToolSync("az", args, {
       cwd,
       env,
       encoding: "utf8",
-      timeout: 15_000,
+      timeout: 30_000,
       windowsHide: true,
     })
 
@@ -101,7 +133,7 @@ describe.skipIf(process.platform !== "win32")("native Windows installer", () => 
       async: expected,
       sync: expected,
     })
-  })
+  }, 90_000)
 
   it("reports an unrecognized Azure CLI launcher instead of using a shell fallback", async () => {
     const bin = join(await sandbox(), "wbin")
@@ -294,88 +326,141 @@ describe.skipIf(process.platform !== "win32")("native Windows installer", () => 
     await expect(access(join(directory, "ready"))).rejects.toMatchObject({ code: "ENOENT" })
   })
 
-  it("lets a running Windows command respond to Ctrl+Break before termination", async () => {
-    const directory = await sandbox()
-    const abort = new AbortController()
-    const pending = runInterruptFixture(directory, abort.signal).catch((error: unknown) => error)
-    try {
-      await vi.waitFor(() => access(join(directory, "ready")), { timeout: 12_000 })
-      abort.abort()
-      expect(await pending).toMatchObject({ name: "CommandExecutionError", aborted: true })
-      expect(await readFile(join(directory, "interrupted"), "utf8")).toBe("SIGBREAK")
-    } finally {
-      abort.abort()
-      await pending
-    }
-  })
+  it(
+    "does not start the executable when the ready Windows helper receives no acknowledgement",
+    async () => {
+      const directory = await sandbox()
+      const temp = join(directory, "private helper temp")
+      await privateDirectory(temp)
+      const invocation = resolveInvocation(process.execPath, [interruptFixture, directory], {
+        TEMP: temp,
+        TMP: temp,
+      })
+      const helper = startWindowsJob(invocation, temp, directory)
+      const closed = once(helper, "close")
+      helper.stderr.resume()
+      let exitCode: number | null
 
-  it("awaits cancellation of an orphaned grandchild without stopping an unrelated process", async () => {
-    const directory = await sandbox()
-    const fixture = fileURLToPath(
-      new URL("./windows-test-fixtures/command-tree.mjs", import.meta.url),
-    )
-    const keepAlive = join(directory, "keep-alive")
-    await writeFile(keepAlive, "")
-    const abort = new AbortController()
-    const cleanupBound = new AbortController()
-    const pending = runCommand(process.execPath, [fixture, "command", directory], {
-      signal: abort.signal,
-      label: "Synthetic Windows process tree",
-      env: { TEMP: directory, TMP: directory },
-    }).catch((error: unknown) => error)
-    const unrelated = spawn(process.execPath, [fixture, "unrelated", directory], {
-      stdio: "ignore",
-      windowsHide: true,
-    })
-    const unrelatedExited = once(unrelated, "exit").catch((error: unknown) => error)
-    let pids: [number, number, number] | undefined
-
-    try {
-      pids = await vi
-        .waitFor(
-          () =>
-            Promise.all([
-              fixturePid(directory, "command"),
-              fixturePid(directory, "grandchild"),
-              fixturePid(directory, "unrelated"),
-            ]),
-          { timeout: 8000 },
+      try {
+        const [ready] = await finishWithin(
+          Promise.race([
+            once(helper.stdout, "data"),
+            closed.then(([code]) => {
+              throw new Error(`The Windows command helper exited before its ready byte (${code}).`)
+            }),
+          ]),
+          startupTimeout,
+          "The Windows command helper did not report readiness.",
         )
-        .catch((error: unknown) => {
-          throw new Error("The Windows cancellation fixtures did not report readiness.", {
-            cause: error,
+        expect(ready).toEqual(Buffer.of(1))
+      } finally {
+        helper.stdin.destroy()
+        try {
+          const [code] = await finishWithin(
+            closed,
+            cancellationTimeout,
+            "The Windows command helper did not close after losing its control pipe.",
+          )
+          exitCode = code
+        } catch (error) {
+          helper.kill()
+          await finishWithin(closed, 5000, "The terminated Windows command helper did not close.")
+          throw error
+        }
+      }
+
+      await expect(access(join(directory, "ready"))).rejects.toMatchObject({ code: "ENOENT" })
+      expect(exitCode).toBe(130)
+    },
+    cancellationTestTimeout,
+  )
+
+  it(
+    "lets a running Windows command respond to Ctrl+Break before termination",
+    async () => {
+      const directory = await sandbox()
+      const abort = new AbortController()
+      const pending = runInterruptFixture(directory, abort.signal).catch((error: unknown) => error)
+      try {
+        await vi.waitFor(() => access(join(directory, "ready")), { timeout: startupTimeout })
+        abort.abort()
+        expect(await waitForCancellation(pending)).toMatchObject({
+          name: "CommandExecutionError",
+          aborted: true,
+        })
+        expect(await readFile(join(directory, "interrupted"), "utf8")).toBe("SIGBREAK")
+      } finally {
+        abort.abort()
+        await pending
+      }
+    },
+    cancellationTestTimeout,
+  )
+
+  it(
+    "awaits cancellation of an orphaned grandchild without stopping an unrelated process",
+    async () => {
+      const directory = await sandbox()
+      const fixture = fileURLToPath(
+        new URL("./windows-test-fixtures/command-tree.mjs", import.meta.url),
+      )
+      const keepAlive = join(directory, "keep-alive")
+      await writeFile(keepAlive, "")
+      const abort = new AbortController()
+      const pending = runCommand(process.execPath, [fixture, "command", directory], {
+        signal: abort.signal,
+        label: "Synthetic Windows process tree",
+        env: { TEMP: directory, TMP: directory },
+      }).catch((error: unknown) => error)
+      const unrelated = spawn(process.execPath, [fixture, "unrelated", directory], {
+        stdio: "ignore",
+        windowsHide: true,
+      })
+      const unrelatedExited = once(unrelated, "exit").catch((error: unknown) => error)
+      let pids: [number, number, number] | undefined
+
+      try {
+        pids = await vi
+          .waitFor(
+            () =>
+              Promise.all([
+                fixturePid(directory, "command"),
+                fixturePid(directory, "grandchild"),
+                fixturePid(directory, "unrelated"),
+              ]),
+            { timeout: startupTimeout },
+          )
+          .catch((error: unknown) => {
+            throw new Error("The Windows cancellation fixtures did not report readiness.", {
+              cause: error,
+            })
           })
-        })
-      const [commandPid, grandchildPid, unrelatedPid] = pids
-      expect(pids.map(isRunning), "Every fixture must be alive before cancellation").toEqual([
-        true,
-        true,
-        true,
-      ])
+        const [commandPid, grandchildPid, unrelatedPid] = pids
+        expect(pids.map(isRunning), "Every fixture must be alive before cancellation").toEqual([
+          true,
+          true,
+          true,
+        ])
 
-      abort.abort()
-      const failure = await Promise.race([
-        pending,
-        setTimeout(10_000, undefined, { signal: cleanupBound.signal }).then(() => {
-          throw new Error("Windows command cancellation did not finish within 10 seconds.")
-        }),
-      ])
+        abort.abort()
+        const failure = await waitForCancellation(pending)
 
-      expect(failure).toBeInstanceOf(CommandExecutionError)
-      expect(failure).toMatchObject({ aborted: true })
-      expect(isRunning(commandPid), "The cancelled command is still running").toBe(false)
-      expect(isRunning(grandchildPid), "The orphaned grandchild is still running").toBe(false)
-      expect(isRunning(unrelatedPid), "Cancellation stopped the unrelated process").toBe(true)
-    } finally {
-      cleanupBound.abort()
-      abort.abort()
-      await rm(keepAlive, { force: true })
-      await unrelatedExited
-      const started = pids
-      if (started)
-        await vi.waitFor(() => expect(started.every((pid) => !isRunning(pid))).toBe(true), {
-          timeout: 3000,
-        })
-    }
-  })
+        expect(failure).toBeInstanceOf(CommandExecutionError)
+        expect(failure).toMatchObject({ aborted: true })
+        expect(isRunning(commandPid), "The cancelled command is still running").toBe(false)
+        expect(isRunning(grandchildPid), "The orphaned grandchild is still running").toBe(false)
+        expect(isRunning(unrelatedPid), "Cancellation stopped the unrelated process").toBe(true)
+      } finally {
+        abort.abort()
+        await rm(keepAlive, { force: true })
+        await Promise.all([pending, unrelatedExited])
+        const started = pids
+        if (started)
+          await vi.waitFor(() => expect(started.every((pid) => !isRunning(pid))).toBe(true), {
+            timeout: 3000,
+          })
+      }
+    },
+    cancellationTestTimeout,
+  )
 })

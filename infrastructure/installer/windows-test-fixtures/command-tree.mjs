@@ -26,6 +26,6 @@ if (role !== "exiting-parent") {
   writeFileSync(`${pidFile}.new`, String(process.pid))
   renameSync(`${pidFile}.new`, pidFile)
   const keepAlive = join(directory, "keep-alive")
-  const deadline = Date.now() + 25_000
+  const deadline = Date.now() + 60_000
   while (existsSync(keepAlive) && Date.now() < deadline) await setTimeout(50)
 }

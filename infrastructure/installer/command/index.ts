@@ -5,7 +5,12 @@ import { stripVTControlCharacters } from "node:util"
 import type { RunCommand } from "../types.ts"
 import { describeCommand } from "./describe/index.ts"
 import { CommandLaunchError, resolveInvocation } from "./invocation/index.ts"
-import { startWindowsJob, windowsCleanupFailed, windowsJobTemp } from "./windows-job/index.ts"
+import {
+  startWindowsJob,
+  windowsCleanupFailed,
+  windowsForcedStop,
+  windowsJobTemp,
+} from "./windows-job/index.ts"
 
 export class CommandExecutionError extends Error {
   readonly aborted: boolean
@@ -22,6 +27,21 @@ export class CommandExecutionError extends Error {
 
   details(): string | undefined {
     return this.#details
+  }
+}
+
+export class CommandStopError extends CommandExecutionError {
+  constructor(operation: string, reason: "forced" | "unconfirmed" | "output-limit") {
+    const outcome = {
+      forced: "was forcibly stopped",
+      unconfirmed: "failed to confirm process cleanup",
+      "output-limit": "was stopped after reaching the output limit",
+    }[reason]
+    // An interruption is not a normal command failure that can be replanned or retried.
+    super(
+      `${operation}: ${outcome}. Before retrying, verify that the owned command and its descendants have stopped, then reconcile any partial changes, Terraform state, and held locks.`,
+      true,
+    )
   }
 }
 
@@ -83,12 +103,7 @@ export const runCommand: RunCommand = async (executable, args, options = {}) => 
       }
     }
     function failCleanup() {
-      reject(
-        new CommandExecutionError(
-          `${operation} failed during cancellation cleanup. Verify that the owned command and its descendants have stopped before retrying.`,
-          options.signal?.aborted,
-        ),
-      )
+      reject(new CommandStopError(operation, "unconfirmed"))
     }
     const terminate = () => {
       if (termination) return
@@ -187,9 +202,14 @@ export const runCommand: RunCommand = async (executable, args, options = {}) => 
       }
       if (
         windows &&
-        ((code !== null && code >>> 0 === windowsCleanupFailed) || (windowsForced && ready))
+        ((code !== null && code >>> 0 === windowsCleanupFailed) ||
+          (ready && (windowsForced || code === null)))
       ) {
         failCleanup()
+        return
+      }
+      if (windows && ((code !== null && code >>> 0 === windowsForcedStop) || exceeded)) {
+        reject(new CommandStopError(operation, exceeded ? "output-limit" : "forced"))
         return
       }
       if (couldNotStart || (!ready && !options.signal?.aborted)) {

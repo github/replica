@@ -5,7 +5,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { CommandExecutionError } from "../installer/command/index.ts"
+import { CommandExecutionError, CommandStopError } from "../installer/command/index.ts"
 import type { CommandOptions, InstallerUI, RunCommand } from "../installer/types.ts"
 import { terraformModule } from "./index.ts"
 
@@ -1607,6 +1607,28 @@ describe("Terraform module", () => {
         grantId,
       ])
     })
+
+    it.each(["forced", "unconfirmed", "output-limit"] as const)(
+      "stops without offering another plan after an interrupted apply (%s)",
+      async (reason) => {
+        const interruption = new CommandStopError("Apply Terraform plan", reason)
+        const retryApply = vi.fn(() => true)
+        const test = await scenario({
+          failure: "apply",
+          error: interruption,
+          failureCount: 1,
+          preapproved: true,
+          retryApply,
+        })
+        test.ui.select = vi.fn<Select>(async () => "retry")
+
+        await expect(test.module.apply("installation.tfvars")).rejects.toBe(interruption)
+
+        expect(test.events).toEqual(["plan", "show", "apply"])
+        expect(test.ui.select).not.toHaveBeenCalled()
+        expect(retryApply).not.toHaveBeenCalled()
+      },
+    )
 
     it("requires state recovery instead of replanning when Terraform could not save state", async () => {
       const stateNotSaved = new CommandExecutionError(

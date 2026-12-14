@@ -80,6 +80,7 @@ public static class ReplicaInstallerJob {
 
   const int Cancelled = 130;
   const int CleanupFailed = unchecked((int)0xe0550001);
+  const int ForcedStop = unchecked((int)0xe0550002);
 
   static bool OwnerAlive(IntPtr pipe) {
     if (PeekNamedPipe(pipe, IntPtr.Zero, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero)) return true;
@@ -158,14 +159,13 @@ public static class ReplicaInstallerJob {
             if (ActiveProcesses(job) == 0) return Cancelled;
             grace = Stopwatch.StartNew();
             // Give Terraform a chance to persist state and release its lock.
-            if (!GenerateConsoleCtrlEvent(1, child.ProcessId)) {
-              StopAndVerify(job);
-              return CleanupFailed;
-            }
+            if (!GenerateConsoleCtrlEvent(1, child.ProcessId))
+              return StopAndVerify(job) ? ForcedStop : CleanupFailed;
           }
           if (grace != null) {
             if (ActiveProcesses(job) == 0) return Cancelled;
-            if (grace.ElapsedMilliseconds >= 5000) break;
+            if (grace.ElapsedMilliseconds >= 5000)
+              return StopAndVerify(job) ? ForcedStop : CleanupFailed;
             Thread.Sleep(25);
           } else {
             uint result = WaitForSingleObject(child.Process, 25);

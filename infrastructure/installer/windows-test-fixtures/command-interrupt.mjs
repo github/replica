@@ -7,4 +7,4 @@ process.once("SIGBREAK", () => {
   process.exit(0)
 })
 writeFileSync(join(directory, "ready"), "")
-setTimeout(() => process.exit(1), 15_000)
+setTimeout(() => process.exit(1), 60_000)
