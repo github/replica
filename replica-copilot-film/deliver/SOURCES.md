@@ -1,4 +1,4 @@
-# Source note (v2.1 cut, 14 December 2026)
+# Source note (v2.2 cut, 14 December 2026)
 
 Replica is the open-source project from GitHub Design. The film shows it with the Agents and Humans
 enhancements (copilot-poc). Agents and Humans made the film; it is not a GitHub production.
@@ -7,9 +7,26 @@ enhancements (copilot-poc). Agents and Humans made the film; it is not a GitHub 
 | In the film | What happened |
 | --- | --- |
 | Pactora build (v0, b1, b2, p1, t0, t1) | A real build request: the screen came back from Copilot (`/screen` in `src/index.ts`) in 20.1 s, and the wait is cut. The app calls the run a sample build ("the preview and diff are made up so you can see the flow"), and the film labels it "Sample build". The film shows no build time. |
-| Share and walkthrough link (s0-s3, k0-k3) | A real view-only link and the real page it opens. |
-| Pick & polish (f1, f3, tab-before, tab-after, typing) | A real revision request. Comparing the screen data before and after, the only value that changed is the tab count, 7 to 3. The app shows the step as 6.4 s; the wall-clock time was 8.7 s. The film claims no time. |
+| Share and walkthrough link (s0, s3, m-before) | A real view-only link and the real page it opens. |
+| Pick & polish revision (v1: f1, f3, tab-before, tab-after) | A real revision request. Comparing the screen data before and after, the only value that changed is the tab count, 7 to 3. The app shows the step as 6.4 s; the wall-clock time was 8.7 s. The film claims no time. |
 | "Continue in Copilot app" (base-submitted) | The base project's own dialog, shown in the Replica Hub Storybook (upstream commit 67b1583). |
+
+## New in v2.2: Pick & polish, the comments panel and Changes, recorded from the app
+Recorded on 14 December 2026 from the copilot-poc frontend (`public/`) served locally, driven with real mouse clicks and
+key presses, with the API answered in the browser by the v1 data (no sign-in, no token, no request left the machine).
+- **Pick & polish to resolved** (k0-k2, `h-type.mp4`, `h-typed`, `h-comments`, `h-fixing`, `h-fixedlist`, `h-thread`,
+  `h-resolved`): she turns Pick & polish on, picks the Follow-ups tab, types the note and chooses **Save**, so the note
+  goes to the comments panel. **Fix all** sends it to Copilot, the note moves to In progress and then Ready to review,
+  and she marks it resolved, which Create PR waits for (`refreshBuild()` in `app.js`). The revised screen is the v1
+  revision (tab count 7 to 3), returned by the browser mock 3 s after the request; the film claims no time. Copilot's
+  note reply is the app's fixed text in `polish.js`. Note times read 3:00 PM because the browser clock was set to the
+  sample build's own time. The pick label reads "Follow-ups7 nav item", as the app writes it.
+- **Tested** (`h-tested`): the revised prototype with the conversation hidden, at 80% browser zoom so the whole page
+  fits. The note's pin floats beside the heading because the app stores its position against the narrower preview.
+- **Changes** (`h-changes`, `h-changes-hover`): the Changes tab and Create PR. The app badges this diff "sample diff",
+  and the film labels it "Sample diff". The Pick & polish fix does not add a revision to the list.
+- The drawn "Walkthrough note" card is gone: feedback in the film now comes only through Pick & polish and its comments
+  panel. The coral outlines on the tab and the Overdue card are drawn highlights.
 
 ## Sharpened in v2.1: the product screens re-rendered at 3x
 The v1 captures were 1280 × 720. For this cut, 15 of them (v0, b1, b2, p1, t0, t1, f1, f3, k0-k3, s0, s3 at 3840 × 2160;
@@ -35,13 +52,16 @@ Differences:
   `hub-pages-repositories-create--single` with a build brief typed in.
 
 ## Drawn for the film, labelled on screen
-- **Walkthrough note:** written for this film and drawn on the real shared page. No teammate sent it.
+- **The note's words** ("Show the overdue count in this tab, not every follow-up.") were written for this film and
+  typed into the real Pick & polish box. No teammate sent them.
 - **What Create PR adds:** a card drawn from what Create PR writes (`prContent()` in `src/index.ts`: README with the
   brief, Copilot's plan and a view-only prototype link; `screen.json`; `PRD.md`; the body line "Review it here;
   merging is up to the repository's maintainers"). No pull request was opened, and the film never shows one opened.
   Labelled "Not run in this demo".
 - **Sample build / Sample data:** the donors are made up; the branch name and "+21 -3" change count are simulated.
 - Cursor, outlines, highlights, crops, lower-thirds, the title card and the Replica end card were added in the edit.
+- The lockup "Replica × Agents and Humans" on the title and end cards is the film's own. It is not a GitHub mark of
+  partnership: GitHub Design open-sourced Replica, and Agents and Humans built the enhancements shown.
 - End card address: replica.agentsandhumans.ai. In `copilot-poc/wrangler.jsonc` the bare domain routes to the Copilot
   Worker, which redirects it to /copilot/ (`src/index.ts`). Not opened from this session: the network blocks the host.
 
@@ -63,4 +83,11 @@ The people shown are models, not customers, and do not endorse Replica, GitHub o
   Artlist.io". **Confirm the licence covers this use.** Edited to the cut: the opening four-bar phrase plays twice
   (the first time under the title card) and four bars are cut from the last section, so the drops land on "Now, Agents and
   Humans" (0:22.2) and on Pick & polish (1:05.8), and the last section plays out after the final line.
+- **Voice tag removed from the music.** The supplied file carries a spoken watermark (a woman's voice) four times, at
+  0:10.4, 0:30.6, 1:00.5 and 1:20.7 of the original. A speech detector (Silero VAD 6) found all four; each was replaced
+  by the same bars from a clean repeat of the phrase (2 or 4 bars away), on the beat, with 20 ms equal-power joins.
+  Afterwards the detector finds no speech in the music (highest score 0.32, against 0.5 for speech; the narration scores
+  over 0.9), and spectrograms of the four spots show no voice.
+- Mix: the music sits about 16 dB under the voice wherever the voice speaks (voice -17.5 LUFS, music -33.5 LUFS), and
+  plays louder only under the title card and after the last line.
 - Sound effects: the HyperFrames bundled set.
