@@ -27,6 +27,10 @@ A scene is one screen of a chat app: the workspace around it, the messages, and 
 
 `public/controls.replica.json` lists every scene in its scene selector. When you add, rename or remove a scene, update that list. The scene tests fail if it is out of date. The selector binds to `window.sceneNavigation`, which `src/app/scene-navigation/` registers at startup. Keep that object stable.
 
+## Skills and context
+
+Use the local skills for scene work. `.agents/skills/prototype-chat-app/` covers adding or changing a scene, wiring `actions`, Controls, accessibility routes and verification, with payload limits in its `references/`. `.agents/skills/capture-scene/` covers per-scene review screenshots. `.agents/context/` has repository and browser-validation facts. The [README](README.md#scenes-you-can-start-from) lists the scenes to start from, the renderer approximations (including that Teams `Action.Popover` is not rendered) and how a consuming repository adds its own scenes and restyles a surface through tokens.
+
 ## Platform surfaces
 
 `src/platforms/slack/` and `src/platforms/teams/` draw the workspace, render payloads and own modal or dialog frames. They receive a scene through the props in `src/platforms/types.ts` and report interaction with `onAction`. Each surface keeps the scene's `title` as a heading, so the route has an accessible name.
