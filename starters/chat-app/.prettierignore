@@ -1,0 +1,5 @@
+node_modules
+dist
+**/*.md
+.replica
+package-lock.json

@@ -7,6 +7,7 @@ updates:
       - "/actions/build"
       - "/starters/minimal"
       - "/starters/coreai"
+      - "/starters/chat-app"
       - "/scripts"
       - "/infrastructure"
       - "/packages/learning"

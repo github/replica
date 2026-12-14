@@ -1,0 +1,8 @@
+{
+  "routes": [
+    { "path": "/", "heading": "Chat app prototypes" },
+    { "path": "/#/slack/welcome", "heading": "App message with a modal" },
+    { "path": "/#/teams/welcome", "heading": "App card with a dialog" }
+  ],
+  "exceptions": []
+}

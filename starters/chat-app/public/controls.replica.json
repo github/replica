@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "sets": [
+    {
+      "version": 1,
+      "scope": "navigation",
+      "label": "Navigation",
+      "role": "shared",
+      "controls": [
+        {
+          "id": "scene",
+          "label": "Scene",
+          "type": "select",
+          "default": "Scene gallery",
+          "options": [
+            "Scene gallery",
+            "Slack: App message with a modal",
+            "Microsoft Teams: App card with a dialog"
+          ],
+          "binding": {
+            "type": "api",
+            "object": "sceneNavigation",
+            "initial": "app",
+            "read": "readScene",
+            "write": "writeScene",
+            "subscribe": "subscribeScene"
+          }
+        }
+      ]
+    }
+  ]
+}
