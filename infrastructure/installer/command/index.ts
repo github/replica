@@ -1,8 +1,11 @@
-import { spawn } from "node:child_process"
+import { spawn, type ChildProcessByStdio } from "node:child_process"
+import type { Readable, Writable } from "node:stream"
 import { stripVTControlCharacters } from "node:util"
 
 import type { RunCommand } from "../types.ts"
 import { describeCommand } from "./describe/index.ts"
+import { CommandLaunchError, resolveInvocation } from "./invocation/index.ts"
+import { startWindowsJob, windowsCleanupFailed, windowsJobTemp } from "./windows-job/index.ts"
 
 export class CommandExecutionError extends Error {
   readonly aborted: boolean
@@ -22,16 +25,40 @@ export class CommandExecutionError extends Error {
   }
 }
 
-export const runCommand: RunCommand = (executable, args, options = {}) =>
-  new Promise((resolve, reject) => {
-    options.signal?.throwIfAborted()
-    const operation = options.label ?? describeCommand(executable, args).label
-    const child = spawn(executable, args, {
-      cwd: options.cwd,
-      env: { ...process.env, ...options.env },
-      stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32",
-    })
+export const runCommand: RunCommand = async (executable, args, options = {}) => {
+  options.signal?.throwIfAborted()
+  const operation = options.label ?? describeCommand(executable, args).label
+  const windows = process.platform === "win32"
+  const couldNotLaunch = (error?: unknown) =>
+    new CommandExecutionError(
+      `${operation} could not start. ${error instanceof CommandLaunchError ? error.message : windows ? "Check the tool, working directory, and Windows PowerShell policy." : "Check the tool installation and permissions."}`,
+      options.signal?.aborted,
+    )
+  let invocation
+  let temp: string | undefined
+  try {
+    invocation = resolveInvocation(executable, args, options.env)
+    if (windows) temp = await windowsJobTemp(invocation.env)
+  } catch (error) {
+    throw couldNotLaunch(error)
+  }
+  if (options.signal?.aborted)
+    throw new CommandExecutionError(`${operation} was cancelled before launch.`, true)
+  return new Promise((resolve, reject) => {
+    let child: ChildProcessByStdio<Writable | null, Readable, Readable>
+    try {
+      child = temp
+        ? startWindowsJob(invocation, temp, options.cwd)
+        : spawn(invocation.executable, invocation.args, {
+            cwd: options.cwd,
+            env: invocation.env,
+            stdio: ["ignore", "pipe", "pipe"],
+            detached: true,
+          })
+    } catch (error) {
+      reject(couldNotLaunch(error))
+      return
+    }
     const chunks: Buffer[] = []
     // Within the 64 KiB bound, keep the start and the end: tools such as Docker report their final error last.
     const diagnostics: Buffer[] = []
@@ -43,10 +70,14 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
     let bytes = 0
     let exceeded = false
     let termination: Promise<void> | undefined
+    let ready = !windows
+    let couldNotStart = false
+    let windowsKill: ReturnType<typeof setTimeout> | undefined
+    let windowsDeadline: ReturnType<typeof setTimeout> | undefined
+    let windowsForced = false
     function signalChild(signal: NodeJS.Signals) {
       try {
-        if (process.platform !== "win32" && child.pid) process.kill(-child.pid, signal)
-        else child.kill(signal)
+        if (child.pid) process.kill(-child.pid, signal)
       } catch (error) {
         if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
       }
@@ -62,9 +93,21 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
     const terminate = () => {
       if (termination) return
       termination = (async () => {
+        if (windows) {
+          child.stdin?.destroy()
+          windowsKill = setTimeout(() => {
+            // Killing a stalled helper closes the job handle, but does not confirm cleanup.
+            windowsForced = true
+            try {
+              child.kill()
+            } catch {
+              failCleanup()
+            }
+          }, 8000)
+          windowsDeadline = setTimeout(failCleanup, 10_000)
+          return
+        }
         const alive = () => {
-          if (process.platform === "win32")
-            return child.exitCode === null && child.signalCode === null
           if (!child.pid) return false
           try {
             process.kill(-child.pid, 0)
@@ -88,7 +131,23 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
       termination.catch(failCleanup)
     }
     options.signal?.addEventListener("abort", terminate, { once: true })
+    child.stdin?.on("error", () => {
+      if (!termination) {
+        couldNotStart = true
+        terminate()
+      }
+    })
     child.stdout.on("data", (chunk: Buffer) => {
+      if (!ready) {
+        if (chunk[0] !== 1) {
+          couldNotStart = true
+          terminate()
+          return
+        }
+        ready = true
+        if (!termination) child.stdin?.write(Buffer.of(1))
+        chunk = chunk.subarray(1)
+      }
       bytes += chunk.length
       if (bytes > 32 * 1024 * 1024) {
         exceeded = true
@@ -112,11 +171,12 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
         diagnosticTail = diagnosticTail.subarray(diagnosticTail.length - tailLimit)
       }
     })
-    let couldNotStart = false
     child.on("error", () => {
       couldNotStart = true
     })
     child.on("close", async (code) => {
+      clearTimeout(windowsKill)
+      clearTimeout(windowsDeadline)
       try {
         await termination
       } catch {
@@ -125,13 +185,15 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
       } finally {
         options.signal?.removeEventListener("abort", terminate)
       }
-      if (couldNotStart) {
-        reject(
-          new CommandExecutionError(
-            `${operation} could not start. Check the tool installation and permissions.`,
-            options.signal?.aborted,
-          ),
-        )
+      if (
+        windows &&
+        ((code !== null && code >>> 0 === windowsCleanupFailed) || (windowsForced && ready))
+      ) {
+        failCleanup()
+        return
+      }
+      if (couldNotStart || (!ready && !options.signal?.aborted)) {
+        reject(couldNotLaunch())
         return
       }
       if (code !== 0 || exceeded || options.signal?.aborted) {
@@ -167,3 +229,4 @@ export const runCommand: RunCommand = (executable, args, options = {}) =>
       }
     })
   })
+}

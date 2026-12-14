@@ -1,8 +1,10 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { AzureInstallation } from "../types.ts"
+import { privateDirectory } from "../../../installer/private-files/index.ts"
 
 export interface BlobLocation {
   account: string
@@ -23,8 +25,10 @@ export function blobJson({ azure }: Pick<AzureInstallation, "azure">, location: 
     "login",
   ]
   async function withFile<T>(use: (path: string) => Promise<T>): Promise<T> {
-    // mkdtemp creates an owner-only directory.
-    const directory = await mkdtemp(join(tmpdir(), "replica-blob-"))
+    const prefix = join(tmpdir(), "replica-blob-")
+    const directory =
+      process.platform === "win32" ? `${prefix}${randomUUID()}` : await mkdtemp(prefix)
+    if (process.platform === "win32") await privateDirectory(directory)
     try {
       return await use(join(directory, "document.json"))
     } finally {
