@@ -19,6 +19,6 @@ CREDIT: Replica is "open-sourced by GitHub Design" in the voice (7.4 s), on scre
   the end card. The film is made by Agents and Humans and never claims GitHub made it.
 LABELS: lower left, at the point of use: Sample data, Sample build, Demo feedback / Walkthrough note, Stock photo, Not run in this demo.
 BANNED: dark void, glow, gradients, glass, floating tilted UI, drifting titles, invented screens, a PR shown opened or merged,
-  unverified numbers (the only figures are the measured 20 s build and 9 s revision).
+  numbers in the edit's own text (no timings or counts in lower-thirds or captions; times the app itself shows stay as captured).
 QA: 7.5 GitHub Design credit readable | 16.7 drop lands on the harness | 27.6/28.1/29.0 ticks on beats | 49.9-78 a stage chip every
   stage | 60.34 drop on Pick & polish | 64.5 tab says 3 | 74 PR card says what it adds, no PR opened | 82.04 Replica | last frame URL replica.agentsandhumans.ai.

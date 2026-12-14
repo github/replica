@@ -1,4 +1,4 @@
-# Source note (v2 cut, 13 December 2026)
+# Source note (v2.1 cut, 14 December 2026)
 
 Replica is the open-source project from GitHub Design. The film shows it with the Agents and Humans
 enhancements (copilot-poc). Agents and Humans made the film; it is not a GitHub production.
@@ -6,10 +6,24 @@ enhancements (copilot-poc). Agents and Humans made the film; it is not a GitHub 
 ## Verified in the product (v1 captures, 12-13 December 2026, `~/copilot-poc` at a0cfc86, running locally)
 | In the film | What happened |
 | --- | --- |
-| Pactora build (v0, b1, b2, p1, t0, t1) | Real. Copilot designed the Pactora screen in 20.1 s; the wait is cut. "Built in 20 s" on screen comes from this run. |
+| Pactora build (v0, b1, b2, p1, t0, t1) | A real build request: the screen came back from Copilot (`/screen` in `src/index.ts`) in 20.1 s, and the wait is cut. The app calls the run a sample build ("the preview and diff are made up so you can see the flow"), and the film labels it "Sample build". The film shows no build time. |
 | Share and walkthrough link (s0-s3, k0-k3) | A real view-only link and the real page it opens. |
-| Pick & polish (f1, f3, tab-before, tab-after, typing) | A real revision in 8.7 s. Comparing the screen data before and after, the only value that changed is the tab count, 7 to 3. "9 s" on screen rounds this run. |
+| Pick & polish (f1, f3, tab-before, tab-after, typing) | A real revision request. Comparing the screen data before and after, the only value that changed is the tab count, 7 to 3. The app shows the step as 6.4 s; the wall-clock time was 8.7 s. The film claims no time. |
 | "Continue in Copilot app" (base-submitted) | The base project's own dialog, shown in the Replica Hub Storybook (upstream commit 67b1583). |
+
+## Sharpened in v2.1: the product screens re-rendered at 3x
+The v1 captures were 1280 × 720. For this cut, 15 of them (v0, b1, b2, p1, t0, t1, f1, f3, k0-k3, s0, s3 at 3840 × 2160;
+m-before at 2256 × 1269) were rendered again from the same copilot-poc frontend (`public/`) in a local browser, with
+the API answered in the browser by the data transcribed from the v1 captures (no sign-in, no token, no request left the
+machine). Each re-render was compared with its v1 capture in 80 px tiles: the app and Pactora screens match within
+2 px; the template previews (t1, p1, b1, b2) match within 1-2 px, with a few tiles 2-3 px off where the letter shapes differ.
+Differences:
+- Text is set in Inter, not the SF Pro of the Mac captures, and monospace in Liberation Mono, not SF Mono.
+- Sample data never seen in the v1 captures was added to fill the page: donor rows 5-7 (Graham Ellery, Owen Hale, Priya
+  Desai; only the top edge of row 5 shows, in v0) and two answer options for the third question. Every name the
+  captures show is kept.
+- The green pixel pattern on t0 and t1 is random in the app, so it differs from the captures.
+- The times on screen (1 s, 6.4 s) are the ones the v1 captures show. The 1× originals are kept outside the project.
 
 ## New in v2: real UI with sample answers
 - **Create, lenses, memories, memory graph, skills, hooks, guardrails** (`assets/ui/n-*.png`): the real copilot-poc

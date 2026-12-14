@@ -1,7 +1,7 @@
 # Review (v2)
 - Creative calls:
   - The developer is the hero. Her portrait opens the story, then condenses into a byline avatar that changes expression on the story beats and opens back into the closing portrait on "she's driven every decision".
-  - Every stage has an ink lower-third saying what she does with Copilot and what it gets her. The only figures are measured ones: the 20 s build and the 9 s revision.
+  - Every stage has an ink lower-third saying what she does with Copilot and what it gets her. No timings: the app calls this run a sample build, and the revision time it shows (6.4 s) is not the wall-clock time I measured (8.7 s), so the lower-thirds claim neither.
   - The music's two drops are placed on the Agents and Humans section and on Pick & polish.
 - Measured:
   - `check` (0 errors).
@@ -15,10 +15,11 @@
   - In dev-direct she wears a different top from the other three photos.
   - The closing portrait is at full size for only ~0.6 s.
   - The photos are 612 px previews, and they go soft at this size.
-  - The walkthrough's m-before panel is low resolution.
   - The PR moment is a drawn card, not a capture of Create PR.
+  - The 15 product screens are 3× re-renders of the v1 captures (see SOURCES.md), not the captures themselves. Text is set in Inter, as on Linux, not SF Pro.
+  - The title card still reads "From creative idea to pull request." The line was taken off the end card only.
 - Kept warnings:
   - Track density: captions, labels and screen states are separate clips so they stay editable.
   - One clip start is scene-local on purpose.
   - `duplicate_media_discovery_risk` in hero.html: the card and the avatar share photo files.
-  - pr.html `#pr-r3` is on screen 0.05 s under its reading floor.
+
