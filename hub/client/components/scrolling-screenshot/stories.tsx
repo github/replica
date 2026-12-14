@@ -16,8 +16,8 @@ function previewFrame(aspectRatio: string): Decorator {
       style={{
         width: "min(100%, 24rem)",
         aspectRatio,
-        border: "1px solid var(--hub-border-muted)",
-        borderRadius: "var(--hub-radius-medium)",
+        border: "1px solid var(--borderColor-muted)",
+        borderRadius: "var(--borderRadius-medium)",
         overflow: "hidden",
       }}
     >

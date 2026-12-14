@@ -8,7 +8,7 @@
 .setup__description {
   margin: 0;
   line-height: 1.5;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 @media (min-width: 48rem) {

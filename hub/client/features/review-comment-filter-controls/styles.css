@@ -12,7 +12,7 @@
 }
 
 .review-comment-filter-controls--compact .review-comment-filter-controls__search {
-  gap: var(--hub-space-4);
+  gap: var(--base-size-4);
 }
 
 .review-comment-filter-controls__search-field {

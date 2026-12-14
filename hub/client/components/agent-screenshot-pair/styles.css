@@ -13,7 +13,7 @@
 }
 
 .agent-screenshot-pair__caption {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -23,9 +23,9 @@
 .agent-screenshot-pair__unavailable {
   height: 11rem;
   overflow: hidden;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-default);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-small);
+  background: var(--bgColor-default);
 }
 
 .agent-screenshot-pair__frame {
@@ -33,7 +33,7 @@
 }
 
 .agent-screenshot-pair__frame:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 2px;
 }
 
@@ -50,7 +50,7 @@
   margin: 0;
   padding: 0 0.75rem;
   place-items: center;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   text-align: center;
 }

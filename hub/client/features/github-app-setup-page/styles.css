@@ -1,23 +1,23 @@
 .setup {
-  background: var(--hub-canvas-muted);
+  background: var(--bgColor-muted);
   display: grid;
   min-height: 100vh;
   padding: 1.5rem;
   place-items: center;
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
 }
 
 .setup__card {
   width: min(100%, 34rem);
   padding: 1rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
 }
 
 .setup__card--wide {
   width: min(100%, 48rem);
-  padding: var(--hub-space-24);
+  padding: var(--base-size-24);
 }
 
 .setup__content {
@@ -28,5 +28,5 @@
 
 .setup__form {
   display: grid;
-  gap: var(--hub-space-16);
+  gap: var(--base-size-16);
 }

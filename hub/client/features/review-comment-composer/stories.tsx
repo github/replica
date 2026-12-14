@@ -25,7 +25,7 @@ const meta = {
     (Story) => (
       <div
         style={{
-          backgroundColor: "var(--hub-canvas-muted)",
+          backgroundColor: "var(--bgColor-muted)",
           height: "32rem",
           position: "relative",
           width: "52rem",

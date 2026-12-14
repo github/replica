@@ -102,7 +102,7 @@ export function InboxPrototypeConversation({
             target.style.outline = "2px solid var(--inbox-target-color)"
             doc.documentElement.style.setProperty(
               "--inbox-target-color",
-              getComputedStyle(event.currentTarget).getPropertyValue("--hub-focus"),
+              getComputedStyle(event.currentTarget).getPropertyValue("--focus-outlineColor"),
             )
           }}
         />

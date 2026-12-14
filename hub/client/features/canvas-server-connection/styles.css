@@ -2,9 +2,9 @@
   width: min(100%, 36rem);
   margin: auto;
   padding: clamp(1rem, 3vw, 1.5rem);
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-large);
-  background: var(--hub-canvas-default);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
 }
 
 .canvas-server-connection h1 {
@@ -13,7 +13,7 @@
 
 .canvas-server-connection > p {
   margin: 0.75rem 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.875rem;
 }
 
@@ -49,10 +49,10 @@
   margin: 0.75rem 0 0;
   padding: 0.75rem;
   overflow: auto;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-muted);
-  color: var(--hub-fg-default);
+  border: 1px solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-small);
+  background: var(--bgColor-muted);
+  color: var(--fgColor-default);
   font-size: 0.8125rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -7,7 +7,7 @@
   max-block-size: calc(100dvh - 2rem);
   overflow-y: auto;
   flex-direction: column;
-  gap: var(--hub-space-12);
+  gap: var(--base-size-12);
   pointer-events: none;
 }
 
@@ -15,6 +15,6 @@
   display: flex;
   flex: none;
   flex-wrap: nowrap;
-  box-shadow: var(--hub-shadow-floating);
+  box-shadow: var(--shadow-floating-medium);
   pointer-events: auto;
 }

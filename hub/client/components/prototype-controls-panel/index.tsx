@@ -174,7 +174,7 @@ export function ControlsPanel({
         style={{
           left: layout.position?.x,
           top: layout.position?.y,
-          width: `min(${panelWidth(state.scopes)}px, calc(100% - var(--hub-space-16) * 2))`,
+          width: `min(${panelWidth(state.scopes)}px, calc(100% - var(--base-size-16) * 2))`,
         }}
       >
         <header className={`canvas-controls-header ${styles.header}`}>

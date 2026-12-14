@@ -9,7 +9,7 @@
   display: grid;
   flex: 1;
   min-height: 0;
-  padding: var(--hub-space-24);
+  padding: var(--base-size-24);
   width: 100%;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0rem);
   grid-template-rows: minmax(0, 1fr) auto;
@@ -34,7 +34,7 @@
   position: relative;
   flex: 1;
   min-height: 0;
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
 }
 
 .review-shell__inline-preview > iframe {
@@ -47,7 +47,7 @@
 .review-shell__empty {
   display: flex;
   flex-direction: column;
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -60,7 +60,7 @@
 .review-branch-composer {
   width: min(100%, 46rem);
   margin: 0 auto;
-  margin-top: var(--hub-space-16);
+  margin-top: var(--base-size-16);
   flex: none;
   grid-column: 1;
   grid-row: 2;

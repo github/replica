@@ -51,9 +51,9 @@ export const Taxonomy: Story = {
           gap="condensed"
           padding="spacious"
           style={{
-            backgroundColor: "var(--hub-canvas-default)",
-            border: "1px solid var(--hub-border-default)",
-            borderRadius: "var(--hub-radius-medium)",
+            backgroundColor: "var(--bgColor-default)",
+            border: "1px solid var(--borderColor-default)",
+            borderRadius: "var(--borderRadius-medium)",
           }}
         >
           <Heading as="h2" variant="medium">

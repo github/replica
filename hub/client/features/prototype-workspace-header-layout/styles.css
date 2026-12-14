@@ -23,7 +23,7 @@
 }
 
 .review-shell__author:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 0.125rem;
 }
 
@@ -67,14 +67,14 @@
 }
 
 .review-shell__branch-link:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: -2px;
 }
 
 .review-shell__build-warning {
   display: inline-flex;
   margin-left: 0.375rem;
-  color: var(--hub-attention);
+  color: var(--fgColor-attention);
   vertical-align: middle;
 }
 
@@ -117,15 +117,15 @@
 }
 
 .review-shell__comments-toggle:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 1px;
 }
 
 .review-shell__unread-badge {
-  width: var(--hub-space-8);
-  height: var(--hub-space-8);
+  width: var(--base-size-8);
+  height: var(--base-size-8);
   border-radius: 50%;
-  background: var(--hub-accent);
+  background: var(--fgColor-accent);
 }
 
 .review-shell__actions-scroller {
@@ -218,7 +218,7 @@ div:has(> [data-testid="ActionMenu"] .review-shell__more-trigger[aria-expanded="
 }
 
 .review-shell__build-option[aria-disabled="true"] .review-shell__build-option-label {
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
 }
 
 .review-shell__build-status {
@@ -228,7 +228,7 @@ div:has(> [data-testid="ActionMenu"] .review-shell__more-trigger[aria-expanded="
 }
 
 .review-shell__build-status-failed {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 @container (max-width: 48rem) {

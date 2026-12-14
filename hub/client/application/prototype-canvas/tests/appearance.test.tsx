@@ -17,13 +17,13 @@ describe("App()", () => {
     const frame = screen.getByTitle<HTMLIFrameElement>("Demo prototype")
     const theme = view.container.querySelector<HTMLElement>(".canvas-base")!
     const post = vi.spyOn(frame.contentWindow!, "postMessage")
-    theme.style.setProperty("--hub-accent", "#58a6ff")
+    theme.style.setProperty("--fgColor-accent", "#58a6ff")
     fireEvent.click(screen.getByRole("button", { name: "Dark appearance" }))
     expect(post).toHaveBeenCalledWith(
       expect.objectContaining({ type: "replica:canvas:theme", accent: "#58a6ff" }),
       "http://localhost:4321",
     )
-    theme.style.setProperty("--hub-accent", "#0969da")
+    theme.style.setProperty("--fgColor-accent", "#0969da")
     fireEvent.click(screen.getByRole("button", { name: "Light appearance" }))
     expect(post).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: "replica:canvas:theme", accent: "#0969da" }),

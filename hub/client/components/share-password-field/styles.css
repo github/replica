@@ -1,7 +1,7 @@
 .share-password-field__control {
   display: flex;
   align-items: center;
-  gap: var(--hub-space-4);
+  gap: var(--base-size-4);
   min-width: 0;
 }
 
@@ -11,5 +11,5 @@
 }
 
 .share-password-field__error {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }

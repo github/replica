@@ -631,7 +631,7 @@ describe("ControlsPanel()", () => {
     })
     const panel = screen.getByRole("complementary", { name: "Options" })
     expect(panel).toHaveStyle({ left: "160px" })
-    expect(panel.style.width).toBe("min(640px, calc(100% - var(--hub-space-16) * 2))")
+    expect(panel.style.width).toBe("min(640px, calc(100% - var(--base-size-16) * 2))")
     viewport = { width: 360, height: 500 }
     act(() => {
       for (const resize of resizeCallbacks) resize()

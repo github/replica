@@ -39,7 +39,7 @@ export const baseMeta = {
       const style: CSSProperties & { "--hub-counter-background": string } = {
         position: "relative",
         height: "100vh",
-        "--hub-counter-background": "color-mix(in srgb, var(--hub-fg-default) 10%, transparent)",
+        "--hub-counter-background": "color-mix(in srgb, var(--fgColor-default) 10%, transparent)",
       }
       return (
         <div style={style}>

@@ -3,7 +3,7 @@
   min-block-size: 100vh;
   padding: 2rem 1rem;
   place-items: center;
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
   outline: none;
 }
 

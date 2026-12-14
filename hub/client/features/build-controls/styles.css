@@ -1,12 +1,12 @@
 .build-controls-floating-toolbar {
   position: absolute;
   z-index: 41;
-  top: var(--hub-space-8);
-  right: var(--hub-space-8);
-  padding: var(--hub-space-4);
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
+  top: var(--base-size-8);
+  right: var(--base-size-8);
+  padding: var(--base-size-4);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
 }
 
 .review-shell__viewport:has(.canvas-controls-panel[data-dragging="true"]) .review-shell__frame,

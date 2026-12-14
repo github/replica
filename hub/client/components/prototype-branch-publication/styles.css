@@ -22,7 +22,7 @@
 }
 
 .canvas-branch-publication > p {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .canvas-branch-publication__actions [aria-busy="true"] svg {

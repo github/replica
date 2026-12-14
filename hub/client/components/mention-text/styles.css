@@ -1,7 +1,7 @@
 .mention-text {
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-subtle);
-  color: var(--hub-fg-default);
+  border-radius: var(--borderRadius-small);
+  background: var(--bgColor-inset);
+  color: var(--fgColor-default);
   font-weight: 600;
   padding-inline: 0.15em;
 }

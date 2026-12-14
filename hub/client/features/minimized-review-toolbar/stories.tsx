@@ -18,7 +18,7 @@ function InteractiveToolbar(props: MinimizedReviewToolbarProps) {
   const [selection, setSelection] = useState("")
 
   return (
-    <div style={{ minHeight: "80vh", padding: "var(--hub-space-24)" }}>
+    <div style={{ minHeight: "80vh", padding: "var(--base-size-24)" }}>
       <h2>{props.reviewControls ? welcomePrototype.name : replicaBrowseData.prototypeName}</h2>
       {props.reviewControls ? <p>{welcomePrototype.description}</p> : null}
       <p>Drag the toolbar or focus its handle and use the arrow keys.</p>

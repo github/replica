@@ -11,9 +11,9 @@
   align-items: start;
   gap: 1rem 2rem;
   padding: 1.25rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
 }
 
 .learning-activity h2,
@@ -48,7 +48,7 @@
   translate: 0 calc((var(--calendar-month-height) + var(--calendar-gap)) / 2);
 }
 .learning-activity__day:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 2px;
 }
 
@@ -77,13 +77,13 @@
 .learning-activity__weekday-labels > span {
   align-self: center;
   padding-inline-end: 0.25rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.625rem;
   line-height: 1;
 }
 
 .learning-activity__month {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.625rem;
   line-height: var(--calendar-month-height);
   white-space: nowrap;
@@ -106,21 +106,21 @@
 
 .learning-activity__day {
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--hub-border-default) 65%, transparent);
+  border: 1px solid color-mix(in srgb, var(--borderColor-default) 65%, transparent);
   background: color-mix(
     in srgb,
-    var(--hub-success-emphasis) calc(var(--activity-level, 0) * 100%),
-    var(--hub-canvas-subtle)
+    var(--bgColor-success-emphasis) calc(var(--activity-level, 0) * 100%),
+    var(--bgColor-inset)
   );
   cursor: pointer;
 }
 
 .learning-activity__day-upcoming {
-  border: 1px solid color-mix(in srgb, var(--hub-border-default) 35%, transparent);
+  border: 1px solid color-mix(in srgb, var(--borderColor-default) 35%, transparent);
 }
 
 .learning-activity__day--failed {
-  box-shadow: inset 0 0 0 1px var(--hub-fg-danger);
+  box-shadow: inset 0 0 0 1px var(--fgColor-danger);
 }
 
 .learning-activity__day:focus-visible,
@@ -129,13 +129,13 @@
 }
 
 .learning-activity__day[aria-pressed="true"] {
-  outline: 2px solid var(--hub-accent);
+  outline: 2px solid var(--fgColor-accent);
 }
 
 .learning-activity__footer {
   display: flex;
   justify-content: flex-end;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learning-activity__legend {
@@ -147,11 +147,11 @@
 
 .learning-activity__legend-cell {
   display: inline-block;
-  border: 1px solid var(--hub-border-default);
+  border: 1px solid var(--borderColor-default);
   background: color-mix(
     in srgb,
-    var(--hub-success-emphasis) calc(var(--activity-level, 0) * 100%),
-    var(--hub-canvas-subtle)
+    var(--bgColor-success-emphasis) calc(var(--activity-level, 0) * 100%),
+    var(--bgColor-inset)
   );
 }
 
@@ -161,7 +161,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--hub-border-muted);
+  border-top: 1px solid var(--borderColor-muted);
 }
 
 .learning-activity__run-summary > div:first-child {
@@ -170,7 +170,7 @@
 }
 
 .learning-activity__run-summary > div:first-child > p {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learning-activity__run-metrics {
@@ -188,7 +188,7 @@
 }
 
 .learning-activity__run-metrics dt {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
 }
 

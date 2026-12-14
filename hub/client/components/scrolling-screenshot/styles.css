@@ -10,7 +10,7 @@
 }
 
 .scrolling-screenshot:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: -2px;
 }
 

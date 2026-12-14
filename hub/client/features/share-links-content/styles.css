@@ -1,10 +1,10 @@
 .share-links__empty {
-  padding: var(--hub-space-16) 0;
+  padding: var(--base-size-16) 0;
 }
 
 .share-links__empty-description {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .share-links__list {
@@ -19,19 +19,19 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .share-links__external {
-  padding-block-start: var(--hub-space-24);
-  border-top: 1px solid var(--hub-border-muted);
+  padding-block-start: var(--base-size-24);
+  border-top: 1px solid var(--borderColor-muted);
 }
 
 .share-links__group-description {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .share-links__external-warning {
-  margin-block-end: var(--hub-space-8);
+  margin-block-end: var(--base-size-8);
 }

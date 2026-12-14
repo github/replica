@@ -5,19 +5,19 @@
 .github-app-values table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--hub-text-size-small);
+  font-size: var(--text-body-size-small);
 }
 
 .github-app-values caption {
   text-align: left;
   font-weight: 600;
-  padding-bottom: var(--hub-space-8);
+  padding-bottom: var(--base-size-8);
 }
 
 .github-app-values th,
 .github-app-values td {
-  padding: var(--hub-space-8);
-  border-bottom: 1px solid var(--hub-border-muted);
+  padding: var(--base-size-8);
+  border-bottom: 1px solid var(--borderColor-muted);
   text-align: left;
   vertical-align: top;
 }
@@ -29,7 +29,7 @@
 
 .github-app-rotation {
   margin: 0;
-  padding-left: var(--hub-space-24);
+  padding-left: var(--base-size-24);
   display: grid;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
