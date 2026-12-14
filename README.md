@@ -21,7 +21,7 @@ Explore Replica before setting anything up.
 
 [<img width="480" height="360" alt="Watch the Replica introduction on YouTube" src=".github/assets/replica-introduction-thumbnail.jpg" />](https://www.youtube.com/watch?v=J2Z28CwIfsA)
 
-Catch up with the December 2026 [live webinar recording](https://youtu.be/18TjSAGyh-g)
+Catch up with the December 2026 [live webinar recording](https://www.youtube.com/watch?v=x8mSJjbfLeo)
 
 ## Get started with Replica
 
@@ -39,7 +39,7 @@ Replica has five parts:
 
 **Joining your team's prototypes?** Follow [Get started with Replica](docs/getting-started.md) to install the GitHub Copilot app, add your team's prototyping repository, install the canvas, and create your first local prototype with controls.
 
-**Creating a prototyping repository?** Point your agent at [prototype repository setup](docs/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
+**Creating a prototyping repository?** Point your agent at [prototype repository setup](processes/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
 
 **Want agents to learn from your feedback?** Try [Replica learning](packages/learning/README.md#try-it) on a prototype you're working on. One command connects it, and the agent then suggests learnings from your chats and Pick & polish notes. It runs locally and needs no Hub.
 
