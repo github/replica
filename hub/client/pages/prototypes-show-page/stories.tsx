@@ -11,7 +11,7 @@ import {
   repliedReviewThread,
   singleReviewThread,
 } from "@/storybook/fixtures/review/comments"
-import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { reviewCommentsCopy, reviewCommentVisibilityCopy } from "@utils/review-comment/en"
 import type { ReviewReply } from "@utils/review-comment/types"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
 import { mona, octocat } from "@/storybook/fixtures/users"
@@ -829,6 +829,27 @@ export const ConversationWithCommentsClosed: Story = {
       threads: [readThread],
       visibleThreads: [readThread],
     }),
+  },
+}
+
+export const CommentsHidden: Story = {
+  args: {
+    review: reviewState({
+      sidebarOpen: true,
+      threads: [singleReviewThread, secondReviewThread],
+      visibleThreads: [singleReviewThread, secondReviewThread],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const actions = canvas.getByRole("button", { name: reviewCommentVisibilityCopy.menuLabel })
+    await userEvent.click(actions)
+    await userEvent.click(
+      await canvas.findByRole("menuitem", {
+        name: reviewCommentVisibilityCopy.hideLabel,
+      }),
+    )
+    await userEvent.click(actions)
+    await canvas.findByRole("menuitem", { name: reviewCommentVisibilityCopy.showLabel })
   },
 }
 

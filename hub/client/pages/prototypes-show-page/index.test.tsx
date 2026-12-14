@@ -1357,7 +1357,7 @@ describe("PrototypesShowPage()", () => {
     expect(
       frame.closest(".review-shell__inline-preview")?.querySelector(".review-comment-markers"),
     ).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Add a comment" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Comment actions" })).toBeEnabled()
     expect(frame).toHaveAttribute(
       "sandbox",
       "allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts",
@@ -1372,7 +1372,7 @@ describe("PrototypesShowPage()", () => {
     })
     expect(screen.getByTitle(frame.title)).toBe(frame)
     expect(frame).toHaveAttribute("src", inlinePreviewUrl)
-    expect(within(toolbar).getByRole("button", { name: "Add a comment" })).toBeEnabled()
+    expect(within(toolbar).getByRole("button", { name: "Comment actions" })).toBeEnabled()
     fireEvent.click(within(toolbar).getByRole("button", { name: "Comments, 3" }))
     expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
 
@@ -1488,7 +1488,7 @@ describe("PrototypesShowPage()", () => {
     const maximize = screen.getByRole("button", { name: "Maximize Hub UI" })
     const bar = maximize.closest<HTMLElement>(".minimized-review-toolbar")
     if (!bar) throw new Error("Expected minimized review toolbar")
-    expect(within(bar).getByRole("button", { name: "Add a comment" })).toBeEnabled()
+    expect(within(bar).getByRole("button", { name: "Comment actions" })).toBeEnabled()
     fireEvent.click(within(bar).getByRole("button", { name: "Comments, 3" }))
     expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
     fireEvent.click(maximize)
@@ -1526,7 +1526,7 @@ describe("PrototypesShowPage()", () => {
     expect(addressBar).not.toContainElement(screen.getByRole("button", { name: "Options" }))
     expect(addressBar).toContainElement(screen.getByRole("button", { name: "Copy preview URL" }))
     expect(addressBar).toContainElement(screen.getByRole("button", { name: "Minimize Hub UI" }))
-    expect(header).toContainElement(screen.getByRole("button", { name: "Add a comment" }))
+    expect(header).toContainElement(screen.getByRole("button", { name: "Comment actions" }))
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Options" }))
@@ -1641,8 +1641,8 @@ describe("PrototypesShowPage()", () => {
     expect(screen.getByRole("button", { name: "Use dark theme" })).toHaveAccessibleDescription(
       "Use dark theme",
     )
-    expect(screen.getByRole("button", { name: "Add a comment" })).toHaveAccessibleDescription(
-      "Add a comment",
+    expect(screen.getByRole("button", { name: "Comment actions" })).toHaveAccessibleDescription(
+      "Comment actions",
     )
     const commentsToggle = screen.getByRole("button", { name: "Comments, 3" })
     expect(commentsToggle).toHaveTextContent("3")
@@ -1653,7 +1653,9 @@ describe("PrototypesShowPage()", () => {
     const commentControls = commentsToggle.closest('[role="group"]')
     expect(commentControls).toHaveAttribute("aria-label", "Comments")
     expect(commentControls).toContainElement(commentsToggle)
-    expect(commentControls).toContainElement(screen.getByRole("button", { name: "Add a comment" }))
+    expect(commentControls).toContainElement(
+      screen.getByRole("button", { name: "Comment actions" }),
+    )
     expect(document.querySelector(".review-comments-launcher")).not.toBeInTheDocument()
     const minimize = screen.getByRole("button", { name: "Minimize Hub UI" })
     expect(minimize).toHaveAccessibleDescription("Minimize Hub UI")
@@ -1689,7 +1691,7 @@ describe("PrototypesShowPage()", () => {
     expect(actionScroller).toContainElement(close)
     expect(actionScroller).not.toContainElement(buildSelector)
     expect(actionScroller).not.toContainElement(
-      screen.getByRole("button", { name: "Add a comment" }),
+      screen.getByRole("button", { name: "Comment actions" }),
     )
     expect(document.querySelector(".review-shell")?.contains(buildSelector.closest("header"))).toBe(
       false,
@@ -1808,12 +1810,46 @@ describe("PrototypesShowPage()", () => {
     ).not.toBeInTheDocument()
     expect(screen.getByText("Please align this control.")).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole("button", { name: "Add a comment" }))
+    fireEvent.click(screen.getByRole("button", { name: "Comment actions" }))
     const commentItem = screen.getByRole("menuitem", { name: "Add a comment" })
     expect(commentItem).toHaveAttribute("aria-keyshortcuts", "C")
     fireEvent.click(commentItem)
     expect(BRIDGE.startSelection).toHaveBeenCalled()
   }, 15_000)
+
+  it("hides pins and open comments without reloading the preview and restores pins from the floating toolbar", () => {
+    render(<TestPage />, { wrapper: HubThemeProvider })
+    const marker = { name: "Thread started by @octocat, 2 comments" }
+    const sidebar = { name: "Comments" }
+    const actions = { name: "Comment actions" }
+    const frameTitle = "prototype/welcome, build 2 preview"
+    const frame = screen.getByTitle(frameTitle)
+    fireEvent.click(screen.getByRole("button", { name: "Comments, 3" }))
+    const search = within(screen.getByRole("complementary", sidebar)).getByRole("searchbox")
+    fireEvent.change(search, { target: { value: "spacing" } })
+    fireEvent.click(screen.getByRole("button", marker))
+    const conversation = screen.getByRole("dialog", { name: "Conversation" })
+    const reply = within(conversation).getByRole("textbox", { name: "Reply" })
+    fireEvent.change(reply, { target: { value: "Keep this draft." } })
+    expect(screen.getByRole("button", actions)).toBeDisabled()
+    fireEvent.change(reply, { target: { value: "" } })
+
+    fireEvent.click(screen.getByRole("button", actions))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Hide comments" }))
+    expect(screen.queryByRole("button", marker)).not.toBeInTheDocument()
+    expect(screen.queryByRole("complementary", sidebar)).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Conversation" })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole("button", { name: "Minimize Hub UI" }))
+    expect(screen.queryByRole("button", marker)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", actions))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show comments" }))
+    expect(screen.getByRole("button", marker)).toBeVisible()
+    expect(screen.getByTitle(frameTitle)).toBe(frame)
+    fireEvent.click(screen.getByRole("button", { name: "Comments, 3" }))
+    expect(search).toHaveValue("spacing")
+    expect(screen.getByRole("complementary", sidebar)).toContainElement(search)
+  })
 
   it("filters read conversations in both the sidebar and markers", () => {
     currentReviewComments = REVIEW_COMMENTS.map((comment) =>
@@ -1877,7 +1913,7 @@ describe("PrototypesShowPage()", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Comment" }), {
       target: { value: "Keep this thought." },
     })
-    const newCommentButton = screen.getByRole("button", { name: "Add a comment" })
+    const newCommentButton = screen.getByRole("button", { name: "Comment actions" })
     expect(newCommentButton).toBeDisabled()
     expect(newCommentButton.closest("[title]")).toHaveAttribute(
       "title",

@@ -11,6 +11,7 @@ export function ReviewStory(props: PrototypesShowPageProps | PrototypePreviewOnl
   const { resolvedColorMode } = useHubTheme()
   const review = props.review
   const [sidebarOpen, setSidebarOpen] = useState(review?.sidebarOpen ?? false)
+  const [showPins, setShowPins] = useState(review?.showPins ?? true)
   const [selection, setSelectedThread] = useState(review?.selectedThread ?? null)
   const selectedThread =
     review?.threads.find((thread) => thread.root.id === selection?.root.id) ?? selection
@@ -33,6 +34,8 @@ export function ReviewStory(props: PrototypesShowPageProps | PrototypePreviewOnl
       review={{
         ...props.review,
         sidebarOpen,
+        showPins,
+        setShowPins,
         selectedThread,
         selectedThreadId: selectedThread?.root.id ?? null,
         setSidebarOpen,

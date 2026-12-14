@@ -31,6 +31,7 @@ export function ReviewCommentControl({
   bridgeReady,
   canCreateComment = true,
   copy,
+  menuLabel = copy.commentMenuLabel,
   selectionBlocked,
   selecting,
   shortcuts = true,
@@ -40,11 +41,12 @@ export function ReviewCommentControl({
 }: ReviewCommentControlProps) {
   const descriptionId = useId()
   const unavailable = !bridgeReady || selectionBlocked || (!canCreateComment && !visibilityAction)
+  const triggerShortcut = shortcuts && menuLabel === copy.commentMenuLabel ? "C" : undefined
   const actionDescription = !bridgeReady
     ? copy.bridgeUnavailableLabel
     : selectionBlocked
       ? copy.selectionBlockedLabel
-      : copy.commentMenuLabel
+      : menuLabel
 
   if (selecting) {
     return (
@@ -72,9 +74,9 @@ export function ReviewCommentControl({
       <ActionMenu.Button
         className="review-comment-control__trigger"
         variant="secondary"
-        aria-label={copy.commentMenuLabel}
+        aria-label={menuLabel}
         aria-describedby={descriptionId}
-        aria-keyshortcuts={shortcuts ? "C" : undefined}
+        aria-keyshortcuts={triggerShortcut}
         leadingVisual={<ChatIcon size={16} />}
         onClick={(event) => {
           const button = event.currentTarget
@@ -90,7 +92,7 @@ export function ReviewCommentControl({
       >
         {""}
       </ActionMenu.Button>
-      <ActionMenu.Overlay aria-label={copy.commentMenuLabel}>
+      <ActionMenu.Overlay aria-label={menuLabel}>
         <ActionMenu.Item
           className="review-comment-control__menu-item"
           value="comment"
@@ -140,7 +142,7 @@ export function ReviewCommentControl({
     <ShortcutTooltip
       id={descriptionId}
       text={actionDescription}
-      shortcut={shortcuts ? "C" : undefined}
+      shortcut={triggerShortcut}
       type="description"
     >
       <div>{menu}</div>

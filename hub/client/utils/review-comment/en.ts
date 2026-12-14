@@ -1,5 +1,11 @@
 import type { ReviewCommentsCopy } from "./types"
 
+export const reviewCommentVisibilityCopy = {
+  menuLabel: "Comment actions",
+  hideLabel: "Hide comments",
+  showLabel: "Show comments",
+}
+
 export const reviewCommentsCopy: ReviewCommentsCopy = {
   heading: "Comments",
   closeLabel: "Close comments",
