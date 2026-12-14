@@ -4,13 +4,13 @@
 .win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
 .cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
 .cam img,.cam video{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
-.hl{position:absolute;left:0;top:0;border-radius:10px;border:3px solid var(--color-green,#258b48);opacity:0}
-.hl.coral{border-color:var(--color-coral,#d1344c)}
+.hl{position:absolute;left:0;top:0;border-radius:10px;border:2px solid color-mix(in srgb,var(--color-green,#258b48) 40%,transparent);background:color-mix(in srgb,var(--color-green,#258b48) 5%,transparent);opacity:0}
+.hl.coral{border-color:color-mix(in srgb,var(--color-coral,#d1344c) 42%,transparent);background:color-mix(in srgb,var(--color-coral,#d1344c) 5%,transparent)}
 .cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
 #walkthrough-mate{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.18)}
 #walkthrough-mate img{position:absolute;left:0;top:0;width:1568px;height:882px}
-#walkthrough-ring{position:absolute;left:8px;top:126px;width:316px;height:82px;border:5px solid var(--color-coral,#d1344c);border-radius:14px}
-#walkthrough-note{position:absolute;left:372px;top:236px;width:860px;padding:32px 36px 36px;border-radius:16px;background:#fff;box-shadow:0 0 0 2px var(--color-coral,#d1344c),0 18px 44px rgba(31,35,40,.2)}
+#walkthrough-ring{position:absolute;left:8px;top:126px;width:316px;height:82px;border:2px solid color-mix(in srgb,var(--color-coral,#d1344c) 42%,transparent);background:color-mix(in srgb,var(--color-coral,#d1344c) 5%,transparent);border-radius:14px}
+#walkthrough-note{position:absolute;left:372px;top:236px;width:860px;padding:32px 36px 36px;border-radius:16px;background:#fff;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--color-coral,#d1344c) 30%,transparent),0 18px 44px rgba(31,35,40,.2)}
 #walkthrough-note b{display:block;font-size:28px;font-weight:600;color:#59636e}
 #walkthrough-note p{margin-top:10px;font-size:42px;line-height:1.25;font-weight:500;letter-spacing:-.01em}
 #walkthrough-tab{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
@@ -18,7 +18,7 @@
 #walkthrough-team{position:absolute;left:570px;top:217px;width:780px;height:520px}
 #walkthrough-team-mv{position:absolute;inset:0;border-radius:16px;overflow:hidden;background:#f4f4f2;box-shadow:0 0 0 1px rgba(31,35,40,.10),0 24px 60px rgba(31,35,40,.20)}
 #walkthrough-team-mv img{position:absolute;left:0;top:0;width:780px;height:520px;object-fit:cover;display:block}
-#walkthrough-badge{position:absolute;left:0;top:0;border:6px solid var(--color-coral,#d1344c);border-radius:60px;opacity:0}
+#walkthrough-badge{position:absolute;left:0;top:0;border:2.5px solid rgba(209,52,76,.45);border-radius:60px;opacity:0}
 </style>
   <div id="root" data-composition-id="walkthrough" data-width="1920" data-height="1080">
     <div id="walkthrough-win" class="win" data-layout-allow-overflow>
@@ -76,7 +76,7 @@
     tl.set("#walkthrough-cursor",{opacity:0},10.45);
     tl.set("#walkthrough-zoom",{scale:0.9},0);
     tl.fromTo("#walkthrough-badge",{x:535.5,y:320.4,width:126,height:115.2,opacity:0},{x:542.7,y:327.6,width:111.6,height:100.8,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},10.25);
-    tl.set("#walkthrough-badge",{borderColor:"#258b48"},10.82);
+    tl.set("#walkthrough-badge",{borderColor:"rgba(37,139,72,0.45)"},10.82);
     tl.fromTo("#walkthrough-badge",{scale:1.1},{scale:1,duration:.3,ease:"power4.out",immediateRender:false},10.82);
     tl.addLabel("walkthrough", 0);
     tl.addLabel("discovers", 2.05);

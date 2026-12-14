@@ -4,7 +4,7 @@
 .win{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
 .cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
 .cam img{position:absolute;left:0;top:0;width:1280px;height:720px;display:block}
-.hl{position:absolute;left:0;top:0;border-radius:6px;border:1.5px solid var(--color-green,#258b48);opacity:0}
+.hl{position:absolute;left:0;top:0;border-radius:6px;border:1.5px solid color-mix(in srgb,var(--color-green,#258b48) 40%,transparent);background:color-mix(in srgb,var(--color-green,#258b48) 5%,transparent);opacity:0}
 #e2-type{position:absolute;inset:0}
 #e2-head{position:absolute;left:176px;top:132px;display:flex;align-items:center;gap:34px}
 #e2-mark{width:132px;height:132px}
@@ -16,7 +16,7 @@
 #e2-l3{position:absolute;left:180px;top:586px;width:1080px;font-size:46px;line-height:1.3;font-weight:400;letter-spacing:-.01em;color:#424a53;text-wrap:balance}
 #e2-l1 span,#e2-l3 span{display:inline-block}
 #e2-url{position:absolute;left:180px;top:836px;font-size:40px;font-weight:600;letter-spacing:-.01em;color:#1a7f37}
-#e2-rule{position:absolute;left:0;top:58px;width:100%;height:4px;background:#1a7f37;transform-origin:0 50%}
+#e2-rule{position:absolute;left:0;top:58px;width:100%;height:2px;background:color-mix(in srgb,#1a7f37 55%,transparent);transform-origin:0 50%}
   </style>
   <div id="root" data-composition-id="endcard2" data-width="1920" data-height="1080">
     <div id="e2-win" class="win" data-layout-allow-overflow>
@@ -31,7 +31,7 @@
       <div id="e2-l1"><span class="w1" id="e2-w1">Open-sourced</span> <span class="w1" id="e2-w2">by</span> <span class="w1" id="e2-w3">GitHub</span> <span class="w1" id="e2-w4">Design.</span></div>
       <div id="e2-l2"><span class="w2" id="e2-w5">Enhanced</span> <span class="w2" id="e2-w6">by</span> <span class="w2" id="e2-w7">Agents</span> <span class="w2" id="e2-w8">and</span> <span class="w2" id="e2-w9">Humans.</span></div>
       <div id="e2-l3"><span class="w3" id="e2-w10">Empowering</span> <span class="w3" id="e2-w11">developers</span> <span class="w3" id="e2-w12">with</span> <span class="w3" id="e2-w13">the</span> <span class="w3" id="e2-w14">collective</span> <span class="w3" id="e2-w15">expertise</span> <span class="w3" id="e2-w16">of</span> <span class="w3" id="e2-w17">their</span> <span class="w3" id="e2-w18">team,</span> <span class="w3" id="e2-w19">orchestrated</span> <span class="w3" id="e2-w20">by</span> <span class="w3" id="e2-w21">Copilot,</span> <span class="w3" id="e2-w22">from</span> <span class="w3" id="e2-w23">creative</span> <span class="w3" id="e2-w24">idea</span> <span class="w3" id="e2-w25">to</span> <span class="w3" id="e2-w26">pull</span> <span class="w3" id="e2-w27">request.</span></div>
-      <div id="e2-url"><span data-var-text="url">replica.agentsandhumans.ai/copilot/</span><div id="e2-rule"></div></div>
+      <div id="e2-url"><span data-var-text="url">replica.agentsandhumans.ai</span><div id="e2-rule"></div></div>
     </div>
   </div>
   <script>
@@ -74,8 +74,8 @@
     tl.fromTo("#e2-w27",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.13,ease:"power2.out"},14.439);
     tl.fromTo("#e2-url",{clipPath:"inset(0% 100% -20% 0%)"},{clipPath:"inset(0% 0% -20% 0%)",duration:.6,ease:"power3.inOut"},15.35);
     tl.fromTo("#e2-rule",{scaleX:0},{scaleX:1,duration:.6,ease:"power3.inOut"},15.5);
-    tl.to("#e2-type",{opacity:0,duration:.35,ease:"power2.in"},17.95);
-    tl.set({}, {}, 18.8);
+    tl.to("#e2-type",{opacity:0,duration:.35,ease:"power2.in"},21.94);
+    tl.set({}, {}, 22.4451);
     window.__timelines["endcard2"] = tl;
   </script>
 </template>

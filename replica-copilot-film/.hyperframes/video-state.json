@@ -1,7 +1,7 @@
 {
   "version": 1,
   "historyId": "37c7b87f-68de-47a5-8ff8-09d7fe148a12",
-  "currentRevision": "6db88b8c-3596-4307-a6f3-ec075735e588",
+  "currentRevision": "1b6fb2c5-a7da-4118-9ff9-1a90f40d5ed7",
   "pendingChanges": false,
   "files": {
     "AGENTS.md": {
@@ -13,8 +13,8 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/72/729e31835a21c7b42ee006e2aacc63016abc05d26883f871ad3bf206943f2cfb"
     },
     "REVIEW.md": {
-      "hash": "f3c70870d2ae05c0dc9481dfdf38318e8d424fc14c4acd276be2029580ced08a",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/f3/f3c70870d2ae05c0dc9481dfdf38318e8d424fc14c4acd276be2029580ced08a"
+      "hash": "44ddf8a9435922380681a81b494053c166db1a66d36cd9e7437beafd1a80b78f",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/44/44ddf8a9435922380681a81b494053c166db1a66d36cd9e7437beafd1a80b78f"
     },
     "SCRIPT.md": {
       "hash": "9ad95bc4413f4febe882e2a053fee91c9c8fb7411a828294f0ac7da3ad06fd04",
@@ -253,52 +253,52 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/85/8511faaa888ec94d7652048a28516fe9e0e1b3f796421c950917711ad739a57c"
     },
     "compositions/endcard2.html": {
-      "hash": "074d136b0298cdbb87dffd2711bdf731c1627dfa90951d8cb611dc4498727442",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/07/074d136b0298cdbb87dffd2711bdf731c1627dfa90951d8cb611dc4498727442"
+      "hash": "da7df89534c9d23b239f7f72ee505185258b7dd4c84f7aff0346cfac98a7a6c2",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/da/da7df89534c9d23b239f7f72ee505185258b7dd4c84f7aff0346cfac98a7a6c2"
     },
     "compositions/ground.html": {
-      "hash": "4091bf7cadb99cff378d4288cf2584c92a8ffe82024e816e525415d7a3685cef",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/40/4091bf7cadb99cff378d4288cf2584c92a8ffe82024e816e525415d7a3685cef"
+      "hash": "7b0db76fb85f771a789e95cad4e90a9e5ba91f341c9d5da6e006ac6352475f55",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/7b/7b0db76fb85f771a789e95cad4e90a9e5ba91f341c9d5da6e006ac6352475f55"
     },
     "compositions/harness.html": {
-      "hash": "50feff32ea58c814d315a9357406217ae0b880c2b00be5075e837e6575141bfc",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/50/50feff32ea58c814d315a9357406217ae0b880c2b00be5075e837e6575141bfc"
+      "hash": "38c3d2c3c37887434ab683fdc8a8b9d305bf755de4e8d9547b938c11f9e15d3c",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/38/38c3d2c3c37887434ab683fdc8a8b9d305bf755de4e8d9547b938c11f9e15d3c"
     },
     "compositions/intro.html": {
-      "hash": "91cab37df91aba6145002a1ba8a94548f8d67be6e35f2677a94ca6c16d542a5e",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/91/91cab37df91aba6145002a1ba8a94548f8d67be6e35f2677a94ca6c16d542a5e"
+      "hash": "415144ad68b3e499b6177d34621b5430e8ebc033655a0af482a8b39d11cee241",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/41/415144ad68b3e499b6177d34621b5430e8ebc033655a0af482a8b39d11cee241"
     },
     "compositions/labels.html": {
       "hash": "11d4fa9066a0b619c6410433c2b34c920a42468eb0c73b350daff0e5d78c8c5e",
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/11/11d4fa9066a0b619c6410433c2b34c920a42468eb0c73b350daff0e5d78c8c5e"
     },
     "compositions/lenses.html": {
-      "hash": "1b1a09ae818b909843dc38484d0efd25666f1401e2a2c9b1ad0d8d944d7106e5",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/1b/1b1a09ae818b909843dc38484d0efd25666f1401e2a2c9b1ad0d8d944d7106e5"
+      "hash": "b25b3abfba2da9ecf5199e0bd94280502ab9a9441dcb4dbbfe6cca2beca92d6b",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/b2/b25b3abfba2da9ecf5199e0bd94280502ab9a9441dcb4dbbfe6cca2beca92d6b"
     },
     "compositions/memory.html": {
-      "hash": "6f80be4bc94ced3c006b82baa3c227a0e6b8bc91691566c67dc8abf8240f97d7",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/6f/6f80be4bc94ced3c006b82baa3c227a0e6b8bc91691566c67dc8abf8240f97d7"
+      "hash": "8df6fff189d7215f4d8df7b411ae33590354faaeb8eb77ce933f29df286d89f0",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/8d/8df6fff189d7215f4d8df7b411ae33590354faaeb8eb77ce933f29df286d89f0"
     },
     "compositions/onewindow.html": {
       "hash": "3589e6a5270ab19e1047d0054bd8a95a24543077f6c10a63bd7b7bfac07b7eaa",
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/35/3589e6a5270ab19e1047d0054bd8a95a24543077f6c10a63bd7b7bfac07b7eaa"
     },
     "compositions/pactora.html": {
-      "hash": "9b4fe9edeeaf4e88490173b42b15354d269e0edbf2c373f8769b8f84880d86af",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/9b/9b4fe9edeeaf4e88490173b42b15354d269e0edbf2c373f8769b8f84880d86af"
+      "hash": "c4021fa6bfc98d533ddd485e2e3e979b1cb2bad3f342e12a858c951e3f8471fd",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/c4/c4021fa6bfc98d533ddd485e2e3e979b1cb2bad3f342e12a858c951e3f8471fd"
     },
     "compositions/pr.html": {
-      "hash": "41c061172c449846fcde5228c3591435c6d32f7563ee03985751441010e4d036",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/41/41c061172c449846fcde5228c3591435c6d32f7563ee03985751441010e4d036"
+      "hash": "8a77032494048c6e0ccf3bd59671d07c174f69ebaa36766cb2f9141503b0e874",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/8a/8a77032494048c6e0ccf3bd59671d07c174f69ebaa36766cb2f9141503b0e874"
     },
     "compositions/question.html": {
       "hash": "580b2303b1e0c23e62b25ce7785920dfbbfe1c32c3be9c27d6d6848dbae13d26",
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/58/580b2303b1e0c23e62b25ce7785920dfbbfe1c32c3be9c27d6d6848dbae13d26"
     },
     "compositions/remember.html": {
-      "hash": "3226772485a43232bbe7550d6eff39c1edb0a726a0fe50e8f45904aaee158abe",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/32/3226772485a43232bbe7550d6eff39c1edb0a726a0fe50e8f45904aaee158abe"
+      "hash": "eaf0826de4e010dbfdc9438aa0bdeb1ab5703d22f1b45efdd3ca10ced4d58739",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/ea/eaf0826de4e010dbfdc9438aa0bdeb1ab5703d22f1b45efdd3ca10ced4d58739"
     },
     "compositions/revise.html": {
       "hash": "4abf956e5f33a5869b373faac73de10c64d148ae80f47d5117e8106f61e0672c",
@@ -313,8 +313,8 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/29/291ea00378afbccd9e7a7f8d58f92783d9efd1f67199eb77f74c48d4ecd4b223"
     },
     "compositions/walkthrough.html": {
-      "hash": "c8a39c999ab12698e4cf08c68324437980e062906dbc2957139133f1e104b813",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/c8/c8a39c999ab12698e4cf08c68324437980e062906dbc2957139133f1e104b813"
+      "hash": "40c4e3b3448b19a7ab5918a532478e0bfa58b0236fe4212c64338a741e14097a",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/40/40c4e3b3448b19a7ab5918a532478e0bfa58b0236fe4212c64338a741e14097a"
     },
     "compositions/where.html": {
       "hash": "8434a34ed265d102bd858e5a06d97f662a135cce571b5143d5f392deedebd3f7",
@@ -325,16 +325,16 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/69/69a24481a315ef8cbb9c0f4149e8a7ca89d2a70d234dac4468ac4c3c134a9d7a"
     },
     "deliver/replica-copilot.srt": {
-      "hash": "3928ee19b51aea4025375372a04ab5865662af0789699897bb5432b59479bc6a",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/39/3928ee19b51aea4025375372a04ab5865662af0789699897bb5432b59479bc6a"
+      "hash": "0bb6c7835942525e29c1cb17f1836685d0882f1d8aba4eb98766c3a72f2baac4",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/0b/0bb6c7835942525e29c1cb17f1836685d0882f1d8aba4eb98766c3a72f2baac4"
     },
     "hyperframes.json": {
       "hash": "35a6d4ea79ebe911f0d81705f7aace5d8ff0316b745b0311d56af50c9c237cb7",
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/35/35a6d4ea79ebe911f0d81705f7aace5d8ff0316b745b0311d56af50c9c237cb7"
     },
     "index.html": {
-      "hash": "eeeacd993840d826f8298c27d72ac8f5b2cc2039105fe40f9072eca0323ca9fa",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/ee/eeeacd993840d826f8298c27d72ac8f5b2cc2039105fe40f9072eca0323ca9fa"
+      "hash": "137946f1649ee131f9b0c2ee3452b5812fbcda648c20d0f47d72576646bba1ac",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/13/137946f1649ee131f9b0c2ee3452b5812fbcda648c20d0f47d72576646bba1ac"
     },
     "meta.json": {
       "hash": "0ac7c4d87f5cfbe4abbbfb07cc542874bb4ce828a02c63e6f30dec643e11b993",
@@ -373,8 +373,8 @@
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/dd/ddeaf821ad8e5fb3e0c320022b5b970e6d117dc643e959aaee44cd5938f49a0c"
     },
     "assets/audio/orbis-cut.flac": {
-      "hash": "e9297de8770617d31ba90405f1c38b382c08088408328a31aa0c5ee15a040b68",
-      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/e9/e9297de8770617d31ba90405f1c38b382c08088408328a31aa0c5ee15a040b68"
+      "hash": "d1f876dd00d663af0dc0310d076660752f8966361c52b71ec1e7715bfa145425",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/d1/d1f876dd00d663af0dc0310d076660752f8966361c52b71ec1e7715bfa145425"
     },
     "assets/photos/dev-direct.jpg": {
       "hash": "f93d55e8e0812a61d87d2d25ee11226ee66c1dcfade68aea4692d13f3d5cf506",
@@ -399,6 +399,10 @@
     "compositions/hero.html": {
       "hash": "4845547746b0185171e9bda0ac81873ff31a7e6ac05488f8a06e2cdccea49931",
       "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/48/4845547746b0185171e9bda0ac81873ff31a7e6ac05488f8a06e2cdccea49931"
+    },
+    "compositions/title.html": {
+      "hash": "c69a167c0303c2e8822235c2ac7260820da5ebf532a0cebfac906528cdf94277",
+      "content": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/c6/c69a167c0303c2e8822235c2ac7260820da5ebf532a0cebfac906528cdf94277"
     }
   },
   "revisions": {
@@ -836,12 +840,113 @@
           "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/ee/eeeacd993840d826f8298c27d72ac8f5b2cc2039105fe40f9072eca0323ca9fa"
         }
       }
+    },
+    "b0e2bb09-18c3-4df5-b59d-987b51d6a392": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797207434786,
+      "endedAt": 1797207435960,
+      "files": {
+        "assets/audio/orbis-cut.flac": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/e9/e9297de8770617d31ba90405f1c38b382c08088408328a31aa0c5ee15a040b68",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/d1/d1f876dd00d663af0dc0310d076660752f8966361c52b71ec1e7715bfa145425"
+        },
+        "compositions/endcard2.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/07/074d136b0298cdbb87dffd2711bdf731c1627dfa90951d8cb611dc4498727442",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/ef/ef17a8bbd50658a8899179dd132ee3f8fb0ed3b5cd94df03faef72dff5898ccf"
+        },
+        "compositions/ground.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/40/4091bf7cadb99cff378d4288cf2584c92a8ffe82024e816e525415d7a3685cef",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/7b/7b0db76fb85f771a789e95cad4e90a9e5ba91f341c9d5da6e006ac6352475f55"
+        },
+        "compositions/harness.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/50/50feff32ea58c814d315a9357406217ae0b880c2b00be5075e837e6575141bfc",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/38/38c3d2c3c37887434ab683fdc8a8b9d305bf755de4e8d9547b938c11f9e15d3c"
+        },
+        "compositions/intro.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/91/91cab37df91aba6145002a1ba8a94548f8d67be6e35f2677a94ca6c16d542a5e",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/41/415144ad68b3e499b6177d34621b5430e8ebc033655a0af482a8b39d11cee241"
+        },
+        "compositions/lenses.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/1b/1b1a09ae818b909843dc38484d0efd25666f1401e2a2c9b1ad0d8d944d7106e5",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/b2/b25b3abfba2da9ecf5199e0bd94280502ab9a9441dcb4dbbfe6cca2beca92d6b"
+        },
+        "compositions/memory.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/6f/6f80be4bc94ced3c006b82baa3c227a0e6b8bc91691566c67dc8abf8240f97d7",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/8d/8df6fff189d7215f4d8df7b411ae33590354faaeb8eb77ce933f29df286d89f0"
+        },
+        "compositions/pactora.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/9b/9b4fe9edeeaf4e88490173b42b15354d269e0edbf2c373f8769b8f84880d86af",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/c4/c4021fa6bfc98d533ddd485e2e3e979b1cb2bad3f342e12a858c951e3f8471fd"
+        },
+        "compositions/pr.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/41/41c061172c449846fcde5228c3591435c6d32f7563ee03985751441010e4d036",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/8a/8a77032494048c6e0ccf3bd59671d07c174f69ebaa36766cb2f9141503b0e874"
+        },
+        "compositions/remember.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/32/3226772485a43232bbe7550d6eff39c1edb0a726a0fe50e8f45904aaee158abe",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/ea/eaf0826de4e010dbfdc9438aa0bdeb1ab5703d22f1b45efdd3ca10ced4d58739"
+        },
+        "compositions/title.html": {
+          "before": null,
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/d2/d2f0fd9c86c4083b21b5a0acabfe2b16323ccb47d4b257e58024c08bfaa5fe4b"
+        },
+        "compositions/walkthrough.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/c8/c8a39c999ab12698e4cf08c68324437980e062906dbc2957139133f1e104b813",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/40/40c4e3b3448b19a7ab5918a532478e0bfa58b0236fe4212c64338a741e14097a"
+        },
+        "index.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/ee/eeeacd993840d826f8298c27d72ac8f5b2cc2039105fe40f9072eca0323ca9fa",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/13/137946f1649ee131f9b0c2ee3452b5812fbcda648c20d0f47d72576646bba1ac"
+        },
+        "REVIEW.md": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/f3/f3c70870d2ae05c0dc9481dfdf38318e8d424fc14c4acd276be2029580ced08a",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/44/44ddf8a9435922380681a81b494053c166db1a66d36cd9e7437beafd1a80b78f"
+        }
+      }
+    },
+    "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797207477004,
+      "endedAt": 1797207477008,
+      "files": {
+        "compositions/title.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/d2/d2f0fd9c86c4083b21b5a0acabfe2b16323ccb47d4b257e58024c08bfaa5fe4b",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/c6/c69a167c0303c2e8822235c2ac7260820da5ebf532a0cebfac906528cdf94277"
+        },
+        "deliver/replica-copilot.srt": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/39/3928ee19b51aea4025375372a04ab5865662af0789699897bb5432b59479bc6a",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/0b/0bb6c7835942525e29c1cb17f1836685d0882f1d8aba4eb98766c3a72f2baac4"
+        }
+      }
+    },
+    "1b6fb2c5-a7da-4118-9ff9-1a90f40d5ed7": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797207505329,
+      "endedAt": 1797207505331,
+      "files": {
+        "compositions/endcard2.html": {
+          "before": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/ef/ef17a8bbd50658a8899179dd132ee3f8fb0ed3b5cd94df03faef72dff5898ccf",
+          "after": "/root/.cache/hyperframes/history/37c7b87f-68de-47a5-8ff8-09d7fe148a12/blobs/da/da7df89534c9d23b239f7f72ee505185258b7dd4c84f7aff0346cfac98a7a6c2"
+        }
+      }
     }
   },
   "checks": {
     "latest": {
-      "revision": "6db88b8c-3596-4307-a6f3-ec075735e588",
-      "id": "771b49a7-f36b-490e-8c27-a9876480656f"
+      "revision": "b0e2bb09-18c3-4df5-b59d-987b51d6a392",
+      "id": "351e22bb-f9c3-44f4-9d90-02ee12d5d8f7"
     },
     "revisions": {
       "69616382-7e3e-46a2-a779-7ac243ecb149": [
@@ -1468,6 +1573,43 @@
           "inputScope": "local-project-files",
           "attribution": "recorded-revision"
         }
+      ],
+      "b0e2bb09-18c3-4df5-b59d-987b51d6a392": [
+        {
+          "id": "351e22bb-f9c3-44f4-9d90-02ee12d5d8f7",
+          "scope": "project",
+          "report": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/checks/351e22bb-f9c3-44f4-9d90-02ee12d5d8f7.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797207451838,
+          "contentHash": "9fbc3ec3afae2347b4c295fdb3135f90ca06794d5ee840836091c3e56ce7a214",
+          "revision": "b0e2bb09-18c3-4df5-b59d-987b51d6a392",
+          "inputFingerprint": "7e9bb95581ac621c1541dd664532a29105569e98dd41e69782e12de5df5f915f",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
       ]
     },
     "unversioned": [
@@ -1545,8 +1687,8 @@
   },
   "snapshots": {
     "latest": {
-      "revision": "bae4fc5e-9f89-4a5a-86ee-3d9565e89352",
-      "id": "9b0a0d8a-a46e-4dda-ac90-7141ee61088c-17"
+      "revision": "1b6fb2c5-a7da-4118-9ff9-1a90f40d5ed7",
+      "id": "0f444fa2-a06b-428d-941f-3ca13fcf3117-2"
     },
     "revisions": {
       "4b9c5c09-4945-44d7-ac58-4c11646dbbfe": [
@@ -6403,6 +6545,310 @@
           "contentHash": "506426865baf28b36d22407135cf4c638d6b3534cb0dfba7acd78208abd1f770",
           "revision": "bae4fc5e-9f89-4a5a-86ee-3d9565e89352",
           "inputFingerprint": "1fdcaa410fbecb7036d18273612c79f1ec41f09591ed1bc7860c98c66c93cc52",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8": [
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-0",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-00-at-0.6s.png",
+          "time": 0.6,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482509,
+          "contentHash": "9238a20f2946280c2be402a003a021823558bcf6138548cc4a7e02c99c5ef315",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-1",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-01-at-1.6s.png",
+          "time": 1.6,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482510,
+          "contentHash": "52abd79d04de41cac4c2e067a1e7b31e302be2a49bb6a60af5475ad08de1faf2",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-2",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-02-at-3.2s.png",
+          "time": 3.2,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482511,
+          "contentHash": "371429a532ece38c26aa00d5e4538f33dfce90bc9a2536c3b285187f6066e214",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-3",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-03-at-4.6s.png",
+          "time": 4.6,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482511,
+          "contentHash": "d0e15d98ad8864e41a9e4667816c06a57ae25c02725ae11993ed8ea659ce8f5d",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-4",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-04-at-5.2s.png",
+          "time": 5.2,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482512,
+          "contentHash": "2d22d507c4e15e246cdd2d6e9bb40c0735c3d326df9a951d53e8942b1cd3caba",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-5",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-05-at-6.2s.png",
+          "time": 6.2,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482513,
+          "contentHash": "9275a23858d1246aa2317563dc0e4ab2a9b5e38338ed89955b17f7ec8b00382f",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-6",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-06-at-25.9s.png",
+          "time": 25.9,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482513,
+          "contentHash": "23ca4930066c30e689a3c8b5542f611923d2d6b0bdd32abc9413cb38e193de05",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-7",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-07-at-54.1s.png",
+          "time": 54.1,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482514,
+          "contentHash": "fd3bed8e1fab100350263edae7fabdfdb6dfa04bf042b36cbfde617d09432f44",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-8",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-08-at-63s.png",
+          "time": 63,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482514,
+          "contentHash": "7ceb7bda6ae102a58b6d45f156584fb037b5c671f5e0d24d54e7297dc0594ebb",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-9",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-09-at-71.2s.png",
+          "time": 71.2,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482515,
+          "contentHash": "1eaef3f0d727a4cb01236487257dff224aeec3b33e8a7f443add5875a1234ca9",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-10",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-10-at-104.5s.png",
+          "time": 104.5,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482515,
+          "contentHash": "9d507fb1ae52bdf776436e462f353ed8f751be09cb37aaded932b52c17927640",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "790d7761-4f92-4b1d-a934-033b27b1d128-11",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/a1f103a2-f6b1-4f30-a4f4-f1267f82e24a/frame-11-at-105.85s.png",
+          "time": 105.85,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207482516,
+          "contentHash": "622e2da5e9ff5fb1038472df8cd39594faffd2a8abc9f8cc161349d2335c402d",
+          "revision": "7b4201ec-c139-47bd-ac3d-d9c8a62a47f8",
+          "inputFingerprint": "d7f5b23e26492c80f5bd37b01798865df83e321a88b6f00ac1e2de19f7cb620e",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "1b6fb2c5-a7da-4118-9ff9-1a90f40d5ed7": [
+        {
+          "scope": "full",
+          "id": "0f444fa2-a06b-428d-941f-3ca13fcf3117-0",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/8a525f98-8267-4ef1-a47c-bff73a2ae008/frame-00-at-100.2s.png",
+          "time": 100.2,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207509388,
+          "contentHash": "df4ee1c19d9701d09ce4a59ff2a77dd2e558a0684de1895188326be68b5a3be5",
+          "revision": "1b6fb2c5-a7da-4118-9ff9-1a90f40d5ed7",
+          "inputFingerprint": "bb7b1a8fee0c8729a0bd99a72c4c34e93b94a5b4d3d38cc406b0f40179f6bea9",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "0f444fa2-a06b-428d-941f-3ca13fcf3117-1",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/8a525f98-8267-4ef1-a47c-bff73a2ae008/frame-01-at-104.5s.png",
+          "time": 104.5,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207509389,
+          "contentHash": "32112f0b994b463562964325ba1abbca238e787a977ca488aab558fdff87dcf0",
+          "revision": "1b6fb2c5-a7da-4118-9ff9-1a90f40d5ed7",
+          "inputFingerprint": "bb7b1a8fee0c8729a0bd99a72c4c34e93b94a5b4d3d38cc406b0f40179f6bea9",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "0f444fa2-a06b-428d-941f-3ca13fcf3117-2",
+          "image": "/home/user/network101/replica/replica-copilot-film/.hyperframes/artifacts/snapshots/8a525f98-8267-4ef1-a47c-bff73a2ae008/frame-02-at-105.85s.png",
+          "time": 105.85,
+          "metadata": {
+            "width": 1920,
+            "height": 1080,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797207509390,
+          "contentHash": "3852762ac657c037067741030d9e90f0c98c0ea7186f48dc20474b01844cfc63",
+          "revision": "1b6fb2c5-a7da-4118-9ff9-1a90f40d5ed7",
+          "inputFingerprint": "bb7b1a8fee0c8729a0bd99a72c4c34e93b94a5b4d3d38cc406b0f40179f6bea9",
           "inputScope": "local-project-files",
           "attribution": "recorded-revision"
         }

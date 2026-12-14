@@ -27,7 +27,9 @@ enhancements (copilot-poc). Agents and Humans made the film; it is not a GitHub 
   merging is up to the repository's maintainers"). No pull request was opened, and the film never shows one opened.
   Labelled "Not run in this demo".
 - **Sample build / Sample data:** the donors are made up; the branch name and "+21 -3" change count are simulated.
-- Cursor, outlines, highlights, crops, lower-thirds and the Replica end card were added in the edit.
+- Cursor, outlines, highlights, crops, lower-thirds, the title card and the Replica end card were added in the edit.
+- End card address: replica.agentsandhumans.ai. In `copilot-poc/wrangler.jsonc` the bare domain routes to the Copilot
+  Worker, which redirects it to /copilot/ (`src/index.ts`). Not opened from this session: the network blocks the host.
 
 ## Photos (labelled "Stock photo")
 | File | Source | Status |
@@ -44,6 +46,7 @@ The people shown are models, not customers, and do not endorse Replica, GitHub o
 ## Sound
 - Voice: ElevenLabs stock voice "Juan", eleven_v4, one take; pauses trimmed, read sped up 6%, -16 LUFS.
 - Music: "Orbis" by BerryDeep (album *Orbital Code*), supplied by the user; the file is tagged "Licensed for video by
-  Artlist.io". **Confirm the licence covers this use.** Edited to the cut: bar 2 repeated in the intro and six bars
-  cut from the last section, so the drops land on "Now, Agents and Humans" (0:16.7) and on Pick & polish (1:00.3).
+  Artlist.io". **Confirm the licence covers this use.** Edited to the cut: the opening four-bar phrase plays twice
+  (the first time under the title card) and four bars are cut from the last section, so the drops land on "Now, Agents and
+  Humans" (0:22.2) and on Pick & polish (1:05.8), and the last section plays out after the final line.
 - Sound effects: the HyperFrames bundled set.
