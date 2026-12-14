@@ -1,9 +1,8 @@
 import { GitCommitIcon } from "@primer/octicons-react"
-import { Avatar, Link, Stack, Text, Timeline } from "@primer/react"
+import { Avatar, Link, PageHeader, Stack, Text, Timeline } from "@primer/react"
 import { Blankslate } from "@primer/react/experimental"
 
 import { BuildStateLabel } from "@components/build-state-label"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { CopyBuildLinkButton } from "@features/copy-build-link-button"
 import { PrototypeWorkspace } from "@features/prototype-workspace"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
@@ -36,7 +35,11 @@ export function BuildsIndexPage({
   return (
     <PrototypeWorkspace data={data}>
       <Stack gap="normal">
-        <HubContentPageHeader title={data.buildsHeading} />
+        <PageHeader>
+          <PageHeader.TitleArea>
+            <PageHeader.Title>{data.buildsHeading}</PageHeader.Title>
+          </PageHeader.TitleArea>
+        </PageHeader>
         {preferenceError ? <p role="alert">{preferenceError}</p> : null}
 
         {data.builds.length === 0 ? (

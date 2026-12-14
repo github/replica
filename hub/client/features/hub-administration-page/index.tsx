@@ -1,9 +1,8 @@
 import type { ReactNode } from "react"
 
-import { Button } from "@primer/react"
+import { Button, PageHeader, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubToast } from "@components/hub-toast"
 import { HubAdministrationWorkspace } from "@features/hub-administration-workspace"
 import { HubWorkspace } from "@features/hub-workspace"
@@ -21,7 +20,16 @@ export function HubAdministrationPage({
 }) {
   const content = (
     <section className="hub-administration-page">
-      <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
+      <PageHeader>
+        <PageHeader.TitleArea>
+          <PageHeader.Title as="h1">{data.heading}</PageHeader.Title>
+        </PageHeader.TitleArea>
+        <PageHeader.Description>
+          <Text as="p" size="medium" className="primer-text-muted">
+            {data.description}
+          </Text>
+        </PageHeader.Description>
+      </PageHeader>
 
       {!data.signedOut && !data.administrationWorkspace && !data.authenticatedWorkspace ? (
         <nav className="hub-administration-page__actions" aria-label={data.heading}>

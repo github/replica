@@ -1,6 +1,4 @@
-import { Heading, Stack, Text } from "@primer/react"
-
-import { HubContentPageHeader } from "@components/hub-content-page-header"
+import { Heading, PageHeader, Stack, Text } from "@primer/react"
 
 import type { ShareLinksContentProps } from "./types"
 import "./styles.css"
@@ -61,12 +59,21 @@ export function ShareLinksContent({
   )
   return (
     <Stack gap="normal">
-      <HubContentPageHeader
-        title={labels.heading}
-        description={labels.description}
-        headingRef={headingRef}
-        trailing={headingTrailing}
-      />
+      <PageHeader>
+        <PageHeader.TitleArea>
+          <PageHeader.Title ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+            {labels.heading}
+          </PageHeader.Title>
+        </PageHeader.TitleArea>
+        {headingTrailing ? <PageHeader.Actions>{headingTrailing}</PageHeader.Actions> : null}
+        {labels.description ? (
+          <PageHeader.Description>
+            <Text as="p" size="medium" className="primer-text-muted">
+              {labels.description}
+            </Text>
+          </PageHeader.Description>
+        ) : null}
+      </PageHeader>
       {feedback}
       {grouped ? (
         <section className="share-links__external" aria-label={labels.externalHeading}>

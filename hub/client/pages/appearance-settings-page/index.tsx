@@ -1,8 +1,6 @@
 import { useId } from "react"
 
-import { FormControl, Radio, RadioGroup } from "@primer/react"
-
-import { HubContentPageHeader } from "@components/hub-content-page-header"
+import { FormControl, PageHeader, Radio, RadioGroup, Text } from "@primer/react"
 
 import type { AppearanceColorMode, AppearanceSettingsPageData } from "./types"
 import "./styles.css"
@@ -20,7 +18,16 @@ export function AppearanceSettingsPage({
   const id = useId()
   return (
     <section className="appearance-settings-page">
-      <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
+      <PageHeader>
+        <PageHeader.TitleArea>
+          <PageHeader.Title as="h1">{data.heading}</PageHeader.Title>
+        </PageHeader.TitleArea>
+        <PageHeader.Description>
+          <Text as="p" size="medium" className="primer-text-muted">
+            {data.description}
+          </Text>
+        </PageHeader.Description>
+      </PageHeader>
 
       <RadioGroup
         name={id}

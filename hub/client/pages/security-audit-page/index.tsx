@@ -1,8 +1,7 @@
 import { CheckIcon } from "@primer/octicons-react"
-import { ActionList, ActionMenu, Button, Text } from "@primer/react"
+import { ActionList, ActionMenu, Button, PageHeader, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubToast } from "@components/hub-toast"
 import { RepositoryWorkspace } from "@features/repository-workspace"
 import { HubAdministrationWorkspace } from "@features/hub-administration-workspace"
@@ -14,7 +13,16 @@ import "./styles.css"
 export function SecurityAuditPage({ data }: { data: SecurityAuditPageData }) {
   const content = (
     <section className="security-audit-page">
-      <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
+      <PageHeader>
+        <PageHeader.TitleArea>
+          <PageHeader.Title as="h1">{data.heading}</PageHeader.Title>
+        </PageHeader.TitleArea>
+        <PageHeader.Description>
+          <Text as="p" size="medium" className="primer-text-muted">
+            {data.description}
+          </Text>
+        </PageHeader.Description>
+      </PageHeader>
       <div className="security-audit-page__scope">
         <Text as="span">{data.scopeLabel}</Text>
         <ActionMenu>
