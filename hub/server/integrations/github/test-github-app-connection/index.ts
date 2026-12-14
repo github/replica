@@ -1,6 +1,11 @@
 import { z } from "zod"
 
 import { createGitHubAppJwt } from "../create-github-app-jwt/index.ts"
+import {
+  permissionRank,
+  requiredInstallationPermissions,
+  requiredOrganizationPermissions,
+} from "./constants.ts"
 
 import type {
   GitHubConnectionCheck,
@@ -13,6 +18,8 @@ const installationSchema = z.object({
   app_id: z.number(),
   html_url: z.string().optional(),
   suspended_at: z.string().nullable().optional(),
+  target_type: z.string().optional(),
+  permissions: z.record(z.string(), z.string()).optional(),
 })
 const githubUrlSchema = z.url({ protocol: /^https$/, hostname: /^github\.com$/ })
 
@@ -20,6 +27,42 @@ const callbackCheck: GitHubConnectionCheck = {
   name: "callback_url",
   result: "unknown",
   detail: "GitHub does not expose callback URLs. Confirm the callback URL in the App settings.",
+}
+
+/** Compares the permissions the organization granted with the ones Hub needs. */
+function permissionsCheck(
+  installation: z.infer<typeof installationSchema>,
+  link: { settingsUrl?: string },
+): GitHubConnectionCheck {
+  const granted = installation.permissions
+  if (!granted) {
+    return {
+      name: "permissions",
+      result: "unknown",
+      detail: "GitHub did not report the installation's permissions.",
+    }
+  }
+  const required = [
+    ...requiredInstallationPermissions,
+    ...(installation.target_type === "Organization" ? requiredOrganizationPermissions : []),
+  ]
+  const missing = required.filter(
+    ({ key, access }) => (permissionRank[granted[key] ?? ""] ?? 0) < permissionRank[access]!,
+  )
+  if (!missing.length) {
+    return {
+      name: "permissions",
+      result: "pass",
+      detail: "The installation grants every permission Hub needs.",
+    }
+  }
+  const names = missing.map(({ label, access }) => `${label}: ${access}`).join(", ")
+  return {
+    name: "permissions",
+    result: "fail",
+    detail: `The installation is missing ${names}. Add them in the App's permission settings, then approve the updated permissions in the installation settings.`,
+    ...link,
+  }
 }
 
 /** Verifies App credentials against GitHub without returning or logging secret values. */
@@ -205,6 +248,7 @@ export async function testGitHubAppConnection(
       detail: "The App is installed and active.",
       ...(settingsUrl ? { settingsUrl } : {}),
     })
+    checks.push(permissionsCheck(parsedInstallation.data, settingsUrl ? { settingsUrl } : {}))
   }
   checks.push(callbackCheck)
   return checks

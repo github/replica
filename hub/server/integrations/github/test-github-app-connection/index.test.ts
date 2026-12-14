@@ -1,7 +1,9 @@
 import { generateKeyPairSync, verify } from "node:crypto"
 import { describe, expect, it, vi } from "vitest"
 
+import { githubAppRequirements } from "../../../../client/utils/github-app-requirements"
 import { testGitHubAppConnection } from "."
+import { requiredInstallationPermissions, requiredOrganizationPermissions } from "./constants"
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
 const input = { appId: "12", clientId: "Iv1.abc", installationId: "34", privateKey }
@@ -19,7 +21,21 @@ describe("testGitHubAppConnection", () => {
   it("passes when the App and installation match", async () => {
     const fetch = respond({
       "/app": [200, { id: 12, client_id: "Iv1.abc" }],
-      "/app/installations/34": [200, { app_id: 12, suspended_at: null }],
+      "/app/installations/34": [
+        200,
+        {
+          app_id: 12,
+          suspended_at: null,
+          target_type: "Organization",
+          permissions: {
+            actions: "read",
+            contents: "write",
+            pull_requests: "write",
+            members: "read",
+            metadata: "read",
+          },
+        },
+      ],
     })
     const now = new Date("2026-11-12T18:00:00.000Z")
     const checks = await testGitHubAppConnection(input, { fetch, now: () => now })
@@ -27,6 +43,7 @@ describe("testGitHubAppConnection", () => {
       ["private_key", "pass"],
       ["app_identity", "pass"],
       ["installation", "pass"],
+      ["permissions", "pass"],
       ["callback_url", "unknown"],
     ])
     const headers = fetch.mock.calls[0]?.[1]?.headers as Record<string, string>
@@ -120,5 +137,63 @@ describe("testGitHubAppConnection", () => {
     const fetch = vi.fn(() => Promise.reject(new Error("offline")))
     const checks = await testGitHubAppConnection(input, { fetch })
     expect(checks.every((check) => check.result === "unknown")).toBe(true)
+  })
+
+  it("names missing or read-only permissions and links to the installation", async () => {
+    const settingsUrl = "https://github.com/organizations/octo/settings/installations/34"
+    const fetch = respond({
+      "/app": [200, { id: 12, client_id: "Iv1.abc" }],
+      "/app/installations/34": [
+        200,
+        {
+          app_id: 12,
+          html_url: settingsUrl,
+          target_type: "Organization",
+          permissions: { actions: "read", contents: "read", members: "read" },
+        },
+      ],
+    })
+
+    const checks = await testGitHubAppConnection(input, { fetch })
+
+    const permissions = checks.find((check) => check.name === "permissions")
+    expect(permissions).toMatchObject({ name: "permissions", result: "fail", settingsUrl })
+    expect(permissions?.detail).toContain(
+      "The installation is missing Contents: write, Pull requests: write.",
+    )
+  })
+
+  it("accepts admin access and skips member access for personal installations", async () => {
+    const fetch = respond({
+      "/app": [200, { id: 12, client_id: "Iv1.abc" }],
+      "/app/installations/34": [
+        200,
+        {
+          app_id: 12,
+          target_type: "User",
+          permissions: { actions: "write", contents: "admin", pull_requests: "write" },
+        },
+      ],
+    })
+
+    const checks = await testGitHubAppConnection(input, { fetch })
+
+    expect(checks.find((check) => check.name === "permissions")?.result).toBe("pass")
+  })
+
+  it("reports unknown permissions when GitHub omits them", async () => {
+    const fetch = respond({
+      "/app": [200, { id: 12, client_id: "Iv1.abc" }],
+      "/app/installations/34": [200, { app_id: 12 }],
+    })
+
+    const checks = await testGitHubAppConnection(input, { fetch })
+
+    expect(checks.find((check) => check.name === "permissions")?.result).toBe("unknown")
+  })
+
+  it("requires the permissions listed on the setup page", () => {
+    expect(requiredInstallationPermissions).toEqual(githubAppRequirements.permissions)
+    expect(requiredOrganizationPermissions).toEqual(githubAppRequirements.organizationPermissions)
   })
 })
