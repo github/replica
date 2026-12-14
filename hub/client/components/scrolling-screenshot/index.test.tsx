@@ -25,11 +25,47 @@ describe("ScrollingScreenshot()", () => {
     vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1440)
   })
 
+  it("shows a loading placeholder until the screenshot is ready", () => {
+    render(<ScrollingScreenshot src="/desktop.png" alt="Desktop" />)
+
+    const preview = screen.getByRole("group", { name: "Desktop" })
+    expect(preview).toHaveAccessibleDescription("Loading preview")
+    expect(screen.queryByRole("img", { name: "Desktop" })).not.toBeInTheDocument()
+
+    fireEvent.load(screen.getByAltText("Desktop"))
+
+    expect(screen.queryByText("Loading preview")).not.toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Desktop" })).toBeVisible()
+  })
+
+  it("shows a cached screenshot without waiting for another load event", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true)
+
+    render(<ScrollingScreenshot src="/cached.png" alt="Desktop" />)
+
+    expect(screen.queryByText("Loading preview")).not.toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Desktop" })).toBeVisible()
+  })
+
+  it("replaces a failed screenshot with an unavailable message and loads a replacement", () => {
+    const { rerender } = render(<ScrollingScreenshot src="/desktop.png" alt="Desktop" />)
+    fireEvent.error(screen.getByAltText("Desktop"))
+
+    const preview = screen.getByRole("group", { name: "Desktop" })
+    expect(preview).toHaveAccessibleDescription("Preview unavailable")
+    expect(screen.queryByRole("img", { name: "Desktop" })).not.toBeInTheDocument()
+
+    rerender(<ScrollingScreenshot src="/replacement.png" alt="Desktop" />)
+    expect(preview).toHaveAccessibleDescription("Loading preview")
+    fireEvent.load(screen.getByAltText("Desktop"))
+    expect(screen.getByRole("img", { name: "Desktop" })).toHaveAttribute("src", "/replacement.png")
+  })
+
   it("calculates the full scroll distance from the loaded image height", () => {
     vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(3600)
 
     const { container, unmount } = render(<ScrollingScreenshot src="/desktop.png" alt="Desktop" />)
-    const image = screen.getByRole("img", { name: "Desktop" })
+    const image = screen.getByAltText("Desktop")
     const preview = container.querySelector<HTMLElement>(".scrolling-screenshot")!
 
     fireEvent.load(image)
@@ -50,7 +86,7 @@ describe("ScrollingScreenshot()", () => {
     const { container } = render(<ScrollingScreenshot src="/desktop.png" alt="Desktop" />)
     const preview = container.querySelector<HTMLElement>(".scrolling-screenshot")!
 
-    fireEvent.load(screen.getByRole("img", { name: "Desktop" }))
+    fireEvent.load(screen.getByAltText("Desktop"))
     expect(preview).toHaveAttribute("data-fits")
     expect(preview.style.getPropertyValue("--scrolling-screenshot-linear-offset")).toBe("0px")
 
@@ -70,12 +106,12 @@ describe("ScrollingScreenshot()", () => {
     const { container, rerender } = render(
       <HubThemeProvider colorMode="light">{screenshot}</HubThemeProvider>,
     )
-    const image = screen.getByRole("img", { name: "Desktop" })
-    fireEvent.load(image)
+    fireEvent.load(screen.getByAltText("Desktop"))
     const preview = container.querySelector<HTMLElement>(".scrolling-screenshot")!
     expect(preview.style.getPropertyValue("--scrolling-screenshot-linear-offset")).toBe("0px")
 
     rerender(<HubThemeProvider colorMode="dark">{screenshot}</HubThemeProvider>)
+    const image = screen.getByAltText("Desktop")
     expect(image).toHaveAttribute("src", "/desktop?theme=dark")
     height.mockReturnValue(3600)
     fireEvent.load(image)

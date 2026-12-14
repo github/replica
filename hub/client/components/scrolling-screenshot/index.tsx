@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 
-import { ScreenshotImage } from "@components/screenshot-image"
+import { useScreenshotSrc } from "@hooks/use-screenshot-src"
+
+import { ScreenshotPlaceholder } from "./screenshot-placeholder"
 
 import "./styles.css"
 
@@ -21,6 +23,15 @@ export function ScrollingScreenshot({
 }) {
   const previewRef = useRef<HTMLDivElement>(null)
   const imageRef = useRef<HTMLImageElement>(null)
+  const placeholderId = useId()
+  const imageSrc = useScreenshotSrc(src, darkSrc)
+  const [imageState, setImageState] = useState<"loading" | "loaded" | "failed">("loading")
+  const attachImage = useCallback((image: HTMLImageElement | null) => {
+    imageRef.current = image
+    if (image) {
+      setImageState(!image.complete ? "loading" : image.naturalWidth > 0 ? "loaded" : "failed")
+    }
+  }, [])
 
   useEffect(() => {
     const preview = previewRef.current
@@ -63,7 +74,7 @@ export function ScrollingScreenshot({
       resizeObserver.disconnect()
       image.removeEventListener("load", updateMotion)
     }
-  }, [src, darkSrc])
+  }, [imageSrc])
 
   return (
     <div
@@ -71,11 +82,24 @@ export function ScrollingScreenshot({
       className={["scrolling-screenshot", className].filter(Boolean).join(" ")}
       role="group"
       aria-label={alt}
+      aria-describedby={imageState !== "loaded" ? placeholderId : undefined}
       tabIndex={0}
     >
       <div className="scrolling-screenshot__motion">
-        <ScreenshotImage ref={imageRef} src={src} darkSrc={darkSrc} alt={alt} loading="lazy" />
+        <img
+          key={imageSrc}
+          ref={attachImage}
+          src={imageSrc}
+          alt={alt}
+          loading="lazy"
+          aria-hidden={imageState !== "loaded" || undefined}
+          onLoad={() => setImageState("loaded")}
+          onError={() => setImageState("failed")}
+        />
       </div>
+      {imageState !== "loaded" ? (
+        <ScreenshotPlaceholder id={placeholderId} state={imageState} />
+      ) : null}
     </div>
   )
 }

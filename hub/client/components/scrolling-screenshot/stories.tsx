@@ -9,6 +9,7 @@ import {
 } from "@/storybook/fixtures/builds"
 
 import { ScrollingScreenshot } from "."
+import { ScreenshotPlaceholder } from "./screenshot-placeholder"
 
 function previewFrame(aspectRatio: string): Decorator {
   return (Story) => (
@@ -56,4 +57,21 @@ export const ViewportHeight: Story = {
     src: welcomeScreenshot,
   },
   decorators: [previewFrame(screenshotViewportStyles.desktop.aspectRatio)],
+}
+
+export const Loading: Story = {
+  render: () => (
+    <div className="scrolling-screenshot">
+      <ScreenshotPlaceholder state="loading" />
+    </div>
+  ),
+  decorators: [previewFrame(screenshotViewportStyles.desktop.aspectRatio)],
+}
+
+export const Unavailable: Story = {
+  args: { src: "data:," },
+  decorators: [previewFrame(screenshotViewportStyles.desktop.aspectRatio)],
+  play: async ({ canvas }) => {
+    await canvas.findByText("Preview unavailable")
+  },
 }
