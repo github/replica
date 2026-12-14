@@ -47,7 +47,7 @@ const meta = {
       <div
         style={{
           minHeight: "100vh",
-          background: "var(--brand-color-canvas-subtle)",
+          background: "var(--bgColor-muted)",
           containerType: "inline-size",
         }}
       >

@@ -2,8 +2,8 @@
   display: grid;
   min-height: calc(var(--base-size-64) + var(--base-size-4));
   padding: var(--base-size-8) var(--base-size-16);
-  border-bottom: var(--brand-borderWidth-thin) solid var(--brand-color-border-muted);
-  background: var(--brand-color-canvas-subtle);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  background: var(--bgColor-muted);
   flex: none;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
@@ -46,10 +46,9 @@
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--brand-color-text-default);
-  font-family: var(--brand-body-fontFamily);
-  font-size: var(--brand-text-size-200);
-  font-weight: var(--brand-text-weight-regular);
+  color: var(--fgColor-default);
+  font-size: var(--text-body-size-large);
+  font-weight: var(--base-text-weight-normal);
   letter-spacing: 0;
   line-height: 1.6;
 }
@@ -100,11 +99,11 @@
 }
 
 .review-shell__comment-actions .review-shell__comments-toggle {
-  --brand-button-secondary-bgColor-active: var(--brand-button-secondary-bgColor-rest);
-  --brand-button-secondary-borderColor-active: var(--brand-button-secondary-borderColor-rest);
+  --button-default-bgColor-active: var(--button-default-bgColor-rest);
+  --button-default-borderColor-active: var(--button-default-borderColor-rest);
 
-  min-width: var(--brand-control-small-size);
-  height: var(--brand-control-small-size);
+  min-width: var(--control-medium-size);
+  height: var(--control-medium-size);
   padding: 0 var(--base-size-8);
   gap: var(--base-size-4);
   border-start-start-radius: 0;
@@ -140,8 +139,8 @@
 }
 
 .review-shell__build-selector {
-  height: var(--brand-control-small-size);
-  min-height: var(--brand-control-small-size);
+  height: var(--control-medium-size);
+  min-height: var(--control-medium-size);
   padding-block: 0;
   padding-inline: var(--base-size-12);
   gap: var(--base-size-4);
@@ -149,10 +148,10 @@
 }
 
 .review-shell__more-trigger {
-  width: var(--brand-control-small-size);
-  min-width: var(--brand-control-small-size);
-  height: var(--brand-control-small-size);
-  min-height: var(--brand-control-small-size);
+  width: var(--control-medium-size);
+  min-width: var(--control-medium-size);
+  height: var(--control-medium-size);
+  min-height: var(--control-medium-size);
   padding: 0;
   gap: 0;
 }

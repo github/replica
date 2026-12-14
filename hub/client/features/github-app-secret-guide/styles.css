@@ -24,7 +24,7 @@
 
 .github-app-values code,
 .setup-section p code {
-  font-family: var(--brand-fontStack-monospace);
+  font-family: var(--fontStack-monospace);
 }
 
 .github-app-rotation {
