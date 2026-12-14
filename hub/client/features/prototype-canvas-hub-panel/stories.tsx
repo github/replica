@@ -223,11 +223,6 @@ export const ConfiguredHub: Story = {
   },
 }
 
-export const EditHub: Story = {
-  args: { status: { ...meta.args.status, state: "unavailable" } },
-  render: (args) => <ConnectedDemo {...args} />,
-}
-
 export const StatusUnavailable: Story = {
   args: {
     status: {
@@ -386,15 +381,35 @@ export const WorkflowRunning: Story = {
 
 export const Connected: Story = {
   render: (args) => <ConnectedDemo {...args} />,
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("button", { name: "Edit details" })).toBeVisible()
+  play: async ({ canvas, canvasElement }) => {
+    const button = await canvas.findByRole("button", { name: "Edit details" })
+    await expect(button).toBeVisible()
     await expect(await canvas.findByRole("button", { name: "Close Hub" })).toBeVisible()
     await expect(await canvas.findByRole("heading", { name: "Welcome" })).toBeVisible()
     await expect(await canvas.findByText("/welcome?step=1#intro")).toBeVisible()
     const hubSection = await canvas.findByRole("region", { name: "Hub" })
-    await expect(within(hubSection).getByRole("button", { name: "Disconnect Hub" })).toBeVisible()
-    await expect(await canvas.findByRole("link", { name: "Build #1" })).toBeVisible()
-    await expect(await canvas.findByText("aaaaaaa")).toBeVisible()
+    const editHub = await within(hubSection).findByRole("button", { name: copy.editHub })
+    if (hubSection !== hubSection.parentElement?.lastElementChild)
+      throw new Error("Hub must be the last section.")
+    if (button.className !== editHub.className)
+      throw new Error("Edit details and Edit Hub must use the same button style.")
+    const build = canvasElement.querySelector(".canvas-hub-build")
+    if (!build) throw new Error("Latest Build is missing.")
+    const style = getComputedStyle(build)
+    if (
+      style.paddingTop !== "0px" ||
+      style.borderTopWidth !== "0px" ||
+      style.backgroundColor !== "rgba(0, 0, 0, 0)"
+    )
+      throw new Error("Latest Build must use the plain panel background without a card.")
+    const title = await canvas.findByRole("link", { name: "Build #1" })
+    const commit = await canvas.findByText("aaaaaaa")
+    const row = title.parentElement
+    if (!row || commit.parentElement !== row)
+      throw new Error("The Build title and commit must share the same row.")
+    const titleGap = commit.getBoundingClientRect().left - title.getBoundingClientRect().right
+    if (Math.abs(titleGap - parseFloat(getComputedStyle(row).columnGap)) > 1)
+      throw new Error("The commit must appear beside the Build title.")
     const author = await canvas.findByRole("link", { name: "The Octocat" })
     if (author.getAttribute("href") !== "https://github.com/octocat")
       throw new Error("The commit author must link using the associated GitHub login.")
@@ -441,6 +456,20 @@ export const Connected: Story = {
         },
       },
     } satisfies HubStatus,
+  },
+}
+
+export const EditHub: Story = {
+  ...Connected,
+  play: async ({ canvas, userEvent }) => {
+    const hub = within(await canvas.findByRole("region", { name: "Hub" }))
+    await userEvent.click(await hub.findByRole("button", { name: copy.editHub }))
+    const input = hub.getByRole("textbox", { name: copy.hubUrl })
+    const form = within(input.closest("form")!)
+    await expect(input).toHaveValue("http://replica.localhost:19500")
+    await expect(form.getByRole("button", { name: copy.saveHubEdit })).toBeDisabled()
+    await expect(form.getByRole("button", { name: copy.disconnectHub })).toBeEnabled()
+    await expect(form.getByRole("button", { name: copy.cancelHubEdit })).toBeEnabled()
   },
 }
 
@@ -711,6 +740,8 @@ export const EditingMetadata: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Edit details" }))
     await canvas.findByRole("textbox", { name: "Name" })
+    await canvas.findByRole("textbox", { name: "Description" })
+    await canvas.findByRole("textbox", { name: copy.startPage, description: copy.startPageHint })
   },
 }
 export const MetadataSaveFailed: Story = {
@@ -725,9 +756,10 @@ export const MetadataSaveFailed: Story = {
 export const DisconnectFailed: Story = {
   ...Connected,
   render: (args) => <ConnectedDemo {...args} failure="disconnect" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Disconnect Hub" }))
-    await canvas.findByRole("alert")
+  play: async (context) => {
+    await EditHub.play?.(context)
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.disconnectHub }))
+    await context.canvas.findByRole("alert")
   },
 }
 export const CommentsEmpty: Story = {

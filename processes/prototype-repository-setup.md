@@ -69,7 +69,7 @@ Open the new directory as a local folder in the Copilot app, then start a fresh 
 
 Before ending the originating session, provide a paste-ready kickoff message headed **Prompt 1: Continue prototype repository setup**. Tell the user to paste it into the fresh session; a new session does not inherit the previous conversation. Include the user's goal, repository path, supplied references, requested milestone, settled decisions and approvals, completed actions, blockers, and next step. For Windows, include which shell ran creation and whether Copilot Startup was checked.
 
-The kickoff must tell the new session to follow the copied repository's `AGENTS.md` and resume this guide at step 3. Include the [absolute guide URL](https://github.com/github/replica/blob/main/docs/prototype-repository-setup.md#3-verify-the-existing-app-locally), since this guide is not copied into the starter. If that version is not yet available at the URL, include steps 3 through 5 inline instead. The new session reuses settled answers and checks which actions and approvals remain applicable.
+The kickoff must tell the new session to follow the copied repository's `AGENTS.md` and resume this guide at step 3. Include the [absolute guide URL](https://github.com/github/replica/blob/main/processes/prototype-repository-setup.md#3-verify-the-existing-app-locally), since this guide is not copied into the starter. If that version is not yet available at the URL, include steps 3 through 5 inline instead. The new session reuses settled answers and checks which actions and approvals remain applicable.
 
 Include learning preparation in the handoff. Carry forward any existing learning connection or opt-out, and the runtime path and revision if known.
 
@@ -93,6 +93,8 @@ If this repository already has a verified Hub connection, recommend [connecting 
 
 For an existing repository, preserve its app and instructions. As part of the agreed Replica adoption or update, add the [learning instructions](../starters/shared/REPLICA-AGENTS.md#learning-from-prototype-work) to its existing agent guidance if they are missing. Use absolute guide URLs when the linked Replica guides are not copied into that repository. Do not replace its instructions with the entire starter file or rerun starter creation.
 
+If the repository has no line-ending policy, follow [Line endings](../starters/shared/SETUP.md#line-endings) to propose one. New starters already include it.
+
 ## 4. Continue only to the requested milestone
 
 | Requested outcome | Continue with |
@@ -100,7 +102,7 @@ For an existing repository, preserve its app and instructions. As part of the ag
 | Local starter and preview | Report the verified state and stop. No guidance authoring or Hub setup is needed just to inspect the included app. |
 | Product or design-system setup | Run the new repository's `/setup-skills` with the supplied sources. Reuse prior answers. Follow its source intake, installation approval, draft review, and separate activation steps. |
 | Reference-based starting UI | Complete the applicable guidance setup, then use the local `create-prototype` skill to build the requested shell or page. Establish whether components come from an installable package, permitted source reuse, or newly authored components. Verify the rendered result against the authorized reference. |
-| Shared team baseline | Complete the applicable guidance setup, [prepare useful starting pages](prototype-environment.md#3-prepare-useful-starting-pages), and review them together. Then [share the baseline on GitHub](#share-the-baseline-on-github). |
+| Shared team baseline | Complete the applicable guidance setup, [prepare useful starting pages](../docs/prototype-environment.md#3-prepare-useful-starting-pages), and review them together. Then [share the baseline on GitHub](#share-the-baseline-on-github). |
 | Hosted Builds and reviews | Treat Hub as a separate operator-managed service, not part of starter installation. A configured Hub can import GitHub Actions Builds, host previews, and store reviews. Public share links require a separate deployment opt-in. Use the current [Hub deployment](../hub/docs/deployment.md) and [Azure installation](../infrastructure/README.md) guides instead of old release instructions. |
 
 Guidance drafts are not active guidance. Installed tokens or packages are not proof that reference components are usable or that a shell resembles the reference. Keep those outcomes distinct.

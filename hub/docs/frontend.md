@@ -12,6 +12,8 @@ Open `/` for sign-in. Signed-in members open the selected repository or an empty
 
 The **User** menu pins **Me** with the signed-in user's login. Searching that menu narrows the choices without filtering the gallery until a user is selected. A search that matches the signed-in login or name counts **Me** as a match without showing a duplicate. `author=me` selects the signed-in user; other user selections use an ID returned by the authors endpoint. Prototype search, user selection, pagination, and gallery/list changes are reflected in the URL. Draft text and pending form state remain local to the interaction.
 
+Hub remembers explicit **User** menu choices in this browser, separately for each repository and signed-in account. Returning without an `author` parameter restores that choice; an explicit URL selection takes priority without changing the saved preference. Selecting **All users** uses `author=` to keep that choice explicit in links and browser history. The preference does not sync across browsers or devices. If saving fails, the filter resets to **All users** without an error message.
+
 Review search and participant filters use `commentSearch` and `commentParticipant` in the URL. The following flags are enabled by a value of `1`:
 
 - `commentBuild`

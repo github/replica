@@ -2,7 +2,11 @@ import { createServer } from "node:http"
 
 import { readArtifactStorageEnvironment } from "../../domains/artifacts/read-artifact-storage-environment/index.ts"
 import { readPrivatePreviewSettings } from "../../domains/private-preview/read-settings/index.ts"
-import { readerAuthorizePath, readerExchangePath } from "../../domains/private-preview/types.ts"
+import {
+  readerAuthorizePath,
+  readerExchangePath,
+  readerReusePath,
+} from "../../domains/private-preview/types.ts"
 import { createPrivateArtifactReader } from "../../integrations/filesystem/create-private-artifact-reader/index.ts"
 import { createAuthorityClient } from "../../integrations/private-preview/create-authority-client/index.ts"
 import { createPrivatePreviewReader } from "../../routes/private-preview-reader/index.ts"
@@ -32,6 +36,8 @@ const app = createPrivatePreviewReader({
   readArtifact,
   exchange: (grant, { repositoryId, runId }, challengeDigest) =>
     authority.exchange(readerExchangePath, { repositoryId, runId, grant, challengeDigest }),
+  reuse: async (access, { repositoryId, runId }, state) =>
+    (await authority.reuse(readerReusePath, { repositoryId, runId, access, state }))?.page ?? null,
   authorizeFile: (access, { repositoryId, runId }, path, allowEntryPointFallback) =>
     authority.authorizeFile(readerAuthorizePath, {
       repositoryId,

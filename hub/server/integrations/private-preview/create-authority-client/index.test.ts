@@ -8,6 +8,7 @@ import { createAuthorityClient } from "."
 
 const exchangePath = "/api/private-preview/reader/exchange"
 const filePath = "/api/private-preview/reader/file"
+const reusePath = "/api/private-preview/reader/reuse"
 
 async function startAuthority(handler: RequestListener) {
   const server = createServer(handler).listen(0, "127.0.0.1")
@@ -28,13 +29,14 @@ function exchangeInput() {
 }
 
 describe("createAuthorityClient()", () => {
-  it("uses authenticated POSTs and returns valid exchange and file replies", async () => {
+  it("uses authenticated POSTs and returns valid exchange, reuse and file replies", async () => {
     const exchanged = {
       access: randomBytes(32).toString("base64url"),
       startPage: "/",
       buildId: randomUUID(),
     }
     const file = { storageKey: "sample-artifact", byteLength: 12, path: "dist/index.html" }
+    const reused = { page: "/checkout?step=2" }
     const requests: {
       path: string | undefined
       method: string | undefined
@@ -57,7 +59,11 @@ describe("createAuthorityClient()", () => {
           body,
         })
         response.writeHead(200, { "content-type": "application/json" })
-        response.end(JSON.stringify(request.url === exchangePath ? exchanged : file))
+        response.end(
+          JSON.stringify(
+            request.url === exchangePath ? exchanged : request.url === reusePath ? reused : file,
+          ),
+        )
       })
     })
     const exchange = exchangeInput()
@@ -71,12 +77,20 @@ describe("createAuthorityClient()", () => {
 
     await expect(client.exchange(exchangePath, exchange)).resolves.toEqual(exchanged)
     await expect(client.authorizeFile(filePath, fileInput)).resolves.toEqual(file)
+    const reuseInput = {
+      repositoryId: exchange.repositoryId,
+      runId: exchange.runId,
+      access: exchanged.access,
+      state: "signed.reuse-state",
+    }
+    await expect(client.reuse(reusePath, reuseInput)).resolves.toEqual(reused)
     expect(
       requests.map(({ body, ...headers }) => ({ ...headers, body: JSON.parse(body) as unknown })),
     ).toEqual(
       [
         { path: exchangePath, body: exchange },
         { path: filePath, body: fileInput },
+        { path: reusePath, body: reuseInput },
       ].map(({ path, body }) => ({
         path,
         method: "POST",

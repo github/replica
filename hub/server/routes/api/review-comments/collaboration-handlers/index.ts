@@ -81,22 +81,31 @@ export function createCollaborationHandlers(
     removeReaction: react(false),
     markRead: markRead(true),
     markUnread: markRead(false),
-    mentionCandidates: handle("view", async (input, request) => {
-      const query = candidateQuery.safeParse(request.query)
-      if (!query.success || !review.searchReviewMentions) return null
-      const candidates = await review.searchReviewMentions(
-        input.repositoryId,
-        input.prototypeId,
-        query.data.q.toLowerCase(),
-        input.actor.userId,
-      )
-      // Recheck the branch itself after the provider request as well.
-      if (
-        review.isPrototypeReviewable &&
-        !(await review.isPrototypeReviewable(input.repositoryId, input.prototypeId))
-      )
-        return null
-      return { candidates }
-    }),
+    mentionCandidates: handleReviewRequest(
+      session,
+      review,
+      "view",
+      async (input, request, signal) => {
+        const query = candidateQuery.safeParse(request.query)
+        if (!query.success || !review.searchReviewMentions) return null
+        const candidates = await review.searchReviewMentions(
+          input.repositoryId,
+          input.prototypeId,
+          query.data.q.toLowerCase(),
+          input.actor.userId,
+          signal,
+        )
+        signal?.throwIfAborted()
+        // Recheck the branch itself after the provider request as well.
+        if (
+          review.isPrototypeReviewable &&
+          !(await review.isPrototypeReviewable(input.repositoryId, input.prototypeId))
+        )
+          return null
+        return { candidates }
+      },
+      200,
+      true,
+    ),
   }
 }

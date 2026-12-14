@@ -17,6 +17,7 @@ import {
   privatePreviewManifestPath,
   readerAuthorizePath,
   readerExchangePath,
+  readerReusePath,
   type PrivatePreviewAuthority,
 } from "../../domains/private-preview/types"
 import { createSharePreviewSession } from "../../domains/public-sharing/create-share-preview-session"
@@ -72,11 +73,15 @@ async function startHub(preview?: BuildPreviewRouteDependencies, inline = false)
   const deadline = new Date(Date.now() + 30_000)
   const authority = {
     launchDeadline: vi.fn<PrivatePreviewAuthority["launchDeadline"]>().mockResolvedValue(deadline),
+    locateInline: vi
+      .fn<PrivatePreviewAuthority["locateInline"]>()
+      .mockResolvedValue({ startPage: "/welcome" }),
     launch: vi.fn<PrivatePreviewAuthority["launch"]>().mockResolvedValue("allowed"),
     issue: vi.fn<PrivatePreviewAuthority["issue"]>().mockResolvedValue(grant),
     exchange: vi
       .fn<PrivatePreviewAuthority["exchange"]>()
       .mockResolvedValue({ access, startPage: "/", buildId }),
+    readerSession: vi.fn<PrivatePreviewAuthority["readerSession"]>().mockResolvedValue(null),
     authorizeFile: vi.fn<PrivatePreviewAuthority["authorizeFile"]>(),
   }
   const hasCurrentHubSession = vi.fn<(digest: string) => Promise<boolean>>().mockResolvedValue(true)
@@ -605,6 +610,78 @@ describe("private preview Hub routes", () => {
   })
 })
 
+describe("private preview reader reuse", () => {
+  async function startReuse(page = "/checkout?step=2") {
+    const hub = await startHub(undefined, true)
+    const sessionDigest = digest(randomBytes(32).toString("base64url"))
+    const state = hub.proof.startReuse(address, hub.buildId, sessionDigest, page)!
+    hub.authority.readerSession.mockResolvedValue({ sessionDigest, buildId: hub.buildId })
+    const body = JSON.stringify({
+      repositoryId: address.repositoryId,
+      runId: address.runId,
+      access: hub.access,
+      state,
+    })
+    const headers = { "content-type": "application/json" }
+    function reuse(credential = true) {
+      return hub.request(
+        readerReusePath,
+        credential ? { ...headers, authorization: `Bearer ${hub.readerSecret}` } : headers,
+        body,
+      )
+    }
+    return { ...hub, sessionDigest, body, reuse }
+  }
+
+  it("returns the signed page only to the reader for the Hub session and Build that signed it", async () => {
+    const { reuse, authority, access } = await startReuse()
+
+    const noCredential = await reuse(false)
+    expect(noCredential.status).toBe(404)
+    expect(authority.readerSession).not.toHaveBeenCalled()
+
+    const reused = await reuse()
+    expect(reused.status).toBe(200)
+    expect(JSON.parse(reused.body)).toEqual({ page: "/checkout?step=2" })
+    expect(authority.readerSession).toHaveBeenCalledExactlyOnceWith(access)
+  })
+
+  it.each([
+    { reason: "belongs to another Hub session, as after switching accounts", status: 404 },
+    { reason: "is for another Build", status: 404 },
+    { reason: "is unknown", status: 404 },
+    { reason: "was checked after its state expired", status: 404 },
+    { reason: "cannot be read", status: 503 },
+  ] as const)("does not reuse a reader session that $reason", async ({ reason, status }) => {
+    const { reuse, authority, sessionDigest, buildId } = await startReuse()
+    if (reason === "belongs to another Hub session, as after switching accounts")
+      authority.readerSession.mockResolvedValue({ sessionDigest: digest("other"), buildId })
+    else if (reason === "is for another Build")
+      authority.readerSession.mockResolvedValue({ sessionDigest, buildId: randomUUID() })
+    else if (reason === "is unknown") authority.readerSession.mockResolvedValue(null)
+    else if (reason === "cannot be read")
+      authority.readerSession.mockRejectedValue(new Error("outage"))
+    else vi.spyOn(Date, "now").mockReturnValue(Date.now() + 30_000)
+
+    const refused = await reuse()
+
+    expect(refused.status).toBe(status)
+    expect(refused.body).not.toContain("checkout")
+  })
+
+  it("accepts the state of a deep link at the start page size limit", async () => {
+    // JSON escapes each quote, so this 2,048-byte route signs the longest state.
+    const page = `/${'"'.repeat(2047)}`
+    const { reuse, body } = await startReuse(page)
+    expect(body.length).toBeGreaterThan(4096)
+
+    const reused = await reuse()
+
+    expect(reused.status).toBe(200)
+    expect(JSON.parse(reused.body)).toEqual({ page })
+  })
+})
+
 describe("inline private preview Hub routes", () => {
   const frameHeaders = { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin" }
 
@@ -621,11 +698,12 @@ describe("inline private preview Hub routes", () => {
     })
 
     expect(shell.status).toBe(404)
+    expect(authority.locateInline).not.toHaveBeenCalled()
     expect(authority.launch).not.toHaveBeenCalled()
   })
 
-  it("lets only Hub frame the launch shell for the exact allowed Build", async () => {
-    const { request, authority, buildId, deadline, proof } = await startHub(undefined, true)
+  it("lets only Hub frame the launch shell for the exact Build without asking GitHub", async () => {
+    const { request, authority, buildId } = await startHub(undefined, true)
     const session = randomBytes(32).toString("base64url")
 
     const shell = await request(inlinePath(buildId), {
@@ -655,6 +733,7 @@ describe("inline private preview Hub routes", () => {
     )
     expect(shell.body).toContain(`action="${readerOrigin}${address.begin}"`)
     expect(shell.body).toContain(`action="${readerOrigin}${address.exchange}"`)
+    expect(shell.body).toContain(`"${inlinePath(buildId)}/intent"`)
     expect(shell.body).toContain(`"${inlinePath(buildId)}/grant"`)
     expect(shell.body).toContain(
       'sandbox="allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts"',
@@ -662,13 +741,15 @@ describe("inline private preview Hub routes", () => {
     // The failure message must replace the full-height frame.
     expect(shell.body).toContain("iframe[hidden]{display:none}")
     expect(shell.body).not.toContain(session)
-    expect(authority.launch).toHaveBeenCalledExactlyOnceWith(digest(session), address, buildId)
-    const intent = shell.body.match(/name="intent" value="([^"]+)"/)![1]!
-    const continuation = proof.attest(intent, address, () => "d".repeat(64))!
-    expect(proof.read(continuation, address, digest(session))).toMatchObject({
+    // A signed launch intent is issued only when the reader asks for one.
+    expect(shell.body).not.toMatch(/name="intent" value=/)
+    expect(authority.locateInline).toHaveBeenCalledExactlyOnceWith(
+      digest(session),
+      address,
       buildId,
-      expiresAt: deadline,
-    })
+    )
+    expect(authority.launch).not.toHaveBeenCalled()
+    expect(authority.launchDeadline).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -685,7 +766,7 @@ describe("inline private preview Hub routes", () => {
 
     expect(shell.status).toBe(404)
     expect(shell.headers["content-security-policy"]).toContain("frame-ancestors 'none'")
-    expect(authority.launch).not.toHaveBeenCalled()
+    expect(authority.locateInline).not.toHaveBeenCalled()
   })
 
   it("rejects a same-site frame of the launch shell", async () => {
@@ -698,20 +779,23 @@ describe("inline private preview Hub routes", () => {
     })
 
     expect(shell.status).toBe(403)
-    expect(authority.launch).not.toHaveBeenCalled()
+    expect(authority.locateInline).not.toHaveBeenCalled()
   })
 
   it.each([
     { reason: "no Hub session", outcome: "signed-out", expected: 401 },
-    { reason: "a denied Build", outcome: "denied", expected: 404 },
-    { reason: "an incompatible Build", outcome: "incompatible", expected: 409 },
+    {
+      reason: "an ended Hub session, another Build or a hidden repository",
+      outcome: "not-located",
+      expected: 404,
+    },
     { reason: "an unavailable authority", outcome: "unavailable", expected: 503 },
   ] as const)(
     "explains $reason inside the Build page frame without a shell",
     async ({ outcome, expected }) => {
       const { request, authority, buildId } = await startHub(undefined, true)
-      if (outcome === "unavailable") authority.launch.mockRejectedValue(new Error("outage"))
-      else if (outcome !== "signed-out") authority.launch.mockResolvedValue(outcome)
+      if (outcome === "unavailable") authority.locateInline.mockRejectedValue(new Error("outage"))
+      else if (outcome === "not-located") authority.locateInline.mockResolvedValue(null)
 
       const shell = await request(inlinePath(buildId), {
         ...frameHeaders,
@@ -732,6 +816,7 @@ describe("inline private preview Hub routes", () => {
       expect(directives.filter((directive) => directive.startsWith("frame-ancestors"))).toEqual([
         `frame-ancestors ${hubOrigin}`,
       ])
+      expect(authority.launch).not.toHaveBeenCalled()
     },
   )
 
@@ -742,19 +827,124 @@ describe("inline private preview Hub routes", () => {
     { query: "?route=%2F..%2Fadmin&route_kind=logical", page: "" },
     { query: "", page: "" },
   ])(
-    "opens the shell at a deep-linked route inside the mount ($query)",
+    "reuses the reader session for this Hub session at a deep-linked route inside the mount, or else the start page ($query)",
     async ({ query, page }) => {
-      const { request, buildId } = await startHub(undefined, true)
+      const { request, buildId, proof } = await startHub(undefined, true)
+      const session = randomBytes(32).toString("base64url")
 
       const shell = await request(`${inlinePath(buildId)}${query}`, {
         ...frameHeaders,
-        cookie: `__Host-hub_session=${randomBytes(32).toString("base64url")}`,
+        cookie: `__Host-hub_session=${session}`,
       })
 
       expect(shell.status).toBe(200)
       expect(shell.body).toContain(`let page = ${JSON.stringify(page)};`)
+      const prefix = `frame.src = "${readerOrigin}${address.reuse}?state=`
+      const start = shell.body.indexOf(prefix)
+      expect(start).toBeGreaterThanOrEqual(0)
+      const state = decodeURIComponent(
+        shell.body.slice(start + prefix.length, shell.body.indexOf('"', start + prefix.length)),
+      )
+      // The fixture's start page is /welcome.
+      expect(proof.readReuse(state, address, digest(session))).toEqual({
+        buildId,
+        page: page || "/welcome",
+      })
+      expect(proof.readReuse(state, address, digest("another Hub session"))).toBeNull()
     },
   )
+
+  it("issues a launch intent for the exact allowed Build that its grant endpoint accepts", async () => {
+    const { request, grant, authority, buildId, deadline, proof } = await startHub(undefined, true)
+    const session = randomBytes(32).toString("base64url")
+
+    const issued = await request(
+      `${inlinePath(buildId)}/intent`,
+      postHeaders(hubOrigin, session),
+      form({ start: "inline" }),
+    )
+
+    expect(issued.status).toBe(200)
+    expect(issued.headers["cache-control"]).toContain("no-store")
+    expect(authority.launch).toHaveBeenCalledExactlyOnceWith(digest(session), address, buildId)
+    const { intent } = JSON.parse(issued.body) as { intent: string }
+    // The reader attests the intent with its challenge when the shell submits it.
+    const continuation = proof.attest(intent, address, () => "e".repeat(64))!
+    const handoff = proof.read(continuation, address, digest(session))
+    expect(handoff).toMatchObject({ buildId, expiresAt: deadline })
+
+    const granted = await request(
+      `${inlinePath(buildId)}/grant`,
+      postHeaders(hubOrigin, session),
+      form({ continuation }),
+    )
+    expect(granted.status).toBe(200)
+    expect(JSON.parse(granted.body)).toEqual({ grant: `${handoff!.id}.${grant}` })
+  })
+
+  it.each([
+    { reason: "the reader", headers: postHeaders(readerOrigin), status: 403 },
+    {
+      reason: "an outside page",
+      status: 404,
+      headers: {
+        ...postHeaders(hubOrigin),
+        origin: "https://other.example.com",
+        "sec-fetch-site": "cross-site",
+      },
+    },
+    {
+      reason: "a request without fetch metadata",
+      status: 404,
+      headers: { origin: hubOrigin, "content-type": "application/x-www-form-urlencoded" },
+    },
+    {
+      reason: "another form",
+      status: 404,
+      headers: postHeaders(hubOrigin),
+      body: form({ start: "one-click" }),
+    },
+  ])(
+    "does not issue a launch intent to $reason",
+    async ({ headers, status, body = form({ start: "inline" }) }) => {
+      const { request, authority, buildId } = await startHub(undefined, true)
+      const session = randomBytes(32).toString("base64url")
+
+      const issued = await request(
+        `${inlinePath(buildId)}/intent`,
+        { ...headers, cookie: `__Host-hub_session=${session}` },
+        body,
+      )
+
+      expect(issued.status).toBe(status)
+      expect(issued.body).not.toContain("intent")
+      expect(authority.launch).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    { reason: "no Hub session", outcome: "signed-out", expected: 401 },
+    { reason: "a denied Build", outcome: "denied", expected: 404 },
+    { reason: "an incompatible Build", outcome: "incompatible", expected: 409 },
+    { reason: "an unavailable authority", outcome: "unavailable", expected: 503 },
+  ] as const)("refuses a launch intent for $reason", async ({ outcome, expected }) => {
+    const { request, authority, buildId } = await startHub(undefined, true)
+    if (outcome === "unavailable") authority.launch.mockRejectedValue(new Error("outage"))
+    else if (outcome !== "signed-out") authority.launch.mockResolvedValue(outcome)
+
+    const issued = await request(
+      `${inlinePath(buildId)}/intent`,
+      postHeaders(
+        hubOrigin,
+        outcome === "signed-out" ? undefined : randomBytes(32).toString("base64url"),
+      ),
+      form({ start: "inline" }),
+    )
+
+    expect(issued.status).toBe(expected)
+    expect(issued.body).not.toContain("intent")
+    if (outcome === "signed-out") expect(authority.launch).not.toHaveBeenCalled()
+  })
 
   it("returns each shell grant only to a same-origin Hub request for the exact Build", async () => {
     const { request, grant, authority, buildId, deadline, proof, hasCurrentHubSession } =

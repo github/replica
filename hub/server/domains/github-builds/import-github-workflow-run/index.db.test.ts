@@ -37,6 +37,7 @@ import { readPrivatePreviewWriterSettings } from "../../private-preview/read-wri
 import {
   readerAuthorizePath,
   readerExchangePath,
+  readerReusePath,
   sessionLifetime,
 } from "../../private-preview/types"
 import { distArtifactName, screenshotArtifactName } from "../constants"
@@ -527,6 +528,9 @@ describe("importGitHubWorkflowRun", () => {
           trustedProxyHops: 1,
           exchange: (grant, { repositoryId, runId }, challengeDigest) =>
             client.exchange(readerExchangePath, { repositoryId, runId, grant, challengeDigest }),
+          reuse: async (access, { repositoryId, runId }, state) =>
+            (await client.reuse(readerReusePath, { repositoryId, runId, access, state }))?.page ??
+            null,
           authorizeFile: (access, { repositoryId, runId }, path, allowEntryPointFallback) =>
             client.authorizeFile(readerAuthorizePath, {
               access,

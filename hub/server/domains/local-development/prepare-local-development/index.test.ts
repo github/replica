@@ -185,8 +185,13 @@ appendFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)) + "
       expect(git(minimal, "status", "--porcelain")).toBe("")
       expect(git(minimal, "rev-list", "--count", "main")).toBe("1")
       expect(git(minimal, "rev-list", "--count", "prototype/example")).toBe("2")
+      // The starter's LF policy applies even when this checkout uses CRLF working files.
+      const sourcePackage = await readFile(
+        resolve(sourceRepositoryRoot, "starters/minimal/package.json"),
+        "utf8",
+      )
       expect(await readFile(resolve(minimal, "package.json"), "utf8")).toBe(
-        await readFile(resolve(sourceRepositoryRoot, "starters/minimal/package.json"), "utf8"),
+        sourcePackage.replaceAll("\r\n", "\n"),
       )
       expect(first.npmDirectories[0]).toBe(first.configuration.buildActionDirectory)
       expectSeedDependencyInstall(first.npmDirectories[1]!, first.configuration.root)

@@ -4,7 +4,7 @@ Give your organization a shared repository for prototypes with its own component
 
 This guide covers the starter repository, design-system guidance, starting pages, and handoff to your team. That local workflow does not require Hub. Hub can connect repositories, import Builds, host previews, and store reviews when an operator configures and deploys it. See [Hub status](../hub/README.md) and [architecture](../hub/docs/architecture.md).
 
-For a local prototype without a shared team baseline, use [prototype repository setup](prototype-repository-setup.md).
+For a local prototype without a shared team baseline, use [prototype repository setup](../processes/prototype-repository-setup.md).
 
 ## Who should be involved
 
@@ -16,7 +16,7 @@ On macOS and Linux, server discovery needs `lsof` on the machine running the ext
 
 ## 1. Create the team's prototype repository
 
-Follow steps 1 through 3 of [prototype repository setup](prototype-repository-setup.md) to create an independent starter, open a fresh Copilot session, and verify its local preview. Then return here to prepare the team's guidance and starting pages.
+Follow steps 1 through 3 of [prototype repository setup](../processes/prototype-repository-setup.md) to create an independent starter, open a fresh Copilot session, and verify its local preview. Then return here to prepare the team's guidance and starting pages.
 
 Use a GitHub repository in your organization for the shared baseline. Give users the access they need to contribute. Keep production credentials and real customer data out of it.
 
@@ -34,7 +34,7 @@ Each app's README explains its own commands and examples, and the shared [Replic
 
 Add a small set of representative pages with sample data, such as a list, a detail page, and an empty state. Choose pages that help teammates explore common product questions.
 
-Review the pages and guidance together, then follow [share the baseline on GitHub](prototype-repository-setup.md#share-the-baseline-on-github) to create or use the intended organization repository, connect `origin`, and commit and push the reviewed baseline when authorized. For an existing shared repository, merge through its contribution process. Verify the actual default branch contains the baseline before inviting the team.
+Review the pages and guidance together, then follow [share the baseline on GitHub](../processes/prototype-repository-setup.md#share-the-baseline-on-github) to create or use the intended organization repository, connect `origin`, and commit and push the reviewed baseline when authorized. For an existing shared repository, merge through its contribution process. Verify the actual default branch contains the baseline before inviting the team.
 
 ## 4. Connect the local prototype canvas
 

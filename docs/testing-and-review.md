@@ -86,6 +86,8 @@ Hub, Starter, build-action, and Learning CI test both Node.js majors supported b
 
 Starter CI creates a repository from each app in the [starter catalog](../starters/catalog.tsv) with `scripts/check-starter.sh`, then installs and checks it there. The workflow checker requires the matrix to match the catalog. Starter CI also tests the creator, installer, and Windows npm launch on native Windows with Git for Windows and one supported Node.js version. This job does not duplicate the Linux Starter build or verify Startup or canvas availability in the Copilot app.
 
+After building each copied app, the Linux Starter matrix runs the repository-owned accessibility scanner against `dist`. Each starter's `accessibility.json` owns its top-level routes, readiness headings and narrowly scoped, explained exceptions. Chromium scans desktop and narrow layouts with axe-core's automated WCAG 2.2 A/AA rules. Navigation and rendering failures also fail the check. See [the contributor commands](../CONTRIBUTING.md#replica-starter) for local setup and exception policy. This adds no scan dependencies or checks to teams' prototype workflows.
+
 Scripts CI and dependency-age checks use the Node.js version specified in their workflows. The build-action suite tests JavaScript and browser capture on both supported majors. Its composite-action smoke test uses separate dist and screenshot jobs on the action's pinned runtime, outside the Node matrix to avoid duplicate artifact uploads. The screenshot job depends on the dist job because it consumes that job's artifact; this functional dependency is not an aggregate result gate.
 
 ## Update dependencies
@@ -99,6 +101,8 @@ Hub, the shared build action, Learning, infrastructure setup and repository tool
 - the Hub and Hub devcontainer Docker base images;
 - the Azure Terraform providers;
 - the brand-check Python environment's pip dependencies.
+
+npm minor and patch updates arrive as one development-dependency pull request and one production-dependency pull request per directory; major updates stay in their own pull requests. GitHub Actions and Terraform provider updates arrive as one pull request per action or provider across every directory, so pins shared between workflows and action definitions, and provider versions shared by the Azure Terraform roots, move together.
 
 The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
 
