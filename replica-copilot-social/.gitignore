@@ -1,0 +1,6 @@
+node_modules/
+.hyperframes/
+# the music is copied from ../replica-copilot-film/assets/audio by tools/build.py
+assets/audio/orbis-cut.flac
+__pycache__/
+deliver/sheets/_f.png

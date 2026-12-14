@@ -1,0 +1,195 @@
+{
+ "lenses": {
+  "Product": "# Product lens\n\n- Name the person this is for and the job they're trying to get done.\n- Say what success looks like in one measurable line.\n- Keep the first version to the smallest flow that proves the idea; list what's out of scope.\n- Flag open questions about users, pricing or policy before building.",
+  "Engineering": "# Engineering lens\n\n- Use the repository's stack and Primer React components; no new dependencies without a reason.\n- Keep state simple and local; sample data only, no live services.\n- Call out risky parts: permissions, data loss, performance on long lists.\n- Each change should be small enough to review in one pull request.",
+  "Design": "# Design lens\n\n- Start from a Primer layout (PageLayout, PageHeader, NavList, DataTable) and Primer tokens.\n- Design every state: empty, loading, error, long content and narrow screens.\n- One primary action per screen; secondary actions stay quieter.\n- Accessible by default: keyboard paths, visible focus, 4.5:1 text contrast.",
+  "Content": "# Content lens\n\n- Write in plain language, sentence case, and the words the people using it use.\n- Buttons say what they do (Save changes, not OK). Errors say what happened and how to fix it.\n- Use realistic sample content for the domain, never lorem ipsum.\n- Keep labels short; put help next to the field it explains."
+ },
+ "custom": [
+  {
+   "id": "g-primer",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Design system only",
+   "text": "Use Primer React components and tokens. No custom colours, spacing or one-off components."
+  },
+  {
+   "id": "g-a11y",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Accessible by default",
+   "text": "Meet WCAG 2.2 AA: labelled controls, visible focus, 4.5:1 text contrast, keyboard paths for every action."
+  },
+  {
+   "id": "g-sample",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Sample data only",
+   "text": "Use sample data. Never connect to live services, real accounts or production APIs."
+  },
+  {
+   "id": "g-branch",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Never touch main",
+   "text": "Work on a prototype branch. Never change the default branch."
+  },
+  {
+   "id": "g-p-focus",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Focus management",
+   "text": "Every interactive element is reachable by keyboard, in a logical tab order, with a visible focus indicator. Move focus into a dialog when it opens and back when it closes; never lose focus, for example after deleting an item."
+  },
+  {
+   "id": "g-p-buttons",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Descriptive buttons",
+   "text": "Every button has a meaningful name that says what it does and to what. Give icon-only buttons an accessible name. Same action, same name; different actions, different names."
+  },
+  {
+   "id": "g-p-links",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Links",
+   "text": "Link text makes sense on its own. Links have 4.5:1 contrast, and links inside text are underlined or have 3:1 contrast with the text around them."
+  },
+  {
+   "id": "g-p-headings",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Headings",
+   "text": "One h1 per page, describing the page. Don't skip heading levels, and never use a heading just to make text bigger."
+  },
+  {
+   "id": "g-p-semantic",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Semantic HTML",
+   "text": "Use the element that matches the content (nav, button, list, table, form), not divs styled to look like them."
+  },
+  {
+   "id": "g-p-alt",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Alternative text",
+   "text": "Every image has an alt attribute: a short description of its purpose for informative images, empty for decorative ones. Don't use the words image, button or link."
+  },
+  {
+   "id": "g-p-announce",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Announcements",
+   "text": "Announce the result of every user action, success or failure, and changes of location, so screen reader users keep their place."
+  },
+  {
+   "id": "g-p-color",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Colour contrast",
+   "text": "Use Primer colour tokens so contrast holds in every theme. Meet WCAG AA: 4.5:1 for text, 3:1 for icons and control borders."
+  },
+  {
+   "id": "g-p-resize",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Text resize and spacing",
+   "text": "Text can be zoomed and respaced without being clipped, truncated or hidden. No fixed heights on text containers; use rem and em."
+  },
+  {
+   "id": "g-p-placeholder",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Labels, not placeholders",
+   "text": "Every input has a visible label. Avoid placeholders; put hints and formats in a caption that stays visible."
+  },
+  {
+   "id": "g-p-tooltips",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Primer: Tooltips last",
+   "text": "Avoid tooltips. Use them only on interactive elements such as icon buttons, keep them short, and never put critical information only in a tooltip."
+  },
+  {
+   "id": "g-suggest",
+   "kind": "guardrail",
+   "on": true,
+   "name": "Suggest answers, don't quiz",
+   "text": "When something is open, offer 2 or 3 concrete answers and mark the one you recommend, so people pick instead of writing from scratch."
+  },
+  {
+   "id": "s-controls",
+   "kind": "skill",
+   "on": true,
+   "name": "/prototype-controls",
+   "text": "Add scenario controls (empty, loading, error, populated) in Replica's panel, not in the product UI."
+  },
+  {
+   "id": "s-variants",
+   "kind": "skill",
+   "on": true,
+   "name": "/variations",
+   "text": "When asked, build two directions side by side so the team can compare them in the canvas."
+  },
+  {
+   "id": "s-copy",
+   "kind": "skill",
+   "on": false,
+   "name": "/content-pass",
+   "text": "Rewrite UI copy in the team voice: plain, sentence case, no jargon."
+  },
+  {
+   "id": "h-a11y",
+   "kind": "hook",
+   "on": true,
+   "when": "after-build",
+   "name": "Accessibility check",
+   "text": "Check the built pages against the Primer accessibility guardrails: contrast, names and labels, focus order, headings and announcements. Report anything that fails."
+  },
+  {
+   "id": "h-scope",
+   "kind": "hook",
+   "on": true,
+   "when": "before-brief",
+   "name": "Load team decisions",
+   "text": "Read the team's memories before answering, and say which ones applied."
+  },
+  {
+   "id": "h-shots",
+   "kind": "hook",
+   "on": false,
+   "when": "before-pr",
+   "name": "Attach screenshots",
+   "text": "Add before and after screenshots of every changed page to the pull request."
+  },
+  {
+   "id": "e-ds",
+   "kind": "env",
+   "on": true,
+   "name": "DESIGN_SYSTEM",
+   "text": "primer-react@37"
+  },
+  {
+   "id": "e-locale",
+   "kind": "env",
+   "on": true,
+   "name": "LOCALE",
+   "text": "en-US"
+  },
+  {
+   "id": "e-audience",
+   "kind": "env",
+   "on": true,
+   "name": "AUDIENCE",
+   "text": "Internal staff at the company"
+  },
+  {
+   "id": "e-data",
+   "kind": "env",
+   "on": true,
+   "name": "SAMPLE_DATA",
+   "text": "Fictional people and companies only"
+  }
+ ]
+}

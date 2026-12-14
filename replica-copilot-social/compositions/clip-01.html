@@ -1,0 +1,214 @@
+<template>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Mona Sans',sans-serif;color:#1f2328;background:#f4f4f2}
+.field{position:absolute;left:0;top:0;width:1080px;height:1920px;image-rendering:pixelated}
+.brand{position:absolute;left:120px;top:294px;font-size:30px;line-height:40px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand .x{font-weight:400;color:#6e7781;margin:0 .14em}
+.stage{position:absolute;right:192px;top:292px;height:46px;padding:0 20px;border-radius:23px;box-shadow:inset 0 0 0 1.5px #d1d9e0;background:#fff;font-size:28px;line-height:46px;font-weight:500;color:#59636e;white-space:nowrap}
+.win{position:absolute;left:120px;top:360px;width:768px;height:480px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img{position:absolute;left:0;top:0;width:1280px;display:block}
+.hl{position:absolute;left:0;top:0;border-style:solid;border-color:color-mix(in srgb,#258b48 55%,transparent);background:color-mix(in srgb,#258b48 6%,transparent);opacity:0}
+.cur{position:absolute;left:0;top:0;opacity:0}
+.cur svg{display:block;width:100%;height:100%}
+.lab{position:absolute;left:120px;top:858px;font-size:28px;line-height:36px;font-weight:500;color:#59636e;white-space:nowrap;padding-left:26px;opacity:0}
+.lab::before{content:"";position:absolute;left:0;top:11px;width:14px;height:14px;background:#59636e}
+.line{position:absolute;left:120px;top:918px;width:660px;font-size:58px;line-height:1.1;font-weight:600;letter-spacing:-.02em;text-wrap:balance;opacity:0}
+.line .w{display:inline-block}
+.line.hook{opacity:1}
+.line.in .w{opacity:0}
+.lab.first{opacity:1}
+.pr{position:absolute;left:120px;top:360px;width:768px;height:480px;padding:34px 40px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14);opacity:0}
+.pr .k{font-size:28px;font-weight:600;color:#59636e}
+.pr .row{margin-top:24px;padding-left:20px;border-left:3px solid color-mix(in srgb,#258b48 45%,transparent);opacity:0}
+.pr .row b{font-size:40px;line-height:1.1;font-weight:600;letter-spacing:-.01em}
+.pr .row code{margin-left:16px;font-family:ui-monospace,'DejaVu Sans Mono',monospace;font-size:28px;color:#59636e}
+.pr .row i{display:block;margin-top:6px;font-style:normal;font-size:28px;line-height:1.25;color:#59636e}
+.cta{position:absolute;left:120px;top:0;width:768px;opacity:0}
+.cta .hero{position:absolute;left:0;font-size:76px;line-height:1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
+.cta .hero .x{font-weight:400;color:#6e7781;margin-left:.16em}
+.cta .ch,.cta .wd{display:inline-block;opacity:0}
+.cta .l1{position:absolute;left:0;top:676px;width:768px;font-size:44px;line-height:1.15;font-weight:500;letter-spacing:-.02em}
+.cta .l2{position:absolute;left:0;top:746px;width:640px;font-size:40px;line-height:1.25;font-weight:400;letter-spacing:-.01em;color:#424a53;text-wrap:balance}
+.cta .url{position:absolute;left:0;top:918px;font-size:44px;line-height:1.2;font-weight:600;letter-spacing:-.01em;color:#1a7f37;white-space:nowrap;clip-path:inset(0% 100% -30% 0%)}
+.cta .rule{position:absolute;left:0;top:60px;width:100%;height:3px;background:color-mix(in srgb,#1a7f37 55%,transparent);transform-origin:0 50%;transform:scaleX(0)}
+</style>
+  <div id="root" data-composition-id="c01" data-width="1080" data-height="1920">
+    <canvas id="c01-field" class="field" width="90" height="160" data-layout-ignore></canvas>
+    <div id="c01-brand" class="brand">Replica<span class="x">×</span>Agents and Humans</div>
+    <div id="c01-stage" class="stage">Lifecycle</div>
+    <div id="c01-win" class="win" data-layout-allow-overflow>
+      <div id="c01-cam" class="cam">
+        <img id="c01-i0" class="clip" data-start="0.0" data-duration="1.8182" data-track-index="1" src="assets/ui/sp-create.png" style="height:720.0px" alt="" />
+        <img id="c01-i1" class="clip" data-start="1.8182" data-duration="1.8182" data-track-index="1" src="assets/ui/c-built.png" style="height:720.0px" alt="" />
+        <img id="c01-i2" class="clip" data-start="3.6364" data-duration="1.8182" data-track-index="1" src="assets/ui/sp-drafted.png" style="height:720.0px" alt="" />
+        <img id="c01-i3" class="clip" data-start="5.4545" data-duration="1.8182" data-track-index="1" src="assets/ui/n-lens-dialog-4.png" style="height:720.0px" alt="" />
+        <img id="c01-i4" class="clip" data-start="7.2727" data-duration="1.8182" data-track-index="1" src="assets/ui/c-plan-q.png" style="height:720.0px" alt="" />
+        <img id="c01-i5" class="clip" data-start="9.0909" data-duration="1.8182" data-track-index="1" src="assets/ui/c-pick1.png" style="height:720.0px" alt="" />
+        <img id="c01-i6" class="clip" data-start="10.9091" data-duration="1.8182" data-track-index="1" src="assets/ui/c-built.png" style="height:720.0px" alt="" />
+        <img id="c01-i7" class="clip" data-start="12.7273" data-duration="1.8182" data-track-index="1" src="assets/ui/h-changes.png" style="height:720.0px" alt="" />
+        <img id="c01-i8" class="clip" data-start="14.5455" data-duration="1.8182" data-track-index="1" src="assets/ui/h-typed.png" style="height:720.0px" alt="" />
+        <img id="c01-i9" class="clip" data-start="16.3636" data-duration="0.75" data-track-index="1" src="assets/ui/tab-before.png" style="height:340.43px" alt="" />
+        <img id="c01-i10" class="clip" data-start="17.1136" data-duration="1.0682" data-track-index="1" src="assets/ui/tab-after.png" style="height:340.43px" alt="" />
+        <img id="c01-i11" class="clip" data-start="18.1818" data-duration="1.8182" data-track-index="1" src="assets/ui/mem-list.png" style="height:720.0px" alt="" />
+        <img id="c01-i12" class="clip" data-start="20.0" data-duration="1.8182" data-track-index="1" src="assets/ui/cu-guard.png" style="height:720.0px" alt="" />
+        <img id="c01-i13" class="clip" data-start="21.8182" data-duration="2.3182" data-track-index="1" src="assets/ui/h-changes-hover.png" style="height:720.0px" alt="" />
+        <div id="c01-h0" class="hl"></div>
+      </div>
+    </div>
+    
+    <div id="c01-l0" class="lab first">Sample data</div>
+    <div id="c01-l1" class="lab">Sample draft</div>
+    <div id="c01-l2" class="lab">Sample data</div>
+    <div id="c01-l3" class="lab">Replayed from a real run</div>
+    <div id="c01-l4" class="lab">Sample build</div>
+    <div id="c01-l5" class="lab">Sample diff</div>
+    <div id="c01-l6" class="lab">Sample build</div>
+    <div id="c01-l7" class="lab">Sample data</div>
+    <div id="c01-l8" class="lab">Sample diff</div>
+    <div id="c01-t0" class="line hook"><span class="w">From</span> <span class="w">idea</span> <span class="w">to</span> <span class="w">pull</span> <span class="w">request,</span> <span class="w">with</span> <span class="w">Copilot.</span></div>
+    <div id="c01-t1" class="line in"><span class="w">Start</span> <span class="w">with</span> <span class="w">a</span> <span class="w">spec.</span></div>
+    <div id="c01-t2" class="line in"><span class="w">Read</span> <span class="w">it</span> <span class="w">through</span> <span class="w">every</span> <span class="w">lens.</span></div>
+    <div id="c01-t3" class="line in"><span class="w">Copilot</span> <span class="w">asks</span> <span class="w">first.</span></div>
+    <div id="c01-t4" class="line in"><span class="w">You</span> <span class="w">decide.</span></div>
+    <div id="c01-t5" class="line in"><span class="w">It</span> <span class="w">builds</span> <span class="w">the</span> <span class="w">screen.</span></div>
+    <div id="c01-t6" class="line in"><span class="w">See</span> <span class="w">every</span> <span class="w">change.</span></div>
+    <div id="c01-t7" class="line in"><span class="w">Point</span> <span class="w">at</span> <span class="w">what</span> <span class="w">to</span> <span class="w">fix.</span></div>
+    <div id="c01-t8" class="line in"><span class="w">Fixed</span> <span class="w">in</span> <span class="w">place.</span></div>
+    <div id="c01-t9" class="line in"><span class="w">It</span> <span class="w">remembers</span> <span class="w">what</span> <span class="w">you</span> <span class="w">decided.</span></div>
+    <div id="c01-t10" class="line in"><span class="w">Your</span> <span class="w">team&#x27;s</span> <span class="w">rules,</span> <span class="w">built</span> <span class="w">in.</span></div>
+    <div id="c01-t11" class="line in"><span class="w">Ready</span> <span class="w">for</span> <span class="w">a</span> <span class="w">pull</span> <span class="w">request.</span></div>
+    <div id="c01-cta" class="cta"><div class="hero h1" style="top:430px" aria-label="Replica ×"><span class="ch">R</span><span class="ch">e</span><span class="ch">p</span><span class="ch">l</span><span class="ch">i</span><span class="ch">c</span><span class="ch">a</span><span class="ch x">×</span></div><div class="hero h2" style="top:530px"><span class="wd">Agents</span> <span class="wd">and</span> <span class="wd">Humans</span></div><div class="l1"><span class="wd">Open-sourced</span> <span class="wd">by</span> <span class="wd">GitHub</span> <span class="wd">Design.</span></div><div class="l2"><span class="wd">Your</span> <span class="wd">team’s</span> <span class="wd">expertise,</span> <span class="wd">orchestrated</span> <span class="wd">by</span> <span class="wd">Copilot.</span></div><div id="c01-url" class="url"><span>replica.agentsandhumans.ai</span><div id="c01-rule" class="rule"></div></div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const C = "#c01-cam";
+
+    const CORAL = [[209, 52, 76], [255, 122, 138]], GREEN = [[37, 139, 72], [71, 185, 102]];
+    const smooth = (t) => t * t * (3 - 2 * t), clamp = (t) => Math.max(0, Math.min(1, t));
+    const bayer = (cx, cy) => { let r = 0; for (let b = 0; b < 3; b++) { const p = (cx >> b) & 1, q = (cy >> b) & 1; r = r * 4 + 2 * (p ^ q) + p; } return (r + 0.5) / 64; };
+    const fc = document.getElementById("c01-field"), fx = fc.getContext("2d"), img = fx.createImageData(90, 160);
+    const field = { t: 0 };
+    const draw = () => {
+      const t = field.t, colour = smooth(clamp((t - 3.6364) / 0.9)), d = img.data;
+      for (let y = 0; y < 160; y++) for (let x = 0; x < 90; x++) {
+        const o = (y * 90 + x) * 4, py = y * 12 + 6, u = x / 90;
+        const wave = Math.sin(u * Math.PI * 2 + 0.4 + t * 0.35) * 0.05 + Math.sin(u * Math.PI * 5 + 0.7 - t * 0.27) * 0.025;
+        const top = (244 - py) / 230 + wave, bottom = ((py - 1610) / 310) * 0.8 + wave;
+        const v = Math.max(top, bottom);
+        if (smooth(clamp(v / 0.95)) <= bayer(x, y)) { d[o + 3] = 0; continue; }
+        const wipe = smooth(clamp((u - (1.08 - colour * 1.3)) / 0.08));
+        const pal = wipe > bayer(x + 6, y + 1) ? GREEN : CORAL;
+        const rgb = pal[smooth(clamp((v - 0.62) / 0.2)) > bayer(x + 3, y + 5) ? 0 : 1];
+        d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; d[o + 3] = 255;
+      }
+      fx.putImageData(img, 0, 0);
+    };
+    tl.fromTo(field,{t:0},{t:29.1,duration:29.1,ease:"none",onUpdate:draw},0);
+    draw();
+    tl.set(C,{"x": -264.0, "y": -84.0, "scale": 1.2},0.0);
+    tl.fromTo(C,{"x": -264.0, "y": -84.0, "scale": 1.2},{...{"x": -300.8, "y": -115.2, "scale": 1.28},duration:1.8182,ease:"sine.inOut",immediateRender:false},0.0);
+    tl.set(C,{"x": -534.49, "y": -134.92, "scale": 1.03784},1.8182);
+    tl.fromTo(C,{"x": -534.49, "y": -134.92, "scale": 1.03784},{...{"x": -616.73, "y": -192.0, "scale": 1.16364},duration:1.8182,ease:"sine.inOut",immediateRender:false},1.8182);
+    tl.set(C,{"x": -179.2, "y": -384.0, "scale": 1.28},3.6364);
+    tl.fromTo(C,{"x": -179.2, "y": -384.0, "scale": 1.28},{...{"x": -213.33, "y": -448.0, "scale": 1.42222},duration:1.8182,ease:"sine.inOut",immediateRender:false},3.6364);
+    tl.set(C,{"x": -384.0, "y": -102.0, "scale": 1.2},5.4545);
+    tl.fromTo(C,{"x": -384.0, "y": -102.0, "scale": 1.2},{...{"x": -436.97, "y": -145.66, "scale": 1.32414},duration:1.8182,ease:"sine.inOut",immediateRender:false},5.4545);
+    tl.set(C,{"x": -125.02, "y": -384.0, "scale": 1.78605},7.2727);
+    tl.fromTo(C,{"x": -125.02, "y": -384.0, "scale": 1.78605},{...{"x": -144.0, "y": -480.0, "scale": 1.92},duration:1.8182,ease:"sine.inOut",immediateRender:false},7.2727);
+    tl.set(C,{"x": -104.73, "y": -392.73, "scale": 1.74545},9.0909);
+    tl.fromTo(C,{"x": -104.73, "y": -392.73, "scale": 1.74545},{...{"x": -121.76, "y": -440.2, "scale": 1.87317},duration:1.8182,ease:"sine.inOut",immediateRender:false},9.0909);
+    tl.set("#c01-h0",{x:80,y:266,width:372,height:42,borderWidth:1.719,borderRadius:4.58,transformOrigin:"50% 50%"},0);
+    tl.fromTo("#c01-h0",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},9.3909);
+    tl.to("#c01-h0",{opacity:0,duration:.12,ease:"power2.in"},10.7691);
+    tl.set(C,{"x": -104.73, "y": -261.82, "scale": 1.74545},10.9091);
+    tl.fromTo(C,{"x": -104.73, "y": -261.82, "scale": 1.74545},{...{"x": -121.76, "y": -309.07, "scale": 1.87317},duration:1.8182,ease:"sine.inOut",immediateRender:false},10.9091);
+    tl.set(C,{"x": -825.19, "y": -384.0, "scale": 1.63404},12.7273);
+    tl.fromTo(C,{"x": -825.19, "y": -384.0, "scale": 1.63404},{...{"x": -919.81, "y": -446.51, "scale": 1.78605},duration:1.8182,ease:"sine.inOut",immediateRender:false},12.7273);
+    tl.set(C,{"x": -834.78, "y": -283.83, "scale": 1.66957},14.5455);
+    tl.fromTo(C,{"x": -834.78, "y": -283.83, "scale": 1.66957},{...{"x": -923.43, "y": -338.29, "scale": 1.82857},duration:1.8182,ease:"sine.inOut",immediateRender:false},14.5455);
+    tl.set(C,{"x": 0.0, "y": 0.0, "scale": 1.42222},16.3636);
+    tl.fromTo(C,{"x": 0.0, "y": 0.0, "scale": 1.42222},{...{"x": -15.36, "y": -12.29, "scale": 1.536},duration:1.8182,ease:"sine.inOut",immediateRender:false},16.3636);
+    tl.set(C,{"x": -832.0, "y": -400.0, "scale": 1.6},18.1818);
+    tl.fromTo(C,{"x": -832.0, "y": -400.0, "scale": 1.6},{...{"x": -916.36, "y": -462.55, "scale": 1.74545},duration:1.8182,ease:"sine.inOut",immediateRender:false},18.1818);
+    tl.set(C,{"x": -250.43, "y": -400.7, "scale": 1.66957},20.0);
+    tl.fromTo(C,{"x": -250.43, "y": -400.7, "scale": 1.66957},{...{"x": -283.43, "y": -466.29, "scale": 1.82857},duration:1.8182,ease:"sine.inOut",immediateRender:false},20.0);
+    tl.set(C,{"x": -1689.6, "y": -115.2, "scale": 1.92},21.8182);
+    tl.fromTo(C,{"x": -1689.6, "y": -115.2, "scale": 1.92},{...{"x": -1920.0, "y": -149.33, "scale": 2.13333},duration:1.8182,ease:"sine.inOut",immediateRender:false},21.8182);
+    tl.fromTo("#c01-t0",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},3.5064);
+    tl.set("#c01-t1",{opacity:1},3.6364);
+    tl.fromTo("#c01-t1 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},3.6564);
+    tl.fromTo("#c01-t1",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},5.3245);
+    tl.set("#c01-t2",{opacity:1},5.4545);
+    tl.fromTo("#c01-t2 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},5.4745);
+    tl.fromTo("#c01-t2",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},7.1427);
+    tl.set("#c01-t3",{opacity:1},7.2727);
+    tl.fromTo("#c01-t3 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},7.2927);
+    tl.fromTo("#c01-t3",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},8.9609);
+    tl.set("#c01-t4",{opacity:1},9.0909);
+    tl.fromTo("#c01-t4 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},9.1109);
+    tl.fromTo("#c01-t4",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},10.7791);
+    tl.set("#c01-t5",{opacity:1},10.9091);
+    tl.fromTo("#c01-t5 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},10.9291);
+    tl.fromTo("#c01-t5",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},12.5973);
+    tl.set("#c01-t6",{opacity:1},12.7273);
+    tl.fromTo("#c01-t6 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},12.7473);
+    tl.fromTo("#c01-t6",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},14.4155);
+    tl.set("#c01-t7",{opacity:1},14.5455);
+    tl.fromTo("#c01-t7 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},14.5655);
+    tl.fromTo("#c01-t7",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},16.2336);
+    tl.set("#c01-t8",{opacity:1},16.3636);
+    tl.fromTo("#c01-t8 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},16.3836);
+    tl.fromTo("#c01-t8",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},18.0518);
+    tl.set("#c01-t9",{opacity:1},18.1818);
+    tl.fromTo("#c01-t9 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},18.2018);
+    tl.fromTo("#c01-t9",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},19.87);
+    tl.set("#c01-t10",{opacity:1},20.0);
+    tl.fromTo("#c01-t10 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},20.02);
+    tl.fromTo("#c01-t10",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},21.6882);
+    tl.set("#c01-t11",{opacity:1},21.8182);
+    tl.fromTo("#c01-t11 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},21.8382);
+    tl.fromTo("#c01-t11",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},23.5064);
+    tl.fromTo("#c01-l0",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},3.5064);
+    tl.fromTo("#c01-l1",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},3.6364);
+    tl.fromTo("#c01-l1",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},5.3245);
+    tl.fromTo("#c01-l2",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},5.4545);
+    tl.fromTo("#c01-l2",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},7.1427);
+    tl.fromTo("#c01-l3",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},7.2727);
+    tl.fromTo("#c01-l3",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},10.7791);
+    tl.fromTo("#c01-l4",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},10.9091);
+    tl.fromTo("#c01-l4",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},12.5973);
+    tl.fromTo("#c01-l5",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},12.7273);
+    tl.fromTo("#c01-l5",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},14.4155);
+    tl.fromTo("#c01-l6",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},14.5455);
+    tl.fromTo("#c01-l6",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},18.0518);
+    tl.fromTo("#c01-l7",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},18.1818);
+    tl.fromTo("#c01-l7",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},21.6882);
+    tl.fromTo("#c01-l8",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},21.8182);
+    tl.fromTo("#c01-l8",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},23.5064);
+    tl.fromTo("#c01-win",{opacity:1,scale:1,transformOrigin:"50% 50%"},{opacity:0,scale:.94,y:30,duration:.42,ease:"power3.in",immediateRender:false},23.6364);
+    tl.fromTo(["#c01-brand","#c01-stage"],{opacity:1},{opacity:0,duration:.3,ease:"power2.in",immediateRender:false},23.6364);
+    tl.set("#c01-cta",{opacity:1},24.0364);
+    tl.fromTo("#c01-cta .h1 .ch",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.16,stagger:.06,ease:"power2.out",immediateRender:false},24.0564);
+    tl.fromTo("#c01-cta .h2 .wd",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.16,stagger:.14,ease:"power2.out",immediateRender:false},24.6764);
+    tl.fromTo("#c01-cta .l1 .wd",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.14,stagger:.09,ease:"power2.out",immediateRender:false},25.3064);
+    tl.fromTo("#c01-cta .l2 .wd",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.14,stagger:.07,ease:"power2.out",immediateRender:false},25.9064);
+    tl.fromTo("#c01-url",{clipPath:"inset(0% 100% -30% 0%)"},{clipPath:"inset(0% 0% -30% 0%)",duration:.6,ease:"power3.inOut",immediateRender:false},26.6564);
+    tl.fromTo("#c01-rule",{scaleX:0},{scaleX:1,duration:.6,ease:"power3.inOut",immediateRender:false},26.8064);
+    tl.addLabel("beat-0",0.0);
+    tl.addLabel("beat-1",3.6364);
+    tl.addLabel("beat-2",5.4545);
+    tl.addLabel("beat-3",7.2727);
+    tl.addLabel("beat-4",9.0909);
+    tl.addLabel("beat-5",10.9091);
+    tl.addLabel("beat-6",12.7273);
+    tl.addLabel("beat-7",14.5455);
+    tl.addLabel("beat-8",16.3636);
+    tl.addLabel("beat-9",18.1818);
+    tl.addLabel("beat-10",20.0);
+    tl.addLabel("beat-11",21.8182);
+    tl.addLabel("cta",23.6364);
+    tl.set({}, {}, 29.1);
+    window.__timelines["c01"] = tl;
+  </script>
+</template>

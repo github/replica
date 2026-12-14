@@ -1,0 +1,11 @@
+{
+  "name": "replica-copilot-social",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python3 tools/build.py",
+    "dev": "npx --yes hyperframes@0.9.107 preview",
+    "check": "npx --yes hyperframes@0.9.107 check",
+    "render": "npx --yes hyperframes@0.9.107 render"
+  }
+}

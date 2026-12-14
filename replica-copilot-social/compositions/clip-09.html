@@ -1,0 +1,134 @@
+<template>
+  <style>@font-face{font-family:'Mona Sans';src:url('assets/fonts/mona-sans.woff2') format('woff2');font-weight:200 900;font-stretch:75% 125%;}
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Mona Sans',sans-serif;color:#1f2328;background:#f4f4f2}
+.field{position:absolute;left:0;top:0;width:1080px;height:1920px;image-rendering:pixelated}
+.brand{position:absolute;left:120px;top:294px;font-size:30px;line-height:40px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand .x{font-weight:400;color:#6e7781;margin:0 .14em}
+.stage{position:absolute;right:192px;top:292px;height:46px;padding:0 20px;border-radius:23px;box-shadow:inset 0 0 0 1.5px #d1d9e0;background:#fff;font-size:28px;line-height:46px;font-weight:500;color:#59636e;white-space:nowrap}
+.win{position:absolute;left:120px;top:360px;width:768px;height:480px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
+.cam{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+.cam img{position:absolute;left:0;top:0;width:1280px;display:block}
+.hl{position:absolute;left:0;top:0;border-style:solid;border-color:color-mix(in srgb,#258b48 55%,transparent);background:color-mix(in srgb,#258b48 6%,transparent);opacity:0}
+.cur{position:absolute;left:0;top:0;opacity:0}
+.cur svg{display:block;width:100%;height:100%}
+.lab{position:absolute;left:120px;top:858px;font-size:28px;line-height:36px;font-weight:500;color:#59636e;white-space:nowrap;padding-left:26px;opacity:0}
+.lab::before{content:"";position:absolute;left:0;top:11px;width:14px;height:14px;background:#59636e}
+.line{position:absolute;left:120px;top:918px;width:660px;font-size:58px;line-height:1.1;font-weight:600;letter-spacing:-.02em;text-wrap:balance;opacity:0}
+.line .w{display:inline-block}
+.line.hook{opacity:1}
+.line.in .w{opacity:0}
+.lab.first{opacity:1}
+.pr{position:absolute;left:120px;top:360px;width:768px;height:480px;padding:34px 40px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14);opacity:0}
+.pr .k{font-size:28px;font-weight:600;color:#59636e}
+.pr .row{margin-top:24px;padding-left:20px;border-left:3px solid color-mix(in srgb,#258b48 45%,transparent);opacity:0}
+.pr .row b{font-size:40px;line-height:1.1;font-weight:600;letter-spacing:-.01em}
+.pr .row code{margin-left:16px;font-family:ui-monospace,'DejaVu Sans Mono',monospace;font-size:28px;color:#59636e}
+.pr .row i{display:block;margin-top:6px;font-style:normal;font-size:28px;line-height:1.25;color:#59636e}
+.cta{position:absolute;left:120px;top:0;width:768px;opacity:0}
+.cta .hero{position:absolute;left:0;font-size:76px;line-height:1;font-weight:600;letter-spacing:-.03em;white-space:nowrap}
+.cta .hero .x{font-weight:400;color:#6e7781;margin-left:.16em}
+.cta .ch,.cta .wd{display:inline-block;opacity:0}
+.cta .l1{position:absolute;left:0;top:676px;width:768px;font-size:44px;line-height:1.15;font-weight:500;letter-spacing:-.02em}
+.cta .l2{position:absolute;left:0;top:746px;width:640px;font-size:40px;line-height:1.25;font-weight:400;letter-spacing:-.01em;color:#424a53;text-wrap:balance}
+.cta .url{position:absolute;left:0;top:918px;font-size:44px;line-height:1.2;font-weight:600;letter-spacing:-.01em;color:#1a7f37;white-space:nowrap;clip-path:inset(0% 100% -30% 0%)}
+.cta .rule{position:absolute;left:0;top:60px;width:100%;height:3px;background:color-mix(in srgb,#1a7f37 55%,transparent);transform-origin:0 50%;transform:scaleX(0)}
+</style>
+  <div id="root" data-composition-id="c09" data-width="1080" data-height="1920">
+    <canvas id="c09-field" class="field" width="90" height="160" data-layout-ignore></canvas>
+    <div id="c09-brand" class="brand">Replica<span class="x">×</span>Agents and Humans</div>
+    <div id="c09-stage" class="stage">Build</div>
+    <div id="c09-win" class="win" data-layout-allow-overflow>
+      <div id="c09-cam" class="cam">
+        <img id="c09-i0" class="clip" data-start="0.0" data-duration="10.9091" data-track-index="1" src="assets/ui/h-changes.png" style="height:720.0px" alt="" />
+        <img id="c09-i1" class="clip" data-start="10.9091" data-duration="1.8" data-track-index="1" src="assets/ui/c-built.png" style="height:720.0px" alt="" />
+        <img id="c09-i2" class="clip" data-start="12.7091" data-duration="5.9727" data-track-index="1" src="assets/ui/h-changes.png" style="height:720.0px" alt="" />
+        <div id="c09-k0" class="cur" data-layout-ignore style="width:22.92px;height:22.92px;transform-origin:4.77px 2.39px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+        <div id="c09-h0" class="hl"></div>
+      </div>
+    </div>
+    
+    <div id="c09-l0" class="lab first">Sample diff</div>
+    <div id="c09-t0" class="line hook"><span class="w">See</span> <span class="w">every</span> <span class="w">line</span> <span class="w">it</span> <span class="w">changed.</span></div>
+    <div id="c09-t1" class="line in"><span class="w">Each</span> <span class="w">revision,</span> <span class="w">listed</span> <span class="w">in</span> <span class="w">order.</span></div>
+    <div id="c09-t2" class="line in"><span class="w">Green</span> <span class="w">is</span> <span class="w">new.</span> <span class="w">Red</span> <span class="w">is</span> <span class="w">gone.</span></div>
+    <div id="c09-t3" class="line in"><span class="w">Preview</span> <span class="w">and</span> <span class="w">code,</span> <span class="w">one</span> <span class="w">click</span> <span class="w">apart.</span></div>
+    <div id="c09-t4" class="line in"><span class="w">On</span> <span class="w">Copilot&#x27;s</span> <span class="w">own</span> <span class="w">branch,</span> <span class="w">never</span> <span class="w">main.</span></div>
+    <div id="c09-cta" class="cta"><div class="hero h1" style="top:430px" aria-label="Replica ×"><span class="ch">R</span><span class="ch">e</span><span class="ch">p</span><span class="ch">l</span><span class="ch">i</span><span class="ch">c</span><span class="ch">a</span><span class="ch x">×</span></div><div class="hero h2" style="top:530px"><span class="wd">Agents</span> <span class="wd">and</span> <span class="wd">Humans</span></div><div class="l1"><span class="wd">Open-sourced</span> <span class="wd">by</span> <span class="wd">GitHub</span> <span class="wd">Design.</span></div><div class="l2"><span class="wd">Your</span> <span class="wd">team’s</span> <span class="wd">expertise,</span> <span class="wd">orchestrated</span> <span class="wd">by</span> <span class="wd">Copilot.</span></div><div id="c09-url" class="url"><span>replica.agentsandhumans.ai</span><div id="c09-rule" class="rule"></div></div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const C = "#c09-cam";
+
+    const CORAL = [[209, 52, 76], [255, 122, 138]], GREEN = [[37, 139, 72], [71, 185, 102]];
+    const smooth = (t) => t * t * (3 - 2 * t), clamp = (t) => Math.max(0, Math.min(1, t));
+    const bayer = (cx, cy) => { let r = 0; for (let b = 0; b < 3; b++) { const p = (cx >> b) & 1, q = (cy >> b) & 1; r = r * 4 + 2 * (p ^ q) + p; } return (r + 0.5) / 64; };
+    const fc = document.getElementById("c09-field"), fx = fc.getContext("2d"), img = fx.createImageData(90, 160);
+    const field = { t: 0 };
+    const draw = () => {
+      const t = field.t, colour = smooth(clamp((t - 3.6364) / 0.9)), d = img.data;
+      for (let y = 0; y < 160; y++) for (let x = 0; x < 90; x++) {
+        const o = (y * 90 + x) * 4, py = y * 12 + 6, u = x / 90;
+        const wave = Math.sin(u * Math.PI * 2 + 0.4 + t * 0.35) * 0.05 + Math.sin(u * Math.PI * 5 + 0.7 - t * 0.27) * 0.025;
+        const top = (244 - py) / 230 + wave, bottom = ((py - 1610) / 310) * 0.8 + wave;
+        const v = Math.max(top, bottom);
+        if (smooth(clamp(v / 0.95)) <= bayer(x, y)) { d[o + 3] = 0; continue; }
+        const wipe = smooth(clamp((u - (1.08 - colour * 1.3)) / 0.08));
+        const pal = wipe > bayer(x + 6, y + 1) ? GREEN : CORAL;
+        const rgb = pal[smooth(clamp((v - 0.62) / 0.2)) > bayer(x + 3, y + 5) ? 0 : 1];
+        d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; d[o + 3] = 255;
+      }
+      fx.putImageData(img, 0, 0);
+    };
+    tl.fromTo(field,{t:0},{t:23.6667,duration:23.6667,ease:"none",onUpdate:draw},0);
+    draw();
+    tl.set(C,{"x": -808.0, "y": -368.0, "scale": 1.6},0.0);
+    tl.fromTo(C,{"x": -808.0, "y": -368.0, "scale": 1.6},{...{"x": -898.91, "y": -427.64, "scale": 1.74545},duration:3.6364,ease:"sine.inOut",immediateRender:false},0.0);
+    tl.fromTo(C,{"x": -898.91, "y": -427.64, "scale": 1.74545},{...{"x": -910.88, "y": -232.19, "scale": 1.78605},duration:0.6,ease:"power3.inOut",immediateRender:false},3.6364);
+    tl.fromTo(C,{"x": -910.88, "y": -232.19, "scale": 1.78605},{...{"x": -1464.56, "y": -232.19, "scale": 1.78605},duration:3.0364,ease:"sine.inOut",immediateRender:false},4.2364);
+    tl.fromTo(C,{"x": -1464.56, "y": -232.19, "scale": 1.78605},{...{"x": -825.19, "y": -588.26, "scale": 1.63404},duration:0.6,ease:"power3.inOut",immediateRender:false},7.2727);
+    tl.fromTo(C,{"x": -825.19, "y": -588.26, "scale": 1.63404},{...{"x": -919.81, "y": -660.84, "scale": 1.78605},duration:3.0364,ease:"sine.inOut",immediateRender:false},7.8727);
+    tl.set(C,{"x": -890.18, "y": -52.36, "scale": 1.74545},10.9091);
+    tl.fromTo(C,{"x": -890.18, "y": -52.36, "scale": 1.74545},{...{"x": -974.05, "y": -74.93, "scale": 1.87317},duration:3.6364,ease:"sine.inOut",immediateRender:false},10.9091);
+    tl.set("#c09-k0",{x:770.23,y:148.61,scale:1},0);
+    tl.fromTo("#c09-k0",{opacity:0},{opacity:1,duration:.15,ease:"power2.out",immediateRender:false},10.9491);
+    tl.fromTo("#c09-k0",{x:770.23,y:148.61},{x:638.23,y:82.61,duration:0.7,ease:"power3.inOut",immediateRender:false},11.9091);
+    tl.fromTo("#c09-k0",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},12.6091);
+    tl.to("#c09-k0",{opacity:0,duration:.12,ease:"power2.in"},14.4055);
+    tl.fromTo(C,{"x": -974.05, "y": -74.93, "scale": 1.87317},{...{"x": -1689.6, "y": 0.0, "scale": 1.92},duration:0.6,ease:"power3.inOut",immediateRender:false},14.5455);
+    tl.fromTo(C,{"x": -1689.6, "y": 0.0, "scale": 1.92},{...{"x": -1798.74, "y": 0.0, "scale": 2.02105},duration:3.0364,ease:"sine.inOut",immediateRender:false},15.1455);
+    tl.set("#c09-h0",{x:1108,y:14,width:152,height:32,borderWidth:1.562,borderRadius:4.17,transformOrigin:"50% 50%"},0);
+    tl.fromTo("#c09-h0",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},15.3455);
+    tl.to("#c09-h0",{opacity:0,duration:.12,ease:"power2.in"},18.0418);
+    tl.fromTo("#c09-t0",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},3.5064);
+    tl.set("#c09-t1",{opacity:1},3.6364);
+    tl.fromTo("#c09-t1 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},3.6564);
+    tl.fromTo("#c09-t1",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},7.1427);
+    tl.set("#c09-t2",{opacity:1},7.2727);
+    tl.fromTo("#c09-t2 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},7.2927);
+    tl.fromTo("#c09-t2",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},10.7791);
+    tl.set("#c09-t3",{opacity:1},10.9091);
+    tl.fromTo("#c09-t3 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},10.9291);
+    tl.fromTo("#c09-t3",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},14.4155);
+    tl.set("#c09-t4",{opacity:1},14.5455);
+    tl.fromTo("#c09-t4 .w",{opacity:0,y:10,filter:"blur(6px)"},{opacity:1,y:0,filter:"blur(0px)",duration:.16,stagger:.035,ease:"power2.out",immediateRender:false},14.5655);
+    tl.fromTo("#c09-t4",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},18.0518);
+    tl.fromTo("#c09-l0",{opacity:1},{opacity:0,duration:.12,ease:"power2.in",immediateRender:false},18.0518);
+    tl.fromTo("#c09-win",{opacity:1,scale:1,transformOrigin:"50% 50%"},{opacity:0,scale:.94,y:30,duration:.42,ease:"power3.in",immediateRender:false},18.1818);
+    tl.fromTo(["#c09-brand","#c09-stage"],{opacity:1},{opacity:0,duration:.3,ease:"power2.in",immediateRender:false},18.1818);
+    tl.set("#c09-cta",{opacity:1},18.5818);
+    tl.fromTo("#c09-cta .h1 .ch",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.16,stagger:.06,ease:"power2.out",immediateRender:false},18.6018);
+    tl.fromTo("#c09-cta .h2 .wd",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.16,stagger:.14,ease:"power2.out",immediateRender:false},19.2218);
+    tl.fromTo("#c09-cta .l1 .wd",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.14,stagger:.09,ease:"power2.out",immediateRender:false},19.8518);
+    tl.fromTo("#c09-cta .l2 .wd",{opacity:0,filter:"blur(6px)"},{opacity:1,filter:"blur(0px)",duration:.14,stagger:.07,ease:"power2.out",immediateRender:false},20.4518);
+    tl.fromTo("#c09-url",{clipPath:"inset(0% 100% -30% 0%)"},{clipPath:"inset(0% 0% -30% 0%)",duration:.6,ease:"power3.inOut",immediateRender:false},21.2018);
+    tl.fromTo("#c09-rule",{scaleX:0},{scaleX:1,duration:.6,ease:"power3.inOut",immediateRender:false},21.3518);
+    tl.addLabel("beat-0",0.0);
+    tl.addLabel("beat-1",3.6364);
+    tl.addLabel("beat-2",7.2727);
+    tl.addLabel("beat-3",10.9091);
+    tl.addLabel("beat-4",14.5455);
+    tl.addLabel("cta",18.1818);
+    tl.set({}, {}, 23.6667);
+    window.__timelines["c09"] = tl;
+  </script>
+</template>
