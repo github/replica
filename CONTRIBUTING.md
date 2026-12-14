@@ -157,7 +157,7 @@ Include an accurate Mermaid diagram when it makes a proposed flow or system boun
 
 For Hub or canvas UI changes, finish the PR description with screenshots of every added or changed story, following the [Storybook evidence workflow](hub/docs/storybook.md#ui-changes-and-pull-request-evidence). Recordings may supplement the screenshots.
 
-Outside the marked [readiness record](processes/human-review-readiness.md#readiness-record), omit validation sections, checklists, and routine test or CI summaries. GitHub displays the checks.
+Use the marked [readiness record](processes/human-review-readiness.md#readiness-record) for Hub agent PRs only. Omit other validation sections, checklists, and routine test or CI summaries. GitHub displays the checks.
 
 Still run the relevant checks before opening the PR. Mention only known verification gaps that affect the change, such as a required check that could not run or behavior that remains unverified. Describe the actual gap, not whether the agent drafting the description ran tests itself.
 
