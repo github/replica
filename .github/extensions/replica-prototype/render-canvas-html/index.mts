@@ -38,6 +38,7 @@ export function renderCanvasHtml(input: CanvasPreview | BrowserPreview, token?: 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)}</title>
   <link rel="stylesheet" href="/assets/renderer.css">
+  <link rel="stylesheet" href="/assets/renderer-overflow.css">
 </head>
 <body class="renderer-loading">
   <div id="root"></div>
