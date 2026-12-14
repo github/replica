@@ -11,7 +11,7 @@
   <div id="root" data-composition-id="remember" data-width="1920" data-height="1080">
     <div id="remember-win" class="win" data-layout-allow-overflow>
       <div id="remember-cam" class="cam">
-        <img id="remember-f3" class="clip" data-start="0" data-duration="0.62" data-track-index="1" src="assets/ui/f3.png" alt="" />
+        <img id="remember-f3" class="clip" data-start="0" data-duration="0.62" data-track-index="1" src="assets/ui/h-resolved.png" alt="" />
         <img id="remember-graph" class="clip" data-start="0.62" data-duration="3.31" data-track-index="1" src="assets/ui/n-memgraph.png" alt="" />
         <div id="remember-mem" class="hl"></div>
       </div>
@@ -26,7 +26,7 @@
     tl.fromTo("#remember-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},0.42);
     tl.set("#remember-cursor",{opacity:0},0.62);
     tl.set("#remember-cam",{x:0,y:0,scale:1.225},0.62);
-    tl.fromTo("#remember-cam",{x:0,y:0,scale:1.225},{x:-547.0,y:-593.0,scale:2.2,duration:0.9,ease:"power3.inOut",immediateRender:false},0.85);
+    tl.fromTo("#remember-cam",{x:0,y:0,scale:1.225},{x:-547.0,y:-593.0,scale:2.2,duration:1.3,ease:"power3.inOut",immediateRender:false},0.7);
     tl.set("#remember-mem",{x:547,y:424,width:184,height:32,transformOrigin:"50% 50%"},0);
     tl.fromTo("#remember-mem",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},1.8);
     tl.addLabel("suggest", 0);

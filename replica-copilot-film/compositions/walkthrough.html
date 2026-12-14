@@ -8,82 +8,86 @@
 .hl.coral{border-color:color-mix(in srgb,var(--color-coral,#d1344c) 42%,transparent);background:color-mix(in srgb,var(--color-coral,#d1344c) 5%,transparent)}
 .cursor{position:absolute;left:0;top:0;width:72px;height:72px;transform-origin:15px 8px}
 #walkthrough-mate{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.18)}
+#walkthrough-mz{position:absolute;inset:0;transform-origin:30% 45%}
 #walkthrough-mate img{position:absolute;left:0;top:0;width:1568px;height:882px}
-#walkthrough-ring{position:absolute;left:8px;top:126px;width:316px;height:82px;border:2px solid color-mix(in srgb,var(--color-coral,#d1344c) 42%,transparent);background:color-mix(in srgb,var(--color-coral,#d1344c) 5%,transparent);border-radius:14px}
-#walkthrough-note{position:absolute;left:372px;top:236px;width:860px;padding:32px 36px 36px;border-radius:16px;background:#fff;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--color-coral,#d1344c) 30%,transparent),0 18px 44px rgba(31,35,40,.2)}
-#walkthrough-note b{display:block;font-size:28px;font-weight:600;color:#59636e}
-#walkthrough-note p{margin-top:10px;font-size:42px;line-height:1.25;font-weight:500;letter-spacing:-.01em}
-#walkthrough-tab{position:absolute;left:176px;top:36px;width:1568px;height:882px;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 0 0 1px #d1d9e0,0 24px 60px rgba(31,35,40,.14)}
-#walkthrough-tab img{position:absolute;left:0;top:0;width:3760px;height:1000px;transform:translate(0px,20px)}
+#walkthrough-ring,#walkthrough-ring2{position:absolute;left:8px;top:126px;width:316px;height:82px;border:2px solid color-mix(in srgb,var(--color-coral,#d1344c) 42%,transparent);background:color-mix(in srgb,var(--color-coral,#d1344c) 5%,transparent);border-radius:14px;opacity:0}
+#walkthrough-ring2{left:30px;top:528px;width:760px;height:144px}
 #walkthrough-team{position:absolute;left:570px;top:217px;width:780px;height:520px}
 #walkthrough-team-mv{position:absolute;inset:0;border-radius:16px;overflow:hidden;background:#f4f4f2;box-shadow:0 0 0 1px rgba(31,35,40,.10),0 24px 60px rgba(31,35,40,.20)}
 #walkthrough-team-mv img{position:absolute;left:0;top:0;width:780px;height:520px;object-fit:cover;display:block}
-#walkthrough-badge{position:absolute;left:0;top:0;border:2.5px solid rgba(209,52,76,.45);border-radius:60px;opacity:0}
 </style>
   <div id="root" data-composition-id="walkthrough" data-width="1920" data-height="1080">
     <div id="walkthrough-win" class="win" data-layout-allow-overflow>
       <div id="walkthrough-cam" class="cam">
-        <img id="walkthrough-s0" class="clip" data-start="0" data-duration="2.7" data-track-index="1" src="assets/ui/s0.png" alt="" />
-        <img id="walkthrough-s3" class="clip" data-start="2.7" data-duration="2.55" data-track-index="1" src="assets/ui/s3.png" alt="" />
-        <img id="walkthrough-k0" class="clip" data-start="5.25" data-duration="0.87" data-track-index="1" src="assets/ui/k0.png" alt="" />
-        <img id="walkthrough-k1" class="clip" data-start="6.12" data-duration="0.35" data-track-index="1" src="assets/ui/k1.png" alt="" />
-        <img id="walkthrough-k2" class="clip" data-start="6.47" data-duration="0.2" data-track-index="1" src="assets/ui/k2.png" alt="" />
-        <video id="walkthrough-type-note" class="clip" data-start="6.67" data-duration="1.4" data-playback-rate="2" data-track-index="1" src="assets/ui/type-note.mp4" muted playsinline></video>
-        <img id="walkthrough-k3" class="clip" data-start="8.07" data-duration="0.73" data-track-index="1" src="assets/ui/k3.png" alt="" />
-        <img id="walkthrough-f1" class="clip" data-start="8.8" data-duration="0.9" data-track-index="1" src="assets/ui/f1.png" alt="" />
+        <img id="walkthrough-s0" class="clip" data-start="0" data-duration="5.25" data-track-index="1" src="assets/ui/s0.png" alt="" />
+        <img id="walkthrough-k0" class="clip" data-start="5.25" data-duration="0.63" data-track-index="1" src="assets/ui/k0.png" alt="" />
+        <img id="walkthrough-k1" class="clip" data-start="5.88" data-duration="0.17" data-track-index="1" src="assets/ui/k1.png" alt="" />
+        <img id="walkthrough-k2" class="clip" data-start="6.05" data-duration="0.2" data-track-index="1" src="assets/ui/k2.png" alt="" />
+        <video id="walkthrough-type" class="clip" data-start="6.25" data-duration="0.95" data-track-index="1" src="assets/ui/h-type.mp4" muted playsinline></video>
+        <img id="walkthrough-typed" class="clip" data-start="7.2" data-duration="0.37" data-track-index="1" src="assets/ui/h-typed.png" alt="" />
+        <img id="walkthrough-comments" class="clip" data-start="7.57" data-duration="0.52" data-track-index="1" src="assets/ui/h-comments.png" alt="" />
+        <img id="walkthrough-fixing" class="clip" data-start="8.09" data-duration="0.66" data-track-index="1" src="assets/ui/h-fixing.png" alt="" />
+        <img id="walkthrough-fixed" class="clip" data-start="8.75" data-duration="0.9" data-track-index="1" src="assets/ui/h-fixedlist.png" alt="" />
+        <img id="walkthrough-tested" class="clip" data-start="9.65" data-duration="1.95" data-track-index="1" src="assets/ui/h-tested.png" alt="" />
+        <img id="walkthrough-thread" class="clip" data-start="11.6" data-duration="0.42" data-track-index="1" src="assets/ui/h-thread.png" alt="" />
+        <img id="walkthrough-resolved" class="clip" data-start="12.02" data-duration="0.63" data-track-index="1" src="assets/ui/h-resolved.png" alt="" />
         <div id="walkthrough-pick" class="hl"></div>
+        <div id="walkthrough-ok" class="hl"></div>
       </div>
     </div>
     <div id="walkthrough-team" class="clip" data-start="0.085" data-duration="2.05" data-track-index="2"><div id="walkthrough-team-mv"><img src="assets/photos/team.jpg" alt="A developer in front, the team working behind" /></div></div>
     <div id="walkthrough-mate" class="clip" data-start="2.05" data-duration="3.2" data-track-index="2" data-layout-allow-overflow>
-      <img src="assets/ui/m-before.png" alt="" />
-      <div id="walkthrough-ring"></div>
-      <div id="walkthrough-note"><b>Walkthrough note</b><p data-var-text="teammate-note-short">Put the overdue count in this tab.</p></div>
-    </div>
-    <div id="walkthrough-tab" class="clip" data-start="9.7" data-duration="2.95" data-track-index="2" data-layout-allow-overflow>
-      <div id="walkthrough-zoom" style="position:absolute;left:0;top:0;width:3760px;height:1040px;transform-origin:0 0">
-        <img id="walkthrough-before" src="assets/ui/tab-before.png" alt="" />
-        <img id="walkthrough-after" src="assets/ui/tab-after.png" alt="" />
+      <div id="walkthrough-mz">
+        <img src="assets/ui/m-before.png" alt="" />
+        <div id="walkthrough-ring"></div>
+        <div id="walkthrough-ring2"></div>
       </div>
-      <div id="walkthrough-badge"></div>
     </div>
     <div id="walkthrough-cursor" class="cursor" data-layout-ignore style="opacity:0"><svg viewBox="0 0 24 24" width="72" height="72" aria-hidden="true"><path d="M5 2.5v16.6l4.3-4 2.7 6.2 3-1.3-2.7-6.1h5.9z" fill="#1f2328" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
+    const press = (t) => tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},t);
     tl.set("#walkthrough-cam",{x:-1504.0,y:0,scale:2.4},0);
-    // "During a user walkthrough": team photo card lands on the beat (film 54.885), the m-before panel slides over it at 2.05
+    // "During a user walkthrough": team photo card lands on the beat, the m-before panel slides over it at 2.05
     tl.fromTo("#walkthrough-team-mv",{opacity:0,scale:1.04,transformOrigin:"50% 50%"},{opacity:1,scale:1,duration:.6,ease:"power4.out",immediateRender:false},0.085);
     tl.set("#walkthrough-team-mv",{opacity:0},0);
     tl.to("#walkthrough-team-mv",{opacity:0,scale:.98,duration:.25,ease:"power2.in"},1.85);
-    tl.set("#walkthrough-cam",{x:-624.0,y:-263.0,scale:2.2},2.7);
+    // "she discovers coordinators have to open the whole list to find the overdue count": the tab says 7, the overdue 3 sits in the list
     tl.fromTo("#walkthrough-mate",{x:1780,filter:"blur(12px)"},{x:0,filter:"blur(0px)",duration:.65,ease:"expo.out"},2.05);
-    tl.fromTo("#walkthrough-ring",{opacity:0,scale:1.12},{opacity:1,scale:1,duration:.3,ease:"power4.out"},2.6);
-    tl.fromTo("#walkthrough-note",{opacity:0,scale:.9,transformOrigin:"0% 0%"},{opacity:1,scale:1,duration:.35,ease:"power4.out"},2.85);
-    tl.set("#walkthrough-cam",{x:-1085.0,y:-189.0,scale:2.1},5.25);
+    tl.fromTo("#walkthrough-mz",{scale:1},{scale:1.045,duration:2.55,ease:"sine.inOut",immediateRender:false},2.7);
+    tl.fromTo("#walkthrough-ring",{opacity:0,scale:1.12},{opacity:1,scale:1,duration:.3,ease:"power4.out",immediateRender:false},2.6);
+    tl.fromTo("#walkthrough-ring2",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.3,ease:"power4.out",immediateRender:false},4.2);
+    // "She captures that feedback on the prototype": Pick & polish is on, she picks the tab and types the note (real app, recorded locally)
+    tl.set("#walkthrough-cam",{x:-992.0,y:-160.0,scale:2.0},5.25);
     tl.set("#walkthrough-pick",{x:1057,y:113,width:124,height:30,transformOrigin:"50% 50%"},0);
     tl.fromTo("#walkthrough-pick",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},5.3);
-    tl.to("#walkthrough-pick",{opacity:0,duration:0.12,ease:"power2.in"},5.95);
-    tl.fromTo("#walkthrough-cursor",{x:640,y:760,opacity:1},{x:336.0,y:330.9,opacity:1,duration:0.69,ease:"power3.inOut",immediateRender:false},5.26);
-    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},6.05);
-    tl.fromTo("#walkthrough-cursor",{x:336.0,y:330.9,opacity:1},{x:756.0,y:717.3,opacity:1,duration:0.73,ease:"power3.inOut",immediateRender:false},7.77);
-    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},8.62);
-    tl.set("#walkthrough-cursor",{opacity:0},8.8);
-    tl.set("#walkthrough-cam",{x:-224.0,y:-938.0,scale:3.5},8.8);
-    tl.set("#walkthrough-after",{opacity:0},0);tl.set("#walkthrough-after",{opacity:1},10.82);
-    tl.fromTo("#walkthrough-cursor",{x:560,y:560,opacity:1},{x:432.5,y:407.3,opacity:1,duration:0.37,ease:"power3.inOut",immediateRender:false},9.7);
-    tl.fromTo("#walkthrough-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},10.15);
-    tl.set("#walkthrough-cursor",{opacity:0},10.45);
-    tl.set("#walkthrough-zoom",{scale:0.9},0);
-    tl.fromTo("#walkthrough-badge",{x:535.5,y:320.4,width:126,height:115.2,opacity:0},{x:542.7,y:327.6,width:111.6,height:100.8,opacity:1,duration:.3,ease:"power4.out",immediateRender:false},10.25);
-    tl.set("#walkthrough-badge",{borderColor:"rgba(37,139,72,0.45)"},10.82);
-    tl.fromTo("#walkthrough-badge",{scale:1.1},{scale:1,duration:.3,ease:"power4.out",immediateRender:false},10.82);
+    tl.to("#walkthrough-pick",{opacity:0,duration:0.12,ease:"power2.in"},5.8);
+    tl.fromTo("#walkthrough-cursor",{x:900,y:1000,opacity:1},{x:345.0,y:334.5,opacity:1,duration:0.56,ease:"power3.inOut",immediateRender:false},5.3);
+    press(5.98);
+    // Save puts the note in the comments panel; "and asks Copilot to put the count on the tab": Fix all
+    tl.fromTo("#walkthrough-cursor",{x:345.0,y:334.5},{x:648.0,y:716.5,duration:0.25,ease:"power3.inOut",immediateRender:false},7.22);
+    press(7.5);
+    tl.fromTo("#walkthrough-cursor",{x:648.0,y:716.5},{x:1475.8,y:338.5,duration:0.35,ease:"power3.inOut",immediateRender:false},7.62);
+    press(8.02);
+    tl.set("#walkthrough-cursor",{opacity:0},9.65);
+    // "She tests again. The answer is visible at a glance.": the whole prototype, zoomed out, Follow-ups 3
+    tl.set("#walkthrough-cam",{x:0,y:-42.0,scale:1.4},9.65);
+    tl.fromTo("#walkthrough-cam",{x:0,y:-42.0,scale:1.4},{x:0,y:0,scale:1.225,duration:1.2,ease:"power2.inOut",immediateRender:false},9.65);
+    tl.set("#walkthrough-ok",{x:58,y:175,width:186,height:36,transformOrigin:"50% 50%"},0);
+    tl.fromTo("#walkthrough-ok",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},10.7);
+    tl.set("#walkthrough-ok",{opacity:0},11.6);
+    // then she marks the note resolved, which Create PR waits for
+    tl.set("#walkthrough-cam",{x:-480.0,y:-240.0,scale:1.6},11.6);
+    tl.fromTo("#walkthrough-cursor",{x:1500,y:1010,opacity:1},{x:1215.8,y:871.7,opacity:1,duration:0.3,ease:"power3.inOut",immediateRender:false},11.62);
+    press(11.95);
+    tl.to("#walkthrough-cursor",{x:1300.0,y:905.0,duration:.35,ease:"power2.out"},12.15);
     tl.addLabel("walkthrough", 0);
     tl.addLabel("discovers", 2.05);
     tl.addLabel("capture", 5.25);
-    tl.addLabel("ask-copilot", 8.07);
-    tl.addLabel("test-again", 9.7);
-    tl.addLabel("at-a-glance", 10.82);
+    tl.addLabel("ask-copilot", 7.57);
+    tl.addLabel("test-again", 9.65);
+    tl.addLabel("resolve", 11.6);
     tl.set({}, {}, 12.65);
     window.__timelines["walkthrough"] = tl;
   </script>

@@ -20,8 +20,8 @@
   <div id="root" data-composition-id="pr" data-width="1920" data-height="1080">
     <div id="pr-win" class="win" data-layout-allow-overflow>
       <div id="pr-cam" class="cam">
-        <img id="pr-f3a" class="clip" data-start="0" data-duration="1.75" data-track-index="1" src="assets/ui/f3.png" alt="" />
-        <img id="pr-f3b" class="clip" data-start="1.75" data-duration="5.07" data-track-index="1" src="assets/ui/f3.png" alt="" />
+        <img id="pr-changes" class="clip" data-start="0" data-duration="2.0" data-track-index="1" src="assets/ui/h-changes.png" alt="" />
+        <img id="pr-changes-hover" class="clip" data-start="2.0" data-duration="4.82" data-track-index="1" src="assets/ui/h-changes-hover.png" alt="" />
         <div id="pr-branch" class="hl"></div>
       </div>
     </div>
@@ -37,13 +37,15 @@
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    tl.set("#pr-cam",{x:-1504.0,y:0,scale:2.4},0);
+    // "And with seamless GitHub integration": the Changes tab, Copilot's diff on its branch (the app marks it a sample diff)
+    tl.set("#pr-cam",{x:-822.8,y:0,scale:1.87},0);
+    tl.fromTo("#pr-cam",{x:-822.8,y:0,scale:1.87},{x:-992.0,y:0,scale:2.0,duration:1.7,ease:"sine.inOut",immediateRender:false},0);
     tl.set("#pr-branch",{x:1104,y:16,width:160,height:28,transformOrigin:"50% 50%"},0);
     tl.fromTo("#pr-branch",{opacity:0,scale:1.06},{opacity:1,scale:1,duration:.28,ease:"power4.out",immediateRender:false},0.86);
     tl.to("#pr-branch",{opacity:0,duration:0.12,ease:"power2.in"},1.6);
-    tl.set("#pr-cam",{x:0,y:-990.0,scale:2.6},1.75);
-    tl.fromTo("#pr-cursor",{x:1380,y:640,opacity:1},{x:1281.6,y:504.9,opacity:1,duration:0.39,ease:"power3.inOut",immediateRender:false},1.68);
-    tl.fromTo("#pr-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},2.15);
+    // "she opens a pull request": Create PR in Changes (needs every Pick & polish note resolved)
+    tl.fromTo("#pr-cursor",{x:1640,y:620,opacity:1},{x:1507.0,y:282.5,opacity:1,duration:0.33,ease:"power3.inOut",immediateRender:false},1.72);
+    tl.fromTo("#pr-cursor",{scale:1},{scale:.82,duration:.07,ease:"power2.in",yoyo:true,repeat:1,immediateRender:false},2.12);
     tl.set("#pr-cursor",{opacity:0},2.45);
     tl.to("#pr-win",{scale:.97,opacity:.35,filter:"blur(6px)",transformOrigin:"50% 50%",duration:.28,ease:"power2.in"},2.5);
     tl.fromTo("#pr-card",{opacity:0,y:28},{opacity:1,y:0,duration:.5,ease:"expo.out",immediateRender:false},2.52);
@@ -51,7 +53,7 @@
     tl.fromTo("#pr-r2",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},4.53);
     tl.fromTo("#pr-r3",{opacity:0,x:-14},{opacity:1,x:0,duration:.35,ease:"power4.out",immediateRender:false},5.0);
     tl.addLabel("github", 0);
-    tl.addLabel("ready-for-pr", 1.75);
+    tl.addLabel("create-pr", 1.72);
     tl.addLabel("what-pr-adds", 2.5);
     tl.addLabel("brief", 3.87);
     tl.addLabel("prototype", 4.53);
