@@ -1,11 +1,13 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import {
+  Navigate,
   useLocation,
   useNavigate,
   useNavigation,
   useRevalidator,
   useSearchParams,
 } from "react-router"
+import { z } from "zod"
 
 import type { PrototypeViewMode } from "@components/prototype-view-mode-control/types"
 import { RepositoriesShowPage } from "@pages/repositories-show-page"
@@ -34,13 +36,59 @@ export function RepositoryScreen({
   const [draft, setDraft] = useState({ location, value: search.get("q") ?? "" })
   const query = draft.location === location ? draft.value : (search.get("q") ?? "")
   const view: PrototypeViewMode = search.get("view") === "list" ? "list" : "gallery"
+  const preferenceKey = `replica:hub:prototype-author:v1:${workspace.viewer.id}:${data.repository.id}`
+  const savedAuthor = useMemo(() => {
+    if (search.has("author")) return null
+    try {
+      const saved = localStorage.getItem(preferenceKey)
+      if (saved === null || saved === "" || saved === "me") return saved ?? ""
+      if (z.uuid().safeParse(saved).success) return saved
+      console.error("The saved prototype user filter is invalid.")
+      localStorage.removeItem(preferenceKey)
+    } catch {
+      console.error("The prototype user filter could not be read.")
+    }
+    return ""
+  }, [preferenceKey, search])
 
   function changeFilter(key: "q" | "author" | "view", value: string) {
     const next = new URLSearchParams(search)
-    if (value) next.set(key, value)
+    if (value || key === "author") next.set(key, value)
     else next.delete(key)
     if (key !== "view") next.delete("page")
     setSearch(next)
+  }
+
+  function changeAuthor(value: string) {
+    let author = value
+    try {
+      localStorage.setItem(preferenceKey, value)
+    } catch {
+      console.error("The prototype user filter could not be saved.")
+      author = ""
+      try {
+        localStorage.removeItem(preferenceKey)
+      } catch {
+        console.error("The saved prototype user filter could not be cleared.")
+      }
+    }
+    changeFilter("author", author)
+  }
+
+  if (savedAuthor !== null) {
+    const restoredSearch = new URLSearchParams(search)
+    restoredSearch.set("author", savedAuthor)
+    return (
+      <Navigate
+        key={location.key}
+        replace
+        to={{
+          pathname: location.pathname,
+          search: `?${restoredSearch}`,
+          hash: location.hash,
+        }}
+      />
+    )
   }
 
   return (
@@ -58,7 +106,7 @@ export function RepositoryScreen({
           if (!value) changeFilter("q", "")
         },
         onQuerySubmit: () => changeFilter("q", query.trim()),
-        onAuthorChange: (value) => changeFilter("author", value),
+        onAuthorChange: changeAuthor,
         onNavigate: (path) => {
           void navigate(path)
         },

@@ -116,8 +116,9 @@ describe("Hub repository journey", () => {
     expect(within(results).queryByRole("link", { name: "Welcome" })).not.toBeInTheDocument()
     expect(screen.getByRole("radio", { name: "List view" })).toBeChecked()
     expect(new URLSearchParams(router.state.location.search).get("page")).toBe("2")
-    expect(new URLSearchParams(router.state.location.search).get("author")).toBeNull()
+    expect(new URLSearchParams(router.state.location.search).get("author")).toBe("")
     expect(searchReads).toEqual([
+      "?q=journey&page=2",
       "?q=journey&page=2",
       "?q=journey",
       `?q=journey&author=${author.id}`,

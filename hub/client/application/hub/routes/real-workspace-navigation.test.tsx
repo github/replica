@@ -288,7 +288,9 @@ describe("real workspace navigation", () => {
         }),
       ).toBeEnabled()
       expect(within(current).getByRole("link", { current: "page" })).toHaveAttribute("href", path)
-      expect(window.location.pathname + window.location.search).toBe(path)
+      expect(window.location.pathname + window.location.search).toBe(
+        destination === "Prototypes" ? `${path}?author=` : path,
+      )
     }
 
     inboxHasUnread = true
@@ -319,7 +321,8 @@ describe("real workspace navigation", () => {
     fireEvent.change(searchBox, { target: { value: "landing" } })
     fireEvent.keyDown(searchBox, { key: "Enter" })
     expect(await screen.findByRole("heading", { name: "No prototypes found" })).toBeVisible()
-    expect(window.location.search).toBe("?q=landing")
+    expect(new URLSearchParams(window.location.search).get("q")).toBe("landing")
+    expect(new URLSearchParams(window.location.search).get("author")).toBe("")
     expect(galleryReads).toContain("landing")
     expect(navLink("Inbox")).toBeVisible()
 
@@ -327,7 +330,7 @@ describe("real workspace navigation", () => {
     await waitFor(() =>
       expect(screen.getByRole("searchbox", { name: "Search prototypes" })).toHaveValue(""),
     )
-    expect(window.location.pathname + window.location.search).toBe(galleryPath)
+    expect(window.location.pathname + window.location.search).toBe(`${galleryPath}?author=`)
     await act(() => router.navigate(`${galleryPath}#prototypes`))
     expect(window.location.hash).toBe("#prototypes")
     expect(inboxReads).toEqual(["50"])
@@ -657,7 +660,7 @@ describe("real workspace navigation", () => {
     fireEvent.click(await screen.findByRole("link", { name: next.nameWithOwner }))
     expect(await selectedRepository(next.nameWithOwner)).toBeVisible()
     await waitFor(() => expect([...permissionReads.keys()]).toEqual([first.id, next.id]))
-    expect(navigationReads).toHaveBeenCalledTimes(2)
+    expect(navigationReads).toHaveBeenCalledTimes(4)
     expect(permissionReads.get(first.id)?.aborted).toBe(true)
     expect(screen.queryByRole("link", { name: "Edit prototype listings" })).not.toBeInTheDocument()
 
@@ -676,7 +679,7 @@ describe("real workspace navigation", () => {
     expect(within(settings).queryByRole("link", { name: /^Security audit/ })).toBeNull()
   })
 
-  it("refreshes repository choices on a search change but skips idle clicks on the current URL", async () => {
+  it("refreshes repository choices on search changes and restores the explicit All users selection", async () => {
     const repository = {
       id: "11111111-1111-4111-8111-111111111111",
       nameWithOwner: "team/alpha",
@@ -710,26 +713,27 @@ describe("real workspace navigation", () => {
 
     repositories = [repository]
     fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))
-    await waitFor(() => expect(router.state.location.search).toBe(""))
-    expect(galleryReads.mock.calls).toEqual([["prototype"], [null]])
+    await waitFor(() => expect(router.state.location.search).toBe("?author="))
+    expect(galleryReads.mock.calls).toEqual([["prototype"], ["prototype"], [null], [null]])
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
     expect(screen.getByRole("link", { name: repository.nameWithOwner })).toBeVisible()
     expect(
       screen.queryByRole("link", { name: removedRepository.nameWithOwner }),
     ).not.toBeInTheDocument()
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
-    expect(workspaceReads).toHaveBeenCalledTimes(2)
+    expect(workspaceReads).toHaveBeenCalledTimes(4)
 
     const locationKey = router.state.location.key
     expect(fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))).toBe(false)
-    expect(router.state.location.key).toBe(locationKey)
-    expect(router.state.navigation.state).toBe("idle")
-    expect(galleryReads).toHaveBeenCalledTimes(2)
-    expect(workspaceReads).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(router.state.location.key).not.toBe(locationKey))
+    await waitFor(() => expect(router.state.location.search).toBe("?author="))
+    await waitFor(() => expect(router.state.navigation.state).toBe("idle"))
+    expect(galleryReads).toHaveBeenCalledTimes(6)
+    expect(workspaceReads).toHaveBeenCalledTimes(6)
 
     await act(() => router.revalidate())
-    expect(galleryReads).toHaveBeenCalledTimes(3)
-    expect(workspaceReads).toHaveBeenCalledTimes(3)
+    expect(galleryReads).toHaveBeenCalledTimes(7)
+    expect(workspaceReads).toHaveBeenCalledTimes(7)
   })
 
   it("stays on Prototypes when its active link is clicked while Create is loading", async () => {
@@ -764,7 +768,7 @@ describe("real workspace navigation", () => {
     })
 
     expect(router.state.location.pathname).toBe(path)
-    expect(screen.getByRole("heading", { name: "Prototypes" })).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "Prototypes" })).toBeVisible()
   })
 
   it("drops Hub administrator links on a same-repository transition after a role change", async () => {
