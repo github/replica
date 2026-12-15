@@ -15,7 +15,7 @@ export async function readFlowRevision(cwd: string) {
   const hash = createHash("sha256").update(commit).update(status)
   hash.update(await git("diff", "--binary", "HEAD"))
   for (const name of (
-    await git("ls-files", "--others", "--exclude-standard", "--full-name", "-z")
+    await git("-C", root, "ls-files", "--others", "--exclude-standard", "-z")
   ).split("\0")) {
     if (name) hash.update(name).update(await readFile(join(root, name)))
   }

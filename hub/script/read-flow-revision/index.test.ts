@@ -9,7 +9,7 @@ import { describe, expect, it, onTestFinished } from "vitest"
 import { readFlowRevision } from "./index"
 
 describe("readFlowRevision()", () => {
-  it("fingerprints untracked contents from a project subdirectory without calling them committed", async () => {
+  it.each(["hub", "packages"])("fingerprints untracked %s files from hub/", async (directory) => {
     const root = await mkdtemp(join(tmpdir(), "replica-flow-revision-"))
     onTestFinished(() => rm(root, { recursive: true, force: true }))
     const git = promisify(execFile)
@@ -30,11 +30,13 @@ describe("readFlowRevision()", () => {
     ])
     const project = join(root, "hub")
     await mkdir(project)
+    if (directory !== "hub") await mkdir(join(root, directory))
+    const file = join(root, directory, "new.ts")
     const clean = await readFlowRevision(project)
     expect(clean.dirty).toBe(false)
-    await writeFile(join(project, "new.ts"), "export const value = 1\n")
+    await writeFile(file, "export const value = 1\n")
     const first = await readFlowRevision(project)
-    await writeFile(join(project, "new.ts"), "export const value = 2\n")
+    await writeFile(file, "export const value = 2\n")
     const second = await readFlowRevision(project)
     expect(first.commit).toBe(clean.commit)
     expect(first.dirty).toBe(true)
