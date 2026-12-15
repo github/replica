@@ -513,6 +513,29 @@ describe("BranchExclusionsSettingsPage()", () => {
     },
   )
 
+  it("does not repeat stale validation in the action error alert", () => {
+    const message =
+      "The repository configuration changed. Reload this page before proposing changes."
+    render(
+      <BranchExclusionsSettingsPage
+        data={settings()}
+        onCheck={vi.fn()}
+        onReload={vi.fn()}
+        onSubmit={vi.fn()}
+        stale
+        error={message}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    const editor = screen.getByRole("dialog")
+
+    expect(within(editor).getByRole("alert")).toHaveTextContent(message)
+    expect(within(editor).getAllByText(message, { exact: true })).toHaveLength(1)
+    expect(within(editor).getByRole("button", { name: "Reload and discard edits" })).toBeEnabled()
+    expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+  })
+
   it("blocks every close path and editor change while the GitHub request is busy", () => {
     const data = settings()
     data.prefixes = ["fix/", "docs/", "chore/"]

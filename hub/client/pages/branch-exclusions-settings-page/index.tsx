@@ -480,7 +480,7 @@ export function BranchExclusionsSettingsPage({
                 No branch prefixes will be excluded.
               </Text>
             ) : null}
-            {validation ? (
+            {validation && validation !== error ? (
               <Text as="p" role="status" className="branch-exclusions-settings__validation">
                 {validation}
               </Text>
