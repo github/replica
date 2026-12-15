@@ -2,6 +2,11 @@
   min-width: 0;
 }
 
+/* Line the avatar and name up with the icons and labels of the navigation items above. */
+.repository-user-menu:not(.repository-user-menu--collapsed) .repository-user-menu__trigger {
+  padding-inline-start: var(--base-size-12);
+}
+
 .repository-user-menu--collapsed .repository-user-menu__trigger {
   width: var(--base-size-40);
 }
