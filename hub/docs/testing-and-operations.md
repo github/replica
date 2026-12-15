@@ -73,7 +73,7 @@ Unique database names also isolate simultaneous runs. Before clearing tables, cl
 
 The helpers under `test/` prepare databases before Prisma Client and application code load. They are test infrastructure, not application repositories, integrations, utilities, or domains. Runtime code must not import them.
 
-Hub CI runs database tests against PostgreSQL 18 on every supported Node major and against PostgreSQL 17 on one Node major. Recorded-flow jobs also start PostgreSQL 18.
+Hub CI runs database tests against PostgreSQL 18 on every supported Node major and against PostgreSQL 17 on one Node major.
 
 Job tests use each worker's resolved `DATABASE_URL`, never `TEST_DATABASE_URL`. Close their consumers, queues, and owned connections before the next case's reset; clearing the module cache does not stop running jobs. See [Background jobs](background-jobs.md#tests) for job-specific lifecycle rules.
 
@@ -121,7 +121,7 @@ Failed journeys retain a Playwright trace, failure screenshot, available video a
 
 Upload preparation checks the recorded result, file paths and sizes. GitHub allows 10 MB images and 10 MB videos for free plans, or 100 MB videos for eligible paid-plan uploads. The command detects the owner plan and uploader eligibility. If that information is unavailable, it reports why it uses 10 MB. Oversized evidence fails preparation without clipping or silently degrading the video.
 
-Hub CI runs the same command against PostgreSQL on Linux for both supported Node majors. It keeps recordings and diagnostics as downloadable Actions artifacts for seven days, including failed runs, without a write token or automatic PR posting. Artifact links expire; attach selected successful media to the PR for review instead. The workflow does not select changed journeys or make readiness decisions. Native Windows recording is not validated.
+Hub CI does not run or publish recorded journeys. Run only the journey or journeys affected by a change when evidence is needed, using the test-name filter described in the [flow evidence process](../../processes/record-hub-flow-evidence.md). Native Windows recording is not validated.
 
 ## Shared code
 

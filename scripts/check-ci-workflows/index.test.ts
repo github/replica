@@ -60,17 +60,17 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/learning runtime/)
   })
 
-  it("rejects flow evidence uploads that disappear after a failed test", () => {
+  it("rejects automatic flow recording in Hub CI", () => {
     const directory = fixture()
     const path = join(directory, ".github/workflows/hub-ci.yml")
     const workflow = parse(readFileSync(path, "utf8")) as Workflow
-    const upload = workflow.jobs.flows.steps?.find((step) =>
-      step.uses?.startsWith("actions/upload-artifact@"),
-    )
-    assert(upload)
-    upload.if = "env.RUN_CHECKS == 'true'"
+    assert(workflow.jobs.check.steps)
+    workflow.jobs.check.steps.push({
+      if: "env.RUN_CHECKS == 'true'",
+      run: "npm run test:flows",
+    })
     writeFileSync(path, stringify(workflow))
-    expect(() => checkWorkflows(directory)).toThrow(/survive failed tests/)
+    expect(() => checkWorkflows(directory)).toThrow(/on demand, not in CI/)
   })
 
   it.each(["windows-extension", "windows-hub-setup"])(

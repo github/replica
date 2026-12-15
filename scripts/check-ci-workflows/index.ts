@@ -29,10 +29,7 @@ export function checkWorkflows(root: string): void {
   const workflow = (name: string): Workflow =>
     parse(readFileSync(resolve(root, `.github/workflows/${name}.yml`), "utf8")) as Workflow
   for (const [name, ids] of [
-    [
-      "hub-ci",
-      ["changes", "check", "flows", "integration", "windows-extension", "windows-hub-setup"],
-    ],
+    ["hub-ci", ["changes", "check", "integration", "windows-extension", "windows-hub-setup"]],
     ["actions-ci", ["test", "publish", "screenshots"]],
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
@@ -47,7 +44,7 @@ export function checkWorkflows(root: string): void {
     assert.deepEqual(Object.keys(jobs).sort(), [...ids].sort(), `${name}: individual checks only`)
     for (const [id, job] of Object.entries(jobs)) {
       if (name === "hub-ci" && id !== "changes") {
-        const output = ["check", "flows", "windows-hub-setup"].includes(id) ? "hub" : "canvas"
+        const output = ["check", "windows-hub-setup"].includes(id) ? "hub" : "canvas"
         assert.equal(job.needs, "changes", `${name}/${id}: depend only on change detection`)
         const gate = `needs.changes.result != 'success' || needs.changes.outputs.${output} == 'true'`
         assert.equal(
@@ -63,11 +60,7 @@ export function checkWorkflows(root: string): void {
         for (const step of job.steps ?? []) {
           assert(
             step.if === "env.RUN_CHECKS == 'true'" ||
-              step.if?.startsWith("env.RUN_CHECKS == 'true' && ") ||
-              (id === "flows" &&
-                step.if === "always() && env.RUN_CHECKS == 'true'" &&
-                (step.uses?.startsWith("actions/upload-artifact@") ||
-                  step.name === "Link flow evidence")),
+              step.if?.startsWith("env.RUN_CHECKS == 'true' && "),
             `${name}/${id}: gate every step on change detection`,
           )
         }
@@ -100,7 +93,7 @@ export function checkWorkflows(root: string): void {
     assert.deepEqual(lock.packages[""].engines, manifest.engines, `${project}: locked engines`)
   }
   for (const [name, ids] of [
-    ["hub-ci", ["check", "flows", "integration"]],
+    ["hub-ci", ["check", "integration"]],
     ["actions-ci", ["test"]],
     ["starter-ci", ["test"]],
     ["learning-ci", ["test"]],
@@ -156,29 +149,9 @@ export function checkWorkflows(root: string): void {
     )
   }
   const hub = workflow("hub-ci").jobs
-  for (const command of [
-    "npm ci --prefix ../actions/build --ignore-scripts --omit=dev --engine-strict",
-    "npx --no-install playwright install --with-deps chromium",
-    "npm run test:flows",
-  ]) {
-    assert(
-      hub.flows.steps?.some((step) => step.run === command),
-      `Hub flows must run ${command}`,
-    )
-  }
-  const flowUpload = hub.flows.steps?.find((step) =>
-    step.uses?.startsWith("actions/upload-artifact@"),
-  )
-  assert.equal(
-    flowUpload?.if,
-    "always() && env.RUN_CHECKS == 'true'",
-    "Flow evidence must survive failed tests",
-  )
-  assert.equal(flowUpload.with?.["retention-days"], 7, "Flow diagnostics expire after seven days")
-  assert.equal(
-    flowUpload.with?.path,
-    "hub/.local/flow-evidence/",
-    "Upload only the flow evidence directory",
+  assert(
+    !Object.values(hub).some((job) => job.steps?.some((step) => step.run === "npm run test:flows")),
+    "Hub journey recordings must run on demand, not in CI",
   )
   assert.deepEqual(hub.changes.outputs, {
     hub: "${{ steps.changes.outputs.hub }}",

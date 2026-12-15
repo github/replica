@@ -1,28 +1,24 @@
 # Record Hub flow evidence
 
-Follow this process when recording, inspecting, or publishing Hub journey evidence. It does not decide which journeys need evidence or authorize an upload. For recorder behavior, prerequisites, and limits, see [Recorded Hub flows](../hub/docs/testing-and-operations.md#recorded-hub-flows).
+Follow this process when a Hub change needs journey evidence. Record only the journey or journeys whose behavior changed; do not record unrelated journeys. Hub CI does not run recorded journeys. This process explains how to capture, inspect, and publish selected evidence; it does not decide when evidence is required or authorize an upload. For recorder behavior, prerequisites, and limits, see [Recorded Hub flows](../hub/docs/testing-and-operations.md#recorded-hub-flows).
 
 ## 1. Record the journey
 
-Use the [database setup](../hub/docs/testing-and-operations.md#parallel-database-tests) with a disposable PostgreSQL server. From `hub/`, install the dependencies and record the journeys:
+Use the [database setup](../hub/docs/testing-and-operations.md#parallel-database-tests) with a disposable PostgreSQL server. From `hub/`, install the dependencies, then run only the changed journey by its test name:
 
 ```sh
 npm ci --engine-strict
 npm ci --prefix ../packages/learning --engine-strict
 npm ci --prefix ../actions/build --ignore-scripts --engine-strict
 npx --no-install playwright install chromium
-npm run test:flows
-```
-
-To record one journey, pass Vitest's name filter:
-
-```sh
 npm run test:flows -- -t "copies a usable prototype brief"
 ```
 
-For a new journey, add a `.flow.ts` case under `hub/test/flows/`. Use `recordFlow` to own the local Hub and browser, make changes through the real UI, assert the result, and call `checkpoint` after meaningful states. Prefer mouse interactions; use `press` when the journey verifies keyboard behavior. Do not assert decorative styling or add arbitrary waits for readiness.
+Use the matching recorded test when changing prototype creation. For another changed journey, select its matching test by name; if none exists, add a `.flow.ts` case under `hub/test/flows/`. Record each changed journey separately so its video and screenshots are easy to identify.
 
-The command prints the evidence directory. Confirm `run.json` and each required `journey.json` report success and that the run was stable. A dirty run is useful for iteration, but is not evidence for an exact clean commit. CI also records the PR base and head separately from its tested merge checkout.
+Use `recordFlow` to own the local Hub and browser, make changes through the real UI, assert the result, and call `checkpoint` after meaningful states. Prefer mouse interactions; use `press` when the journey verifies keyboard behavior. Do not assert decorative styling or add arbitrary waits for readiness.
+
+The command prints the evidence directory. Confirm `run.json` and the selected `journey.json` report success and that the run was stable. A dirty run is useful for iteration, but is not evidence for an exact clean commit.
 
 ## 2. Inspect the evidence
 
