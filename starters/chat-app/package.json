@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/lato": "5.3.1",
     "@nkootstra/block-kit": "0.8.11",
     "@tanstack/history": "1.162.4",
     "@tanstack/react-router": "1.170.41",

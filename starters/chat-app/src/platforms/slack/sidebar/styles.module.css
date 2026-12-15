@@ -15,7 +15,7 @@
   padding: 0 var(--slack-space-4);
   border-bottom: 1px solid var(--slack-sidebar-border);
   font-size: var(--slack-text-lg);
-  font-weight: 800;
+  font-weight: 900;
 }
 
 .workspaceName {

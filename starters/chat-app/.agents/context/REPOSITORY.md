@@ -19,6 +19,6 @@ Run `npm run check:starter` for formatting, type checking, tests and the build. 
 
 ## Constraints
 
-Payloads stay in each platform's own format. Do not add Slack or Microsoft logos, fonts or other trademarked assets, and do not add a component library. Examples use the generic "Acme" workspace. Keep credentials and real customer data out of source; the app makes no requests to Slack or Teams.
+Payloads stay in each platform's own format. Do not add Slack or Microsoft logos or other trademarked assets, and do not add a component library. Examples use the generic "Acme" workspace. Keep credentials and real customer data out of source; the app makes no requests to Slack or Teams.
 
 The starter's `.prototype` start page is `/#/slack/welcome`. Builds follow the repository's existing publishing workflow; see `REPLICA-AGENTS.md`.

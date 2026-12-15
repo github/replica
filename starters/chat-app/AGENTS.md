@@ -35,7 +35,7 @@ Use the local skills for scene work. `.agents/skills/prototype-chat-app/` covers
 
 `src/platforms/slack/` and `src/platforms/teams/` draw the workspace, render payloads and own modal or dialog frames. They receive a scene through the props in `src/platforms/types.ts` and report interaction with `onAction`. Each surface keeps the scene's `title` as a heading, so the route has an accessible name.
 
-Surfaces use neutral, tokenized styles. They do not include Slack or Microsoft logos, fonts or other trademarked assets. A repository that needs the exact look adds it by changing a surface's tokens and chrome, not by editing scenes.
+Surfaces use neutral, tokenized styles and no Slack or Microsoft logos or other trademarked assets. Slack loads its Lato font from `@fontsource/lato`, and Teams uses the system font stack. A repository that needs the exact look adds it by changing a surface's tokens and chrome, not by editing scenes.
 
 ## Code
 

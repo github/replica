@@ -4,8 +4,9 @@
  * Fonts live on :root because Block Kit popovers render outside the surface.
  */
 :root {
-  --slack-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --slack-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --slack-font:
+    Lato, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --slack-font-mono: Monaco, Menlo, Consolas, "Courier New", monospace;
 }
 
 /* Block Kit sets its own fonts on the same selectors, so repeat them to win on specificity. */
