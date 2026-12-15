@@ -8,7 +8,7 @@
   display: flex;
   min-height: 2.25rem;
   align-items: center;
-  gap: 1rem;
+  gap: var(--base-size-4);
   flex-wrap: wrap;
 }
 

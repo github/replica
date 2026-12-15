@@ -34,7 +34,7 @@
 .prototype-index-header__tools {
   display: flex;
   align-items: center;
-  gap: var(--base-size-8);
+  gap: var(--base-size-4);
 }
 
 .prototype-index-header__search {
@@ -48,7 +48,6 @@
 .prototype-index-header__trailing-tools {
   display: flex;
   align-items: center;
-  margin-inline-start: var(--base-size-8);
 }
 
 @container (max-width: 48rem) {
@@ -61,7 +60,7 @@
   .prototype-index-header__tools {
     align-items: stretch;
     flex-direction: column;
-    gap: var(--base-size-8);
+    gap: var(--base-size-4);
   }
 
   .prototype-index-header__search {
@@ -70,6 +69,5 @@
 
   .prototype-index-header__trailing-tools {
     align-self: flex-end;
-    margin-inline-start: 0;
   }
 }
