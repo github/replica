@@ -7,6 +7,8 @@ export interface ReviewCommentControlProps {
   copy: ReviewCommentsCopy
   selectionBlocked: boolean
   selecting: boolean
+  /** Matches the neighbouring controls; defaults to small. */
+  size?: "small" | "medium"
   /** Advertises C only where the host handles it. */
   shortcuts?: boolean
   /** Adds a menu item that shows or hides comment pins. */

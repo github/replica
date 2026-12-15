@@ -85,29 +85,10 @@
   flex-wrap: nowrap;
 }
 
-.review-shell__comment-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-}
-
 .review-shell__controls-toolbar {
   display: inline-flex;
   align-items: center;
   flex: none;
-}
-
-.review-shell__comment-actions .review-shell__comments-toggle {
-  --button-default-bgColor-active: var(--button-default-bgColor-rest);
-  --button-default-borderColor-active: var(--button-default-borderColor-rest);
-
-  min-width: var(--control-medium-size);
-  height: var(--control-medium-size);
-  padding: 0 var(--base-size-8);
-  gap: var(--base-size-4);
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-  margin-inline-start: -1px;
 }
 
 .review-shell__comments-toggle span:has(> .hub-counter) {

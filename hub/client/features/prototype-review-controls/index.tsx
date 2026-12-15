@@ -1,4 +1,4 @@
-import { Button, CounterLabel } from "@primer/react"
+import { Button, ButtonGroup, CounterLabel } from "@primer/react"
 
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
@@ -6,18 +6,19 @@ import { ReviewCommentControl } from "@features/prototype-workspace-header/revie
 import type { PrototypeReviewControlsProps } from "./types"
 
 import "../prototype-workspace-header-layout/styles.css"
+import "./styles.css"
 
 export function PrototypeReviewControls({
   noBuild = false,
   ...reviewControls
 }: PrototypeReviewControlsProps) {
   return (
-    <div
+    <ButtonGroup
       className="review-shell__comment-actions"
       role="group"
       aria-label={reviewControls.copy.heading}
     >
-      <ReviewCommentControl {...reviewControls} />
+      <ReviewCommentControl {...reviewControls} size="medium" />
 
       <ShortcutTooltip
         text={
@@ -30,7 +31,7 @@ export function PrototypeReviewControls({
         <Button
           className="review-shell__comments-toggle"
           variant="default"
-          size="small"
+          size="medium"
           aria-label={`${reviewControls.copy.heading}, ${reviewControls.commentCount}${reviewControls.hasUnreadComments ? `, ${reviewControls.copy.unreadLabel}` : ""}`}
           aria-expanded={reviewControls.sidebarOpen}
           aria-keyshortcuts="Shift+C"
@@ -43,6 +44,6 @@ export function PrototypeReviewControls({
           ) : null}
         </Button>
       </ShortcutTooltip>
-    </div>
+    </ButtonGroup>
   )
 }
