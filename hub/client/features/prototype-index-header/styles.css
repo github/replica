@@ -1,6 +1,7 @@
 .repository-page-header.prototype-index-header {
   min-height: 0;
   padding: var(--base-size-8);
+  padding-inline-start: var(--base-size-16);
 }
 
 .prototype-index-header {
