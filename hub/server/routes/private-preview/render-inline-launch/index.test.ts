@@ -31,8 +31,8 @@ function startShell({ page, intentStatus = 200 }: { page?: string; intentStatus?
     reuse,
     page,
   })
-  // A browser ends the script at its first closing tag, whatever follows.
-  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script/i)![1]!
+  // A browser ends the script at the first `</script` followed by whitespace, `/` or `>`.
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script[\t\n\f\r />]/i)![1]!
 
   const hubPage = { postMessage: vi.fn() }
   const reader = { postMessage: vi.fn() }
