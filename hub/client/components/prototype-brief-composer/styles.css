@@ -7,6 +7,25 @@
   overflow-y: hidden;
 }
 
+.prototype-brief-composer--new .prototype-brief-composer__expanded-inner {
+  padding: var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--control-borderColor-rest);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
+}
+
+.prototype-brief-composer--new .prototype-brief-composer__expanded-inner:has(textarea:focus) {
+  outline: var(--borderWidth-thick) solid var(--focus-outlineColor);
+  outline-offset: var(--base-size-2);
+}
+
+.prototype-brief-composer--new .prototype-brief-composer__brief[data-component="TextInput"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
 .prototype-brief-composer__actions,
 .prototype-brief-composer__secondary,
 .prototype-brief-composer__compact {

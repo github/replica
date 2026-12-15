@@ -151,7 +151,6 @@ export function NewPrototypePage({
           </Heading>
 
           <form
-            className="new-prototype__form"
             onSubmit={(event) => void submit(event)}
             inert={submissionDisabled}
             aria-busy={handoff.pending}
