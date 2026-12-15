@@ -1,0 +1,60 @@
+name: Inline media scratch probe
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: >-
+      github.repository == 'github/replica' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'lukasoppermann-inline-media-scratch-pr' &&
+      github.event.pull_request.draft &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+
+      - name: Generate synthetic media
+        run: |
+          mkdir -p "$RUNNER_TEMP/inline-media"
+          ffmpeg -v error -f lavfi -i color=c=blue:s=320x180 \
+            -frames:v 1 -threads:v 1 -update 1 "$RUNNER_TEMP/inline-media/color-swatch.png"
+          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24 \
+            -t 2 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
+            "$RUNNER_TEMP/inline-media/test-pattern.mp4"
+
+      - name: Upload downloadable media
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: inline-media-scratch
+          path: ${{ runner.temp }}/inline-media/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Post one comment with both attachments
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh --version
+          if [[ "$(gh pr comment --help)" != *--attach* ]]; then
+            echo "::error::The runner's GitHub CLI does not support gh pr comment --attach."
+            exit 1
+          fi
+          gh pr comment "$PR_NUMBER" --repo github/replica \
+            --body "Synthetic inline media test: a blue swatch and a two-second test pattern." \
+            --attach "$RUNNER_TEMP/inline-media/color-swatch.png#Synthetic blue swatch" \
+            --attach "$RUNNER_TEMP/inline-media/test-pattern.mp4"
