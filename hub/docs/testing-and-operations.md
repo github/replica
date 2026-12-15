@@ -105,9 +105,7 @@ The test seeds a small SQL fixture and saved preview bytes, not a Git history. U
 
 ## Recorded Hub flows
 
-Use recorded flows to show a real local Hub journey and its outcome. They run the built client and API against a fresh PostgreSQL database and synthetic preview files. They do not use a developer database, an existing browser session, or mocked product responses.
-
-The initial journeys cover choosing a template and copying a creation prompt, and replying to and resolving a Build conversation. Local Hub ends the Create form with **Copy prompt**; this does not verify hosted sign-in, the hosted Copilot continuation dialog, or prototype creation inside Copilot. Existing jsdom route tests remain the fast contract checks. Build-action screenshots still capture prototype Builds, not Hub journeys.
+Use recorded flows to show a requested Hub or canvas journey and its outcome. Replica ships the recorder, not journeys; contributors write a `.flow.ts` for the journey they are asked to record. By default a flow runs the built client and API against a fresh PostgreSQL database and synthetic preview files. It does not use a developer database, an existing browser session, or mocked product responses. Canvas flows instead start the packaged canvas server against a synthetic prototype page; a stand-in session captures prompts sent to Copilot, so recordings cannot show Copilot acting on them. Local Hub does not cover hosted sign-in. Existing jsdom route tests remain the fast contract checks. Build-action screenshots still capture prototype Builds, not Hub journeys.
 
 For recording, inspection, and explicitly requested publication, follow the [Hub flow evidence process](../../processes/record-hub-flow-evidence.md).
 
@@ -121,7 +119,7 @@ Failed journeys retain a Playwright trace, failure screenshot, available video a
 
 Upload preparation checks the recorded result, file paths and sizes. GitHub allows 10 MB images and 10 MB videos for free plans, or 100 MB videos for eligible paid-plan uploads. The command detects the owner plan and uploader eligibility. If that information is unavailable, it reports why it uses 10 MB. Oversized evidence fails preparation without clipping or silently degrading the video.
 
-Hub CI does not run or publish recorded journeys. Run only the journey or journeys affected by a change when evidence is needed, using the test-name filter described in the [flow evidence process](../../processes/record-hub-flow-evidence.md). Native Windows recording is not validated.
+Hub CI does not run or publish recorded journeys. Record a journey only when asked, following the [flow evidence process](../../processes/record-hub-flow-evidence.md). Native Windows recording is not validated.
 
 ## Shared code
 

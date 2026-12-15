@@ -16,7 +16,11 @@ type RecordedInteractionHelpers = Pick<
   "pause" | "step" | "click" | "press"
 >
 
-/** Records only a disposable local Hub; never attaches to a user's browser. */
+type FlowEnvironment = (
+  use: (target: { url: string; artifactDirectory: string }) => Promise<void>,
+) => Promise<void>
+
+/** Records a disposable local target, by default Hub; never attaches to a user's browser. */
 export async function recordFlow(
   identity: { id: string; title: string },
   run: (
@@ -28,6 +32,7 @@ export async function recordFlow(
       checkpoint: (name: string, label: string) => Promise<void>
     } & RecordedInteractionHelpers,
   ) => Promise<void>,
+  environment: FlowEnvironment = withLocalHub,
 ) {
   const output = process.env.REPLICA_FLOW_OUTPUT
   if (!output)
@@ -48,7 +53,7 @@ export async function recordFlow(
   await writeFile(manifest, JSON.stringify(journey, null, 2))
   const errors: unknown[] = []
   try {
-    await withLocalHub(async ({ url, artifactDirectory }) => {
+    await environment(async ({ url, artifactDirectory }) => {
       const browser = await chromium.launch()
       try {
         const context = await browser.newContext({
