@@ -19,6 +19,10 @@ import { verifyPublicSharePassword } from "../../domains/public-share-export/ver
 import { sendPublicSharePage } from "../../integrations/express/send-public-share-page/index.ts"
 import { matchesIfNoneMatch } from "../../utils/matches-if-none-match/index.ts"
 import { privatePreviewAddress } from "../../utils/private-preview-address/index.ts"
+import {
+  prototypeContentPolicy,
+  readerContentPolicy,
+} from "../../utils/prototype-content-policy/index.ts"
 
 type ActiveShare = Extract<PublicShareState, { status: "active" }>
 
@@ -33,19 +37,6 @@ const passwordFailureWindow = 10 * 60 * 1000
 const maximumConcurrentPasswordChecks = 4
 const fileReadTimeout = 15_000
 const passwordForm = z.strictObject({ password: z.string().max(256) })
-const contentPolicy = [
-  "default-src 'none'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "worker-src 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'none'",
-  "base-uri 'none'",
-].join("; ")
 const contentTypes: Record<string, string> = {
   ".avif": "image/avif",
   ".css": "text/css; charset=utf-8",
@@ -254,7 +245,7 @@ export function createPublicShareReader({
     response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.setHeader("Content-Security-Policy", contentPolicy)
+    response.setHeader("Content-Security-Policy", readerContentPolicy)
     if (!request.secure || !hosts.has(request.get("host") ?? "")) {
       return deny(response, "host").sendStatus(404)
     }
@@ -452,6 +443,7 @@ export function createPublicShareReader({
     function sendFileHeaders(status: number) {
       response.setHeader("Cache-Control", "private, no-cache")
       response.setHeader("ETag", entityTag)
+      response.setHeader("Content-Security-Policy", prototypeContentPolicy())
       response.type(contentType)
       if (status === 200) response.setHeader("Content-Length", size)
       return response.status(status)
