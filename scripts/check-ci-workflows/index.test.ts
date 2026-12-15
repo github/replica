@@ -67,7 +67,7 @@ describe("checkWorkflows()", () => {
     assert(workflow.jobs.check.steps)
     workflow.jobs.check.steps.push({
       if: "env.RUN_CHECKS == 'true'",
-      run: "npm run test:flows",
+      run: "npm run test:flows -- -t changed journey",
     })
     writeFileSync(path, stringify(workflow))
     expect(() => checkWorkflows(directory)).toThrow(/on demand, not in CI/)

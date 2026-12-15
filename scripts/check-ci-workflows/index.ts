@@ -150,7 +150,9 @@ export function checkWorkflows(root: string): void {
   }
   const hub = workflow("hub-ci").jobs
   assert(
-    !Object.values(hub).some((job) => job.steps?.some((step) => step.run === "npm run test:flows")),
+    !Object.values(hub).some((job) =>
+      job.steps?.some((step) => step.run?.startsWith("npm run test:flows")),
+    ),
     "Hub journey recordings must run on demand, not in CI",
   )
   assert.deepEqual(hub.changes.outputs, {
