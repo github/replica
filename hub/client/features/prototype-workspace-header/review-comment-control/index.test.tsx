@@ -115,9 +115,7 @@ describe("ReviewCommentControl()", () => {
     )
 
     const trigger = screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel })
-    expect(trigger).toHaveAccessibleDescription(
-      new RegExp(reviewCommentsCopy.commentMenuLabel),
-    )
+    expect(trigger).toHaveAccessibleDescription(new RegExp(reviewCommentsCopy.commentMenuLabel))
     fireEvent.click(trigger)
     const comment = screen.getByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel })
     expect(comment).toHaveAttribute("aria-keyshortcuts", "C")
@@ -150,9 +148,7 @@ describe("ReviewCommentControl()", () => {
     )
 
     const cancel = screen.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel })
-    expect(cancel).toHaveAccessibleDescription(
-      new RegExp(reviewCommentsCopy.cancelSelectionLabel),
-    )
+    expect(cancel).toHaveAccessibleDescription(new RegExp(reviewCommentsCopy.cancelSelectionLabel))
     expect(cancel).toHaveAttribute("aria-pressed", "true")
   })
 })
