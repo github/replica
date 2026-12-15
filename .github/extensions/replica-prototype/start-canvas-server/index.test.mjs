@@ -22,6 +22,31 @@ function publishData(prompt) {
   return JSON.parse(data)
 }
 
+async function serveRendererModules(server) {
+  const pending = ["/assets/renderer.js"]
+  const visited = new Set()
+  while (pending.length) {
+    const pathname = pending.pop()
+    if (visited.has(pathname)) continue
+    visited.add(pathname)
+    const response = await fetch(new URL(pathname, server.url))
+    assert.equal(response.status, 200, `The renderer module ${pathname} is served.`)
+    assert.equal(response.headers.get("content-type"), "text/javascript; charset=utf-8")
+    const source = await response.text()
+    for (const [, specifier] of source.matchAll(/["']([^"'?#\s]+\.js)["']/g)) {
+      if (!specifier.startsWith(".") && specifier.includes("/")) continue
+      const imported = new URL(specifier, new URL(pathname, server.url))
+      if (
+        imported.origin === new URL(server.url).origin &&
+        imported.pathname.startsWith("/assets/")
+      ) {
+        pending.push(imported.pathname)
+      }
+    }
+  }
+  assert.ok(visited.size > 1, "The renderer references generated JavaScript modules.")
+}
+
 async function canvasConfig(canvas) {
   const html = await (await fetch(canvas.url)).text()
   return JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])
@@ -2060,22 +2085,7 @@ exit 1
           "utf8",
         ),
       )
-      const asset = await fetch(new URL("/assets/renderer.js", server.url))
-      assert.equal(asset.status, 200)
-      assert.match(await asset.text(), /renderer-vendor\.js/)
-      for (const name of [
-        "renderer-vendor.js",
-        "renderer-rolldown-runtime.js",
-        "renderer-improvement-notes-prototype.js",
-        "renderer-improvement-notes-vendor.js",
-        "renderer-prototype-canvas-thread-sample.js",
-        "renderer-prototype-canvas-improvement-threads.js",
-      ]) {
-        const chunk = await fetch(new URL(`/assets/${name}`, server.url))
-        assert.equal(chunk.status, 200)
-        assert.equal(chunk.headers.get("content-type"), "text/javascript; charset=utf-8")
-        assert.ok((await chunk.arrayBuffer()).byteLength > 0)
-      }
+      await serveRendererModules(server)
       for (const name of [
         "configure-commenting.cjs",
         "canvas-bridge.js",
@@ -2084,11 +2094,19 @@ exit 1
       ]) {
         assert.notEqual((await fetch(new URL(`/assets/${name}`, server.url))).status, 200)
       }
-      const stylesheet = await fetch(new URL("/assets/renderer.css", server.url))
-      assert.equal(stylesheet.status, 200)
-      const css = await stylesheet.text()
-      assert.match(css, /--fgColor-default:/)
-      assert.doesNotMatch(css, /\/assets\/(?:MonaSans|Hubot-Sans)/)
+      const stylesheetPaths = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(
+        ([, href]) => href,
+      )
+      assert.deepEqual(stylesheetPaths, ["/assets/renderer.css", "/assets/renderer-overflow.css"])
+      const stylesheets = []
+      for (const pathname of stylesheetPaths) {
+        const stylesheet = await fetch(new URL(pathname, server.url))
+        assert.equal(stylesheet.status, 200)
+        assert.equal(stylesheet.headers.get("content-type"), "text/css; charset=utf-8")
+        stylesheets.push(await stylesheet.text())
+      }
+      assert.match(stylesheets.join(""), /--fgColor-default:/)
+      assert.doesNotMatch(stylesheets.join(""), /\/assets\/(?:MonaSans|Hubot-Sans)/)
       assert.match(page.headers.get("content-security-policy"), /font-src 'self'/)
       for (const name of [
         "Hubot-Sans.woff2",

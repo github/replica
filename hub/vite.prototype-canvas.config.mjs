@@ -35,6 +35,12 @@ export default defineConfig({
               priority: 10,
               includeDependenciesRecursively: false,
             },
+            {
+              name: "react-dom-vendor",
+              test: /node_modules[\\/]react-dom[\\/]/,
+              priority: 1,
+              includeDependenciesRecursively: false,
+            },
             { name: "vendor", test: /node_modules/ },
           ],
         },
