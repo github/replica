@@ -2,7 +2,7 @@
 
 Status: core architecture implemented. Formal maintainer acceptance of this ADR is not recorded.
 
-The learning package, providers, CLI, and demos implement the host-neutral parts of this architecture. The [new Hub](../../hub/README.md) runs that package through a bounded TypeScript process boundary for review imports, labeling, consolidation, decisions, recall, and redaction. The [decision-model control plane](../../hub/docs/decision-model-control-plane.md) prepares private tasksets and coordinates training, promotion, and inference on customer-operated infrastructure.
+The learning package, providers, CLI, and demos implement the host-neutral parts of this architecture. The [new Hub](../../hub/README.md) runs that package through a bounded TypeScript process boundary for review imports, labeling, consolidation, decisions, recall, and redaction. The [decision-model control plane](../../hub/docs/decision-model-control-plane.md) prepares private tasksets and coordinates training, promotion, and inference through a compatible customer-operated runtime.
 
 ## Context
 
@@ -104,7 +104,7 @@ The command runs in a checkout, with data under `.replica/learning/`, and also s
 
 ### Model training stays behind an export boundary
 
-Learning happens first in explicit, inspectable memory. A training-purpose export is the only way evidence may reach the decision-model environment proposed by [ADR 0002](0002-decision-model-and-rl-environment.md), and it needs its own grant.
+Learning happens first in explicit, inspectable memory. A training-purpose export is the only way evidence may leave the store for decision-model training, and it needs its own grant. [ADR 0002](0002-decision-model-and-rl-environment.md) records the original environment proposal.
 
 ## Consequences
 
