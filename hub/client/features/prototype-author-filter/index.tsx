@@ -130,6 +130,7 @@ export function PrototypeAuthorFilter({
         renderAnchor={(anchorProps) => (
           <Button
             {...anchorProps}
+            className="prototype-author-filter__trigger"
             aria-label={label}
             block
             alignContent="start"

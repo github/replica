@@ -10,3 +10,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Match the outlined search field beside it. */
+.prototype-author-filter__trigger {
+  --button-default-bgColor-rest: var(--bgColor-default);
+  --button-default-borderColor-rest: var(--control-borderColor-rest);
+  --button-default-shadow-resting: var(--shadow-inset);
+}
