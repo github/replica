@@ -22,7 +22,6 @@
   width: 100%;
   flex: none;
   overflow: hidden;
-  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.4375rem;
   color: var(--fgColor-muted);
 }
