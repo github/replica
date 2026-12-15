@@ -10,7 +10,7 @@
   --hub-repository-sidebar-width: calc(
     var(--base-size-128) + var(--base-size-96) + var(--base-size-24) + var(--base-size-2)
   );
-  --hub-repository-sidebar-inset: var(--base-size-16);
+  --hub-repository-sidebar-inset: var(--base-size-8);
   --hub-repository-sidebar-collapsed-width: calc(
     var(--base-size-40) + var(--hub-repository-sidebar-inset) + var(--hub-repository-sidebar-inset)
   );
@@ -18,7 +18,7 @@
     var(--hub-repository-sidebar-width) - var(--hub-repository-sidebar-inset) -
       var(--hub-repository-sidebar-inset) - var(--borderWidth-thin)
   );
-  --hub-repository-account-padding-top: var(--base-size-16);
+  --hub-repository-account-padding-top: var(--base-size-8);
   --hub-repository-search-width: calc(var(--base-size-128) + var(--base-size-96));
 }
 
