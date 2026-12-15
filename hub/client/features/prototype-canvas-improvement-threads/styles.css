@@ -238,13 +238,9 @@
 }
 
 .thread-sample__copilot-avatar {
-  background: var(--fgColor-success);
+  background: var(--bgColor-neutral-emphasis);
   padding: 0.375rem;
   object-fit: contain;
-}
-
-[data-color-mode="dark"] .thread-sample__copilot-avatar {
-  background: var(--bgColor-success-emphasis);
 }
 
 .thread-sample__resolve {

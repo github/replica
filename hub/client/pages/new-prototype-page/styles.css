@@ -31,6 +31,25 @@
   text-align: center;
 }
 
+.new-prototype__form .prototype-brief-composer__expanded-inner {
+  padding: var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--control-borderColor-rest);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
+}
+
+.new-prototype__form .prototype-brief-composer__expanded-inner:has(textarea:focus) {
+  outline: var(--borderWidth-thick) solid var(--focus-outlineColor);
+  outline-offset: var(--base-size-2);
+}
+
+.new-prototype__form .prototype-brief-composer__brief[data-component="TextInput"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
 .new-prototype__dialog-description {
   margin: 0.5rem 0 1.5rem;
   color: var(--fgColor-muted);

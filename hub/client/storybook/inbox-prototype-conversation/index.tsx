@@ -99,11 +99,10 @@ export function InboxPrototypeConversation({
               return
             }
             heading.textContent = activity.prototype
-            target.style.outline = "2px solid var(--inbox-target-color)"
-            doc.documentElement.style.setProperty(
-              "--inbox-target-color",
-              getComputedStyle(event.currentTarget).getPropertyValue("--focus-outlineColor"),
-            )
+            const frameStyle = getComputedStyle(event.currentTarget)
+            target.style.borderRadius = frameStyle.getPropertyValue("--borderRadius-medium")
+            target.style.outline = `${frameStyle.getPropertyValue("--borderWidth-thick")} solid ${frameStyle.getPropertyValue("--borderColor-accent-emphasis")}`
+            target.style.outlineOffset = frameStyle.getPropertyValue("--base-size-2")
           }}
         />
         <aside className="inbox-prototype-conversation__thread" aria-label="Conversation">

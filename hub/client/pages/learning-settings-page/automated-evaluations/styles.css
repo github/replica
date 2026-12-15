@@ -65,12 +65,12 @@
 
 .evaluation-settings__meter::-webkit-meter-optimum-value {
   border-radius: 999px;
-  background: var(--fgColor-success);
+  background: var(--fgColor-accent);
 }
 
 .evaluation-settings__meter::-moz-meter-bar {
   border-radius: 999px;
-  background: var(--fgColor-success);
+  background: var(--fgColor-accent);
 }
 
 /* A full budget turns red so admins notice evaluations have paused. */

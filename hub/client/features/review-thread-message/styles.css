@@ -54,7 +54,10 @@
 }
 
 .review-thread-message[data-notification-target="true"] {
-  outline: 2px solid var(--focus-outlineColor);
-  outline-offset: -2px;
-  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-accent-muted);
+  box-shadow: inset var(--borderWidth-thick) 0 0 var(--borderColor-accent-emphasis);
+}
+
+.review-thread-message[tabindex="-1"]:focus {
+  outline: none;
 }

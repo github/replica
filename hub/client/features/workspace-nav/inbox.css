@@ -9,7 +9,7 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--bgColor-success-emphasis);
+  background: var(--bgColor-accent-emphasis);
 }
 
 .repository-navigation__inbox-preview {
