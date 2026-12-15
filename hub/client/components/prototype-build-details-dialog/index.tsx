@@ -2,6 +2,7 @@ import { CheckIcon, CopyIcon, GitBranchIcon } from "@primer/octicons-react"
 import { Button } from "@primer/react"
 import { useState, type RefObject } from "react"
 
+import { HubAlert } from "@components/hub-alert"
 import { copy } from "@utils/prototype-canvas/en"
 import type { PrototypeState } from "@utils/prototype-canvas/types"
 
@@ -56,6 +57,15 @@ export function BuildDetailsDialog({ onClose, state, titleButtonRef }: Props) {
       returnFocusRef={titleButtonRef}
       onClose={onClose}
     >
+      {copyError ? (
+        <HubAlert
+          className="build-details-copy-error"
+          layout="compact"
+          title={copy.buildDetailsCopyFailed(copyError)}
+          variant="critical"
+        />
+      ) : null}
+
       <dl className="build-details-list">
         <div>
           <dt>{copy.branch}</dt>
@@ -95,11 +105,6 @@ export function BuildDetailsDialog({ onClose, state, titleButtonRef }: Props) {
             ? `${copy.sessionIdCopied}.`
             : ""}
       </span>
-      {copyError ? (
-        <span role="alert" className="build-details-copy-error">
-          {copy.buildDetailsCopyFailed(copyError)}
-        </span>
-      ) : null}
     </CanvasDialog>
   )
 }

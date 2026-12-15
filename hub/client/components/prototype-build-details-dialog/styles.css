@@ -35,7 +35,5 @@
 }
 
 .build-details-copy-error {
-  display: block;
-  margin-top: 1rem;
-  color: var(--fgColor-danger, #cf222e);
+  margin-bottom: var(--base-size-16);
 }
