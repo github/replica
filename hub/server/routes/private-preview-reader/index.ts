@@ -28,6 +28,10 @@ import { sendPrivatePreviewForm } from "../../integrations/express/send-private-
 import { sendPrivatePreviewMessage } from "../../integrations/express/send-private-preview-message/index.ts"
 import { normalizeStartPage } from "../../utils/normalize-start-page/index.ts"
 import {
+  prototypeContentPolicy,
+  readerContentPolicy,
+} from "../../utils/prototype-content-policy/index.ts"
+import {
   privatePreviewAddress,
   type PrivatePreviewAddress,
 } from "../../utils/private-preview-address/index.ts"
@@ -53,20 +57,6 @@ const exchangeForm = z.strictObject({
   page: z.string().max(2048).optional(),
   resume: z.string().max(maximumResumeTokenLength).optional(),
 })
-const contentPolicy = [
-  "default-src 'none'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "worker-src 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'none'",
-  "base-uri 'none'",
-].join("; ")
-
 interface ReaderOptions extends Pick<PrivatePreviewAuthority, "exchange" | "authorizeFile"> {
   // Returns the page to open when this reader session belongs to the Hub session that signed state.
   reuse(
@@ -164,7 +154,7 @@ export function createPrivatePreviewReader({
     response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.setHeader("Content-Security-Policy", contentPolicy)
+    response.setHeader("Content-Security-Policy", readerContentPolicy)
     if (!request.secure || request.get("host") !== readerHost) return response.sendStatus(404)
     if (request.get("service-worker") || request.get("sec-fetch-dest") === "serviceworker") {
       return response.sendStatus(404)
@@ -453,15 +443,12 @@ export function createPrivatePreviewReader({
           return unavailable(response)
         const contentType = contentTypeForBuildPath(file.path)
         let bytes: Uint8Array = stored.bytes
+        response.setHeader(
+          "Content-Security-Policy",
+          prototypeContentPolicy(inFrame ? settings.hubOrigin : undefined),
+        )
         if (inFrame) {
           response.removeHeader("X-Frame-Options")
-          response.setHeader(
-            "Content-Security-Policy",
-            contentPolicy.replace(
-              "frame-ancestors 'none'",
-              `frame-ancestors ${settings.hubOrigin}`,
-            ),
-          )
           // Only inline documents get the bridge, scoped to this Build's mount; a new tab is unchanged.
           if (contentType.startsWith("text/html"))
             bytes = injectPreviewBridge(stored.bytes, address.mount)

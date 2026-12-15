@@ -17,6 +17,8 @@ const allowedDirectories = [
   "server/utils/private-preview-address/",
   // A dependency-free utility, shared so the reader revalidates like Hub's preview routes.
   "server/utils/matches-if-none-match/",
+  // A dependency-free utility, shared so shared prototypes run under the private reader's policy.
+  "server/utils/prototype-content-policy/",
 ]
 const allowedPackages = new Set(["express", "zod", "@azure/identity", "@azure/storage-blob"])
 const importPattern = /\b(?:from|import)\s*\(?\s*["']([^"']+)["']/g
