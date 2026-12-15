@@ -15,6 +15,7 @@ export function ReviewCommentControl({
   selectionBlocked,
   selecting,
   shortcuts = true,
+  size = "small",
   visibilityAction,
   onCancelSelection,
   onStartSelection,
@@ -39,7 +40,7 @@ export function ReviewCommentControl({
           aria-label={copy.cancelSelectionLabel}
           aria-keyshortcuts={shortcuts ? "C" : undefined}
           aria-pressed
-          size="small"
+          size={size}
           variant="default"
           className="review-comment-control__trigger"
           onClick={onCancelSelection}
@@ -61,7 +62,7 @@ export function ReviewCommentControl({
           icon={ChatIcon}
           variant="default"
           disabled={unavailable}
-          size="small"
+          size={size}
         />
       </ActionMenu.Anchor>
       <ActionMenu.Overlay aria-label={copy.commentMenuLabel} align="start">
