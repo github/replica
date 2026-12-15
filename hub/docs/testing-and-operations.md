@@ -73,7 +73,7 @@ Unique database names also isolate simultaneous runs. Before clearing tables, cl
 
 The helpers under `test/` prepare databases before Prisma Client and application code load. They are test infrastructure, not application repositories, integrations, utilities, or domains. Runtime code must not import them.
 
-Hub CI runs database tests against PostgreSQL 18 on every supported Node major and against PostgreSQL 17 on one Node major. Only that command starts the database service.
+Hub CI runs database tests against PostgreSQL 18 on every supported Node major and against PostgreSQL 17 on one Node major.
 
 Job tests use each worker's resolved `DATABASE_URL`, never `TEST_DATABASE_URL`. Close their consumers, queues, and owned connections before the next case's reset; clearing the module cache does not stop running jobs. See [Background jobs](background-jobs.md#tests) for job-specific lifecycle rules.
 
@@ -102,6 +102,24 @@ npm run test:local
 The test starts the built client and Express on one loopback port with an isolated PostgreSQL worker database. It signs in as the fixed local administrator, scrolls the shared content area to the last row in **Edit prototype listings**, registers a draft, and verifies its gallery listing and audit record. It scrolls to **Hide welcome** on a narrow screen, hides **Welcome**, and revisits the direct page. It opens a named template from the latest successful default-branch Build, and copies a prompt including the current preview route. It opens **Canvas connections** and opens a prototype directly from the list. In the hosted Build's **Options**, it verifies that the app-owned value appears without a startup write and that Reset writes the declared default. It exercises public sharing in a second signed-out browser context. Reloading after revocation must no longer open the preview. No `.env` or external account is needed. The test removes its database, private storage, and browser session.
 
 The test seeds a small SQL fixture and saved preview bytes, not a Git history. Use the [local Build workflow](development.md#build-local-prototype-repositories) to check Git discovery, Build execution, screenshot capture, and packaging separately. Use [Storybook](storybook.md) to inspect loading, error, and recovery states without an API. Use request and integration tests to verify how HTTP responses, session changes, and saved records produce those states.
+
+## Recorded Hub flows
+
+Use recorded flows to show a requested Hub or canvas journey and its outcome. Replica ships the recorder, not journeys; contributors write a `.flow.ts` for the journey they are asked to record. By default a flow runs the built client and API against a fresh PostgreSQL database and synthetic preview files. It does not use a developer database, an existing browser session, or mocked product responses. Canvas flows instead start the packaged canvas server against a synthetic prototype page; a stand-in session captures prompts sent to Copilot, so recordings cannot show Copilot acting on them. Local Hub does not cover hosted sign-in. Existing jsdom route tests remain the fast contract checks. Build-action screenshots still capture prototype Builds, not Hub journeys.
+
+For recording, inspection, and explicitly requested publication, follow the [Hub flow evidence process](../../processes/record-hub-flow-evidence.md).
+
+Use the supported Node version, a disposable PostgreSQL server with `CREATEDB` permission, and installed FFmpeg and ffprobe. Follow the [database setup](#parallel-database-tests).
+
+The recorder builds the application before recording and prints a unique `.local/flow-evidence/run-.../` directory. Each journey contains full-resolution 1280 by 720 MP4/H.264 video and named PNG screenshots under `media/`. `journey.json` names the checkpoints and their outcome. `run.json` records the actual checkout commit, uncommitted changes, and whether source changed during recording. Checkpoints pause briefly after the verified state to make the video readable.
+
+Flows receive `pause`, `step`, `click`, and `press` helpers from `recordFlow`. Call `pause` once a page or interaction state is ready; the next cursor movement waits 300 ms. Use `step` to caption the next action. `click` moves a 27-by-33-pixel outlined cursor over 450 ms, moves the real mouse only after it arrives, waits 300 ms, then shows three purple rings. The mouse presses 40 ms after the rings begin and releases at 300 ms to trigger the action. Main-page navigation restores the cursor in place instead of replaying its movement. `press` shows the key or shortcut in the recording; use it for deliberate keyboard behavior, not routine navigation. Native Playwright action decorations are hidden so they do not add a second cursor or slow the video.
+
+Failed journeys retain a Playwright trace, failure screenshot, available video and error details under `diagnostics/`; `tests.json` retains Vitest assertions that browser traces do not include. Conversion failures retain the native recording. The automated command records in an owned browser because the canvas does not expose a recording action; it does not attach to the canvas or inherit its authentication.
+
+Upload preparation checks the recorded result, file paths and sizes. GitHub allows 10 MB images and 10 MB videos for free plans, or 100 MB videos for eligible paid-plan uploads. The command detects the owner plan and uploader eligibility. If that information is unavailable, it reports why it uses 10 MB. Oversized evidence fails preparation without clipping or silently degrading the video.
+
+Hub CI does not run or publish recorded journeys. Record a journey only when asked, following the [flow evidence process](../../processes/record-hub-flow-evidence.md). Native Windows recording is not validated.
 
 ## Shared code
 

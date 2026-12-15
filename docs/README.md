@@ -10,6 +10,8 @@ These guides apply across the Replica monorepo. Start with [Contributing](../CON
 
 [Set up a prototype repository](../processes/prototype-repository-setup.md) guides agents through new or existing repository targets, starter installation, the fresh-session handoff, and a verified local preview before optional product guidance or team setup.
 
+[Record Hub and canvas flow evidence](../processes/record-hub-flow-evidence.md) guides agents through writing, recording, inspecting, and explicitly requested publication of journey videos and screenshots.
+
 [Set up and configure your prototype environment](prototype-environment.md) walks maintainers through creating the shared repository, adding design-system guidance and starting pages, and inviting the team. This local team baseline does not require Hub.
 
 ## Shared conventions

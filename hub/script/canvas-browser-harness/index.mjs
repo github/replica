@@ -65,11 +65,7 @@ async function launchChromium() {
   }
 }
 
-/**
- * Runs the real packaged Canvas server against a static prototype page in Chromium.
- * Diagnostics are sanitized because Playwright errors can include capability URLs.
- */
-export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/" }, run) {
+export async function withCanvasServer({ name, prototypeHtml, route = "/" }, run) {
   const prototype = createServer((request, response) => {
     if (request.url === "/controls.replica.json") {
       response.writeHead(404).end()
@@ -78,16 +74,10 @@ export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/
     response.writeHead(200, { "Content-Type": "text/html" })
     response.end(prototypeHtml)
   })
-  let browser
-  let phase = "startup"
-  const errors = []
-  const failedAssets = []
-
   try {
     await new Promise((resolve) => prototype.listen(0, "127.0.0.1", resolve))
     const address = prototype.address()
     assert.ok(address && typeof address === "object")
-    browser = await launchChromium()
     await withRepository(async (workspace) => {
       const context = await createCanvasContext({
         prototypeUrl: `http://127.0.0.1:${address.port}${route}`,
@@ -99,12 +89,43 @@ export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/
         sessionWorkspacePath: workspace,
       })
       const dispatched = []
-      const session = { send: async (message) => dispatched.push(message) }
+      const session = {
+        send(message) {
+          dispatched.push(message)
+          return Promise.resolve(String(dispatched.length))
+        },
+      }
       const directory = path.join(context.sessionWorkspacePath, "notes")
       const canvas = await startCanvasServer(context, session, {
         improvementNotesDirectory: directory,
         hubOptions: { directory: path.join(context.sessionWorkspacePath, "credentials") },
       })
+      try {
+        await run({ canvas, context, session, dispatched, directory, workspace })
+      } finally {
+        await canvas.close()
+      }
+    })
+  } finally {
+    if (prototype.listening)
+      await new Promise((resolve, reject) =>
+        prototype.close((error) => (error ? reject(error) : resolve())),
+      )
+  }
+}
+
+/**
+ * Runs the real packaged Canvas server against a static prototype page in Chromium.
+ * Diagnostics are sanitized because Playwright errors can include capability URLs.
+ */
+export async function withCanvasBrowser({ label, ...options }, run) {
+  let browser
+  let phase = "startup"
+  const errors = []
+  const failedAssets = []
+  try {
+    browser = await launchChromium()
+    await withCanvasServer(options, async (fixture) => {
       const pages = []
       async function openPage() {
         const page = await browser.newPage()
@@ -124,11 +145,7 @@ export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/
       }
       try {
         await run({
-          canvas,
-          context,
-          session,
-          dispatched,
-          directory,
+          ...fixture,
           openPage,
           setPhase: (next) => (phase = next),
         })
@@ -136,7 +153,6 @@ export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/
         assert.deepEqual(failedAssets, [])
       } finally {
         for (const page of pages) await page.close()
-        await canvas.close()
       }
     })
   } catch (error) {
@@ -155,9 +171,5 @@ export async function withCanvasBrowser({ label, name, prototypeHtml, route = "/
     throw new Error(`${label} failed; see sanitized diagnostics above.`)
   } finally {
     await browser?.close()
-    if (prototype.listening)
-      await new Promise((resolve, reject) =>
-        prototype.close((error) => (error ? reject(error) : resolve())),
-      )
   }
 }
