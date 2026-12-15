@@ -45,6 +45,11 @@
   appearance: none;
 }
 
+/* A flex container stops the inline chord from sitting on the text baseline, below center. */
+.prototype-index-header__search-hint {
+  display: flex;
+}
+
 .prototype-index-header__trailing-tools {
   display: flex;
   align-items: center;
