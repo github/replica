@@ -1,7 +1,15 @@
 import { useId, useRef, useState } from "react"
 
-import { CheckIcon, PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
-import { Button, FormControl, Heading, IconButton, Text, TextInput } from "@primer/react-brand"
+import { CheckIcon, LinkExternalIcon, PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import {
+  Button,
+  FormControl,
+  Heading,
+  IconButton,
+  InlineLink,
+  Text,
+  TextInput,
+} from "@primer/react-brand"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
@@ -192,6 +200,16 @@ export function BranchExclusionsSettingsPage({
                 Hub checks whether the selected workflow files exist, not whether they read excluded
                 prefixes. Build-workflow support is separate and is not enabled by changing these
                 settings.
+              </Text>
+              <Text as="p" size="200">
+                <InlineLink
+                  href="https://github.com/github/replica/blob/main/hub/docs/branch-exclusions.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Read the branch exclusion workflow guide
+                  <LinkExternalIcon size={16} aria-hidden="true" />
+                </InlineLink>
               </Text>
             </details>
           </HubAlert>

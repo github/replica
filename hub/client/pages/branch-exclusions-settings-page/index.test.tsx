@@ -42,6 +42,13 @@ describe("BranchExclusionsSettingsPage()", () => {
     fireEvent.click(explanation)
     expect(screen.getByText(data.workflow.detail)).toBeVisible()
     expect(screen.getByText(/file existence|files exist|existence of/i)).toBeVisible()
+    const guide = screen.getByRole("link", { name: "Read the branch exclusion workflow guide" })
+    expect(guide).toHaveAttribute(
+      "href",
+      "https://github.com/github/replica/blob/main/hub/docs/branch-exclusions.md",
+    )
+    expect(guide).toHaveAttribute("target", "_blank")
+    expect(guide).toHaveAttribute("rel", "noopener noreferrer")
   })
 
   it("adds a valid batch on Enter and blocks unadded or atomically rejected entries", () => {
