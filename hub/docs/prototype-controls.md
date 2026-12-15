@@ -10,6 +10,6 @@ API value bindings with `initial: "app"` read the app's value on mount instead o
 
 Run commands directly from `hub/` with its locked npm dependencies. `npm run controls:runtime:test` checks the engine, schema and bindings. `npm run controls:schema:check` checks the generated validator; schema edits require `npm run controls:schema:generate`.
 
-AJV is a Hub development dependency. Generation bundles its two runtime helpers into the validator, so the Build action and retained-asset checks need no Controls dependency install. They use the committed source and generated validator directly.
+Generation bundles AJV's two runtime helpers into the validator, so the Build action and retained-asset checks need no Controls dependency install. They use the committed source and generated validator directly.
 
 `npm run controls:build` generates the minified screenshot adapter, Hub Controls bridge, hosted preview bridge and Storybook fixture. `npm run controls:assets:check` rebuilds in memory and fails if any committed bundle differs. `npm run extension:build` bundles the same source into the Copilot plugin; `npm run extension:assets:check` checks those assets. Commit generated assets with source changes. CI runs both freshness checks with locked dependencies; capture itself needs no compiler or Hub build tooling.
