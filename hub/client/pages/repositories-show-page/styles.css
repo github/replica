@@ -16,10 +16,6 @@
   align-self: center;
 }
 
-.repository-detail__count {
-  color: var(--fgColor-muted);
-}
-
 .repository-detail__body {
   display: flex;
   width: 100%;

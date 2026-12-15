@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { GearIcon, GitBranchIcon, SearchIcon } from "@primer/octicons-react"
-import { Button, IconButton, Pagination, Text } from "@primer/react"
+import { Button, CounterLabel, IconButton, Pagination, VisuallyHidden } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
@@ -70,17 +70,26 @@ export function RepositoriesShowPage({
       <div className="repository-detail">
         <PrototypeIndexHeader
           action={
-            data.managePrototypesPath ? (
-              <IconButton
-                as="a"
-                href={data.managePrototypesPath}
-                icon={GearIcon}
-                variant="invisible"
-                size="small"
-                loading={managingPrototypes}
-                aria-label={data.managePrototypesLabel ?? ""}
-              />
-            ) : null
+            <>
+              <CounterLabel aria-hidden="true">{data.listing.matchingCount}</CounterLabel>
+              <VisuallyHidden aria-live="polite">
+                {data.prototypesCountLabel}
+                {data.listing.matchingCount > data.prototypes.length
+                  ? ` (${data.listing.copy.shown})`
+                  : ""}
+              </VisuallyHidden>
+              {data.managePrototypesPath ? (
+                <IconButton
+                  as="a"
+                  href={data.managePrototypesPath}
+                  icon={GearIcon}
+                  variant="invisible"
+                  size="small"
+                  loading={managingPrototypes}
+                  aria-label={data.managePrototypesLabel ?? ""}
+                />
+              ) : null}
+            </>
           }
           clearSearchLabel={data.clearSearchLabel}
           heading={data.prototypesHeading}
@@ -91,12 +100,6 @@ export function RepositoriesShowPage({
           searchMaxLength={200}
           tools={
             <div className="repository-detail__toolbar" data-view={view}>
-              <Text size="small" className="repository-detail__count" aria-live="polite">
-                {data.prototypesCountLabel}
-                {data.listing.matchingCount > data.prototypes.length
-                  ? ` (${data.listing.copy.shown})`
-                  : ""}
-              </Text>
               <PrototypeAuthorFilter
                 key={data.listing.authorsPath}
                 listing={data.listing}
