@@ -79,8 +79,26 @@
   overscroll-behavior: contain;
 }
 
-.content [role="alert"] {
-  color: var(--fgColor-danger);
+/* The panel header already draws a rule above the first group. */
+.content
+  :global(.controls-fields > .controls-scope:first-child > .controls-group:first-child > legend) {
+  border-block-start: 0;
+}
+
+.banner :global([data-component="Banner.Title"]),
+.banner :global([data-component="Banner.Description"]) {
+  font-size: var(--text-body-size-small);
+  line-height: var(--text-body-lineHeight-small);
+  overflow-wrap: anywhere;
+}
+
+.banner[data-variant="critical"] {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: var(--base-size-8);
+}
+
+.banner[data-variant="critical"] :global([data-component="Banner.Icon"]) {
+  display: none;
 }
 
 .footer {

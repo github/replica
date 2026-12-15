@@ -47,6 +47,7 @@ export function ChoiceField({
         </FormControl.Label>
         <SegmentedControl
           fullWidth
+          className={styles.segmented}
           aria-labelledby={`${id}-label`}
           aria-describedby={description}
           onChange={(index) => field.commit(control.options[index])}

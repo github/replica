@@ -53,7 +53,7 @@ describe("EditableField()", () => {
     { min: -10, max: 10, value: -5 },
     { min: 3, max: 3, value: 3 },
   ])(
-    "keeps slider and numeric values synchronized for $min to $max at $value",
+    "shows the slider value without an editable number for $min to $max at $value",
     ({ min, max, value }) => {
       function Example({ current }: { current: number }) {
         return (
@@ -79,10 +79,11 @@ describe("EditableField()", () => {
       const { rerender } = render(<Example current={value} />)
       const slider = screen.getByRole("slider", { name: "Opacity" })
       expect(slider).toHaveValue(String(value))
-      expect(screen.getByRole("spinbutton", { name: "Opacity" })).toHaveValue(value)
+      expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument()
+      expect(screen.getByText(String(value))).toBeVisible()
       rerender(<Example current={max} />)
       expect(slider).toHaveValue(String(max))
-      expect(screen.getByRole("spinbutton", { name: "Opacity" })).toHaveValue(max)
+      expect(screen.getByText(String(max))).toBeVisible()
     },
   )
 })

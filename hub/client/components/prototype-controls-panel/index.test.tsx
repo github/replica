@@ -350,7 +350,7 @@ describe("ControlsPanel()", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Diagnose with Copilot" }))
-    expect(await screen.findByText("Chat unavailable.")).toHaveAttribute("role", "alert")
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Chat unavailable."))
     expect(screen.queryByRole("button", { name: "Requested in chat" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Diagnose with Copilot" }))
     await screen.findByRole("button", { name: "Requested in chat" })
@@ -488,16 +488,28 @@ describe("ControlsPanel()", () => {
         }}
       />,
     )
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      'Options scope "brokenPage" did not connect.',
-    )
-    expect(screen.getByRole("textbox", { name: "Title" })).toBeEnabled()
+    const alert = screen.getByRole("alert")
+    const field = screen.getByRole("textbox", { name: "Title" })
+    expect(alert).toHaveAttribute("data-variant", "critical")
+    expect(alert).toHaveTextContent('Options scope "brokenPage" did not connect.')
+    expect(alert.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(field).toBeEnabled()
     expect(screen.getByRole("button", { name: "Reset all options" })).toBeEnabled()
     fireEvent.click(screen.getByRole("button", { name: "Reset all options" }))
     expect(connection.resetAll).toHaveBeenCalledOnce()
     expect(screen.getByRole("alert")).toHaveTextContent("Invalid declaration.")
     view.rerender(<Example state={ready} />)
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("shows a warning when saved options no longer match the prototype", () => {
+    const notice = "Some saved options no longer match this declaration and were discarded."
+    render(<Example state={{ ...ready, notice }} />)
+
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveAttribute("data-variant", "warning")
+    expect(alert).toHaveTextContent(notice)
+    expect(screen.getByRole("textbox", { name: "Title" })).toBeEnabled()
   })
 
   it("offers reconnect and disables Reset and fields when the connection command budget is exhausted", () => {

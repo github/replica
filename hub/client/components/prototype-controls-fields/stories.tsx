@@ -277,7 +277,8 @@ function FieldsExample({
 }
 
 const meta = {
-  title: "Prototype canvas/Controls fields",
+  title: "Prototype canvas/Option fields",
+  id: "prototype-canvas-controls-fields",
   component: ControlsFields,
   parameters: { layout: "padded" },
   render: () => <FieldsExample />,
@@ -332,7 +333,7 @@ export const NumericLabels = {
   render: () => (
     <FieldsExample
       definition={numericLabelsDeclaration}
-      description="Number inputs and editable slider values keep their bounds and step. Try short and long labels at a narrow viewport."
+      description="Number inputs and sliders keep their bounds and step. Sliders show their current value beside the label. Try short and long labels at a narrow viewport."
     />
   ),
 } satisfies Story

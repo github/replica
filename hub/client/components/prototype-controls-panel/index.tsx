@@ -21,6 +21,7 @@ import { copy } from "@utils/prototype-canvas/en"
 import { nonDefaultValues } from "@utils/prototype-controls-url/non-default-values"
 import { controlStatus } from "@utils/prototype-control-status"
 
+import { HubAlert } from "../hub-alert"
 import { ControlsFields } from "../prototype-controls-fields"
 import type { ControlsPanelLayout } from "./types"
 import { usePanelPosition } from "./use-panel-position"
@@ -136,19 +137,37 @@ export function ControlsPanel({
       lastFocus.current = null
     }
   }, [state, handleRef])
-  const message = state.loading
+  const statusMessage = state.loading
     ? copy.controlsConnecting
     : state.status === "no-controls"
       ? copy.controlsEmpty
-      : state.status === "missing-runtime"
-        ? onDiagnose
-          ? copy.controlsLocalMissingRuntime
-          : copy.controlsMissingRuntime
-        : state.status === "unsupported-runtime"
-          ? copy.controlsUnsupportedRuntime
-          : state.status === "invalid-config"
-            ? copy.controlsInvalid
-            : ""
+      : ""
+  const runtimeMessage =
+    state.status === "missing-runtime"
+      ? onDiagnose
+        ? copy.controlsLocalMissingRuntime
+        : copy.controlsMissingRuntime
+      : state.status === "unsupported-runtime"
+        ? copy.controlsUnsupportedRuntime
+        : state.status === "invalid-config"
+          ? copy.controlsInvalid
+          : ""
+  const runtimeFailed = Boolean(state.error) || state.status === "invalid-config"
+  const [error, ...errorDetails] = [
+    diagnosis.error,
+    ...(state.loading
+      ? []
+      : [
+          state.error,
+          runtimeFailed ? runtimeMessage : "",
+          ...(state.scopeErrors?.map(({ scope, error }) => copy.controlsScopeError(scope, error)) ??
+            []),
+          state.storageError,
+        ]),
+  ].filter(Boolean)
+  const warning = [!state.loading && !runtimeFailed ? runtimeMessage : "", state.notice]
+    .filter(Boolean)
+    .join(" ")
   const retry =
     !state.loading &&
     (state.storageError || state.reconnectRequired || (!state.runtimeAvailable && state.error))
@@ -242,33 +261,29 @@ export function ControlsPanel({
           hidden={layout.collapsed}
         >
           <div className={`canvas-controls-content ${styles.content}`}>
-            {message || state.notice ? (
+            {error ? (
+              <HubAlert
+                title={error}
+                description={errorDetails.join(" ")}
+                variant="critical"
+                layout="compact"
+                className={styles.banner}
+              />
+            ) : null}
+            {warning ? (
+              <HubAlert
+                title={warning}
+                variant="warning"
+                layout="compact"
+                className={styles.banner}
+              />
+            ) : null}
+            {statusMessage ? (
               <div role="status" aria-live="polite">
                 <Text as="p" size="small">
-                  {[message, state.notice].filter(Boolean).join(" ")}
+                  {statusMessage}
                 </Text>
               </div>
-            ) : null}
-            {!state.loading && state.error ? (
-              <Text as="p" size="small" role="alert">
-                {state.error}
-              </Text>
-            ) : null}
-            {!state.loading &&
-              state.scopeErrors?.map((issue) => (
-                <Text as="p" size="small" role="alert" key={issue.scope}>
-                  {copy.controlsScopeError(issue.scope, issue.error)}
-                </Text>
-              ))}
-            {!state.loading && state.storageError ? (
-              <Text as="p" size="small" role="alert">
-                {state.storageError}
-              </Text>
-            ) : null}
-            {diagnosis.error ? (
-              <Text as="p" size="small" role="alert">
-                {diagnosis.error}
-              </Text>
             ) : null}
             <ControlsFields
               scopes={state.loading ? [] : state.scopes}

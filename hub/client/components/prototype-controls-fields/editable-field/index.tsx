@@ -63,6 +63,19 @@ export function EditableField({
   }
   let input
   if (control.type === "textarea") input = <Textarea {...common} block rows={2} resize="vertical" />
+  else if (control.type === "slider")
+    input = (
+      <input
+        {...common}
+        id={id}
+        disabled={disabled}
+        className={`controls-native-slider ${styles.slider}`}
+        type="range"
+        min={control.min}
+        max={control.max}
+        step={control.step ?? 1}
+      />
+    )
   else if (numeric)
     input = (
       <TextInput
@@ -81,21 +94,18 @@ export function EditableField({
   else input = <TextInput {...common} block type="text" />
   return (
     <FormControl id={id} disabled={disabled} className={`controls-field ${styles.field}`}>
-      <FormControl.Label htmlFor={id}>{control.label}</FormControl.Label>
-      {control.type === "slider" ? (
-        <input
-          {...common}
-          id={`${id}-slider`}
-          disabled={disabled}
-          value={String(value)}
-          className={`controls-native-slider ${styles.slider}`}
-          type="range"
-          min={control.min}
-          max={control.max}
-          step={control.step ?? 1}
-          aria-labelledby={`${id}-label`}
-        />
-      ) : null}
+      <FormControl.Label
+        htmlFor={id}
+        className={control.type === "slider" ? styles.sliderLabel : undefined}
+      >
+        {control.label}
+        {control.type === "slider" ? (
+          // The native slider already announces its value, so this readout is visual only.
+          <span aria-hidden="true" className={styles.sliderValue}>
+            {String(field.draft)}
+          </span>
+        ) : null}
+      </FormControl.Label>
       {input}
       {message ? (
         <FormControl.Caption>

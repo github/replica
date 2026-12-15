@@ -55,6 +55,7 @@ function PanelExample({
   reconnectRequired = false,
   resetting = false,
   diagnosis = "success",
+  notice = "",
 }: {
   failure?: boolean
   scopeFailure?: boolean
@@ -66,6 +67,7 @@ function PanelExample({
   reconnectRequired?: boolean
   resetting?: boolean
   diagnosis?: "success" | "pending" | "failed"
+  notice?: string
 }) {
   const controller = createControls(declaration)
   const snapshot = useSyncExternalStore(
@@ -112,7 +114,7 @@ function PanelExample({
         ? "The controls command limit was reached. Retry the connection to continue."
         : "",
     storageError: storageFailed ? copy.controlsLocalStorageFailed : "",
-    notice: "",
+    notice,
   }
   return (
     <div className={styles.example}>
@@ -187,7 +189,8 @@ function PanelExample({
 }
 
 const meta = {
-  title: "Prototype canvas/Controls panel",
+  title: "Prototype canvas/Option panel",
+  id: "prototype-canvas-controls-panel",
   component: PanelExample,
   parameters: { layout: "padded" },
   args: { failure: false },
@@ -211,6 +214,9 @@ export const Collapsed: Story = { args: { collapsed: true } }
 export const ConnectionFailure: Story = { args: { failure: true } }
 export const StorageFailure: Story = { args: { storageFailure: true } }
 export const ScopeFailure: Story = { args: { scopeFailure: true } }
+export const SavedOptionsWarning: Story = {
+  args: { notice: "Some saved options no longer match this declaration and were discarded." },
+}
 export const ControlFailure: Story = { args: { controlFailure: true } }
 export const Loading: Story = { args: { controlFailure: true, loading: true } }
 export const UnsupportedRuntime: Story = {

@@ -19,6 +19,19 @@
   min-width: 0;
 }
 
+.sliderLabel {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: var(--base-size-8);
+}
+
+.sliderValue {
+  color: var(--fgColor-muted);
+  font-weight: var(--base-text-weight-normal);
+  font-variant-numeric: tabular-nums;
+}
+
 .slider {
   width: 100%;
   margin: 0;
@@ -26,8 +39,7 @@
 }
 
 .divider {
-  width: 100%;
-  margin: 0;
+  margin: 0 calc(var(--controls-group-bleed, 0px) * -1);
   border: 0;
   border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
@@ -46,8 +58,12 @@
 }
 
 /* A fieldset's top border is interrupted by its legend, so the legend draws it. */
-.group:not(.group + .group) > legend {
+.group:not(.group + .group, .divider + .group) > legend {
   border-block-start: var(--borderWidth-thin) solid var(--borderColor-muted);
+}
+
+.scope:has(+ .scope) > .group:last-child {
+  border-block-end: 0;
 }
 
 .groupToggle {
@@ -76,4 +92,9 @@
 
 .groupBody[hidden] {
   display: none;
+}
+
+/* Short options such as "GA" must not wrap one letter per line in the narrow panel. */
+.segmented button {
+  white-space: nowrap;
 }
