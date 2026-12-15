@@ -23,7 +23,7 @@
 .repository-detail__body {
   display: flex;
   width: 100%;
-  padding: var(--base-size-24);
+  padding: var(--base-size-32);
   flex: 1;
   flex-direction: column;
   gap: 1.5rem;
@@ -119,10 +119,6 @@
 }
 
 @container (max-width: 48rem) {
-  .repository-detail__body {
-    padding: var(--base-size-16);
-  }
-
   .repository-detail__toolbar {
     justify-content: flex-end;
   }
