@@ -38,7 +38,13 @@ const standardProjects = [
   {
     name: "node",
     environment: "node",
-    include: [...nodeTests, "server/**/*.test.{ts,tsx}", "test/**/*.test.{ts,tsx}"],
+    include: [
+      ...nodeTests,
+      "server/**/*.test.{ts,tsx}",
+      "test/**/*.test.{ts,tsx}",
+      "script/*flow*/**/*.test.ts",
+      "script/read-video-upload-limit/**/*.test.ts",
+    ],
     exclude: [],
     setupFiles: [],
   },
@@ -90,6 +96,22 @@ export default defineConfig({
     server: { deps: { inline: [/@primer\//] } },
     projects: [
       ...standardProjects,
+      {
+        extends: true,
+        test: {
+          name: "flows",
+          environment: "node",
+          include: ["test/flows/**/*.flow.ts"],
+          exclude: configDefaults.exclude,
+          setupFiles: [databaseSetupFile],
+          ...databaseSetup,
+          fileParallelism: false,
+          maxWorkers: 1,
+          testTimeout: 120_000,
+          hookTimeout: 120_000,
+          retry: 0,
+        },
+      },
       {
         extends: true,
         test: {

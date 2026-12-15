@@ -60,6 +60,19 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/learning runtime/)
   })
 
+  it("rejects flow evidence uploads that disappear after a failed test", () => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    const upload = workflow.jobs.flows.steps?.find((step) =>
+      step.uses?.startsWith("actions/upload-artifact@"),
+    )
+    assert(upload)
+    upload.if = "env.RUN_CHECKS == 'true'"
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow(/survive failed tests/)
+  })
+
   it.each(["windows-extension", "windows-hub-setup"])(
     "rejects running the %s job on Ubuntu",
     (id) => {
