@@ -364,16 +364,33 @@
   list-style: none;
 }
 
-.learning-library__history-entry {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.learning-library__history-item[data-condensed] .learning-library__history-badge {
+  background-color: transparent;
 }
 
-.learning-library__history-reason {
-  color: var(--fgColor-muted);
+.learning-library__history-item[data-condensed]:not(:first-child, :last-child)::before {
+  /* Cut the rail across Primer's condensed badge, from 12px to 28px. */
+  mask-image: linear-gradient(
+    to bottom,
+    black var(--base-size-12),
+    transparent var(--base-size-12) var(--base-size-28),
+    black var(--base-size-28)
+  );
+}
+
+.learning-library__history-item[data-condensed]:first-child::before {
+  /* The clipped first rail starts inside its badge. */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--base-size-12),
+    black var(--base-size-12)
+  );
+}
+
+.learning-library__history-entry {
+  display: grid;
+  gap: var(--base-size-4);
+  overflow-wrap: anywhere;
 }
 
 .learning-library__evidence-item {

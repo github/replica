@@ -4,6 +4,7 @@ import {
   ArrowLeftIcon,
   CheckCircleIcon,
   CircleIcon,
+  DotFillIcon,
   LightBulbIcon,
   SearchIcon,
   XCircleIcon,
@@ -217,7 +218,8 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
                 // Back and forward change the applied search without remounting the
                 // list, so a new search resets what was typed.
                 key={data.query}
-                defaultValue={data.query} block
+                defaultValue={data.query}
+                block
                 leadingVisual={<SearchIcon />}
                 maxLength={200}
                 name="q"
@@ -440,14 +442,15 @@ function LearningDetailView({
       <div className="learning-library__detail">
         <header className="learning-library__detail-header">
           <div>
-            <Label
-              variant={statusLabelVariants[learning.status]}
-            >
-              <StatusIcon status={learning.status} />
+            <Label variant={statusLabelVariants[learning.status]}>
               {statusLabels[learning.status]}
             </Label>
             {learning.source ? (
-              <Text as="p" className="learning-library__shared-source primer-text-muted" size="medium">
+              <Text
+                as="p"
+                className="learning-library__shared-source primer-text-muted"
+                size="medium"
+              >
                 Shared from {learning.source} · Read-only in this repository.
               </Text>
             ) : null}
@@ -640,11 +643,18 @@ function LearningDetailView({
 
         {learning.history.length ? (
           <DetailSection heading="Decision history">
-            <Timeline>
+            <Timeline clipSidebar>
               {learning.history.map((entry, index) => (
-                <Timeline.Item key={`${entry.label}-${entry.at ?? index}`}>
-                  <span className="learning-library__history-entry">
-                    <span>
+                <Timeline.Item
+                  key={`${entry.label}-${entry.at ?? index}`}
+                  className="learning-library__history-item"
+                  condensed
+                >
+                  <Timeline.Badge className="learning-library__history-badge" aria-hidden="true">
+                    <DotFillIcon />
+                  </Timeline.Badge>
+                  <Timeline.Body className="learning-library__history-entry">
+                    <p>
                       <strong>{entry.label}</strong>
                       {entry.by ? ` by @${entry.by}` : null}
                       {entry.at ? (
@@ -653,11 +663,9 @@ function LearningDetailView({
                           <ReviewRelativeTime value={entry.at} />
                         </>
                       ) : null}
-                    </span>
-                    {entry.reason ? (
-                      <span className="learning-library__history-reason">{entry.reason}</span>
-                    ) : null}
-                  </span>
+                    </p>
+                    {entry.reason ? <p>{entry.reason}</p> : null}
+                  </Timeline.Body>
                 </Timeline.Item>
               ))}
             </Timeline>
@@ -693,7 +701,8 @@ function LearningDetailView({
                     <TextInput
                       name="title"
                       defaultValue={dialog.update?.title ?? decision.title}
-                      maxLength={120} block
+                      maxLength={120}
+                      block
                       required={typeof dialog.update?.title === "string"}
                     />
                   </FormControl>
@@ -719,13 +728,7 @@ function LearningDetailView({
               ) : null}
               <FormControl id="learning-decision-reason" required>
                 <FormControl.Label>{dialogCopy[dialog.kind].reason}</FormControl.Label>
-                <Textarea
-                  name="reason"
-                  maxLength={500}
-                  rows={3} block
-                  resize="vertical"
-                  required
-                />
+                <Textarea name="reason" maxLength={500} rows={3} block resize="vertical" required />
               </FormControl>
               <div className="learning-library__actions">
                 <Button
@@ -734,7 +737,7 @@ function LearningDetailView({
                 >
                   {dialogCopy[dialog.kind].submit}
                 </Button>
-                <Button type="button" variant="invisible" onClick={() => setDialog(null)}>
+                <Button type="button" onClick={() => setDialog(null)}>
                   Cancel
                 </Button>
               </div>

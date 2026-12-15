@@ -1,11 +1,4 @@
-import {
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-} from "react"
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react"
 import { Heading, SegmentedControl, Text } from "@primer/react"
 
 import type { LearningActivityDay } from "./types"
@@ -124,7 +117,6 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
   )
   const selectedDay = pastDays.find((day) => day.date === selectedDate) ?? null
   const calendarRef = useRef<HTMLDivElement>(null)
-  const scrollerRef = useRef<HTMLDivElement>(null)
 
   function moveSelectedDate(event: KeyboardEvent<HTMLButtonElement>) {
     const offsets: Record<string, number> = {
@@ -150,17 +142,6 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
     nextButton.focus()
   }
 
-  useLayoutEffect(() => {
-    const scroller = scrollerRef.current
-    const selectedCell = scroller?.querySelector('[aria-pressed="true"]')
-    if (!scroller || !selectedCell) return
-    const overflow =
-      selectedCell.getBoundingClientRect().right - scroller.getBoundingClientRect().right
-    if (overflow > 0) {
-      scroller.scrollLeft += overflow + parseFloat(getComputedStyle(scroller).paddingRight)
-    }
-  }, [])
-
   return (
     <section className="learning-activity" aria-labelledby="learning-activity-heading">
       <div className="learning-activity__heading">
@@ -172,25 +153,8 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
         </Text>
       </div>
 
-      <SegmentedControl
-        aria-label="Activity measure"
-        className="learning-activity__metric-switch"
-        fullWidth
-        onChange={(index) => {
-          const option = activityMetrics[index]
-          if (option) setMetric(option.key)
-        }}
-        size="small"
-      >
-        {activityMetrics.map(({ key, label }) => (
-          <SegmentedControl.Button key={key} selected={metric === key} type="button">
-            {label}
-          </SegmentedControl.Button>
-        ))}
-      </SegmentedControl>
-
       <div className="learning-activity__graph">
-        <div className="learning-activity__calendar-scroll" ref={scrollerRef}>
+        <div className="learning-activity__calendar-inset">
           <div
             className="learning-activity__calendar"
             role="group"
@@ -266,6 +230,22 @@ function CalendarYear({ activity, today }: { activity: LearningActivityDay[]; to
         </div>
 
         <div className="learning-activity__footer">
+          <SegmentedControl
+            aria-label="Activity measure"
+            className="learning-activity__metric-switch"
+            onChange={(index) => {
+              const option = activityMetrics[index]
+              if (option) setMetric(option.key)
+            }}
+            size="small"
+          >
+            {activityMetrics.map(({ key, label }) => (
+              <SegmentedControl.Button key={key} selected={metric === key} type="button">
+                {label}
+              </SegmentedControl.Button>
+            ))}
+          </SegmentedControl>
+
           <div className="learning-activity__legend" aria-hidden="true">
             <span>Less</span>
             {[0, 1, 2, 3, 4].map((level) => (

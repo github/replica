@@ -38,7 +38,7 @@ export function RequestLearningRun({
             method="post"
             onSubmit={() => setConfirming(false)}
           >
-            <Button type="button" variant="invisible" onClick={() => setConfirming(false)}>
+            <Button type="button" onClick={() => setConfirming(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary">
