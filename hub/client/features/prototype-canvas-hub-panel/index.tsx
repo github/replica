@@ -29,6 +29,7 @@ import { ReviewCommentsSidebar } from "@features/review-comments-sidebar"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
 import { DEFAULT_REVIEW_COMMENT_FILTERS } from "@hooks/use-prototype-review/constants"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 import { getAreaAnchorGeometry } from "@utils/get-area-anchor-geometry"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
 import { REVIEW_ANCHOR_SCHEMA } from "@utils/review-anchor/schemas"
@@ -483,7 +484,7 @@ export function PrototypeCanvasHubPanel({
         event.key !== "Escape" ||
         event.defaultPrevented ||
         (event.target instanceof Element &&
-          event.target.closest('[role="dialog"], dialog, [role="menu"]'))
+          event.target.closest(`${dialogRoleSelector}, dialog, [role="menu"]`))
       )
         return
       event.preventDefault()
@@ -759,7 +760,7 @@ export function PrototypeCanvasHubPanel({
       !canCreateComment ||
       selectionUnavailable ||
       open ||
-      document.querySelector('[role="dialog"], dialog[open], [role="menu"]')
+      document.querySelector(`${dialogRoleSelector}, dialog[open], [role="menu"]`)
     )
       return false
     if (selectionMode) cancelSelection()
@@ -772,7 +773,7 @@ export function PrototypeCanvasHubPanel({
       !bridgeReady ||
       selectionBlocked ||
       selectionMode !== null ||
-      document.querySelector('[role="dialog"], dialog[open]')
+      document.querySelector(`${dialogRoleSelector}, dialog[open]`)
     )
       return
     if (reviewActive) setShowPins((visible) => !visible)
@@ -786,7 +787,7 @@ export function PrototypeCanvasHubPanel({
       !canLoadComments ||
       !reviewControlsTarget ||
       selectionUnavailable ||
-      document.querySelector('[role="dialog"], dialog[open]')
+      document.querySelector(`${dialogRoleSelector}, dialog[open]`)
     )
       return false
     toggleComments()

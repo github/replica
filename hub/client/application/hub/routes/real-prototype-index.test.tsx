@@ -744,7 +744,7 @@ describe("real prototype index", () => {
     expect(screen.queryByRole("link", { name: "Edit prototype listings" })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "More actions" })).toBeVisible()
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
-    const editor = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const editor = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     fireEvent.change(within(editor).getByRole("textbox", { name: /^Name/ }), {
       target: { value: ` ${details.name} ` },
     })
@@ -763,7 +763,7 @@ describe("real prototype index", () => {
     expect(router.state.location.pathname).toBe(path)
     expect(screen.getByLabelText("By Member")).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const reopened = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const reopened = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     expect(within(reopened).getByRole("textbox", { name: /^Name/ })).toHaveValue(details.name)
     expect(within(reopened).getByRole("textbox", { name: "Description" })).toHaveValue(
       details.description,
@@ -849,7 +849,7 @@ describe("real prototype index", () => {
     )
     await renderHubFlow(api, path)
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
-    const editor = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const editor = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     const name = within(editor).getByRole("textbox", { name: /^Name/ })
     const description = within(editor).getByRole("textbox", { name: "Description" })
     const startPage = within(editor).getByRole("textbox", { name: "Start page (optional)" })
@@ -882,7 +882,7 @@ describe("real prototype index", () => {
       { name: "Revised welcome", description: null, startPage: "/" },
     ])
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const reopened = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const reopened = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     expect(within(reopened).getByRole("textbox", { name: "Description" })).toHaveValue("")
     expect(within(reopened).getByRole("textbox", { name: "Start page (optional)" })).toHaveValue(
       "/",

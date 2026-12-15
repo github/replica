@@ -11,6 +11,7 @@ import { useEmojiBurst } from "@hooks/use-emoji-burst"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
 import { useReviewThreadConversation } from "@hooks/use-review-thread-conversation"
 import { useReviewError } from "@hooks/use-review-error"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 
 import type { ReviewThreadConversationProps } from "./types"
 import "./styles.css"
@@ -217,7 +218,7 @@ export function ReviewThreadConversation({
         event.isComposing ||
         cardRef.current?.querySelector('[role="menu"]') ||
         (event.target instanceof Element &&
-          event.target.closest('[role="menu"], [role="dialog"], dialog'))
+          event.target.closest(`[role="menu"], ${dialogRoleSelector}, dialog`))
       ) {
         return
       }
@@ -230,7 +231,8 @@ export function ReviewThreadConversation({
         cardRef.current?.querySelector('[role="menu"]') ||
         (active instanceof Element &&
           (active.closest('[role="menu"]') ||
-            (active.closest('[role="dialog"], dialog') && !cardRef.current?.contains(active))))
+            (active.closest(`${dialogRoleSelector}, dialog`) &&
+              !cardRef.current?.contains(active))))
       ) {
         return
       }

@@ -1,6 +1,6 @@
 import { ThemeProvider } from "@primer/react/next"
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { LearningsPage } from "."
 import {
@@ -124,13 +124,22 @@ describe("LearningsPage()", () => {
   it("requires a reason before rejecting a suggestion", () => {
     renderPage(Suggestion.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Reject suggestion" }))
-    const reason = screen.getByRole("textbox", { name: /^Why reject it\?/ })
+    const dialog = within(screen.getByRole("alertdialog", { name: "Reject suggestion" }))
+    const reason = dialog.getByRole("textbox", { name: /^Why reject it\?/ })
+    const reject = dialog.getByRole<HTMLButtonElement>("button", { name: "Reject suggestion" })
+    const form = reason.closest("form")
+    if (!form) throw new Error("The rejection reason must belong to a form.")
+    const submitted = vi.fn((event: SubmitEvent) => event.preventDefault())
+    form.addEventListener("submit", submitted)
+    onTestFinished(() => form.removeEventListener("submit", submitted))
 
     expect(reason).toBeRequired()
-    expect(reason.closest("form")?.querySelector('[name="decision"]')).toHaveValue("reject")
-    expect(reason.closest("form")?.querySelector('[name="digest"]')).toHaveValue(
-      `sha256:${"a".repeat(64)}`,
-    )
+    expect(reject.form).toBe(form)
+    expect(form.querySelector('[name="decision"]')).toHaveValue("reject")
+    expect(form.querySelector('[name="digest"]')).toHaveValue(`sha256:${"a".repeat(64)}`)
+    fireEvent.click(reject)
+    expect(submitted).not.toHaveBeenCalled()
+    expect(reason).toBeInvalid()
   })
 
   it("edits an active learning from its stored wording with a reason", () => {

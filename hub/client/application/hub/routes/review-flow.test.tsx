@@ -265,7 +265,7 @@ describe("Hub prototype review flow", () => {
     expect(sockets).toHaveLength(0)
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const editor = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const editor = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     expect(within(editor).getByRole("textbox", { name: /^Name/ })).toHaveValue(prototype.name)
     expect(within(editor).getByRole("button", { name: "Save details" })).toBeEnabled()
     expect(api.requests.filter(({ method }) => method !== "GET")).toEqual([])

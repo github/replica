@@ -12,7 +12,7 @@ import {
 } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
 
@@ -46,6 +46,7 @@ export function PrototypeMetadataManagement({
   const nameInput = useRef<HTMLInputElement>(null)
   const unlistedHeadingId = useId()
   const registeredHeadingId = useId()
+  const formId = useId()
 
   useEffect(() => {
     if (saved && !saving) setSelected(null)
@@ -158,12 +159,17 @@ export function PrototypeMetadataManagement({
       </section>
 
       {selected ? (
-        <CanvasDialog
+        <HubConfirmDialog
           title={selected.registered ? data.editDialogHeading : data.addDialogHeading}
           closeLabel={data.closeDialogLabel}
+          cancelLabel={data.cancelLabel}
+          confirmLabel={selected.registered ? data.saveLabel : data.addLabel}
+          confirmVariant="primary"
+          confirmForm={formId}
+          confirmDisabled={saving}
           closeDisabled={saving}
           closeOnBackdropClick={false}
-          onClose={() => setSelected(null)}
+          onCancel={() => setSelected(null)}
           returnFocusRef={trigger}
           initialFocusRef={nameInput}
           width="32rem"
@@ -181,6 +187,7 @@ export function PrototypeMetadataManagement({
             ) : null}
 
             <form
+              id={formId}
               key={selected.entry.id}
               action={selected.entry.path}
               method="post"
@@ -202,16 +209,7 @@ export function PrototypeMetadataManagement({
                   defaultValue={selected.entry.name}
                   maxLength={data.nameMaximumLength}
                   disabled={saving}
-                />
-              </FormControl>
-
-              <FormControl id={`prototype-description-${selected.entry.id}`}>
-                <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
-                <TextInput
-                  name="prototype[description]"
-                  defaultValue={selected.entry.description ?? ""}
-                  maxLength={data.descriptionMaximumLength}
-                  disabled={saving}
+                  block
                 />
               </FormControl>
 
@@ -222,6 +220,7 @@ export function PrototypeMetadataManagement({
                   defaultValue={selected.entry.startPage ?? ""}
                   placeholder="/"
                   disabled={saving}
+                  block
                 />
                 <FormControl.Caption>
                   {selected.entry.startPageImported
@@ -230,23 +229,22 @@ export function PrototypeMetadataManagement({
                 </FormControl.Caption>
               </FormControl>
 
-              <div className="prototype-metadata__dialog-actions">
-                <Button
-                  type="button"
-                  variant="default"
-                  size="small"
+              <FormControl
+                id={`prototype-description-${selected.entry.id}`}
+                className="prototype-metadata__description"
+              >
+                <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
+                <TextInput
+                  name="prototype[description]"
+                  defaultValue={selected.entry.description ?? ""}
+                  maxLength={data.descriptionMaximumLength}
                   disabled={saving}
-                  onClick={() => setSelected(null)}
-                >
-                  {data.cancelLabel}
-                </Button>
-                <Button type="submit" variant="primary" size="small" disabled={saving}>
-                  {selected.registered ? data.saveLabel : data.addLabel}
-                </Button>
-              </div>
+                  block
+                />
+              </FormControl>
             </form>
           </>
-        </CanvasDialog>
+        </HubConfirmDialog>
       ) : null}
     </section>
   )

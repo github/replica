@@ -73,19 +73,21 @@ describe("App()", () => {
     )
     await screen.findByRole("button", { name: "Waiting for Copilot" })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-    await screen.findByRole("dialog", { name: "Preparing your prototype" })
+    await screen.findByRole("alertdialog", { name: "Preparing your prototype" })
     fixture.state = states.after
     fireEvent.focus(window)
     await waitFor(() =>
       expect(
-        within(screen.getByRole("dialog")).getByText(
+        within(screen.getByRole("alertdialog")).getByText(
           "The exact branch and commit are on GitHub, but no matching Replica workflow run has appeared yet.",
         ),
       ).toBeInTheDocument(),
     )
-    expect(screen.getByRole("dialog", { name: "Preparing your prototype" })).toBeInTheDocument()
     expect(
-      screen.queryByRole("dialog", { name: "Sharing status unavailable" }),
+      screen.getByRole("alertdialog", { name: "Preparing your prototype" }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("alertdialog", { name: "Sharing status unavailable" }),
     ).not.toBeInTheDocument()
     view.unmount()
   })

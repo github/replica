@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Button, Checkbox, FormControl, Text, TextInput } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { useScrollFade } from "@hooks/use-scroll-fade"
 
 import type {
@@ -30,6 +30,7 @@ export function AddHubAdministrators({
   const resultList = useScrollFade<HTMLDivElement>()
   const descriptionId = useId()
   const searchId = useId()
+  const formId = useId()
   const searchInput = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState("")
   const [retry, setRetry] = useState(0)
@@ -76,12 +77,17 @@ export function AddHubAdministrators({
   }
 
   return (
-    <CanvasDialog
+    <HubConfirmDialog
       title={data.heading}
       closeLabel={data.cancelLabel}
+      cancelLabel={data.cancelLabel}
+      confirmLabel={data.submitLabel}
+      confirmVariant="primary"
+      confirmForm={formId}
+      confirmDisabled={!selected.length || !confirmed || submitting}
       closeDisabled={submitting}
       closeOnBackdropClick={false}
-      onClose={onClose}
+      onCancel={onClose}
       descriptionId={descriptionId}
       width="36rem"
       className="add-hub-administrators"
@@ -175,6 +181,7 @@ export function AddHubAdministrators({
           </div>
 
           <form
+            id={formId}
             action={data.submitPath}
             method="post"
             onSubmit={(event) => {
@@ -212,26 +219,9 @@ export function AddHubAdministrators({
                 <span>{data.confirmLabel}</span>
               </label>
             ) : null}
-            <div className="add-hub-administrators__actions">
-              <Button
-                type="button"
-                variant="default"
-                disabled={submitting}
-                onClick={onClose}
-              >
-                {data.cancelLabel}
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={!selected.length || !confirmed || submitting}
-              >
-                {data.submitLabel}
-              </Button>
-            </div>
           </form>
         </div>
       </div>
-    </CanvasDialog>
+    </HubConfirmDialog>
   )
 }

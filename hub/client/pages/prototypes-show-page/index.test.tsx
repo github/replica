@@ -603,11 +603,13 @@ describe("PrototypesShowPage()", () => {
     expect(frame).toHaveAttribute("tabindex", "-1")
     expect(screen.getByRole("textbox", { name: /^Name/ })).toHaveFocus()
 
-    const backdrop = screen.getByRole("dialog").parentElement!
+    const backdrop = screen.getByRole("alertdialog", {
+      name: "Edit prototype details",
+    }).parentElement!
     fireEvent.mouseDown(backdrop)
     fireEvent.click(backdrop)
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(frame.closest('[inert], [aria-hidden="true"]')).toBeNull()
     expect(frame).not.toHaveAttribute("tabindex")
     expect(document.querySelector(".review-workspace-layer")).not.toHaveAttribute("aria-hidden")
@@ -635,9 +637,16 @@ describe("PrototypesShowPage()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const edit = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const edit = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     const name = within(edit).getByRole("textbox", { name: /^Name/ })
+    const submit = within(edit).getByRole<HTMLButtonElement>("button", { name: "Save details" })
+    const footer = submit.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
+    expect(within(footer).getAllByRole("button")).toEqual([
+      within(footer).getByRole("button", { name: "Cancel" }),
+      submit,
+    ])
     expect(name).toHaveFocus()
+    expect(name).toBeRequired()
     expect(name).toHaveValue("Welcome prototype")
     expect(within(edit).getByRole("textbox", { name: "Description" })).toHaveValue(
       "A simpler welcome experience for repository contributors.",
@@ -675,7 +684,7 @@ describe("PrototypesShowPage()", () => {
     expect(screen.getByRole("textbox", { name: "Start page (optional)" })).toHaveValue(
       "/welcome?step=1#intro",
     )
-    fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit prototype details" }), {
+    fireEvent.keyDown(screen.getByRole("alertdialog", { name: "Edit prototype details" }), {
       key: "Escape",
     })
     expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBeInTheDocument()
@@ -760,7 +769,7 @@ describe("PrototypesShowPage()", () => {
     function TestDialog({ saving, failed }: { saving: boolean; failed: boolean }) {
       useLayoutEffect(() => {
         if (!failed) return
-        const dialog = screen.getByRole("dialog")
+        const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
         const save = within(dialog).getByRole("button", { name: "Save details" })
         observed.errorVisible = within(dialog).queryByText(error) !== null
         observed.saveEnabled = !save.hasAttribute("disabled")
@@ -879,11 +888,11 @@ describe("PrototypesShowPage()", () => {
     act(() => pencil.focus())
     fireEvent.click(pencil)
 
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     expect(within(dialog).getByRole("textbox", { name: /^Name/ })).toHaveFocus()
     expect(document.querySelector("iframe")).toBe(frame)
     fireEvent.click(within(dialog).getByRole("button", { name: "Close prototype information" }))
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(pencil).toHaveFocus()
     fireEvent.click(pencil)
     expect(screen.getByRole("textbox", { name: /^Name/ })).toHaveFocus()
@@ -898,7 +907,7 @@ describe("PrototypesShowPage()", () => {
 
     const frame = document.querySelector("iframe")
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     const name = within(dialog).getByRole("textbox", { name: /^Name/ })
     expect(name).toHaveFocus()
     fireEvent.change(name, { target: { value: "An unsaved name" } })
@@ -906,7 +915,7 @@ describe("PrototypesShowPage()", () => {
     const close = within(dialog).getByRole("button", { name: "Close prototype information" })
     act(() => save.focus())
     act(() => screen.getByRole("button", { name: "Edit details" }).focus())
-    expect(save).toHaveFocus()
+    expect(dialog.contains(document.activeElement)).toBe(true)
     act(() => close.focus())
     expect(close).toHaveFocus()
     expect(name).toHaveValue("An unsaved name")
@@ -920,7 +929,7 @@ describe("PrototypesShowPage()", () => {
       </HubThemeProvider>,
     )
 
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     expect(dialog).toHaveTextContent("Start page must be a route")
     expect(within(dialog).getByRole("textbox", { name: /^Name/ })).toHaveFocus()
   })

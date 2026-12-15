@@ -19,6 +19,7 @@ import { ImprovementThreads } from "@features/prototype-canvas-improvement-threa
 import { useNativeRequired } from "@hooks/use-native-required"
 import { useReviewError } from "@hooks/use-review-error"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 import type { ReviewAnchor } from "@utils/review-anchor/types"
 import { countPendingImprovements } from "@utils/count-pending-improvements"
 
@@ -246,7 +247,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
       selection ||
       discarding ||
       canvas.hubOpen ||
-      document.querySelector('[role="dialog"], dialog[open], [role="menu"]')
+      document.querySelector(`${dialogRoleSelector}, dialog[open], [role="menu"]`)
     )
       return false
     if (annotating) cancelPreviewSelection(false)

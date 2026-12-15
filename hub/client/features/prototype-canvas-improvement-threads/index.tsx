@@ -30,6 +30,7 @@ import { ReviewConversationFrame } from "@components/review-conversation-frame"
 import { ReviewParticipantStack } from "@features/review-participant-stack"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
 import { countPendingImprovements } from "@utils/count-pending-improvements"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 import { ReviewThreadReplyForm } from "@features/review-thread-reply-form"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
 import avatarPlaceholder from "@assets/avatar-placeholder.svg?raw"
@@ -268,7 +269,7 @@ export function ImprovementThreads({
         event.defaultPrevented ||
         event.isComposing ||
         (event.target instanceof Element &&
-          event.target.closest('[role="menu"], [role="dialog"], dialog'))
+          event.target.closest(`[role="menu"], ${dialogRoleSelector}, dialog`))
       )
         return
       event.preventDefault()

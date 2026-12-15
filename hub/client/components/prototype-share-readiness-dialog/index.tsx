@@ -1,4 +1,3 @@
-import { Button } from "@primer/react"
 import { useId, type RefObject } from "react"
 
 import type { ShareReadiness } from "@utils/resolve-prototype-share-readiness"
@@ -28,13 +27,47 @@ export function ShareReadinessDialog({
   onManage: () => void
 }) {
   const descriptionId = useId()
+  const publication = readiness.publication
+  const publicationAction =
+    publication &&
+    publication.kind !== "disconnected" &&
+    publication.kind !== "requested" &&
+    publication.action !== "none"
+      ? {
+          label: publication.label,
+          onClick: publication.action === "retry" ? onRetry : onPublish,
+        }
+      : undefined
+  const action =
+    readiness.kind === "connect"
+      ? { label: copy.connectAction, onClick: onConnect }
+      : readiness.kind === "ready"
+        ? { label: copy.manage, onClick: onManage }
+        : readiness.kind === "retry"
+          ? { label: publicationCopy.retry, onClick: onRetry }
+          : publicationAction
   return (
     <CanvasDialog
+      role="alertdialog"
       title={readiness.title}
       closeLabel={copy.close}
       onClose={onClose}
       returnFocusRef={shareButtonRef}
       descriptionId={descriptionId}
+      footerButtons={[
+        { content: action ? copy.cancel : copy.dismiss, onClick: onClose },
+        ...(action
+          ? [
+              {
+                buttonType: "primary" as const,
+                content: action.label,
+                disabled: busy,
+                "aria-busy": busy || undefined,
+                onClick: action.onClick,
+              },
+            ]
+          : []),
+      ]}
     >
       <p id={descriptionId} role="status">
         {readiness.detail}
@@ -47,28 +80,8 @@ export function ShareReadinessDialog({
           busy={busy}
           onPublish={onPublish}
           onRetry={onRetry}
+          showAction={false}
         />
-      ) : null}
-      {["connect", "ready", "retry"].includes(readiness.kind) ? (
-        <Button
-          variant="primary"
-          size="small"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={
-            readiness.kind === "connect"
-              ? onConnect
-              : readiness.kind === "ready"
-                ? onManage
-                : onRetry
-          }
-        >
-          {readiness.kind === "connect"
-            ? copy.connectAction
-            : readiness.kind === "ready"
-              ? copy.manage
-              : publicationCopy.retry}
-        </Button>
       ) : null}
     </CanvasDialog>
   )

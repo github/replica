@@ -121,7 +121,7 @@ describe("App()", () => {
         }),
       )
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-      const dialog = screen.getByRole("dialog", { name: "Publish before sharing" })
+      const dialog = screen.getByRole("alertdialog", { name: "Publish before sharing" })
       expect(theme).toHaveAttribute("data-color-mode", appearance)
       expect(dialog.closest("[data-color-mode]")).toBe(theme)
       expect(controls.closest("[data-color-mode]")).toBe(theme)

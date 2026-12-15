@@ -69,14 +69,13 @@
 
 .prototype-metadata__form {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   margin-top: 1rem;
   gap: var(--base-size-12);
 }
 
-.prototype-metadata__dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--base-size-8);
+.prototype-metadata__description {
+  grid-column: 1 / -1;
 }
 
 @container (max-width: 32rem) {

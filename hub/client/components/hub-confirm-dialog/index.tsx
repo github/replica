@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react"
+import type { ComponentProps, ReactNode, RefObject } from "react"
 
 import { CanvasDialog } from "../prototype-canvas-dialog"
 
@@ -10,12 +10,16 @@ export function HubConfirmDialog({
   onConfirm,
   onCancel,
   returnFocusRef,
+  initialFocusRef,
   descriptionId,
   confirmVariant = "danger",
   confirmDisabled = false,
   confirmBusy = false,
   confirmForm,
   closeDisabled = false,
+  closeOnBackdropClick = true,
+  width = "medium",
+  className,
   children,
 }: {
   title: string
@@ -25,6 +29,7 @@ export function HubConfirmDialog({
   onConfirm?: () => void
   onCancel: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
+  initialFocusRef?: RefObject<HTMLElement | null>
   descriptionId?: string
   confirmVariant?: "primary" | "danger"
   confirmDisabled?: boolean
@@ -32,6 +37,9 @@ export function HubConfirmDialog({
   /** Submits this form natively, so the form keeps its action, method and hidden fields. */
   confirmForm?: string
   closeDisabled?: boolean
+  closeOnBackdropClick?: boolean
+  width?: ComponentProps<typeof CanvasDialog>["width"]
+  className?: string
   children?: ReactNode
 }) {
   // Destructive or unavailable confirmations start on Cancel, matching Primer's ConfirmationDialog.
@@ -39,21 +47,23 @@ export function HubConfirmDialog({
   return (
     <CanvasDialog
       role="alertdialog"
-      width="medium"
+      width={width}
       title={title}
       closeLabel={closeLabel}
       closeDisabled={closeDisabled}
+      closeOnBackdropClick={closeOnBackdropClick}
       onClose={onCancel}
       returnFocusRef={returnFocusRef}
+      initialFocusRef={initialFocusRef}
       descriptionId={descriptionId}
-      className="hub-confirm-dialog"
+      className={`hub-confirm-dialog${className ? ` ${className}` : ""}`}
       footerButtons={[
         {
           buttonType: "default",
           content: cancelLabel,
           type: "button",
           disabled: closeDisabled,
-          autoFocus: focusCancel,
+          autoFocus: !initialFocusRef && focusCancel,
           onClick: onCancel,
         },
         {
@@ -63,7 +73,7 @@ export function HubConfirmDialog({
           form: confirmForm,
           disabled: confirmDisabled || confirmBusy,
           "aria-busy": confirmBusy || undefined,
-          autoFocus: !focusCancel,
+          autoFocus: !initialFocusRef && !focusCancel,
           onClick: onConfirm,
         },
       ]}

@@ -92,12 +92,15 @@
   overflow-wrap: anywhere;
 }
 
-.banner[data-variant="critical"] {
+.banner {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.banner[data-layout="compact"] {
   padding-inline: var(--base-size-8);
 }
 
-.banner[data-variant="critical"] :global([data-component="Banner.Icon"]) {
+.banner :global([data-component="Banner.Icon"]) {
   display: none;
 }
 

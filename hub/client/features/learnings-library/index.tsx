@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import {
   AlertIcon,
   ArrowLeftIcon,
@@ -30,8 +30,8 @@ import {
 
 import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { Blankslate } from "@primer/react/experimental"
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import {
   fitsLearningGuidanceLimit,
   guidanceLimitMessage,
@@ -297,52 +297,47 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
 }
 
 type DialogKind = "reject" | "edit" | "retire" | "reinstate" | "apply_update" | "dismiss_update"
+type LearningDecision = { kind: DialogKind; update?: LearningUpdate }
 
 const dialogCopy: Record<
   DialogKind,
-  { title: string; description: string; reason: string; submit: string; primary: boolean }
+  { title: string; description: string; reason: string; submit: string }
 > = {
   reject: {
     title: "Reject suggestion",
     description: "Agents do not get rejected learnings. You can accept it later.",
     reason: "Why reject it?",
     submit: "Reject suggestion",
-    primary: false,
   },
   retire: {
     title: "Reject learning",
     description: "Agents do not get rejected learnings. You can accept it later.",
     reason: "Why reject it?",
     submit: "Reject learning",
-    primary: false,
   },
   edit: {
     title: "Edit learning",
     description: "Agents get the new wording. The decision history keeps your reason.",
     reason: "Why change it?",
     submit: "Save changes",
-    primary: true,
   },
   reinstate: {
     title: "Accept learning",
     description: "Agents get this learning again.",
     reason: "Why accept it now?",
     submit: "Accept learning",
-    primary: true,
   },
   apply_update: {
     title: "Apply update",
     description: "Agents get this wording. You can change it before applying.",
     reason: "Why apply it?",
     submit: "Apply update",
-    primary: true,
   },
   dismiss_update: {
     title: "Dismiss suggested update",
     description: "Copilot suggests it again only when new Builds show the issue.",
     reason: "Why dismiss it?",
     submit: "Dismiss",
-    primary: false,
   },
 }
 
@@ -357,7 +352,7 @@ function LearningDetailView({
   error: { error: string } | null
   notices?: ReactNode
 }) {
-  const [opened, setDialog] = useState<{ kind: DialogKind; update?: LearningUpdate } | null>(null)
+  const [opened, setDialog] = useState<LearningDecision | null>(null)
   // A decided suggested update leaves the refreshed list, so its dialog has nothing to
   // submit. A failed attempt keeps the update, and with it the person's draft.
   const dialog =
@@ -673,79 +668,115 @@ function LearningDetailView({
         ) : null}
 
         {decision && dialog ? (
-          <CanvasDialog
-            title={dialogCopy[dialog.kind].title}
-            closeLabel="Cancel"
-            descriptionId="learning-decision-description"
+          <LearningDecisionDialog
+            dialog={dialog}
+            decision={decision}
+            error={error !== staleError ? error?.error : undefined}
             onClose={() => setDialog(null)}
-          >
-            <p id="learning-decision-description">{dialogCopy[dialog.kind].description}</p>
-            {error && error !== staleError ? (
-              <HubAlert title={error.error} variant="critical" layout="compact" />
-            ) : null}
-            <DecisionForm
-              decision={dialog.kind}
-              digest={dialog.update || dialog.kind === "retire" ? undefined : decision.digest}
-              path={decision.path}
-              proposalId={dialog.update?.id}
-            >
-              {dialog.kind === "edit" || dialog.kind === "apply_update" ? (
-                <>
-                  {/* A blank title would fall back to the suggested one, so a suggested
-                    title must be kept or reworded rather than cleared. */}
-                  <FormControl
-                    id="learning-edit-title"
-                    required={typeof dialog.update?.title === "string"}
-                  >
-                    <FormControl.Label>Title</FormControl.Label>
-                    <TextInput
-                      name="title"
-                      defaultValue={dialog.update?.title ?? decision.title}
-                      maxLength={120}
-                      block
-                      required={typeof dialog.update?.title === "string"}
-                    />
-                  </FormControl>
-                  <FormControl id="learning-edit-content" required>
-                    <FormControl.Label>Guidance</FormControl.Label>
-                    <Textarea
-                      name="content"
-                      defaultValue={dialog.update?.content ?? decision.content}
-                      onChange={({ currentTarget }) =>
-                        currentTarget.setCustomValidity(
-                          fitsLearningGuidanceLimit(currentTarget.value.trim())
-                            ? ""
-                            : guidanceLimitMessage,
-                        )
-                      }
-                      rows={dialog.update ? 6 : 4}
-                      block
-                      resize="vertical"
-                      required
-                    />
-                  </FormControl>
-                </>
-              ) : null}
-              <FormControl id="learning-decision-reason" required>
-                <FormControl.Label>{dialogCopy[dialog.kind].reason}</FormControl.Label>
-                <Textarea name="reason" maxLength={500} rows={3} block resize="vertical" required />
-              </FormControl>
-              <div className="learning-library__actions">
-                <Button
-                  type="submit"
-                  variant={dialogCopy[dialog.kind].primary ? "primary" : "default"}
-                >
-                  {dialogCopy[dialog.kind].submit}
-                </Button>
-                <Button type="button" onClick={() => setDialog(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </DecisionForm>
-          </CanvasDialog>
+          />
         ) : null}
       </div>
     </LibraryFrame>
+  )
+}
+
+function LearningDecisionDialog({
+  dialog,
+  decision,
+  error,
+  onClose,
+}: {
+  dialog: LearningDecision
+  decision: NonNullable<LearningDetail["decision"]>
+  error?: string
+  onClose: () => void
+}) {
+  const descriptionId = useId()
+  const formId = useId()
+  const titleRef = useRef<HTMLInputElement>(null)
+  const reasonRef = useRef<HTMLTextAreaElement>(null)
+  const copy = dialogCopy[dialog.kind]
+  const editing = dialog.kind === "edit" || dialog.kind === "apply_update"
+  const content = (
+    <div className="learning-library__dialog-content">
+      <p id={descriptionId}>{copy.description}</p>
+      {error ? <HubAlert title={error} variant="critical" layout="compact" /> : null}
+      <DecisionForm
+        id={formId}
+        decision={dialog.kind}
+        digest={dialog.update || dialog.kind === "retire" ? undefined : decision.digest}
+        path={decision.path}
+        proposalId={dialog.update?.id}
+      >
+        {editing ? (
+          <>
+            {/* A blank title falls back to the suggested one, so it must be kept or reworded. */}
+            <FormControl
+              id="learning-edit-title"
+              required={typeof dialog.update?.title === "string"}
+            >
+              <FormControl.Label>Title</FormControl.Label>
+              <TextInput
+                ref={titleRef}
+                name="title"
+                defaultValue={dialog.update?.title ?? decision.title}
+                maxLength={120}
+                block
+                required={typeof dialog.update?.title === "string"}
+              />
+            </FormControl>
+            <FormControl id="learning-edit-content" required>
+              <FormControl.Label>Guidance</FormControl.Label>
+              <Textarea
+                name="content"
+                defaultValue={dialog.update?.content ?? decision.content}
+                onChange={({ currentTarget }) =>
+                  currentTarget.setCustomValidity(
+                    fitsLearningGuidanceLimit(currentTarget.value.trim())
+                      ? ""
+                      : guidanceLimitMessage,
+                  )
+                }
+                rows={dialog.update ? 6 : 4}
+                block
+                resize="vertical"
+                required
+              />
+            </FormControl>
+          </>
+        ) : null}
+        <FormControl id="learning-decision-reason" required>
+          <FormControl.Label>{copy.reason}</FormControl.Label>
+          <Textarea
+            ref={(field) => {
+              reasonRef.current = field
+              // Primer marks this field with aria-required but does not prevent empty submits.
+              if (field) field.required = true
+            }}
+            name="reason"
+            maxLength={500}
+            rows={3}
+            block
+            resize="vertical"
+          />
+        </FormControl>
+      </DecisionForm>
+    </div>
+  )
+
+  return (
+    <HubConfirmDialog
+      title={copy.title}
+      descriptionId={descriptionId}
+      initialFocusRef={editing ? titleRef : reasonRef}
+      cancelLabel="Cancel"
+      confirmLabel={copy.submit}
+      confirmVariant={dialog.kind === "reject" || dialog.kind === "retire" ? "danger" : "primary"}
+      confirmForm={formId}
+      onCancel={onClose}
+    >
+      {content}
+    </HubConfirmDialog>
   )
 }
 
@@ -879,12 +910,14 @@ function EvidenceList({ evidence, other }: { evidence: LearningEvidence[]; other
 }
 
 function DecisionForm({
+  id,
   path,
   decision,
   digest,
   proposalId,
   children,
 }: {
+  id?: string
   path: string
   decision:
     "accept" | "reject" | "retire" | "edit" | "reinstate" | "apply_update" | "dismiss_update"
@@ -893,7 +926,7 @@ function DecisionForm({
   children: ReactNode
 }) {
   return (
-    <form action={path} method="post" className="learning-library__form">
+    <form id={id} action={path} method="post" className="learning-library__form">
       <input type="hidden" name="decision" value={decision} />
       {digest ? <input type="hidden" name="digest" value={digest} /> : null}
       {proposalId ? <input type="hidden" name="proposalId" value={proposalId} /> : null}

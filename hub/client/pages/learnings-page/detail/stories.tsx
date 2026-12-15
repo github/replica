@@ -33,6 +33,13 @@ export const Suggestion: Story = {
   args: { data: { ...data, library: showing(suggestionDetail) } },
 }
 
+export const RejectingSuggestion: Story = {
+  args: Suggestion.args,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Reject suggestion" }))
+  },
+}
+
 export const SuggestionWithOpposingEvidence: Story = {
   args: {
     data: {
@@ -87,6 +94,13 @@ export const Active: Story = {
   args: { data: { ...data, library: showing(activeDetail) } },
 }
 
+export const RejectingLearning: Story = {
+  args: Active.args,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Reject learning" }))
+  },
+}
+
 export const NotEvaluatedYet: Story = {
   args: { data: { ...data, library: showing({ ...activeDetail, outcomes: [] }) } },
 }
@@ -117,6 +131,13 @@ export const ApplyingSuggestedUpdate: Story = {
   args: { data: { ...data, library: showing(suggestedUpdate) } },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Apply update" }))
+  },
+}
+
+export const DismissingSuggestedUpdate: Story = {
+  args: SuggestedUpdate.args,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }))
   },
 }
 
@@ -193,6 +214,13 @@ export const Rejected: Story = {
         otherContradictions: "1 more conflicting evidence source that Hub cannot show here",
       }),
     },
+  },
+}
+
+export const ReacceptingLearning: Story = {
+  args: Rejected.args,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Accept learning" }))
   },
 }
 

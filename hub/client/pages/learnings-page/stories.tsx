@@ -44,7 +44,7 @@ export const RunConfirmation: Story = {
   ...Default,
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Find learnings now" }))
-    await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+    await within(canvasElement.ownerDocument.body).findByRole("alertdialog", {
       name: "Find learnings now?",
     })
   },

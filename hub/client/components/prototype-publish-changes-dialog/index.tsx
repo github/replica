@@ -1,4 +1,4 @@
-import { Button, Checkbox, FormControl, Stack } from "@primer/react"
+import { Checkbox, FormControl, Stack } from "@primer/react"
 import { useId, useState, type RefObject } from "react"
 
 import { HubAlert } from "@components/hub-alert"
@@ -37,14 +37,28 @@ export function PublishChangesDialog({
   const fileSummary = remaining > 0 ? [...paths, copy.moreChanges(remaining)] : paths
   return (
     <CanvasDialog
+      role={checkError ? "dialog" : "alertdialog"}
       title={checkError ? copy.checkFailedTitle : copy.title}
       closeLabel={copy.close}
+      closeDisabled={busy}
       descriptionId={checkError ? undefined : descriptionId}
       returnFocusRef={returnFocusRef}
-      onClose={() => {
-        if (!busy) onClose()
-      }}
+      onClose={onClose}
       className="publish-changes-dialog"
+      footerButtons={[
+        {
+          content: copy.committed,
+          disabled: busy,
+          onClick: () => onChoose("committed-only", false),
+        },
+        {
+          buttonType: "primary",
+          content: checkError ? copy.retryCheck : copy.commit,
+          disabled: busy,
+          "aria-busy": busy || undefined,
+          onClick: checkError ? onRetry : () => onChoose("commit-changes", remember),
+        },
+      ]}
     >
       <Stack gap="normal" padding="none">
         {!checkError ? <p id={descriptionId}>{copy.description}</p> : null}
@@ -66,33 +80,6 @@ export function PublishChangesDialog({
           </FormControl>
         ) : null}
         {error ? <HubAlert title={error} variant="critical" layout="compact" /> : null}
-        <footer className="publish-changes-dialog__actions">
-          {checkError ? (
-            <Button
-              variant="primary"
-              size="small"
-              disabled={busy}
-              aria-busy={busy}
-              onClick={onRetry}
-            >
-              {copy.retryCheck}
-            </Button>
-          ) : null}
-          {!checkError ? (
-            <Button
-              variant="primary"
-              size="small"
-              disabled={busy}
-              aria-busy={busy}
-              onClick={() => onChoose("commit-changes", remember)}
-            >
-              {copy.commit}
-            </Button>
-          ) : null}
-          <Button size="small" disabled={busy} onClick={() => onChoose("committed-only", false)}>
-            {copy.committed}
-          </Button>
-        </footer>
       </Stack>
     </CanvasDialog>
   )

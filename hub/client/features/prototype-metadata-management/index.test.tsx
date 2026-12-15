@@ -17,7 +17,7 @@ const data: PrototypeMetadataManagementData = {
   nameLabel: "Name",
   descriptionLabel: "Description (optional)",
   startPageLabel: "Start page (optional)",
-  startPageHint: "Paste a preview URL or route. Leave blank to start at /.",
+  startPageHint: "Paste a preview URL or route, including any query or fragment.",
   startPageImportedHint: "From .prototype; editing here overrides it.",
   addLabel: "Add to Hub",
   editLabel: "Edit details",
@@ -165,11 +165,18 @@ describe("PrototypeMetadataManagement()", () => {
 
     const add = screen.getByRole("button", { name: "Add to Hub: prototype/new" })
     fireEvent.click(add)
-    const dialog = screen.getByRole("dialog", { name: "Add branch to Hub" })
-    const form = within(dialog).getByRole("button", { name: "Add to Hub" }).closest("form")
+    const dialog = screen.getByRole("alertdialog", { name: "Add branch to Hub" })
+    const submit = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Add to Hub" })
+    const form = submit.form
+    const footer = submit.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
 
+    expect(within(footer).getAllByRole("button")).toEqual([
+      within(footer).getByRole("button", { name: "Cancel" }),
+      submit,
+    ])
     expect(within(dialog).getByRole("textbox", { name: /^Name/ })).toHaveFocus()
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/2/registration")
+    expect(form).toHaveAttribute("method", "post")
     expect(Object.fromEntries(new FormData(form as HTMLFormElement))).toEqual({
       _method: "patch",
       "prototype[name]": "prototype/new",
@@ -179,7 +186,7 @@ describe("PrototypeMetadataManagement()", () => {
     })
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }))
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(add).toHaveFocus()
   })
 
@@ -187,8 +194,10 @@ describe("PrototypeMetadataManagement()", () => {
     render(<PrototypeMetadataManagement data={data} />)
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details: prototype/welcome" }))
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
-    const form = within(dialog).getByRole("button", { name: "Save details" }).closest("form")
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const form = within(dialog).getByRole<HTMLButtonElement>("button", {
+      name: "Save details",
+    }).form
 
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/registration")
     expect(Object.fromEntries(new FormData(form as HTMLFormElement))).toMatchObject({
@@ -208,7 +217,7 @@ describe("PrototypeMetadataManagement()", () => {
     const edit = screen.getByRole("button", { name: "Edit details: prototype/welcome" })
     fireEvent.click(edit)
 
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     fireEvent.click(dialog.parentElement!)
     expect(dialog).toBeInTheDocument()
 
@@ -219,7 +228,7 @@ describe("PrototypeMetadataManagement()", () => {
     expect(within(dialog).getByRole("button", { name: data.cancelLabel })).toBeDisabled()
 
     view.rerender(<PrototypeMetadataManagement data={data} saved />)
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
     expect(edit).toHaveFocus()
   })
 

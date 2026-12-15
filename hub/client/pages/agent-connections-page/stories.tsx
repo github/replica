@@ -100,7 +100,7 @@ export const LocalRepository: Story = {
 export const RevokeConfirmation: Story = {
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Revoke Visual Studio Code access" }))
-    await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+    await within(canvasElement.ownerDocument.body).findByRole("alertdialog", {
       name: "Revoke agent access?",
     })
   },

@@ -62,7 +62,7 @@ describe("AddHubAdministrators()", () => {
         />
       </ThemeProvider>,
     )
-    const dialog = screen.getByRole("dialog")
+    const dialog = screen.getByRole("alertdialog")
     const body = dialog.querySelector<HTMLElement>(".add-hub-administrators__body")!
     const results = dialog.querySelector<HTMLElement>(".add-hub-administrators__results")!
     const observedElements = [body, body.firstElementChild, results, results.firstElementChild]
@@ -138,11 +138,13 @@ describe("AddHubAdministrators()", () => {
     expect(screen.getByRole("button", { name: "Add selected administrators" })).toBeDisabled()
     fireEvent.click(await screen.findByRole("checkbox", { name: /Mona Lisa/ }))
     fireEvent.click(screen.getByRole("checkbox", { name: /The Octocat/ }))
-    const submit = screen.getByRole("button", { name: "Add selected administrators" })
+    const submit = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add selected administrators",
+    })
     expect(submit).toBeDisabled()
     fireEvent.click(screen.getByRole("checkbox", { name: addHubAdministratorsData.confirmLabel }))
     expect(submit).toBeEnabled()
-    const form = submit.closest("form")!
+    const form = submit.form!
     expect(form.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(
       Array.from(form.querySelectorAll<HTMLInputElement>('input[name="user_ids[]"]')).map(
@@ -195,9 +197,9 @@ describe("AddHubAdministrators()", () => {
     expect(screen.getByText(addHubAdministratorsData.loadingLabel)).toBeInTheDocument()
     expect(screen.getByRole("checkbox", { name: /The Octocat/ })).toBeChecked()
     fireEvent.click(await screen.findByRole("checkbox", { name: /Mona Lisa/ }))
-    const form = screen
-      .getByRole("button", { name: "Add selected administrators" })
-      .closest("form")!
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add selected administrators",
+    }).form!
     expect(form.querySelectorAll('input[name="user_ids[]"]')).toHaveLength(2)
     expect(onSearch).toHaveBeenLastCalledWith("mona")
     expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
@@ -268,9 +270,9 @@ describe("AddHubAdministrators()", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nova" } })
     const nova = await screen.findByRole("checkbox", { name: /Nova Pixel/ })
     expect(nova).toBeDisabled()
-    const form = screen
-      .getByRole("button", { name: "Add selected administrators" })
-      .closest("form")!
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add selected administrators",
+    }).form!
     expect(new FormData(form).getAll("user_ids[]")).toHaveLength(50)
     const selected = screen.getByRole("checkbox", { name: /Pixel Sprite 0/ })
     expect(selected).toBeEnabled()
@@ -330,9 +332,9 @@ describe("AddHubAdministrators()", () => {
         />
       </ThemeProvider>,
     )
-    const form = screen
-      .getByRole("button", { name: "Add selected administrators" })
-      .closest("form")!
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add selected administrators",
+    }).form!
     expect(fireEvent.submit(form)).toBe(false)
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "mona" } })
     fireEvent.click(await screen.findByRole("checkbox", { name: /Mona Lisa/ }))
@@ -365,10 +367,10 @@ describe("AddHubAdministrators()", () => {
 
     fireEvent.click(await screen.findByRole("checkbox", { name: /The Octocat/ }))
     fireEvent.click(screen.getByRole("checkbox", { name: addHubAdministratorsData.confirmLabel }))
-    const dialog = screen.getByRole("dialog", { name: addHubAdministratorsData.heading })
-    const form = screen
-      .getByRole("button", { name: "Add selected administrators" })
-      .closest("form")!
+    const dialog = screen.getByRole("alertdialog", { name: addHubAdministratorsData.heading })
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add selected administrators",
+    }).form!
     expect(fireEvent.submit(form)).toBe(true)
 
     fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" })

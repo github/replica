@@ -303,6 +303,15 @@
   gap: 1rem;
 }
 
+.learning-library__dialog-content {
+  display: grid;
+  gap: var(--base-size-8);
+}
+
+.learning-library__dialog-content > p {
+  margin: 0;
+}
+
 /* Inline forms around a single button should not stretch into a grid. */
 .learning-library__actions > .learning-library__form {
   display: contents;

@@ -8,6 +8,7 @@ import { ControlsConnection, type PanelState } from "@utils/prototype-controls-c
 import { ControlsPanel } from "@components/prototype-controls-panel"
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 import { OPTIONS_TOGGLE_EVENT } from "@utils/preview-bridge/constants"
 import { copy } from "@utils/prototype-canvas/en"
 import { urlControlsStorage } from "@utils/prototype-controls-url/storage"
@@ -56,7 +57,7 @@ export function BuildControls({
     }
   }, [iframeRef, identity, origin, frameVersion])
   const toggleFromShortcut = useEffectEvent(() => {
-    if (hidden || document.querySelector('[role="dialog"], dialog[open], [role="menu"]'))
+    if (hidden || document.querySelector(`${dialogRoleSelector}, dialog[open], [role="menu"]`))
       return false
     if (open) button.current?.focus()
     setOpen(!open)

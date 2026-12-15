@@ -12,12 +12,14 @@ export function BranchPublication({
   busy,
   onPublish,
   onRetry,
+  showAction = true,
 }: {
   publication: Publication
   dirty: boolean
   busy: boolean
   onPublish: () => void
   onRetry: () => void
+  showAction?: boolean
 }) {
   if (publication.kind === "ready") return null
   const pending = publication.kind === "requested"
@@ -46,7 +48,9 @@ export function BranchPublication({
           </InlineLink>
         </p>
       ) : null}
-      {(publication.action !== "none" || pending) && publication.kind !== "disconnected" ? (
+      {showAction &&
+      (publication.action !== "none" || pending) &&
+      publication.kind !== "disconnected" ? (
         <div className="canvas-branch-publication__actions">
           <Button
             variant="primary"
