@@ -36,7 +36,10 @@ await withCanvasBrowser(
     })
     const cards = page.getByRole("button", { name: /^Open improvement:/ })
     const dialog = page.getByRole("dialog", { name: "Improvement", exact: true })
-    const deletion = page.getByRole("dialog", { name: "Delete this improvement?", exact: true })
+    const deletion = page.getByRole("alertdialog", {
+      name: "Delete this improvement?",
+      exact: true,
+    })
     function fix(count) {
       return page.getByRole("button", {
         name: `Fix all, ${count} pending ${count === 1 ? "request" : "requests"}`,

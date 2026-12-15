@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom"
 
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { PrototypeCanvasFixPill } from "@components/prototype-canvas-fix-pill"
 import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ImprovementThreads } from "@features/prototype-canvas-improvement-threads"
@@ -555,31 +556,23 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         </CanvasDialog>
       ) : null}
       {discarding && saved.state ? (
-        <CanvasDialog
+        <HubConfirmDialog
           title={copy.discardTitle}
           closeLabel={copy.closeDiscard}
+          cancelLabel={copy.keep}
+          confirmLabel={copy.discard}
+          confirmVariant="primary"
           returnFocusRef={annotateRef}
-          onClose={() => setDiscarding(false)}
+          onCancel={() => setDiscarding(false)}
+          onConfirm={() => {
+            setDiscarding(false)
+            setSelection(null)
+            setDraft("")
+            cancelPreviewSelection()
+          }}
         >
           <p>{copy.discardBody}</p>
-          <div className="improvement-demo__dialog-actions">
-            <Button size="small" onClick={() => setDiscarding(false)} variant="default">
-              {copy.keep}
-            </Button>
-            <Button
-              size="small"
-              variant="primary"
-              onClick={() => {
-                setDiscarding(false)
-                setSelection(null)
-                setDraft("")
-                cancelPreviewSelection()
-              }}
-            >
-              {copy.discard}
-            </Button>
-          </div>
-        </CanvasDialog>
+        </HubConfirmDialog>
       ) : null}
     </section>
   )

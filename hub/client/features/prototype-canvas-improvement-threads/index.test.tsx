@@ -102,7 +102,7 @@ describe("ImprovementThreads()", () => {
       fireEvent.click(screen.getByRole("checkbox", { name: copy.select(thread.body) }))
     fireEvent.click(screen.getByRole("button", { name: "Actions for selected notes" }))
     fireEvent.click(screen.getByRole("menuitem", { name: copy.delete }))
-    const dialog = screen.getByRole("dialog", { name: "Delete selected notes?" })
+    const dialog = screen.getByRole("alertdialog", { name: "Delete selected notes?" })
     expect(onDeleteSelected).not.toHaveBeenCalled()
     const confirm = within(dialog).getByRole("button", { name: copy.delete })
     fireEvent.click(confirm)
@@ -171,7 +171,7 @@ describe("ImprovementThreads()", () => {
         view.rerender(<ImprovementThreads {...props} identity="second" />)
         if (change === "away-and-back") view.rerender(<ImprovementThreads {...props} />)
       }
-      const dialog = screen.getByRole("dialog", { name: "Delete selected notes?" })
+      const dialog = screen.getByRole("alertdialog", { name: "Delete selected notes?" })
       const confirm = within(dialog).getByRole("button", { name: copy.delete })
       expect(confirm).toBeDisabled()
       fireEvent.click(confirm)
@@ -423,7 +423,7 @@ describe("ImprovementThreads()", () => {
       fireEvent.click(screen.getByRole("button", { name: filterButton }))
       fireEvent.click(screen.getByRole("menuitemradio", { name: copy.resolved }))
       fireEvent.click(screen.getByRole("button", { name: copy.deleteAll }))
-      const dialog = screen.getByRole("dialog", { name: copy.deleteAllTitle })
+      const dialog = screen.getByRole("alertdialog", { name: copy.deleteAllTitle })
       expect(dialog).toHaveTextContent(copy.deleteAllBody(2))
       expect(onDelete).not.toHaveBeenCalled()
 
@@ -448,10 +448,10 @@ describe("ImprovementThreads()", () => {
       if (success)
         await waitFor(() =>
           expect(
-            screen.queryByRole("dialog", { name: copy.deleteAllTitle }),
+            screen.queryByRole("alertdialog", { name: copy.deleteAllTitle }),
           ).not.toBeInTheDocument(),
         )
-      else expect(screen.getByRole("dialog", { name: copy.deleteAllTitle })).toBeVisible()
+      else expect(screen.getByRole("alertdialog", { name: copy.deleteAllTitle })).toBeVisible()
     },
   )
 
@@ -483,7 +483,7 @@ describe("ImprovementThreads()", () => {
     fireEvent.click(screen.getByRole("menuitemradio", { name: copy.resolved }))
     fireEvent.click(screen.getByRole("button", { name: copy.deleteAll }))
     view.rerender(<ImprovementThreads {...props} identity="second" />)
-    const dialog = screen.getByRole("dialog", { name: copy.deleteAllTitle })
+    const dialog = screen.getByRole("alertdialog", { name: copy.deleteAllTitle })
     expect(within(dialog).getByRole("alert")).toHaveTextContent(copy.changedIdentity)
     const confirm = within(dialog).getByRole("button", { name: copy.deleteAll })
     expect(confirm).toBeDisabled()
@@ -523,7 +523,7 @@ describe("ImprovementThreads()", () => {
     fireEvent.click(screen.getByRole("button", { name: filterButton }))
     fireEvent.click(screen.getByRole("menuitemradio", { name: copy.resolved }))
     fireEvent.click(screen.getByRole("button", { name: copy.deleteAll }))
-    const dialog = screen.getByRole("dialog", { name: copy.deleteAllTitle })
+    const dialog = screen.getByRole("alertdialog", { name: copy.deleteAllTitle })
     fireEvent.click(within(dialog).getByRole("button", { name: copy.deleteAll }))
     await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1))
 
@@ -533,13 +533,13 @@ describe("ImprovementThreads()", () => {
     expect(dismissButtons.at(-1)).toBeDisabled()
     for (const button of dismissButtons) fireEvent.click(button)
     fireEvent(dialog, new Event("cancel", { cancelable: true }))
-    expect(screen.getByRole("dialog", { name: copy.deleteAllTitle })).toBeVisible()
+    expect(screen.getByRole("alertdialog", { name: copy.deleteAllTitle })).toBeVisible()
 
     view.rerender(<ImprovementThreads {...props} identity="second" />)
     finish?.(true)
     await waitFor(() => expect(dismissButtons.at(-1)).toBeEnabled())
     expect(onDelete).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole("dialog", { name: copy.deleteAllTitle })).toBeVisible()
+    expect(screen.getByRole("alertdialog", { name: copy.deleteAllTitle })).toBeVisible()
   })
 
   it.each(["fix", "resolve"] as const)(
@@ -955,7 +955,7 @@ describe("ImprovementThreads()", () => {
       const menuDelete = screen.getByRole("menuitem", { name: copy.delete })
       expect(menuDelete).not.toHaveAttribute("aria-disabled", "true")
       fireEvent.click(menuDelete)
-      const confirmation = screen.getByRole("dialog", { name: copy.deleteTitle })
+      const confirmation = screen.getByRole("alertdialog", { name: copy.deleteTitle })
       expect(confirmation.querySelector("blockquote")).toHaveTextContent(thread.body)
       expect(confirmation).not.toHaveTextContent(
         "This improvement and its follow-ups will be removed",
@@ -967,12 +967,14 @@ describe("ImprovementThreads()", () => {
       expect(onDelete).toHaveBeenCalledExactlyOnceWith(thread)
       if (success) {
         expect(screen.queryByRole("dialog", { name: copy.conversation })).not.toBeInTheDocument()
-        expect(screen.queryByRole("dialog", { name: copy.deleteTitle })).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole("alertdialog", { name: copy.deleteTitle }),
+        ).not.toBeInTheDocument()
         expect(screen.queryByRole("button", { name: copy.point(1) })).not.toBeInTheDocument()
         expect(screen.getByRole("button", { name: copy.open })).toHaveFocus()
       } else {
         expect(screen.getByRole("dialog", { name: copy.conversation })).toBeInTheDocument()
-        expect(screen.getByRole("dialog", { name: copy.deleteTitle })).toBeInTheDocument()
+        expect(screen.getByRole("alertdialog", { name: copy.deleteTitle })).toBeInTheDocument()
         expect(confirmation).toHaveTextContent("The improvement could not be deleted.")
         for (const alert of screen.getAllByRole("alert")) {
           expect(alert).toBeVisible()
@@ -1016,7 +1018,7 @@ describe("ImprovementThreads()", () => {
       "true",
     )
     fireEvent.click(screen.getByRole("menuitem", { name: copy.delete }))
-    expect(screen.queryByRole("dialog", { name: copy.deleteTitle })).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog", { name: copy.deleteTitle })).not.toBeInTheDocument()
     fireEvent.keyDown(screen.getByRole("menuitem", { name: copy.delete }), { key: "Escape" })
     view.rerender(<ImprovementThreads {...props} />)
     fireEvent.click(screen.getByRole("button", { name: "Open improvement: Original request" }))

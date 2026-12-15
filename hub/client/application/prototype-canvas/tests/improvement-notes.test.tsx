@@ -259,7 +259,7 @@ describe("App()", () => {
         )
         if (operation === "delete-selected")
           fireEvent.click(
-            within(screen.getByRole("dialog", { name: "Delete selected notes?" })).getByRole(
+            within(screen.getByRole("alertdialog", { name: "Delete selected notes?" })).getByRole(
               "button",
               { name: threadCopy.delete },
             ),
@@ -1660,7 +1660,7 @@ describe("App()", () => {
     await waitFor(() => expect(draft).toHaveAttribute("readonly"))
 
     fireEvent.click(composer.getByRole("button", { name: copy.closeComposer }))
-    const discard = within(screen.getByRole("dialog", { name: copy.discardTitle }))
+    const discard = within(screen.getByRole("alertdialog", { name: copy.discardTitle }))
     fireEvent.click(discard.getByRole("button", { name: copy.keep }))
     const restored = within(screen.getByRole("dialog", { name: copy.add }))
     expect(restored.getByRole("textbox", { name: copy.label })).toHaveValue("Keep this draft")
@@ -1801,7 +1801,7 @@ describe("App()", () => {
     )
     expect(staleWrites).toEqual(["create"])
     expect(saved.notes).toEqual([expect.objectContaining({ body: "Keep this note" })])
-    expect(screen.queryByRole("dialog", { name: copy.discardTitle })).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog", { name: copy.discardTitle })).not.toBeInTheDocument()
   })
 
   it("offers one Resume for an interrupted Fix and sends those notes only when chosen", async () => {
@@ -1956,7 +1956,7 @@ describe("App()", () => {
       serverNote.revision = 4
       saved.revision++
       await act(() => vi.advanceTimersByTimeAsync(3000))
-      const confirmation = within(screen.getByRole("dialog", { name: threadCopy.deleteTitle }))
+      const confirmation = within(screen.getByRole("alertdialog", { name: threadCopy.deleteTitle }))
       fireEvent.click(confirmation.getByRole("button", { name: threadCopy.delete }))
       await act(() => vi.advanceTimersByTimeAsync(0))
       expect(saved.notes).toHaveLength(1)

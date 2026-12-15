@@ -1,10 +1,10 @@
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { ArrowLeftIcon } from "@primer/octicons-react"
 import { Button, Heading, IconButton, Text } from "@primer/react"
 
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubToast } from "@components/hub-toast"
 
 import type { AgentConnectionsPageData } from "./types"
@@ -23,6 +23,7 @@ export function AgentConnectionsPage({
 }) {
   const [connectionToRevoke, setConnectionToRevoke] = useState<string | null>(null)
   const connectionsHeadingRef = useRef<HTMLHeadingElement>(null)
+  const revokeFormId = useId()
 
   if (data.view === "approval") {
     return (
@@ -160,15 +161,18 @@ export function AgentConnectionsPage({
         </section>
 
         {selectedConnection ? (
-          <CanvasDialog
+          <HubConfirmDialog
             title="Revoke agent access?"
             closeLabel="Close revoke confirmation"
+            cancelLabel="Cancel"
+            confirmLabel="Revoke access"
+            confirmForm={revokeFormId}
             returnFocusRef={connectionsHeadingRef}
-            onClose={() => setConnectionToRevoke(null)}
+            onCancel={() => setConnectionToRevoke(null)}
           >
             <form
+              id={revokeFormId}
               action={selectedConnection.revokePath}
-              className="agent-connections__revoke-dialog"
               method="post"
               onSubmit={() => setConnectionToRevoke(null)}
             >
@@ -177,20 +181,8 @@ export function AgentConnectionsPage({
                 {selectedConnection.name} will no longer be able to use your Hub account. This does
                 not sign you out of Hub or change your repository access.
               </Text>
-              <div className="agent-connections__actions">
-                <Button
-                  onClick={() => setConnectionToRevoke(null)}
-                  type="button"
-                  variant="invisible"
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary">
-                  Revoke access
-                </Button>
-              </div>
             </form>
-          </CanvasDialog>
+          </HubConfirmDialog>
         ) : null}
         {data.notice ? <HubToast title={data.notice} /> : null}
       </div>

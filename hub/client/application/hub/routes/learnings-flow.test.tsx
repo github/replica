@@ -405,18 +405,18 @@ describe("Learnings frontend integration", () => {
 
     const run = screen.getByRole("button", { name: "Find learnings now" })
     fireEvent.click(run)
-    const confirmation = screen.getByRole("dialog")
+    const confirmation = screen.getByRole("alertdialog")
     expect(confirmation).toHaveTextContent("github/prototype")
     expect(confirmation).toHaveTextContent(/review comments.*this run and future runs/i)
     fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }))
     await router.settle()
     expect(runRequests).not.toHaveBeenCalled()
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
 
     fireEvent.click(run)
     await router.settle(() =>
       fireEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm and run" }),
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Confirm and run" }),
       ),
     )
 

@@ -24,7 +24,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubSidebar } from "@components/hub-sidebar"
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { ReviewMessageHeading } from "@components/review-message-heading"
 import { ReviewConversationFrame } from "@components/review-conversation-frame"
 import { ReviewParticipantStack } from "@features/review-participant-stack"
@@ -1114,10 +1114,14 @@ export function ImprovementThreads({
         {message}
       </p>
       {deleting ? (
-        <CanvasDialog
+        <HubConfirmDialog
           title={copy.deleteTitle}
-          closeLabel={copy.comments.cancelEditLabel}
-          onClose={() => setDeleting(null)}
+          cancelLabel={copy.comments.cancelEditLabel}
+          confirmLabel={copy.delete}
+          confirmDisabled={changedIdentity || deletionRemoved}
+          confirmBusy={busy}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => void deleteThread()}
           returnFocusRef={opener}
         >
           {changedIdentity ? (
@@ -1136,29 +1140,21 @@ export function ImprovementThreads({
             </p>
           ) : null}
           <blockquote className="thread-sample__quote">{deleting.body}</blockquote>
-          <div className="thread-sample__delete-actions">
-            <Button size="small" onClick={() => setDeleting(null)} variant="default">
-              {copy.comments.cancelEditLabel}
-            </Button>
-            <Button
-              size="small"
-              variant="danger"
-              className="thread-sample__delete-confirm"
-              disabled={busy || changedIdentity || deletionRemoved}
-              onClick={() => void deleteThread()}
-            >
-              {copy.delete}
-            </Button>
-          </div>
-        </CanvasDialog>
+        </HubConfirmDialog>
       ) : null}
       {deletingSelected ? (
-        <CanvasDialog
+        <HubConfirmDialog
           title={copy.deleteSelectedTitle}
-          closeLabel={copy.comments.cancelEditLabel}
+          cancelLabel={copy.comments.cancelEditLabel}
+          confirmLabel={copy.delete}
           closeDisabled={selectedAction === "delete"}
-          onClose={() => {
+          confirmDisabled={changedIdentity || deletionChanged}
+          confirmBusy={busy}
+          onCancel={() => {
             if (!deletingSelection.current) setDeletingSelected(null)
+          }}
+          onConfirm={() => {
+            void deleteSelected()
           }}
           returnFocusRef={opener}
         >
@@ -1173,39 +1169,22 @@ export function ImprovementThreads({
             </p>
           ) : null}
           <p>{copy.deleteSelectedBody(deletingSelected.items.length)}</p>
-          <div className="thread-sample__delete-actions">
-            <Button
-              size="small"
-              disabled={selectedAction === "delete"}
-              onClick={() => {
-                if (!deletingSelection.current) setDeletingSelected(null)
-              }}
-              variant="default"
-            >
-              {copy.comments.cancelEditLabel}
-            </Button>
-            <Button
-              size="small"
-              variant="danger"
-              className="thread-sample__delete-confirm"
-              disabled={busy || changedIdentity || deletionChanged}
-              aria-busy={selectedAction === "delete"}
-              onClick={() => {
-                void deleteSelected()
-              }}
-            >
-              {copy.delete}
-            </Button>
-          </div>
-        </CanvasDialog>
+        </HubConfirmDialog>
       ) : null}
       {deletingAll ? (
-        <CanvasDialog
+        <HubConfirmDialog
           title={copy.deleteAllTitle}
-          closeLabel={copy.comments.cancelEditLabel}
-          onClose={() => {
-            // Deletions already started cannot be undone, so the run finishes or stops first.
+          cancelLabel={copy.comments.cancelEditLabel}
+          confirmLabel={copy.deleteAll}
+          // Deletions already started cannot be undone, so the run finishes or stops first.
+          closeDisabled={selectedAction === "delete"}
+          confirmDisabled={changedIdentity}
+          confirmBusy={busy}
+          onCancel={() => {
             if (selectedAction !== "delete") setDeletingAll(null)
+          }}
+          onConfirm={() => {
+            void deleteAll()
           }}
           returnFocusRef={opener}
         >
@@ -1220,29 +1199,7 @@ export function ImprovementThreads({
             </p>
           ) : null}
           <p>{copy.deleteAllBody(deletingAll.length)}</p>
-          <div className="thread-sample__delete-actions">
-            <Button
-              size="small"
-              disabled={selectedAction === "delete"}
-              onClick={() => setDeletingAll(null)}
-              variant="default"
-            >
-              {copy.comments.cancelEditLabel}
-            </Button>
-            <Button
-              size="small"
-              variant="danger"
-              className="thread-sample__delete-confirm"
-              disabled={busy || changedIdentity}
-              aria-busy={selectedAction === "delete"}
-              onClick={() => {
-                void deleteAll()
-              }}
-            >
-              {copy.deleteAll}
-            </Button>
-          </div>
-        </CanvasDialog>
+        </HubConfirmDialog>
       ) : null}
     </>
   )

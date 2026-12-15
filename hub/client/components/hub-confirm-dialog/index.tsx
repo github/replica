@@ -1,42 +1,74 @@
-import { Button } from "@primer/react"
-import { useRef, type RefObject } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { CanvasDialog } from "../prototype-canvas-dialog"
-import styles from "./styles.module.css"
 
 export function HubConfirmDialog({
   title,
   confirmLabel,
   cancelLabel,
+  closeLabel = cancelLabel,
   onConfirm,
   onCancel,
   returnFocusRef,
+  descriptionId,
+  confirmVariant = "danger",
+  confirmDisabled = false,
+  confirmBusy = false,
+  confirmForm,
+  closeDisabled = false,
+  children,
 }: {
   title: string
   confirmLabel: string
   cancelLabel: string
-  onConfirm: () => void
+  closeLabel?: string
+  onConfirm?: () => void
   onCancel: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
+  descriptionId?: string
+  confirmVariant?: "primary" | "danger"
+  confirmDisabled?: boolean
+  confirmBusy?: boolean
+  /** Submits this form natively, so the form keeps its action, method and hidden fields. */
+  confirmForm?: string
+  closeDisabled?: boolean
+  children?: ReactNode
 }) {
-  const cancel = useRef<HTMLButtonElement>(null)
+  // Destructive or unavailable confirmations start on Cancel, matching Primer's ConfirmationDialog.
+  const focusCancel = confirmVariant === "danger" || confirmDisabled || confirmBusy
   return (
     <CanvasDialog
+      role="alertdialog"
+      width="medium"
       title={title}
-      closeLabel={cancelLabel}
+      closeLabel={closeLabel}
+      closeDisabled={closeDisabled}
       onClose={onCancel}
       returnFocusRef={returnFocusRef}
-      initialFocusRef={cancel}
+      descriptionId={descriptionId}
       className="hub-confirm-dialog"
+      footerButtons={[
+        {
+          buttonType: "default",
+          content: cancelLabel,
+          type: "button",
+          disabled: closeDisabled,
+          autoFocus: focusCancel,
+          onClick: onCancel,
+        },
+        {
+          buttonType: confirmVariant,
+          content: confirmLabel,
+          type: confirmForm ? "submit" : "button",
+          form: confirmForm,
+          disabled: confirmDisabled || confirmBusy,
+          "aria-busy": confirmBusy || undefined,
+          autoFocus: !focusCancel,
+          onClick: onConfirm,
+        },
+      ]}
     >
-      <div className={styles.actions}>
-        <Button ref={cancel} type="button" onClick={onCancel}>
-          {cancelLabel}
-        </Button>
-        <Button type="button" variant="danger" onClick={onConfirm}>
-          {confirmLabel}
-        </Button>
-      </div>
+      {children}
     </CanvasDialog>
   )
 }

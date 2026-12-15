@@ -29,6 +29,8 @@ export function CanvasDialog({
   dialogRef,
   descriptionId,
   width = "large",
+  role,
+  footerButtons,
   className,
   children,
 }: {
@@ -43,8 +45,10 @@ export function CanvasDialog({
   dialogRef?: RefObject<HTMLDivElement | null>
   descriptionId?: string
   width?: ComponentProps<typeof Dialog>["width"]
+  role?: ComponentProps<typeof Dialog>["role"]
+  footerButtons?: ComponentProps<typeof Dialog>["footerButtons"]
   className?: string
-  children: ReactNode
+  children?: ReactNode
 }) {
   const feedback = useContext(ReviewErrorContext)
   const portalContainerName = useId()
@@ -151,6 +155,8 @@ export function CanvasDialog({
       ref={attachDialog}
       title={title}
       width={width}
+      role={role}
+      footerButtons={footerButtons}
       returnFocusRef={returnFocus}
       initialFocusRef={initialFocusRef}
       onClose={handleClose}

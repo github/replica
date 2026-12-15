@@ -8,8 +8,7 @@
   padding: 1.5rem;
 }
 
-.learnings-page__header-actions,
-.learnings-page__run-actions {
+.learnings-page__header-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -43,9 +42,4 @@
   margin-inline-start: auto;
   color: var(--fgColor-link);
   font-weight: 600;
-}
-
-.learnings-page__run-actions {
-  justify-content: flex-end;
-  margin-block-start: 1.25rem;
 }

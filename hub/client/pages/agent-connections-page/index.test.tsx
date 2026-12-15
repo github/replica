@@ -94,8 +94,11 @@ describe("AgentConnectionsPage()", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Revoke Local MCP client access" }))
 
-    const dialog = screen.getByRole("dialog", { name: "Revoke agent access?" })
-    const form = within(dialog).getByRole("button", { name: "Revoke access" }).closest("form")
+    const dialog = screen.getByRole("alertdialog", { name: "Revoke agent access?" })
+    const revoke = within(dialog).getByRole("button", { name: "Revoke access" })
+    if (!(revoke instanceof HTMLButtonElement)) throw new Error("Revoke must be a button.")
+    expect(revoke).toHaveAttribute("type", "submit")
+    const form = revoke.form
     expect(form).toHaveAttribute("action", "/repositories/2001/learnings/agents/agent-local")
     expect(new FormData(form!).get("_method")).toBe("delete")
   })

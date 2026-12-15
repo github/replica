@@ -17,7 +17,7 @@ describe("CommentingRecovery()", () => {
         <CommentingRecovery busy={false} requested={false} onFix={onFix} onDismiss={onDismiss} />
       </ThemeProvider>,
     )
-    const dialog = screen.getByRole("dialog", { name: "Commenting needs attention" })
+    const dialog = screen.getByRole("alertdialog", { name: "Commenting needs attention" })
     expect(dialog).toHaveAccessibleDescription(
       "The canvas could not connect to the preview's commenting bridge.",
     )
@@ -49,7 +49,7 @@ describe("CommentingRecovery()", () => {
       </ThemeProvider>,
     )
     expect(screen.getByRole("alert")).toHaveTextContent("Could not reach Copilot.")
-    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+    expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
       "The canvas could not connect to the preview's commenting bridge.",
     )
   })
