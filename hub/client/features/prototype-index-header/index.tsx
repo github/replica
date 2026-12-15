@@ -83,7 +83,13 @@ export function PrototypeIndexHeader({
           }}
           leadingVisual={SearchIcon}
           trailingVisual={
-            searchQuery ? undefined : <KeybindingHint keys="Mod+K" format="condensed" />
+            searchQuery ? undefined : (
+              <KeybindingHint
+                keys="Mod+K"
+                format="condensed"
+                className="prototype-index-header__search-hint"
+              />
+            )
           }
           trailingAction={
             searchQuery ? (
