@@ -3,7 +3,6 @@
   min-height: calc(var(--base-size-64) + var(--base-size-4));
   padding: var(--base-size-8) var(--base-size-16);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
-  background: var(--bgColor-muted);
   flex: none;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
