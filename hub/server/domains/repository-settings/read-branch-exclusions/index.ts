@@ -73,7 +73,6 @@ export async function readBranchExclusions(client: RepositorySettingsClient, rep
   }
   return {
     settings,
-    configuration,
     headSha: snapshot.headSha,
     configSha: snapshot.configSha,
   }

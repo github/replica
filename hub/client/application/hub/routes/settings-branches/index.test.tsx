@@ -37,6 +37,69 @@ function editAndAdd(value: string) {
 }
 
 describe("SettingsBranches()", () => {
+  it.each([
+    {
+      state: "missing" as const,
+      title: "GitHub permissions need attention",
+    },
+    {
+      state: "unknown" as const,
+      title: "Could not check GitHub permissions",
+    },
+  ])(
+    "retains the $state permission state and offers setup or retry controls",
+    async ({ state, title }) => {
+      const data = response()
+      data.permissions = {
+        state,
+        detail: "Check GitHub permissions.",
+        ...(state === "missing"
+          ? { settingsUrl: "https://github.com/settings/installations/123" }
+          : {}),
+      }
+      const api = stubHubFetch(
+        ...authenticatedWorkspace([data.repository]),
+        http.get("/api/repositories/:id/branch-exclusions", () => Response.json(data)),
+      )
+      await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
+      const editor = editAndAdd("docs")
+
+      expect(
+        within(editor).getByText("Automatic pull request creation is unavailable"),
+      ).toBeVisible()
+      expect(within(editor).getByRole("button", { name: "Check again" })).toBeEnabled()
+      expect(within(editor).getByText("Make this change manually")).toBeVisible()
+      expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+      expect(screen.getByText(title)).toBeVisible()
+      if (state === "missing")
+        expect(within(editor).getByRole("link", { name: "Open GitHub settings" })).toHaveAttribute(
+          "href",
+          "https://github.com/settings/installations/123",
+        )
+    },
+  )
+
+  it("offers a manual copy with permission checks available and preserves unsafe JSON integers", async () => {
+    const data = response()
+    data.configText =
+      '{"version":1,"retained":9007199254740993,"hub":{"excludedBranches":["fix/"]}}'
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([data.repository]),
+      http.get("/api/repositories/:id/branch-exclusions", () => Response.json(data)),
+    )
+    await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
+    const editor = editAndAdd("docs")
+
+    fireEvent.click(within(editor).getByText("Make this change manually"))
+
+    expect(
+      within(editor).getByRole("button", { name: "Copy: Proposed .github/replica.json" }),
+    ).toBeVisible()
+    expect(within(editor).getByLabelText("Proposed .github/replica.json")).toHaveTextContent(
+      '"retained":9007199254740993',
+    )
+  })
+
   it("uses the shared Settings layout and refreshes permission checks without discarding editor rows", async () => {
     const data = response()
     const path = `/api/repositories/${data.repository.id}/branch-exclusions`
@@ -381,6 +444,7 @@ describe("SettingsBranches()", () => {
         `/settings/branches?repositoryId=${data.repository.id}`,
       )
       const editor = editAndAdd("docs")
+      fireEvent.click(within(editor).getByRole("button", { name: "Remove fix/" }))
       await router.settle(() =>
         fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
       )
@@ -389,7 +453,9 @@ describe("SettingsBranches()", () => {
         within(editor).getByRole("link", { name: "Open proposal branch on GitHub" }),
       ).toHaveAttribute("href", branchUrl)
       expect(within(editor).getByText("docs/")).toBeVisible()
+      expect(within(editor).getByText("Deleted", { exact: true })).toBeVisible()
       expect(within(editor).getByRole("button", { name: "Edit docs/" })).toBeDisabled()
+      expect(within(editor).getByRole("button", { name: "Remove docs/" })).toBeDisabled()
       expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
       expect(close).toHaveBeenCalledOnce()
       expect(replace).not.toHaveBeenCalled()
@@ -401,7 +467,17 @@ describe("SettingsBranches()", () => {
       )
       expect(screen.getByText("fix/")).toBeVisible()
       expect(screen.queryByText("docs/")).not.toBeInTheDocument()
-      expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled()
+      const reopen = screen.getByRole("button", { name: "Edit" })
+      expect(reopen).toBeEnabled()
+      fireEvent.click(reopen)
+      const reopened = screen.getByRole("dialog", { name: "Edit branch exclusions" })
+      expect(within(reopened).getByText("docs/")).toBeVisible()
+      expect(within(reopened).getByText("Deleted", { exact: true })).toBeVisible()
+      expect(within(reopened).getByRole("button", { name: "Edit docs/" })).toBeDisabled()
+      expect(within(reopened).getByRole("button", { name: "Remove docs/" })).toBeDisabled()
+      expect(within(reopened).getByRole("button", { name: "Restore fix/" })).toBeDisabled()
+      expect(within(reopened).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+      expect(within(reopened).getByRole("textbox", { name: "Add prefixes" })).toBeDisabled()
       expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
     },
   )
@@ -455,7 +531,7 @@ describe("SettingsBranches()", () => {
       expect(replace).not.toHaveBeenCalled()
       fireEvent.click(within(editor).getByRole("button", { name: "Close" }))
       expect(screen.getByRole("status")).toHaveTextContent(/could not confirm/i)
-      expect(screen.getByRole("button", { name: "Edit" })).toBeDisabled()
+      expect(screen.getByRole("button", { name: "Edit" })).toBeEnabled()
       expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
     },
   )
@@ -483,6 +559,131 @@ describe("SettingsBranches()", () => {
     expect(within(editor).getByRole("button", { name: "Cancel" })).toBeEnabled()
     expect(close).toHaveBeenCalledOnce()
     expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
+  })
+
+  it("keeps a proposal draft editable when the server confirms no writes started", async () => {
+    const data = response()
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([data.repository]),
+      http.get("/api/repositories/:id/branch-exclusions", () => Response.json(data)),
+      http.post("/api/repositories/:id/branch-exclusions", () =>
+        Response.json(
+          {
+            code: "proposal_not_started",
+            error: "Hub could not prepare the proposal. No GitHub changes were made. Try again.",
+          },
+          { status: 503 },
+        ),
+      ),
+    )
+    const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
+    const editor = editAndAdd("docs")
+    await router.settle(() =>
+      fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
+    )
+
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeEnabled()
+    expect(within(editor).getByRole("alert")).toHaveTextContent("No GitHub changes were made.")
+    expect(within(editor).queryByText(/could not confirm/i)).not.toBeInTheDocument()
+    expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
+  })
+
+  it.each([
+    {
+      status: 403,
+      code: "permissions_missing",
+      title: "GitHub permissions need attention",
+    },
+    {
+      status: 503,
+      code: "permissions_unknown",
+      title: "Could not check GitHub permissions",
+    },
+  ])("keeps a confirmed pre-write $code failure recoverable", async ({ status, code, title }) => {
+    const data = response()
+    let recovered = false
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([data.repository]),
+      http.get("/api/repositories/:id/branch-exclusions", () =>
+        Response.json({
+          ...data,
+          permissions: recovered
+            ? data.permissions
+            : { state: "available", detail: "Write access is available." },
+        }),
+      ),
+      http.post("/api/repositories/:id/branch-exclusions", () =>
+        Response.json(
+          { code, error: "GitHub permissions could not be verified before writing." },
+          { status },
+        ),
+      ),
+    )
+    const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
+    const editor = editAndAdd("docs")
+    await router.settle(() =>
+      fireEvent.click(within(editor).getByRole("button", { name: "Create pull request" })),
+    )
+
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(
+      within(editor).getByText("GitHub permissions could not be verified before writing."),
+    ).toBeVisible()
+    expect(within(editor).queryByText(/could not confirm/i)).not.toBeInTheDocument()
+    expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+    expect(screen.getByText(title)).toBeVisible()
+    expect(within(editor).getByRole("button", { name: "Check again" })).toBeEnabled()
+
+    recovered = true
+    await router.settle(() =>
+      fireEvent.click(within(editor).getByRole("button", { name: "Check again" })),
+    )
+
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeEnabled()
+    expect(api.requests.filter(({ method }) => method === "POST")).toHaveLength(1)
+  })
+
+  it("keeps the draft but disables copying and submission after an invalid-configuration recheck", async () => {
+    const data = response()
+    data.permissions = { state: "unknown", detail: "Check GitHub permissions." }
+    let invalid = false
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([data.repository]),
+      http.get("/api/repositories/:id/branch-exclusions", () =>
+        invalid
+          ? Response.json(
+              {
+                code: "invalid_configuration",
+                error: "Repair the current repository configuration before editing.",
+              },
+              { status: 422 },
+            )
+          : Response.json(data),
+      ),
+    )
+    const router = await renderHubFlow(api, `/settings/branches?repositoryId=${data.repository.id}`)
+    const editor = editAndAdd("docs")
+    invalid = true
+    await router.settle(() =>
+      fireEvent.click(within(editor).getByRole("button", { name: "Check again" })),
+    )
+    fireEvent.click(within(editor).getByText("Make this change manually"))
+
+    expect(within(editor).getByText("docs/")).toBeVisible()
+    expect(within(editor).getByRole("button", { name: "Create pull request" })).toBeDisabled()
+    expect(within(editor).getByRole("button", { name: "Reload and discard edits" })).toBeEnabled()
+    expect(
+      within(editor).queryByRole("button", { name: "Copy: Proposed .github/replica.json" }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(editor).getByText("Fix the draft before copying the configuration."),
+    ).toBeVisible()
+    fireEvent.submit(
+      within(editor).getByRole("button", { name: "Create pull request" }).closest("form")!,
+    )
+    expect(api.requests.every(({ method }) => method === "GET")).toBe(true)
   })
 
   it("blocks a revision-conflicted draft even when revalidation still returns its original revision", async () => {

@@ -27,6 +27,7 @@ import { get as handleRepositoryAuthorsGet } from "./api/repositories/authors/ge
 import { get as handleRepositoryGet } from "./api/repositories/show/get/index.ts"
 import { get as handleBranchExclusionsGet } from "./api/repositories/branch-exclusions/get/index.ts"
 import { post as handleBranchExclusionsPost } from "./api/repositories/branch-exclusions/post/index.ts"
+import { rateLimit as branchExclusionsRateLimit } from "./api/repositories/branch-exclusions/rate-limit/index.ts"
 import { mountRepositoryAnalytics } from "./api/repositories/analytics/index.ts"
 import { repositoryAnalyticsCallback } from "./api/repositories/analytics/callback/index.ts"
 import { get as handlePrototypeGet } from "./api/repositories/prototypes/show/get/index.ts"
@@ -203,11 +204,13 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
         const path = "/api/repositories/:repositoryId/branch-exclusions"
         app.get(
           path,
+          branchExclusionsRateLimit(product.branchExclusions, "branch-exclusions-read"),
           handleBranchExclusionsGet(authentication.currentSession, product.branchExclusions),
         )
         app.post(
           path,
           requireOrigin(authentication.signOut.applicationOrigin),
+          branchExclusionsRateLimit(product.branchExclusions, "branch-exclusions-propose"),
           express.json({ limit: "32kb", inflate: false, strict: true }),
           handleBranchExclusionsPost(authentication.currentSession, product.branchExclusions),
         )

@@ -1,4 +1,8 @@
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 
 export function findHostedSharingPrototype(
   database: PrismaClient | Prisma.TransactionClient,
@@ -10,7 +14,10 @@ export function findHostedSharingPrototype(
       repositoryId: input.repositoryId,
       replica: false,
       branchDeletedAt: null,
-      branchName: { not: "replica/install-workflow" },
+      branchName: {
+        notIn: [workflowInstallBranch],
+        not: { startsWith: branchExclusionProposalBranchPrefix },
+      },
       repository: { githubRepositoryId: { not: null }, localPath: null, removedAt: null },
     },
     select: { branchName: true, repository: { select: { defaultBranch: true } } },

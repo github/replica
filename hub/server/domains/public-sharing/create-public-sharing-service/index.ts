@@ -27,6 +27,7 @@ import {
   hostedPublicSharingSettingKey,
   publicSharingSettingKey,
 } from "../../../utils/public-sharing-setting-key/index.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 import { hashPublicSharePassword } from "../../public-share-export/hash-public-share-password/index.ts"
 import { isPublicSharePasswordLengthValid } from "../../public-share-export/is-public-share-password-length-valid/index.ts"
 import {
@@ -144,7 +145,7 @@ function isAvailableLink(
         link.build.artifacts.some(({ kind }) => kind === "dist")
       : !link.createdByExternalIdentityId && prototype.repository.localPath) &&
     prototype.branchName !== prototype.repository.defaultBranch &&
-    prototype.branchName !== "replica/install-workflow",
+    !isHubGeneratedBranch(prototype.branchName),
   )
 }
 

@@ -95,6 +95,49 @@ describe("proposeBranchExclusions()", () => {
     })
   })
 
+  it("preserves unsafe integer literals in unrelated configuration", async () => {
+    const { client, snapshot } = repositoryClient()
+    const repositoryId = "11111111-1111-4111-8111-111111111111"
+    client.readConfiguration.mockResolvedValue({
+      ...snapshot,
+      configText: '{"version":1,"retained":9007199254740993,"hub":{"excludedBranches":["fix/"]}}',
+    })
+    const { settings } = await readBranchExclusions(client, repositoryId)
+
+    await proposeBranchExclusions(
+      client,
+      repositoryId,
+      { prefixes: ["docs/"], revision: settings.revision },
+      vi.fn().mockResolvedValue(undefined),
+    )
+
+    expect(client.commitConfiguration.mock.calls[0]![1]).toContain('"retained":9007199254740993')
+  })
+
+  it("adds the hub settings object without rounding unrelated integer literals", async () => {
+    const { client, snapshot } = repositoryClient()
+    const repositoryId = "11111111-1111-4111-8111-111111111111"
+    client.readConfiguration.mockResolvedValue({
+      ...snapshot,
+      configText: '{"version":1,"retained":9007199254740993}\n',
+    })
+    const { settings } = await readBranchExclusions(client, repositoryId)
+
+    await proposeBranchExclusions(
+      client,
+      repositoryId,
+      { prefixes: ["docs/"], revision: settings.revision },
+      vi.fn().mockResolvedValue(undefined),
+    )
+
+    const configText = client.commitConfiguration.mock.calls[0]![1]
+    expect(configText).toContain('"retained":9007199254740993')
+    expect(JSON.parse(configText)).toMatchObject({
+      version: 1,
+      hub: { excludedBranches: ["docs/"] },
+    })
+  })
+
   it.each(["bad//prefix/", "feature/.hidden/", "feature/x.lock/"])(
     "rejects a malformed Git prefix before any GitHub reads, probes, or writes: %j",
     async (prefix) => {
@@ -131,6 +174,24 @@ describe("proposeBranchExclusions()", () => {
       ),
     ).rejects.toMatchObject({ status: 409, code: "revision_conflict" })
     expect(client.probePermissions).not.toHaveBeenCalled()
+    expect(client.createBranch).not.toHaveBeenCalled()
+    expect(client.commitConfiguration).not.toHaveBeenCalled()
+    expect(client.createPullRequest).not.toHaveBeenCalled()
+  })
+
+  it("reports an authorization failure before proposal work starts", async () => {
+    const { client } = repositoryClient()
+    const repositoryId = "11111111-1111-4111-8111-111111111111"
+    const { settings } = await readBranchExclusions(client, repositoryId)
+
+    await expect(
+      proposeBranchExclusions(
+        client,
+        repositoryId,
+        { prefixes: [], revision: settings.revision },
+        vi.fn().mockRejectedValue(new Error("Database unavailable.")),
+      ),
+    ).rejects.toMatchObject({ status: 503, code: "proposal_not_started" })
     expect(client.createBranch).not.toHaveBeenCalled()
     expect(client.commitConfiguration).not.toHaveBeenCalled()
     expect(client.createPullRequest).not.toHaveBeenCalled()
@@ -178,6 +239,24 @@ describe("proposeBranchExclusions()", () => {
     expect(result.state).toBe("partial")
     expect(result.branchUrl).toContain("https://github.com/team/alpha/tree/")
     expect(client.createBranch).toHaveBeenCalledOnce()
+    expect(client.commitConfiguration).not.toHaveBeenCalled()
+    expect(client.createPullRequest).not.toHaveBeenCalled()
+  })
+
+  it("keeps an unclassified branch-creation failure uncertain", async () => {
+    const { client } = repositoryClient()
+    const repositoryId = "11111111-1111-4111-8111-111111111111"
+    const { settings } = await readBranchExclusions(client, repositoryId)
+    client.createBranch.mockRejectedValue(new Error("Connection interrupted."))
+
+    const result = await proposeBranchExclusions(
+      client,
+      repositoryId,
+      { prefixes: [], revision: settings.revision },
+      vi.fn().mockResolvedValue(undefined),
+    )
+
+    expect(result.state).toBe("uncertain")
     expect(client.commitConfiguration).not.toHaveBeenCalled()
     expect(client.createPullRequest).not.toHaveBeenCalled()
   })

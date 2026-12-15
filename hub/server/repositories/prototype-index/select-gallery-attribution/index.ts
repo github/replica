@@ -1,4 +1,5 @@
 import { Prisma } from "../../../generated/prisma/client.ts"
+import { branchExclusionProposalBranchPrefix } from "../../../utils/is-hub-generated-branch/index.ts"
 import { selectGalleryBuild } from "../select-gallery-build/index.ts"
 
 /** Resolves the user filter for eligible gallery cards without assigning prototype ownership. */
@@ -19,5 +20,6 @@ export function selectGalleryAttribution(repository: { id: string; defaultBranch
       AND prototype.branch_deleted_at IS NULL
       AND NOT prototype.replica
       AND prototype.branch_name NOT IN (${repository.defaultBranch}, 'replica/install-workflow')
+      AND prototype.branch_name NOT LIKE ${`${branchExclusionProposalBranchPrefix}%`}
   `
 }

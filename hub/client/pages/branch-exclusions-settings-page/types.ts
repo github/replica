@@ -1,7 +1,7 @@
 export interface BranchExclusionsSettingsData {
   repositoryName: string
   prefixes: string[]
-  configuration: Record<string, unknown> & { hub?: Record<string, unknown> }
+  configText: string
   permissions: {
     state: "available" | "missing" | "unknown"
     detail: string

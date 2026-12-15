@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react"
 
-import { PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { CheckIcon, PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
 import { Button, FormControl, Heading, IconButton, Text, TextInput } from "@primer/react-brand"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
@@ -9,6 +9,7 @@ import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { branchExclusionsInput } from "@utils/branch-exclusions-input"
 import { branchPrefixError } from "@utils/branch-prefix-error"
+import { replaceBranchExclusionsConfig } from "@utils/replace-branch-exclusions-config"
 
 import type { BranchExclusionsProposal, BranchExclusionsSettingsData } from "./types"
 import "./styles.css"
@@ -47,6 +48,7 @@ export function BranchExclusionsSettingsPage({
   const [help, setHelp] = useState(false)
   const helpButton = useRef<HTMLButtonElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
+  const saveRowButton = useRef<HTMLButtonElement>(null)
   const addInput = useRef<HTMLInputElement>(null)
   const activeRows = rows.filter((row) => !row.removed)
   const prefixes = activeRows.map((row) => {
@@ -65,14 +67,11 @@ export function BranchExclusionsSettingsPage({
   const dirty = JSON.stringify(prefixes) !== JSON.stringify(data.prefixes)
   const permissionProblem = data.permissions.state !== "available"
   const locked = busy || proposal !== null
-  const replacement = `${JSON.stringify(
-    {
-      ...data.configuration,
-      hub: { ...data.configuration.hub, excludedBranches: editing ? prefixes : data.prefixes },
-    },
-    null,
-    2,
-  )}\n`
+  const hasPendingEntry = entry.trim().length > 0
+  const replacement = replaceBranchExclusionsConfig(
+    data.configText,
+    editing ? prefixes : data.prefixes,
+  )
   const validation =
     (stale
       ? "The repository configuration changed. Reload this page before proposing changes."
@@ -81,11 +80,9 @@ export function BranchExclusionsSettingsPage({
         : activeRows.some((row) => rowErrors.get(row.key))
           ? "Fix the highlighted prefixes before creating a pull request."
           : null) ??
-    (entry.trim()
-      ? "Add or clear the entry before creating a pull request."
-      : new TextEncoder().encode(replacement).length > 16 * 1024
-        ? "The updated configuration exceeds the 16 KiB file limit."
-        : null)
+    (new TextEncoder().encode(replacement).length > 16 * 1024
+      ? "The updated configuration exceeds the 16 KiB file limit."
+      : null)
   const result = proposal ? (
     <div role="status" className="branch-exclusions-settings__result">
       <HubAlert
@@ -108,8 +105,13 @@ export function BranchExclusionsSettingsPage({
   function addPrefixes() {
     if (locked) return
     const parsed = branchExclusionsInput(entry, prefixes)
-    if (parsed.error || parsed.prefixes.length === 0) {
-      setAddError(parsed.error ?? "Enter at least one branch prefix.")
+    if (parsed.prefixes.length === 0) {
+      setEntry("")
+      setAddError(null)
+      return
+    }
+    if (parsed.error) {
+      setAddError(parsed.error)
       return
     }
     const additions = parsed.prefixes.map((value) => ({
@@ -204,20 +206,22 @@ export function BranchExclusionsSettingsPage({
               ref={editButton}
               type="button"
               variant="secondary"
-              disabled={locked}
+              disabled={busy || proposal?.state === "created"}
               onClick={() => {
-                setRows(
-                  data.prefixes.map((value) => ({
-                    key: sequence.current++,
-                    value,
-                    original: value,
-                    removed: false,
-                  })),
-                )
-                editingKey.current = null
-                setRowEdit(null)
-                setEntry("")
-                setAddError(null)
+                if (!proposal) {
+                  setRows(
+                    data.prefixes.map((value) => ({
+                      key: sequence.current++,
+                      value,
+                      original: value,
+                      removed: false,
+                    })),
+                  )
+                  editingKey.current = null
+                  setRowEdit(null)
+                  setEntry("")
+                  setAddError(null)
+                }
                 setEditing(true)
               }}
             >
@@ -237,9 +241,6 @@ export function BranchExclusionsSettingsPage({
               No branch prefixes are excluded.
             </Text>
           )}
-          <Text as="p" size="200" variant="muted">
-            Matching is case-sensitive.
-          </Text>
         </section>
         {!editing ? result : null}
         {!editing && error ? <HubAlert variant="critical" title={error} /> : null}
@@ -250,6 +251,8 @@ export function BranchExclusionsSettingsPage({
           title="Edit branch exclusions"
           closeLabel={proposal ? "Close branch exclusions" : "Cancel editing branch exclusions"}
           closeDisabled={busy}
+          closeVariant="invisible"
+          descriptionId={`${id}-editor-description`}
           returnFocusRef={editButton}
           onClose={() => setEditing(false)}
           className="branch-exclusions-settings__dialog"
@@ -266,15 +269,14 @@ export function BranchExclusionsSettingsPage({
             }}
             onSubmit={(event) => {
               event.preventDefault()
-              if (!locked && !permissionProblem && dirty && !validation) {
+              if (!locked && !permissionProblem && dirty && !hasPendingEntry && !validation) {
                 if (rowEdit) finishRow(rowEdit.key)
                 onSubmit(prefixes)
               }
             }}
           >
-            <Text as="p" size="200" variant="muted">
-              Create a pull request to update .github/replica.json. Merge it on GitHub to apply your
-              changes.
+            <Text as="p" id={`${id}-editor-description`} size="200" variant="muted">
+              Create a pull request to update branch exclusions in .github/replica.json.
             </Text>
             <FormControl id={`${id}-add`} fullWidth>
               <FormControl.Label>Add prefixes</FormControl.Label>
@@ -286,7 +288,7 @@ export function BranchExclusionsSettingsPage({
                   value={entry}
                   placeholder="fix, chore, docs"
                   disabled={locked}
-                  aria-describedby={`${id}-add-hint${addError ? ` ${id}-add-error` : ""}`}
+                  aria-describedby={addError ? `${id}-add-error` : undefined}
                   aria-invalid={!!addError}
                   onChange={(event) => {
                     setEntry(event.target.value)
@@ -313,9 +315,6 @@ export function BranchExclusionsSettingsPage({
                   Add
                 </Button>
               </div>
-              <FormControl.Hint id={`${id}-add-hint`}>
-                Separate prefixes with spaces, commas, or newlines. A missing / is added.
-              </FormControl.Hint>
             </FormControl>
             {addError ? (
               <Text
@@ -362,7 +361,9 @@ export function BranchExclusionsSettingsPage({
                             onChange={(event) =>
                               setRowEdit({ key: row.key, value: event.target.value })
                             }
-                            onBlur={() => finishRow(row.key)}
+                            onBlur={(event) => {
+                              if (event.relatedTarget !== saveRowButton.current) finishRow(row.key)
+                            }}
                             onKeyDown={(event) => {
                               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                                 event.preventDefault()
@@ -401,13 +402,26 @@ export function BranchExclusionsSettingsPage({
                         ) : (
                           <>
                             <IconButton
+                              ref={rowEdit?.key === row.key ? saveRowButton : undefined}
                               type="button"
-                              icon={PencilIcon}
+                              icon={rowEdit?.key === row.key ? CheckIcon : PencilIcon}
                               size="small"
                               variant="invisible"
-                              aria-label={`Edit ${row.value}`}
-                              disabled={locked || rowEdit?.key === row.key || invalidEdit}
+                              aria-label={
+                                rowEdit?.key === row.key
+                                  ? `Save edit for ${row.value}`
+                                  : `Edit ${row.value}`
+                              }
+                              disabled={locked || invalidEdit}
+                              onMouseDown={(event) => {
+                                // Keep focus on the input until the save click, even in Safari.
+                                if (rowEdit?.key === row.key) event.preventDefault()
+                              }}
                               onClick={() => {
+                                if (rowEdit?.key === row.key) {
+                                  if (finishRow(row.key)) addInput.current?.focus()
+                                  return
+                                }
                                 if (rowEdit && !finishRow(rowEdit.key)) return
                                 editingKey.current = row.key
                                 setRowEdit({ key: row.key, value: row.value })
@@ -467,7 +481,7 @@ export function BranchExclusionsSettingsPage({
               </Text>
             ) : null}
             {validation ? (
-              <Text as="p" role="alert" className="branch-exclusions-settings__validation">
+              <Text as="p" role="status" className="branch-exclusions-settings__validation">
                 {validation}
               </Text>
             ) : null}
@@ -476,38 +490,40 @@ export function BranchExclusionsSettingsPage({
                 Reload and discard edits
               </Button>
             ) : null}
-            {permissionProblem ? (
-              <div className="branch-exclusions-settings__help-inline">
-                <HubAlert
-                  variant={data.permissions.state === "missing" ? "critical" : "warning"}
-                  title="Automatic pull request creation is unavailable"
-                  description={data.permissions.detail}
-                />
-                <div className="branch-exclusions-settings__actions">
-                  {data.permissions.settingsUrl ? (
-                    <a href={data.permissions.settingsUrl} target="_blank" rel="noreferrer">
-                      Open GitHub settings
-                    </a>
-                  ) : null}
-                  <Button type="button" variant="secondary" disabled={checking} onClick={onCheck}>
-                    {checking ? "Checking..." : "Check again"}
-                  </Button>
-                </div>
-                <details>
-                  <summary>Make this change manually</summary>
-                  <Text as="p" size="200">
-                    Copy this configuration. On GitHub, replace .github/replica.json (or create it
-                    if missing), review the diff, and choose a new branch and pull request. Copying
-                    does not save the change.
-                  </Text>
-                  {!validation ? (
-                    <CopyableCodeBlock code={replacement} label="Proposed .github/replica.json" />
-                  ) : (
-                    <Text as="p">Fix the draft before copying the configuration.</Text>
-                  )}
-                </details>
-              </div>
-            ) : null}
+            <div className="branch-exclusions-settings__help-inline">
+              {permissionProblem ? (
+                <>
+                  <HubAlert
+                    variant={data.permissions.state === "missing" ? "critical" : "warning"}
+                    title="Automatic pull request creation is unavailable"
+                    description={data.permissions.detail}
+                  />
+                  <div className="branch-exclusions-settings__actions">
+                    {data.permissions.settingsUrl ? (
+                      <a href={data.permissions.settingsUrl} target="_blank" rel="noreferrer">
+                        Open GitHub settings
+                      </a>
+                    ) : null}
+                    <Button type="button" variant="secondary" disabled={checking} onClick={onCheck}>
+                      {checking ? "Checking..." : "Check again"}
+                    </Button>
+                  </div>
+                </>
+              ) : null}
+              <details>
+                <summary>Make this change manually</summary>
+                <Text as="p" size="200">
+                  Copy this configuration. On GitHub, replace .github/replica.json (or create it if
+                  missing), review the diff, and choose a new branch and pull request. Copying does
+                  not save the change.
+                </Text>
+                {!hasPendingEntry && !validation ? (
+                  <CopyableCodeBlock code={replacement} label="Proposed .github/replica.json" />
+                ) : (
+                  <Text as="p">Fix the draft before copying the configuration.</Text>
+                )}
+              </details>
+            </div>
             {error ? <HubAlert variant="critical" title={error} /> : null}
             {busy ? (
               <Text as="p" role="status">
@@ -515,14 +531,7 @@ export function BranchExclusionsSettingsPage({
               </Text>
             ) : null}
             {result}
-            <div className="branch-exclusions-settings__actions">
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={locked || permissionProblem || !dirty || !!validation}
-              >
-                {busy ? "Creating pull request..." : "Create pull request"}
-              </Button>
+            <div className="branch-exclusions-settings__actions branch-exclusions-settings__actions--footer">
               <Button
                 type="button"
                 variant="secondary"
@@ -530,6 +539,13 @@ export function BranchExclusionsSettingsPage({
                 onClick={() => setEditing(false)}
               >
                 {proposal ? "Close" : "Cancel"}
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={locked || permissionProblem || !dirty || hasPendingEntry || !!validation}
+              >
+                {busy ? "Creating pull request..." : "Create pull request"}
               </Button>
             </div>
           </form>
@@ -540,6 +556,7 @@ export function BranchExclusionsSettingsPage({
         <CanvasDialog
           title="GitHub permissions"
           closeLabel="Close permission help"
+          closeVariant="invisible"
           onClose={() => setHelp(false)}
           returnFocusRef={helpButton}
           className="branch-exclusions-settings__dialog"

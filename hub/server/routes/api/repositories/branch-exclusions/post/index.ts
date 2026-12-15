@@ -12,6 +12,7 @@ export function post(
   dependencies: BranchExclusionsRouteDependencies,
 ): RequestHandler {
   return async (request, response, next) => {
+    let proposalStarted = false
     try {
       const { repositoryId, viewer } = await authorizeBranchExclusions(
         request,
@@ -25,6 +26,7 @@ export function post(
           "invalid_prefixes",
           "Enter up to 50 distinct prefixes of 1–100 characters without spaces or control characters, and reload the current settings.",
         )
+      proposalStarted = true
       const result = await dependencies.propose(
         repositoryId,
         parsed.data,
@@ -35,6 +37,14 @@ export function post(
       )
       response.status(result.state === "created" ? 201 : 200).json(result)
     } catch (error) {
+      if (!proposalStarted && !(error instanceof BranchExclusionsError)) {
+        if (respondBranchExclusionsError(response, error)) return
+        response.status(503).json({
+          code: "proposal_not_started",
+          error: "Hub could not prepare the proposal. No GitHub changes were made. Try again.",
+        })
+        return
+      }
       if (!respondBranchExclusionsError(response, error)) next(error)
     }
   }

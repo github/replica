@@ -1,4 +1,8 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 
 /** Prisma eligibility rule for a visible, registered prototype. */
 export function reviewablePrototypeWhere(repository: {
@@ -10,6 +14,9 @@ export function reviewablePrototypeWhere(repository: {
     registeredAt: { not: null },
     branchDeletedAt: null,
     replica: false,
-    branchName: { notIn: [repository.defaultBranch, "replica/install-workflow"] },
+    branchName: {
+      notIn: [repository.defaultBranch, workflowInstallBranch],
+      not: { startsWith: branchExclusionProposalBranchPrefix },
+    },
   }
 }

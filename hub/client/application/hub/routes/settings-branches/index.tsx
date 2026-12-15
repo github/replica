@@ -20,7 +20,10 @@ import { requestProductJson } from "../request-product-json"
 import { productActionError } from "../product-action-error"
 import type { WorkspaceRouteHandle } from "../workspace/types"
 
-export const handle = { workspaceSection: "branches" } satisfies WorkspaceRouteHandle
+export const handle = {
+  workspaceSection: "branches",
+  independentOfRepositoryNavigation: true,
+} satisfies WorkspaceRouteHandle
 
 function repositoryId(request: Request) {
   const parsed = recordIdentifierSchema.safeParse(
@@ -52,6 +55,11 @@ export async function clientAction({ request }: ActionFunctionArgs) {
       return data({ settings: await clientLoader({ request }) })
     } catch (error) {
       if (error instanceof ApiRequestError && [401, 403, 404].includes(error.status)) throw error
+      if (error instanceof ApiRequestError && apiErrorCode(error) === "invalid_configuration")
+        return data(
+          { saved: false, error: error.message, invalidConfiguration: true },
+          { status: 422 },
+        )
       if (error instanceof TypeError)
         return data(
           { saved: false, error: "Unable to check repository settings. Try again." },
@@ -73,8 +81,31 @@ export async function clientAction({ request }: ActionFunctionArgs) {
     )
     return data({ saved: proposal.state === "created", proposal })
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 409)
-      return data({ saved: false, error: error.message, conflict: true }, { status: 409 })
+    if (error instanceof ApiRequestError) {
+      const code = apiErrorCode(error)
+      if (
+        [401, 404].includes(error.status) ||
+        (error.status === 403 && code !== "permissions_missing")
+      )
+        throw error
+      if (error.status === 409 || code === "invalid_configuration")
+        return data({ saved: false, error: error.message, stale: true }, { status: error.status })
+      if (code === "proposal_not_started")
+        return data({ saved: false, error: error.message }, { status: error.status })
+      if (
+        code === "permissions_missing" ||
+        code === "permissions_unknown" ||
+        code === "github_unavailable"
+      )
+        return data(
+          {
+            saved: false,
+            error: error.message,
+            permissionState: code === "permissions_missing" ? "missing" : "unknown",
+          },
+          { status: error.status },
+        )
+    }
     if (error instanceof ApiRequestError && error.status >= 400 && error.status < 500)
       return productActionError(error)
     if (
@@ -92,6 +123,11 @@ export async function clientAction({ request }: ActionFunctionArgs) {
       })
     throw error
   }
+}
+
+function apiErrorCode(error: ApiRequestError) {
+  if (!error.body || typeof error.body !== "object" || !("code" in error.body)) return null
+  return typeof error.body.code === "string" ? error.body.code : null
 }
 
 export function shouldRevalidate({
@@ -122,19 +158,24 @@ export default function SettingsBranches({
     saved: boolean
     error?: string
     conflict?: boolean
+    stale?: boolean
+    permissionState?: "missing" | "unknown"
     proposal?: BranchExclusionsProposal
   }>({ key: `branch-exclusions-proposal-${repository}` })
   const check = useFetcher<{
     settings?: Awaited<ReturnType<typeof clientLoader>>
     error?: string
+    invalidConfiguration?: boolean
   }>({ key: `branch-exclusions-check-${repository}` })
   const [checked, setChecked] = useState({
     source: loaderData,
     response: check.data,
     result: check.data,
+    permissionResponse: fetcher.data,
   })
   // Keep the last validated configuration on failed checks, but not across a new route load.
-  if (checked.source !== loaderData || checked.response !== check.data)
+  if (checked.source !== loaderData || checked.response !== check.data) {
+    const newSource = checked.source !== loaderData
     setChecked({
       source: loaderData,
       response: check.data,
@@ -147,7 +188,10 @@ export default function SettingsBranches({
                 (checked.source === loaderData ? checked.result?.settings : undefined),
             }
           : undefined,
+      permissionResponse:
+        newSource || check.data?.settings ? fetcher.data : checked.permissionResponse,
     })
+  }
   const settings = checked.result?.settings ?? loaderData
   const [loaded, setLoaded] = useState({ repository, revision: settings.revision })
   if (loaded.repository !== repository) setLoaded({ repository, revision: settings.revision })
@@ -163,6 +207,11 @@ export default function SettingsBranches({
     [repository],
   )
   const busy = fetcher.state !== "idle"
+  const proposalPermissionState =
+    checked.permissionResponse === fetcher.data ? undefined : fetcher.data?.permissionState
+  const permissionError = Boolean(
+    proposalPermissionState || (checked.result?.error && !checked.result.invalidConfiguration),
+  )
   const proposal = !busy ? (fetcher.data?.proposal ?? null) : null
   useEffect(() => {
     if (busy || !pending.current || !fetcher.data) return
@@ -180,20 +229,33 @@ export default function SettingsBranches({
       data={{
         repositoryName: settings.repository.nameWithOwner,
         prefixes: settings.prefixes,
-        configuration: settings.configText,
-        permissions: checked.result?.error
+        configText: settings.configText,
+        permissions: proposalPermissionState
           ? {
               ...settings.permissions,
-              state: "unknown",
-              detail: checked.result.error,
+              state: proposalPermissionState,
+              detail: fetcher.data?.error ?? settings.permissions.detail,
             }
-          : settings.permissions,
+          : checked.result?.error && !checked.result.invalidConfiguration
+            ? {
+                ...settings.permissions,
+                state: "unknown",
+                detail: checked.result.error,
+              }
+            : settings.permissions,
         workflow: settings.workflow,
       }}
       busy={busy}
       checking={check.state !== "idle"}
-      stale={stale || fetcher.data?.conflict === true}
-      error={!busy && !stale ? (fetcher.data?.error ?? null) : null}
+      stale={
+        stale ||
+        fetcher.data?.conflict === true ||
+        fetcher.data?.stale === true ||
+        checked.result?.invalidConfiguration === true
+      }
+      error={
+        !busy && !permissionError ? (fetcher.data?.error ?? checked.result?.error ?? null) : null
+      }
       proposal={proposal}
       onReload={() => window.location.reload()}
       onCheck={() => {

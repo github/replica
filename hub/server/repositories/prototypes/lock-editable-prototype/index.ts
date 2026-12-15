@@ -1,4 +1,5 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import { branchExclusionProposalBranchPrefix } from "../../../utils/is-hub-generated-branch/index.ts"
 
 /**
  * Locks a prototype that the detail page would show. The shared repository
@@ -43,6 +44,7 @@ export async function lockEditablePrototype(
         OR repository."local_path" IS NOT NULL
       )
       AND prototype."branch_name" NOT IN (repository."default_branch", 'replica/install-workflow')
+      AND prototype."branch_name" NOT LIKE ${`${branchExclusionProposalBranchPrefix}%`}
     FOR SHARE OF repository
     FOR UPDATE OF prototype
   `

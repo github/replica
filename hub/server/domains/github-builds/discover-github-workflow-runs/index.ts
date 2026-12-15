@@ -6,6 +6,7 @@ import { listGitHubBuildRuns } from "../../../repositories/github-builds/list-gi
 import { listGitHubBranchIdentities } from "../../../repositories/prototypes/list-github-branch-identities/index.ts"
 import { listConnectedGitHubRepositories } from "../../../repositories/repository-access/list-connected-github-repositories/index.ts"
 import { githubDeselectedWorkflowFailure } from "../../../utils/github-deselected-workflow-failure/index.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 import type { GitHubWorkflowRunJob } from "../get-github-workflow-run-job-definition/index.ts"
 import { refreshGitHubBranchHeads } from "../refresh-github-branch-heads/index.ts"
 
@@ -79,7 +80,7 @@ export async function discoverGitHubWorkflowRuns(
     try {
       const identities = await listGitHubBranchIdentities(database, githubRepositoryId)
       const runs = (await listWorkflowRuns(githubRepositoryId, createdAfter)).filter((run) => {
-        if (!run.headBranch || run.headBranch === "replica/install-workflow") return false
+        if (!run.headBranch || isHubGeneratedBranch(run.headBranch)) return false
         const owner = identities.get(run.headBranch)
         return !(
           owner?.branchIdentityStartedAt &&

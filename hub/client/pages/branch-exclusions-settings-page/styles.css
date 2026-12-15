@@ -12,6 +12,11 @@
   gap: var(--base-size-16);
 }
 
+.branch-exclusions-settings__help-inline,
+.branch-exclusions-settings__help-inline > * {
+  min-width: 0;
+}
+
 .branch-exclusions-settings__content {
   margin-top: var(--base-size-24);
 }
@@ -33,6 +38,10 @@
   flex-wrap: wrap;
 }
 
+.branch-exclusions-settings__actions--footer {
+  justify-content: flex-end;
+}
+
 .branch-exclusions-settings__add > :first-child {
   min-width: 0;
   flex: 1;
@@ -49,7 +58,7 @@
 }
 
 .branch-exclusions-settings__saved-list li {
-  padding-block: var(--base-size-8);
+  padding-block: var(--base-size-4);
   overflow-wrap: anywhere;
 }
 

@@ -68,11 +68,12 @@ import { resolvePersistedRepositoryScope } from "../resolve-persisted-repository
 import type { resolveRepositoryScope } from "../resolve-repository-scope/index.ts"
 import type { ProductViewer, WorkspaceProductRouteDependencies } from "../types.ts"
 import { canViewPrivatePreview } from "../../../../domains/private-preview/can-view-private-preview/index.ts"
-import { authorizeRepositoryAdministration } from "../../../../domains/learning/authorize-repository-administration/index.ts"
 import { BranchExclusionsError } from "../../../../domains/repository-settings/errors.ts"
 import { readBranchExclusions } from "../../../../domains/repository-settings/read-branch-exclusions/index.ts"
 import { proposeBranchExclusions } from "../../../../domains/repository-settings/propose-branch-exclusions/index.ts"
 import { createRepositorySettingsClient } from "../../../../integrations/github/create-repository-settings-client/index.ts"
+import { RepositorySettingsGitHubError } from "../../../../integrations/github/create-repository-settings-client/errors.ts"
+import { reserveAuthenticationRateLimit } from "../../../../repositories/authentication-rate-limits/reserve-authentication-rate-limit/index.ts"
 
 interface CreateProductRouteDependenciesOptions {
   analyticsSettings?: AnalyticsSettings
@@ -390,17 +391,18 @@ export function createProductRouteDependencies({
       async authorizeAdministration(viewer, repositoryId) {
         if (!(await repositoryIsVisible(prisma, repositoryId, viewer)))
           throw new BranchExclusionsError(404, "repository_not_found", "Repository not found.")
-        await branchExclusionsClient(repositoryId)
-        if (
-          viewer.sessionProvider !== "entra" &&
-          (viewer.sessionProvider !== "github" ||
-            (await getRepositoryPermission(viewer, repositoryId)) !== "admin")
-        )
-          return false
-        return authorizeRepositoryAdministration(prisma, {
-          membershipId: viewer.membershipId,
-          repositoryId,
+        if (viewer.sessionProvider !== "github") return false
+        return (await getRepositoryPermission(viewer, repositoryId)) === "admin"
+      },
+      async checkRateLimit(operation, subjectDigest) {
+        const { allowed } = await reserveAuthenticationRateLimit(prisma, {
+          operation,
+          subjectDigest,
+          auditFirstDenial: false,
+          limit: operation === "branch-exclusions-read" ? 30 : 5,
+          windowSeconds: 60,
         })
+        return allowed
       },
       async read(repositoryId) {
         const client = await branchExclusionsClient(repositoryId)
@@ -411,12 +413,22 @@ export function createProductRouteDependencies({
         return { ...loaded.settings, permissions }
       },
       async propose(repositoryId, input, authorize, actorMembershipId) {
-        const result = await proposeBranchExclusions(
-          await branchExclusionsClient(repositoryId),
-          repositoryId,
-          input,
-          authorize,
-        )
+        let client: Awaited<ReturnType<typeof branchExclusionsClient>>
+        try {
+          client = await branchExclusionsClient(repositoryId)
+        } catch (error) {
+          if (
+            error instanceof BranchExclusionsError ||
+            error instanceof RepositorySettingsGitHubError
+          )
+            throw error
+          throw new BranchExclusionsError(
+            503,
+            "proposal_not_started",
+            "Hub could not prepare the proposal. No GitHub changes were made. Try again.",
+          )
+        }
+        const result = await proposeBranchExclusions(client, repositoryId, input, authorize)
         try {
           await recordRepositoryAudit(prisma, {
             repositoryId,

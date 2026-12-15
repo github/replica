@@ -10,7 +10,7 @@ function settings(): BranchExclusionsSettingsData {
   return {
     repositoryName: "team/alpha",
     prefixes: ["fix/"],
-    configuration: { version: 1, hub: { excludedBranches: ["fix/"] } },
+    configText: '{"version":1,"hub":{"excludedBranches":["fix/"]}}',
     permissions: { state: "available", detail: "Write access is available." },
     workflow: { state: "unknown", detail: "Hub cannot verify that workflows read exclusions." },
   }
@@ -65,7 +65,6 @@ describe("BranchExclusionsSettingsPage()", () => {
       clipboardData: { getData: () => "docs,\nchore release/" },
     })
     expect(submit).toBeDisabled()
-    expect(within(editor).getByText(/add or clear/i)).toBeVisible()
     fireEvent.keyDown(add, { key: "Enter" })
     expect(onSubmit).not.toHaveBeenCalled()
     expect(add).toHaveValue("")
@@ -77,6 +76,9 @@ describe("BranchExclusionsSettingsPage()", () => {
     expect(submit).toBeEnabled()
 
     fireEvent.change(add, { target: { value: "valid, bad//prefix" } })
+    expect(submit).toBeDisabled()
+    fireEvent.submit(submit.closest("form")!)
+    expect(onSubmit).not.toHaveBeenCalled()
     fireEvent.click(within(editor).getByRole("button", { name: "Add" }))
     expect(add).toHaveValue("valid, bad//prefix")
     expect(within(editor).queryByText("valid/")).toBeNull()
@@ -154,16 +156,19 @@ describe("BranchExclusionsSettingsPage()", () => {
     const editor = screen.getByRole("dialog")
     const submit = within(editor).getByRole("button", { name: "Create pull request" })
     expect(submit).toBeDisabled()
-    expect(within(editor).getByRole("alert")).toBeVisible()
+    expect(within(editor).getByRole("status")).toBeVisible()
+    expect(within(editor).queryByRole("alert")).toBeNull()
     const first = editRow(editor, "bad//prefix/")
     fireEvent.change(first, { target: { value: "docs" } })
     fireEvent.blur(first)
     expect(first).toBeVisible()
     expect(first).toHaveAttribute("aria-invalid", "true")
     expect(submit).toBeDisabled()
+    expect(within(editor).getByRole("status")).toBeVisible()
     fireEvent.change(first, { target: { value: "fixed" } })
     fireEvent.blur(first)
     expect(submit).toBeEnabled()
+    expect(within(editor).queryByRole("status")).toBeNull()
 
     fireEvent.click(within(editor).getByRole("button", { name: "Remove fixed/" }))
     expect(within(editor).getByText("fixed/")).toBeVisible()
@@ -172,6 +177,35 @@ describe("BranchExclusionsSettingsPage()", () => {
     expect(within(editor).getAllByText("Deleted", { exact: true })).toHaveLength(2)
     fireEvent.click(submit)
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith([])
+  })
+
+  it("saves a valid row edit with the checkmark without submitting the proposal", () => {
+    const onSubmit = vi.fn()
+    render(
+      <BranchExclusionsSettingsPage
+        data={settings()}
+        onCheck={vi.fn()}
+        onReload={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }))
+    const editor = screen.getByRole("dialog")
+    const input = editRow(editor, "fix/")
+    fireEvent.change(input, { target: { value: "bad//prefix" } })
+    expect(within(editor).getByRole("button", { name: "Save edit for fix/" })).toBeDisabled()
+    fireEvent.change(input, { target: { value: "bugfix" } })
+    const save = within(editor).getByRole("button", { name: "Save edit for fix/" })
+    expect(save).toBeEnabled()
+    save.focus()
+    expect(save).toHaveFocus()
+    expect(input).toBeVisible()
+    fireEvent.click(save)
+
+    expect(input).not.toBeInTheDocument()
+    expect(within(editor).getByRole("button", { name: "Edit bugfix/" })).toBeVisible()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it("cancels only the active row with Escape and keeps invalid edits open until repaired", () => {
@@ -197,7 +231,8 @@ describe("BranchExclusionsSettingsPage()", () => {
 
     expect(input).toBeVisible()
     expect(input).toHaveAttribute("aria-invalid", "true")
-    expect(within(editor).getAllByRole("alert").length).toBeGreaterThan(0)
+    expect(within(editor).getByRole("status")).toBeVisible()
+    expect(within(editor).queryByRole("alert")).toBeNull()
     const submit = within(editor).getByRole("button", { name: "Create pull request" })
     expect(submit).toBeDisabled()
     fireEvent.submit(submit.closest("form")!)
@@ -247,7 +282,8 @@ describe("BranchExclusionsSettingsPage()", () => {
 
     const submit = within(editor).getByRole("button", { name: "Create pull request" })
     expect(submit).toBeDisabled()
-    expect(within(editor).getAllByRole("alert").length).toBeGreaterThan(0)
+    expect(within(editor).getByRole("status")).toBeVisible()
+    expect(within(editor).queryByRole("alert")).toBeNull()
     fireEvent.click(within(editor).getAllByRole("button", { name: "Remove committed/" })[1]!)
     expect(within(editor).queryByText("Added", { exact: true })).toBeNull()
     fireEvent.submit(submit.closest("form")!)
@@ -382,11 +418,11 @@ describe("BranchExclusionsSettingsPage()", () => {
         detail: "The installation needs review.",
         settingsUrl: "https://github.com/settings/installations/12",
       }
-      data.configuration = {
+      data.configText = JSON.stringify({
         version: 1,
         controls: { enabled: false },
         hub: { excludedBranches: ["fix/"], name: "Keep me", nested: { enabled: true } },
-      }
+      })
       const onCheck = vi.fn()
       const onSubmit = vi.fn()
       const writeText = vi.fn().mockResolvedValue(undefined)
@@ -432,8 +468,13 @@ describe("BranchExclusionsSettingsPage()", () => {
       fireEvent.click(within(editor).getByRole("button", { name: /^Copy:/ }))
       await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
       expect(JSON.parse(writeText.mock.calls[0]![0] as string)).toEqual({
-        ...data.configuration,
-        hub: { ...data.configuration.hub, excludedBranches: ["docs/"] },
+        version: 1,
+        controls: { enabled: false },
+        hub: {
+          excludedBranches: ["docs/"],
+          name: "Keep me",
+          nested: { enabled: true },
+        },
       })
       expect(onSubmit).not.toHaveBeenCalled()
     },
@@ -445,7 +486,7 @@ describe("BranchExclusionsSettingsPage()", () => {
       const data = settings()
       data.permissions = { state: "missing", detail: "Write access is unavailable." }
       if (failure === "oversize configuration")
-        data.configuration = { unrelated: "é".repeat(9_000) }
+        data.configText = JSON.stringify({ unrelated: "é".repeat(9_000) })
       else if (failure === "invalid prefixes") data.prefixes = ["bad//prefix/"]
       const onReload = vi.fn()
       render(

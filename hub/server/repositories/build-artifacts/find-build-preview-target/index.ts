@@ -1,5 +1,10 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { BuildScreenshotSize } from "../types.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  isHubGeneratedBranch,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 
 export type BuildPreviewTarget = "preview" | "template" | BuildScreenshotSize
 
@@ -31,7 +36,10 @@ export async function findBuildPreviewTarget(
               prototype: {
                 repositoryId: input.repositoryId,
                 replica: false,
-                branchName: { not: "replica/install-workflow" },
+                branchName: {
+                  notIn: [workflowInstallBranch],
+                  not: { startsWith: branchExclusionProposalBranchPrefix },
+                },
                 repository: { removedAt: null },
               },
             }),
@@ -67,7 +75,7 @@ export async function findBuildPreviewTarget(
   } else if (
     prototype.replica ||
     prototype.branchName === prototype.repository.defaultBranch ||
-    prototype.branchName === "replica/install-workflow"
+    isHubGeneratedBranch(prototype.branchName)
   )
     return null
 

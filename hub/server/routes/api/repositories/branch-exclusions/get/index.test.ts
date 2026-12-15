@@ -22,6 +22,9 @@ function dependencies() {
   }
   const restore = vi.fn<CurrentSessionDependencies["restore"]>().mockResolvedValue(viewer)
   const branchExclusions = {
+    checkRateLimit: vi
+      .fn<BranchExclusionsRouteDependencies["checkRateLimit"]>()
+      .mockResolvedValue(true),
     authorizeAdministration: vi
       .fn<BranchExclusionsRouteDependencies["authorizeAdministration"]>()
       .mockResolvedValue(true),
@@ -87,6 +90,41 @@ async function serve(
 }
 
 describe("branch exclusions API", () => {
+  it.each([
+    { method: "GET", operation: "branch-exclusions-read" as const },
+    { method: "POST", operation: "branch-exclusions-propose" as const },
+  ])(
+    "rate-limits $method before reading settings or restoring a session",
+    async ({ method, operation }) => {
+      const setup = dependencies()
+      setup.branchExclusions.checkRateLimit.mockResolvedValue(false)
+      await serve(setup, async (base) => {
+        const result = await fetch(
+          `${base}/api/repositories/11111111-1111-4111-8111-111111111111/branch-exclusions`,
+          {
+            method,
+            headers: {
+              cookie: "__Host-hub_session=synthetic-session",
+              origin: "https://hub.example.test",
+              "content-type": "application/json",
+            },
+            ...(method === "POST" ? { body: "{invalid json" } : {}),
+          },
+        )
+
+        expect(result.status).toBe(429)
+        expect(result.headers.get("retry-after")).toBe("60")
+      })
+      expect(setup.branchExclusions.checkRateLimit).toHaveBeenCalledWith(
+        operation,
+        expect.stringMatching(/^[0-9a-f]{64}$/),
+      )
+      expect(setup.restore).not.toHaveBeenCalled()
+      expect(setup.branchExclusions.read).not.toHaveBeenCalled()
+      expect(setup.branchExclusions.propose).not.toHaveBeenCalled()
+    },
+  )
+
   it("does not read repository settings without a live session", async () => {
     const setup = dependencies()
     setup.restore.mockResolvedValue(null)
@@ -126,6 +164,31 @@ describe("branch exclusions API", () => {
       ).toBe(403)
     })
     expect(setup.branchExclusions.read).not.toHaveBeenCalled()
+    expect(setup.branchExclusions.propose).not.toHaveBeenCalled()
+  })
+
+  it("reports an authorization infrastructure failure before a proposal starts", async () => {
+    const setup = dependencies()
+    setup.branchExclusions.authorizeAdministration.mockRejectedValue(
+      new Error("Database unavailable."),
+    )
+    await serve(setup, async (base) => {
+      const result = await fetch(
+        `${base}/api/repositories/11111111-1111-4111-8111-111111111111/branch-exclusions`,
+        {
+          method: "POST",
+          headers: {
+            cookie: "__Host-hub_session=synthetic-session",
+            origin: "https://hub.example.test",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ prefixes: [], revision: "a".repeat(64) }),
+        },
+      )
+
+      expect(result.status).toBe(503)
+      expect(await result.json()).toMatchObject({ code: "proposal_not_started" })
+    })
     expect(setup.branchExclusions.propose).not.toHaveBeenCalled()
   })
 

@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { GitBranchIcon, LinkIcon, PaintbrushIcon, ShieldCheckIcon } from "@primer/octicons-react"
+import { fireEvent, userEvent } from "storybook/test"
 
 import { HubSettingsLayout } from "@features/hub-settings-layout"
 import { HubWorkspace } from "@features/hub-workspace"
@@ -16,10 +17,10 @@ const prefixes = ["fix/", "chore/", "docs/", "dependabot/", "renovate/"]
 const data: BranchExclusionsSettingsData = {
   repositoryName: "github/prototype",
   prefixes,
-  configuration: {
+  configText: JSON.stringify({
     version: 1,
     hub: { origin: "https://hub.example.com", excludedBranches: prefixes },
-  },
+  }),
   permissions: {
     state: "available",
     detail: "The GitHub App can request the permissions needed to propose this change.",
@@ -106,25 +107,28 @@ const meta = {
   ],
   render: function SettingsStory(args) {
     const [currentData, setCurrentData] = useState(args.data)
-    const [proposal, setProposal] = useState(args.proposal ?? null)
+    const [submitted, setSubmitted] = useState(false)
     const [revision, setRevision] = useState(0)
     return (
       <BranchExclusionsSettingsPage
         {...args}
         key={revision}
         data={currentData}
-        proposal={proposal}
+        busy={submitted && args.busy}
+        proposal={
+          submitted && !args.busy
+            ? (args.proposal ?? {
+                state: "created",
+                message: "Pull request created. Merge it on GitHub to apply these exclusions.",
+                pullRequestUrl: "https://github.com/github/prototype/pull/42",
+              })
+            : null
+        }
         stale={revision === 0 && args.stale}
         error={revision === 0 ? args.error : null}
         onCheck={() => setCurrentData({ ...currentData, permissions: data.permissions })}
         onReload={() => setRevision(revision + 1)}
-        onSubmit={() =>
-          setProposal({
-            state: "created",
-            message: "Pull request created. Merge it on GitHub to apply these exclusions.",
-            pullRequestUrl: "https://github.com/github/prototype/pull/42",
-          })
-        }
+        onSubmit={() => setSubmitted(true)}
       />
     )
   },
@@ -141,20 +145,33 @@ export const NoExclusions: Story = {
     data: {
       ...data,
       prefixes: [],
-      configuration: { version: 1, hub: { origin: "https://hub.example.com" } },
+      configText: JSON.stringify({ version: 1, hub: { origin: "https://hub.example.com" } }),
     },
   },
 }
 
-export const Editing: Story = {
-  play: async ({ canvas, userEvent }) => {
+export const NoChanges: Story = {
+  play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
-    await userEvent.type(canvas.getByRole("textbox", { name: "Add prefixes" }), "meta, security")
+  },
+}
+
+export const EmptyEditor: Story = {
+  args: NoExclusions.args,
+  play: NoChanges.play,
+}
+
+export const Editing: Story = {
+  play: async (context) => {
+    const { canvas } = context
+    await NoChanges.play?.(context)
+    await fireEvent.change(canvas.getByRole("textbox", { name: "Add prefixes" }), {
+      target: { value: "meta, security" },
+    })
     await userEvent.click(canvas.getByRole("button", { name: "Add" }))
     await userEvent.click(canvas.getByRole("button", { name: "Edit fix/" }))
     const input = canvas.getByRole("textbox", { name: "Branch prefix 1" })
-    await userEvent.clear(input)
-    await userEvent.type(input, "bugfix{Enter}")
+    await fireEvent.change(input, { target: { value: "bugfix" } })
     await userEvent.click(canvas.getByRole("button", { name: "Remove chore/" }))
   },
 }
@@ -162,34 +179,58 @@ export const Editing: Story = {
 export const InlineEditing: Story = {
   play: async (context) => {
     await Editing.play?.(context)
-    await context.userEvent.click(context.canvas.getByRole("button", { name: "Edit docs/" }))
+    await userEvent.click(context.canvas.getByRole("button", { name: "Edit docs/" }))
     const input = context.canvas.getByRole("textbox", { name: "Branch prefix 3" })
-    await context.userEvent.clear(input)
-    await context.userEvent.type(input, "documentation")
+    await fireEvent.change(input, { target: { value: "documentation" } })
+  },
+}
+
+export const AllPrefixesRemoved: Story = {
+  play: async (context) => {
+    await NoChanges.play?.(context)
+    for (const prefix of prefixes) {
+      await userEvent.click(context.canvas.getByRole("button", { name: `Remove ${prefix}` }))
+    }
   },
 }
 
 export const InvalidPrefix: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
-    await userEvent.type(canvas.getByRole("textbox", { name: "Add prefixes" }), "docs*, meta")
+    await fireEvent.change(canvas.getByRole("textbox", { name: "Add prefixes" }), {
+      target: { value: "docs*, meta" },
+    })
     await userEvent.click(canvas.getByRole("button", { name: "Add" }))
   },
 }
 
+export const InvalidInlineEdit: Story = {
+  play: async (context) => {
+    const { canvas } = context
+    await NoChanges.play?.(context)
+    await userEvent.click(canvas.getByRole("button", { name: "Edit fix/" }))
+    const input = canvas.getByRole("textbox", { name: "Branch prefix 1" })
+    await fireEvent.change(input, { target: { value: "bad//prefix" } })
+  },
+}
+
 export const WorkflowExplanation: Story = {
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await userEvent.click(canvas.getByText("About workflow support"))
   },
 }
 
-export const ProposalDialog: Story = {
+export const PullRequestCreated: Story = {
   play: async (context) => {
     await Editing.play?.(context)
-    await context.userEvent.click(
-      context.canvas.getByRole("button", { name: "Create pull request" }),
-    )
+    await userEvent.click(context.canvas.getByRole("button", { name: "Create pull request" }))
   },
+}
+
+export const ProposalDialog: Story = {
+  name: "Creating pull request",
+  args: { busy: true },
+  play: PullRequestCreated.play,
 }
 
 export const MissingPermissions: Story = {
@@ -208,22 +249,25 @@ export const MissingPermissions: Story = {
 
 export const PermissionHelp: Story = {
   ...MissingPermissions,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Review setup" }))
   },
 }
 
 export const ManualFallback: Story = {
   ...MissingPermissions,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
-    await userEvent.type(canvas.getByRole("textbox", { name: "Add prefixes" }), "meta")
+    await fireEvent.change(canvas.getByRole("textbox", { name: "Add prefixes" }), {
+      target: { value: "meta" },
+    })
     await userEvent.click(canvas.getByRole("button", { name: "Add" }))
     await userEvent.click(canvas.getByText("Make this change manually"))
   },
 }
 
 export const PermissionCheckUnavailable: Story = {
+  play: NoChanges.play,
   args: {
     data: {
       ...data,
@@ -235,17 +279,8 @@ export const PermissionCheckUnavailable: Story = {
   },
 }
 
-export const PullRequestCreated: Story = {
-  args: {
-    proposal: {
-      state: "created",
-      message: "Pull request created. Merge it on GitHub to apply these exclusions.",
-      pullRequestUrl: "https://github.com/github/prototype/pull/42",
-    },
-  },
-}
-
 export const PartialCreation: Story = {
+  play: PullRequestCreated.play,
   args: {
     proposal: {
       state: "partial",
@@ -257,6 +292,7 @@ export const PartialCreation: Story = {
 }
 
 export const ResultUnconfirmed: Story = {
+  play: PullRequestCreated.play,
   args: {
     proposal: {
       state: "uncertain",
@@ -271,7 +307,7 @@ export const SaveFailed: Story = {
     stale: true,
     error: "The repository configuration changed. Reload this page before proposing changes.",
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }))
   },
 }

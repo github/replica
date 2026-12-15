@@ -7,25 +7,23 @@ const configuration = z
   .object({ hub: z.record(z.string(), z.unknown()).optional() })
   .catchall(z.unknown())
 
+const configurationText = z.string().superRefine((text, context) => {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    context.addIssue({ code: "custom", message: "Invalid repository configuration." })
+    return
+  }
+  if (!configuration.safeParse(value).success)
+    context.addIssue({ code: "custom", message: "Invalid repository configuration." })
+})
+
 export const branchExclusionsResponseSchema = z.object({
   repository: repositorySchema,
   prefixes: z.array(z.string()),
   revision: z.string().min(1),
-  configText: z.string().transform((text, context) => {
-    let value: unknown
-    try {
-      value = JSON.parse(text)
-    } catch {
-      context.addIssue({ code: "custom", message: "Invalid repository configuration." })
-      return z.NEVER
-    }
-    const parsed = configuration.safeParse(value)
-    if (!parsed.success) {
-      context.addIssue({ code: "custom", message: "Invalid repository configuration." })
-      return z.NEVER
-    }
-    return parsed.data
-  }),
+  configText: configurationText,
   permissions: z.object({
     state: z.enum(["available", "missing", "unknown"]),
     detail: z.string(),

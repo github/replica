@@ -1,4 +1,8 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 
 export async function findLocalPrototypeManagement(
   database: Pick<PrismaClient, "repository">,
@@ -21,7 +25,10 @@ export async function findLocalPrototypeManagement(
         where: {
           branchDeletedAt: null,
           replica: false,
-          branchName: { not: "replica/install-workflow" },
+          branchName: {
+            notIn: [workflowInstallBranch],
+            not: { startsWith: branchExclusionProposalBranchPrefix },
+          },
         },
         orderBy: { branchName: "asc" },
         select: {
