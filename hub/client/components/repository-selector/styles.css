@@ -2,6 +2,11 @@
   min-width: 0;
 }
 
+/* Put the icon on the same 20px line as the navigation icons, net of the button border. */
+.repository-selector:not(.repository-selector--collapsed) .repository-selector__trigger {
+  padding-inline-start: calc(var(--base-size-12) - var(--borderWidth-thin));
+}
+
 .repository-selector--collapsed .repository-selector__trigger {
   width: var(--base-size-40);
 }
