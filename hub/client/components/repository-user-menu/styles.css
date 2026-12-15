@@ -2,9 +2,9 @@
   min-width: 0;
 }
 
-/* Line the avatar and name up with the icons and labels of the navigation items above. */
+/* Line the avatar and name up with the navigation icons and labels, net of the button border. */
 .repository-user-menu:not(.repository-user-menu--collapsed) .repository-user-menu__trigger {
-  padding-inline-start: var(--base-size-12);
+  padding-inline-start: calc(var(--base-size-12) - var(--borderWidth-thin));
 }
 
 .repository-user-menu--collapsed .repository-user-menu__trigger {
