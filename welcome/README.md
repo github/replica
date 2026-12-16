@@ -20,6 +20,10 @@ Running `npm start` in this folder works too. There are no dependencies to insta
 
 To try Welcome without cloning Replica, run `npx github:github/replica#<branch>`. npm downloads that branch and starts Welcome from its copy. Creating a prototype works from that copy. The copy isn't a Git repository, so prompts that need a checkout ask the agent to clone Replica to `~/replica` and check out the same branch first. If that folder already exists, the agent asks before using it.
 
+## Preview in Storybook
+
+Follow [Storybook setup](../hub/docs/storybook.md) and open **Welcome** in the sidebar. The stories show the getting-started steps, the setup form, and progress, failures, and agent handoff. You can try the controls without running Welcome or Hub. The stories only change their own example data: they don't create repositories, install packages, use your clipboard, or launch agents.
+
 ## Choose an agent
 
 Each step has an **Open in** button for your default agent. Its arrow lists the other agents and marks any not found on this computer. Choosing one opens the prompt there and makes it the default for every step. The page remembers the default in this browser. **Copy prompt** works with any agent, and **Preview prompt** shows the full text.

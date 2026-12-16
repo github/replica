@@ -8,7 +8,7 @@
     <link rel="icon" href="/brand/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/pixel-grid.js"></script>
-    <script type="module" src="/app.js"></script>
+    <script type="module" src="/start.js"></script>
   </head>
   <body>
     <canvas class="pixel-grid" aria-hidden="true"></canvas>
@@ -40,7 +40,7 @@
     <dialog class="setup" aria-labelledby="setup-title">
       <form class="setup__view" data-view="form" novalidate>
         <header class="setup__header">
-          <h2 id="setup-title" class="setup__title">Create your design prototype app</h2>
+          <h2 id="setup-title" class="setup__title" tabindex="-1">Create your design prototype app</h2>
           <button type="button" class="icon-button" aria-label="Close" data-close>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <path
@@ -222,16 +222,20 @@
           </button>
         </header>
         <div class="setup__body">
-          <ol class="steps" data-steps></ol>
           <p class="setup__error" role="alert" hidden></p>
           <div class="setup__handoff" data-handoff hidden>
             <p>
-              Your prototype is at <code data-destination></code>. One step left: open it with an
-              agent. It checks the preview, writes your design-system context, and builds your first
+              Your prototype is at <code data-destination></code>.
+              <strong>One step left:</strong>
+              <button type="button" class="setup__handoff-launch" data-handoff-launch>
+                open it with an agent</button
+              >. It checks the preview, writes your design-system context, and builds your first
               page.
             </p>
           </div>
+          <ol class="steps" data-steps></ol>
         </div>
+        <p class="action__message setup__launch-message" role="status" data-launch-message></p>
         <footer class="setup__footer">
           <button type="button" class="link-button" data-restart hidden>Back to the form</button>
           <div class="setup__actions">
@@ -268,7 +272,6 @@
             </button>
           </div>
         </footer>
-        <p class="action__message setup__message" role="status" data-launch-message></p>
       </section>
     </dialog>
 

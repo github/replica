@@ -645,7 +645,8 @@ a {
   font-size: 1.125rem;
 }
 
-.setup__title:focus {
+/* Titles receive focus only so screen readers announce the new view; they are not controls. */
+.setup .setup__title:focus {
   outline: none;
 }
 
@@ -685,6 +686,18 @@ a {
 .setup__message {
   margin: 0;
   padding: 0 1.25rem 1rem;
+}
+
+/* Outside the scrolling body so launch and clipboard errors stay visible beside the buttons. */
+.setup__launch-message {
+  margin: 0 1.25rem 1rem;
+}
+
+.setup__launch-message[data-tone="error"] {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .setup__error {
@@ -758,9 +771,33 @@ a {
   font-weight: 400;
 }
 
+.setup__handoff {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--link) 40%, transparent);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--link) 8%, transparent);
+}
+
+.setup__handoff[hidden] {
+  display: none;
+}
+
 .setup__handoff p {
-  margin: 1rem 0 0;
+  margin: 0;
   font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.setup__handoff-launch {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 
 .icon-button {

@@ -1,4 +1,10 @@
 const STORAGE_KEY = "replica-welcome-agent"
+const browserEffects = {
+  request: (...args) => fetch(...args),
+  readAgent: () => localStorage.getItem(STORAGE_KEY),
+  saveAgent: (agent) => localStorage.setItem(STORAGE_KEY, agent),
+  writeClipboard: (text) => navigator.clipboard.writeText(text),
+}
 const AGENTS = {
   "copilot-app": {
     name: "GitHub Copilot app",
@@ -21,6 +27,7 @@ const actionList = document.querySelector(".actions")
 const loadError = document.querySelector(".load-error")
 const template = document.querySelector("#action-template")
 let defaultAgent = "copilot-app"
+let effects
 let detected = {}
 let actionIds = []
 const done = new Set()
@@ -167,7 +174,7 @@ function launchConfetti(x, y) {
 // Agents report finished steps through mark-done.mjs, so the page checks progress regularly.
 async function refreshProgress() {
   try {
-    const response = await fetch("/api/progress")
+    const response = await effects.request("/api/progress")
     if (response.ok) applyProgress((await response.json()).done)
   } catch {
     // The server may be restarting; the next check retries.
@@ -175,7 +182,7 @@ async function refreshProgress() {
 }
 
 async function setDone(id, isDone) {
-  const response = await fetch("/api/progress", {
+  const response = await effects.request("/api/progress", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ actionId: id, done: isDone }),
@@ -255,14 +262,14 @@ function updateLaunchLabels() {
 }
 
 function chooseInitialAgent(agents) {
-  const saved = localStorage.getItem(STORAGE_KEY)
+  const saved = effects.readAgent()
   defaultAgent =
     saved in AGENTS ? saved : (Object.keys(AGENTS).find((agent) => agents[agent]) ?? "copilot-app")
 }
 
 function setDefaultAgent(agent) {
   defaultAgent = agent
-  localStorage.setItem(STORAGE_KEY, agent)
+  effects.saveAgent(agent)
   updateLaunchLabels()
 }
 
@@ -357,7 +364,7 @@ async function launch(action, agent, button, message) {
   button.disabled = true
   setMessage(message, "info", "Opening…")
   try {
-    const response = await fetch("/api/launch", {
+    const response = await effects.request("/api/launch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ actionId: action.id, agent }),
@@ -384,7 +391,7 @@ async function launch(action, agent, button, message) {
 
 async function copyPrompt(action, message) {
   try {
-    await navigator.clipboard.writeText(action.prompt)
+    await effects.writeClipboard(action.prompt)
     setMessage(message, "success", "Prompt copied. Paste it into any agent.")
   } catch {
     setMessage(message, "error", "Couldn't copy. Open Preview prompt and copy it there.")
@@ -530,7 +537,7 @@ async function openSetup(action) {
   const name = setupForm.elements.name
   if (!destinationEdited) setupForm.elements.destination.value = `~/Prototypes/${slug(name.value)}`
   try {
-    const response = await fetch("/api/prototype")
+    const response = await effects.request("/api/prototype")
     setupJob = (await response.json()).job
   } catch {
     setupJob = null
@@ -542,6 +549,8 @@ async function openSetup(action) {
     showView(setupForm)
   }
   setupDialog.showModal()
+  // Focus the title rather than the first control so opening shows no focus ring.
+  setupDialog.querySelector(".setup__view:not([hidden]) .setup__title").focus()
   if (setupJob?.status === "running") pollJob()
 }
 
@@ -590,7 +599,7 @@ async function submitSetup(event) {
   submit.disabled = true
   try {
     const body = await collectSetup()
-    const response = await fetch("/api/prototype", {
+    const response = await effects.request("/api/prototype", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -673,7 +682,7 @@ function pollJob() {
   clearTimeout(pollTimer)
   pollTimer = setTimeout(async () => {
     try {
-      const response = await fetch("/api/prototype")
+      const response = await effects.request("/api/prototype")
       setupJob = (await response.json()).job
       renderJob()
       if (setupJob.status === "running") return pollJob()
@@ -688,7 +697,7 @@ async function launchPrototype(agent, button, message) {
   button.disabled = true
   setMessage(message, "info", "Opening…")
   try {
-    const response = await fetch("/api/prototype/launch", {
+    const response = await effects.request("/api/prototype/launch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ agent }),
@@ -714,8 +723,9 @@ async function launchPrototype(agent, button, message) {
 
 async function copyText(text, message, success) {
   try {
-    await navigator.clipboard.writeText(text)
-    setMessage(message, "success", success)
+    await effects.writeClipboard(text)
+    if (success) setMessage(message, "success", success)
+    else message.replaceChildren()
   } catch {
     setMessage(message, "error", "Couldn't copy automatically. Your browser blocked the clipboard.")
   }
@@ -750,6 +760,9 @@ function wireSetup() {
   const message = progressView.querySelector("[data-launch-message]")
   const launchButton = handoff.querySelector("[data-launch]")
   launchButton.addEventListener("click", () => launchPrototype(defaultAgent, launchButton, message))
+  progressView
+    .querySelector("[data-handoff-launch]")
+    .addEventListener("click", () => launchButton.click())
   wireMenu(handoff, (agent) => {
     setDefaultAgent(agent)
     launchPrototype(agent, launchButton, message)
@@ -760,37 +773,40 @@ function wireSetup() {
       copyText(
         setupJob.kickoff,
         message,
-        "Prompt copied. Paste it into an agent session opened in your prototype folder.",
       ),
     )
 }
 
-wireSetup()
+export async function startWelcome(browser = browserEffects) {
+  effects = browser
+  wireSetup()
 
-document.addEventListener("click", (event) => {
-  for (const menu of document.querySelectorAll(".menu:not([hidden])")) {
-    if (!menu.parentElement.contains(event.target)) closeMenu(menu.previousElementSibling, menu)
+  document.addEventListener("click", (event) => {
+    for (const menu of document.querySelectorAll(".menu:not([hidden])")) {
+      if (!menu.parentElement.contains(event.target)) closeMenu(menu.previousElementSibling, menu)
+    }
+  })
+
+  try {
+    const response = await effects.request("/api/state")
+    if (!response.ok) throw new Error(`The server answered ${response.status}.`)
+    const { actions, agents, starters } = await response.json()
+    detected = agents
+    setupStarters = starters
+    chooseInitialAgent(agents)
+    renderActions(actions)
+    setupJob = await effects
+      .request("/api/prototype")
+      .then((response) => response.json())
+      .then(({ job }) => job)
+      .catch(() => null)
+    updateSetupButton()
+    await refreshProgress()
+    setInterval(() => {
+      if (document.visibilityState === "visible") refreshProgress()
+    }, 4000)
+  } catch (error) {
+    loadError.hidden = false
+    loadError.textContent = `Couldn't load the getting-started options. ${error.message}`
   }
-})
-
-try {
-  const response = await fetch("/api/state")
-  if (!response.ok) throw new Error(`The server answered ${response.status}.`)
-  const { actions, agents, starters } = await response.json()
-  detected = agents
-  setupStarters = starters
-  chooseInitialAgent(agents)
-  renderActions(actions)
-  setupJob = await fetch("/api/prototype")
-    .then((response) => response.json())
-    .then(({ job }) => job)
-    .catch(() => null)
-  updateSetupButton()
-  await refreshProgress()
-  setInterval(() => {
-    if (document.visibilityState === "visible") refreshProgress()
-  }, 4000)
-} catch (error) {
-  loadError.hidden = false
-  loadError.textContent = `Couldn't load the getting-started options. ${error.message}`
 }
