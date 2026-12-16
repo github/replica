@@ -1,6 +1,6 @@
 import { createRef } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { waitFor } from "storybook/test"
+import { expect, waitFor } from "storybook/test"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
 import { localReplicaBrowseData, replicaBrowseData } from "@/storybook/fixtures/replica-browse"
@@ -70,6 +70,8 @@ export const TemplateFork: Story = {
   args: Template.args,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: data.forkLabel }))
+    await userEvent.hover(canvas.getByTitle(data.selectedBuild.frameTitle))
+    await expect(canvas.getByRole("textbox", { name: data.branchPlaceholder })).toHaveFocus()
   },
 }
 

@@ -1,7 +1,7 @@
 import { createRef, useEffect, useRef, useState } from "react"
 import type { ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { within } from "storybook/test"
+import { expect, within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
@@ -643,7 +643,11 @@ export const DetailsSaveRetry: Story = {
 }
 
 export const ExpandedBranchInput: Story = {
-  args: { initialComposerExpanded: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: data.branchFromHereLabel }))
+    await userEvent.hover(canvas.getByTitle(data.selectedBuild!.frameTitle))
+    await expect(canvas.getByRole("textbox", { name: data.branchPlaceholder })).toHaveFocus()
+  },
 }
 
 export const BranchHandoff: Story = {

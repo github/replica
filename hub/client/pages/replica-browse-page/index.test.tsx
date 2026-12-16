@@ -163,6 +163,23 @@ describe("ReplicaBrowsePage()", () => {
     },
   )
 
+  it("keeps the template brief focused and usable while the pointer crosses the preview", () => {
+    renderPage()
+
+    fireEvent.click(screen.getByRole("button", { name: replicaBrowseData.forkLabel }))
+    const brief = screen.getByRole("textbox", { name: replicaBrowseData.branchPlaceholder })
+    expect(brief).toHaveFocus()
+
+    fireEvent.pointerEnter(screen.getByTitle("main replica preview"), { pointerType: "mouse" })
+
+    expect(brief).toHaveFocus()
+    expect(brief).toBeVisible()
+    fireEvent.change(brief, { target: { value: "Simplify the welcome screen" } })
+    expect(brief).toHaveValue("Simplify the welcome screen")
+    expect(screen.getByRole("button", { name: replicaBrowseData.branchSubmitLabel })).toBeEnabled()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
   it("starts a new prototype from the repository default branch after Branch from here and submission", () => {
     renderPage()
     fireEvent.click(screen.getByRole("button", { name: replicaBrowseData.forkLabel }))

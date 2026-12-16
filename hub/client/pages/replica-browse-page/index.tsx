@@ -168,6 +168,7 @@ export function ReplicaBrowsePage({
                   frameTitle={data.selectedBuild.frameTitle}
                   previewTheme={previewTheme}
                   modalOpen={Boolean(submission)}
+                  focusOnPointerEnter={!expanded}
                   controlsIdentity={data.controlsIdentity}
                   controlsToolbar={workspaceControlsToolbar}
                   minimizedControlsToolbar={controlsToolbar}

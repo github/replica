@@ -18,6 +18,7 @@ export type PrototypePreviewProps = PropsWithChildren<{
   frameTitle: string
   previewTheme: "light" | "dark"
   modalOpen?: boolean
+  focusOnPointerEnter?: boolean
   onLoad?: () => void
   ready?: boolean
   fallback?: ReactNode
