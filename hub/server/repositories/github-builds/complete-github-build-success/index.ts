@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client.ts"
 import type { GitHubBuildRun, StoredGitHubBuildArtifact } from "../types.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 
 /**
  * Records the imported dist and marks the Build successful. Only the workflow run that
@@ -49,7 +50,7 @@ export async function completeGitHubBuildSuccess(
       !prototype.repository.removedAt &&
       !prototype.repository.localPath &&
       prototype.branchName !== prototype.repository.defaultBranch &&
-      prototype.branchName !== "replica/install-workflow"
+      !isHubGeneratedBranch(prototype.branchName)
     // Completing first locks the row, so a run that lost ownership cannot add artifacts.
     const finishedAt = new Date()
     const result = await transaction.build.updateMany({

@@ -30,7 +30,14 @@ export const githubSetupStatusSchema = z.object({
 export const githubConnectionTestSchema = z.object({
   checks: z.array(
     z.object({
-      name: z.enum(["private_key", "app_identity", "installation", "callback_url", "repositories"]),
+      name: z.enum([
+        "private_key",
+        "app_identity",
+        "installation",
+        "permissions",
+        "callback_url",
+        "repositories",
+      ]),
       result: z.enum(["pass", "fail", "unknown"]),
       detail: z.string(),
       settingsUrl: z.url({ protocol: /^https$/, hostname: /^github\.com$/ }).optional(),

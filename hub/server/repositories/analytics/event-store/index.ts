@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 
 export async function persistAnalyticsEvent(
   tx: Prisma.TransactionClient,
@@ -62,7 +63,7 @@ export async function isAnalyticsPrototype(
   return Boolean(
     prototype &&
     prototype.branchName !== prototype.repository.defaultBranch &&
-    prototype.branchName !== "replica/install-workflow",
+    !isHubGeneratedBranch(prototype.branchName),
   )
 }
 

@@ -44,6 +44,7 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
     | "copilot"
     | "appearance"
     | "settings"
+    | "branches"
   repository?: RepositoryNavigationContext | null
   repositoriesLabel?: string
   repositoriesPath?: string
@@ -61,4 +62,5 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
   githubAppPath?: string | null
   hubSettingsLabel?: string
   hubSettingsPath?: string
+  branchExclusionsPath?: string | null
 }

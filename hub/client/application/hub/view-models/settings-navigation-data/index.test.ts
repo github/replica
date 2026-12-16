@@ -86,6 +86,15 @@ describe("settingsNavigationData()", () => {
     expect(destinations({ administerHub: false, administerRepository: true })).toEqual([
       personal,
       {
+        label: "Repository",
+        items: [
+          {
+            label: "Branch exclusions",
+            path: `/settings/branches?repositoryId=${repositoryId}`,
+          },
+        ],
+      },
+      {
         label: "Administration",
         items: [
           {
@@ -100,6 +109,18 @@ describe("settingsNavigationData()", () => {
 
   it("omits Administration for a member without administration permissions", () => {
     expect(destinations({ administerHub: false, administerRepository: false })).toEqual([personal])
+  })
+
+  it("does not offer GitHub branch settings for local repositories", () => {
+    const data = workspace({ administerHub: true, administerRepository: true })
+    data.repositories[0]!.capabilities!.local = true
+    const navigation = workspaceNavigation(data, repositoryId)
+
+    const { groups } = settingsNavigationData(navigation, null, "list")
+
+    expect(groups.flatMap(({ items }) => items).some(({ section }) => section === "branches")).toBe(
+      false,
+    )
   })
 
   it("returns to the section list in the current repository context", () => {

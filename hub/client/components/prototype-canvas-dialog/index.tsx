@@ -18,6 +18,7 @@ export function CanvasDialog({
   title,
   closeLabel,
   closeDisabled = false,
+  closeVariant = "default",
   onClose,
   returnFocusRef,
   descriptionId,
@@ -27,6 +28,7 @@ export function CanvasDialog({
   title: string
   closeLabel: string
   closeDisabled?: boolean
+  closeVariant?: "default" | "invisible"
   onClose: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
   descriptionId?: string
@@ -88,7 +90,7 @@ export function CanvasDialog({
           {title}
         </Heading>
         <HubIconButton
-          variant="default"
+          variant={closeVariant}
           size="small"
           icon={XIcon}
           aria-label={closeLabel}

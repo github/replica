@@ -23,6 +23,7 @@ import { WorkspaceInbox } from "./inbox"
 const settingsSections = new Set<WorkspaceNavData["selectedSection"]>([
   "settings",
   "appearance",
+  "branches",
   "canvas",
   "admins",
   "sharing",

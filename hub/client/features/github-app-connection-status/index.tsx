@@ -28,6 +28,7 @@ const checkLabels: Record<string, string> = {
   private_key: "Private key",
   app_identity: "App identity",
   installation: "Installation",
+  permissions: "Permissions",
   callback_url: "Callback URL",
   repositories: "Repositories",
 }
@@ -97,6 +98,11 @@ export function GithubAppConnectionStatus({
                     <Text as="p" size="100">
                       {check.detail}
                     </Text>
+                    {check.result === "fail" && check.settingsUrl ? (
+                      <a href={check.settingsUrl} target="_blank" rel="noreferrer">
+                        Open installation settings on GitHub
+                      </a>
+                    ) : null}
                   </div>
                 </li>
               ))}

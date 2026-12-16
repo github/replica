@@ -3,6 +3,7 @@ import { get as handleLearningScreenshotGet } from "./api/learnings/screenshots/
 import { get as handleLearningEvaluationsGet } from "./api/learnings/evaluations/get/index.ts"
 import { patch as handleLearningEvaluationsPatch } from "./api/learnings/evaluations/patch/index.ts"
 import { patch as handleEvaluationBudgetPatch } from "./api/learnings/evaluation-budget/patch/index.ts"
+import { rateLimit as expressRateLimit } from "express-rate-limit"
 import express from "express"
 import type { Express } from "express"
 
@@ -25,6 +26,9 @@ import { templateRoutes } from "./api/repositories/templates/index.ts"
 import { canBrowseTemplates } from "./api/product/template-repository-access/index.ts"
 import { get as handleRepositoryAuthorsGet } from "./api/repositories/authors/get/index.ts"
 import { get as handleRepositoryGet } from "./api/repositories/show/get/index.ts"
+import { get as handleBranchExclusionsGet } from "./api/repositories/branch-exclusions/get/index.ts"
+import { post as handleBranchExclusionsPost } from "./api/repositories/branch-exclusions/post/index.ts"
+import { rateLimit as branchExclusionsRateLimit } from "./api/repositories/branch-exclusions/rate-limit/index.ts"
 import { mountRepositoryAnalytics } from "./api/repositories/analytics/index.ts"
 import { repositoryAnalyticsCallback } from "./api/repositories/analytics/callback/index.ts"
 import { get as handlePrototypeGet } from "./api/repositories/prototypes/show/get/index.ts"
@@ -197,6 +201,45 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           product.analytics,
           authentication.github?.repositoryAnalyticsProof,
         )
+      if (product.branchExclusions) {
+        const path = "/api/repositories/:repositoryId/branch-exclusions"
+        app.get(
+          path,
+          expressRateLimit({
+            windowMs: 60_000,
+            limit: 30,
+            standardHeaders: true,
+            legacyHeaders: false,
+            handler(_request, response) {
+              response.set("Retry-After", "60").status(429).json({
+                code: "rate_limited",
+                error: "Too many branch-exclusion requests. Wait before trying again.",
+              })
+            },
+          }),
+          branchExclusionsRateLimit(product.branchExclusions, "branch-exclusions-read"),
+          handleBranchExclusionsGet(authentication.currentSession, product.branchExclusions),
+        )
+        app.post(
+          path,
+          requireOrigin(authentication.signOut.applicationOrigin),
+          expressRateLimit({
+            windowMs: 60_000,
+            limit: 5,
+            standardHeaders: true,
+            legacyHeaders: false,
+            handler(_request, response) {
+              response.set("Retry-After", "60").status(429).json({
+                code: "rate_limited",
+                error: "Too many branch-exclusion requests. Wait before trying again.",
+              })
+            },
+          }),
+          branchExclusionsRateLimit(product.branchExclusions, "branch-exclusions-propose"),
+          express.json({ limit: "32kb", inflate: false, strict: true }),
+          handleBranchExclusionsPost(authentication.currentSession, product.branchExclusions),
+        )
+      }
       app.get(
         "/api/workspace",
         handleWorkspaceGet(

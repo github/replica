@@ -1256,6 +1256,37 @@ describe("real workspace navigation", () => {
     },
   )
 
+  it("renders branch settings when repository navigation is unavailable", async () => {
+    const repository = {
+      id: "11111111-1111-4111-8111-111111111111",
+      nameWithOwner: "team/alpha",
+      defaultBranch: "main",
+      capabilities: { reviewPrototypes: true, manageSharing: false, administerRepository: true },
+    }
+    await renderApplication(`/settings/branches?repositoryId=${repository.id}`, [
+      ...workspaceApi([repository], {
+        respondToWorkspace: () =>
+          Response.json({ error: "Repository navigation failed." }, { status: 503 }),
+      }),
+      json(`/api/repositories/${repository.id}/branch-exclusions`, {
+        repository: {
+          id: repository.id,
+          nameWithOwner: repository.nameWithOwner,
+          defaultBranch: repository.defaultBranch,
+        },
+        prefixes: ["fix/"],
+        revision: "a".repeat(64),
+        configText: '{"version":1,"hub":{"excludedBranches":["fix/"]}}',
+        permissions: { state: "available", detail: "Write access is available." },
+        workflow: { state: "unknown", detail: "Workflow support is not verified." },
+      }),
+    ])
+
+    expect(await screen.findByRole("heading", { name: "Branch exclusions" })).toBeVisible()
+    expect(screen.getByText("fix/")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Repository navigation unavailable" })).toBeDisabled()
+  })
+
   it("resets the collapsed navigation and Inbox dot when a new viewer has no snapshot", async () => {
     const repository = {
       id: "11111111-1111-4111-8111-111111111111",
