@@ -688,8 +688,9 @@ a {
   padding: 0 1.25rem 1rem;
 }
 
+/* Outside the scrolling body so launch and clipboard errors stay visible beside the buttons. */
 .setup__launch-message {
-  margin-top: 1rem;
+  margin: 0 1.25rem 1rem;
 }
 
 .setup__launch-message[data-tone="error"] {
