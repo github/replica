@@ -45,6 +45,7 @@ export function createWelcomeServer({
     ["/", path.join(welcomeRoot, "public", "index.html")],
     ["/styles.css", path.join(welcomeRoot, "public", "styles.css")],
     ["/app.js", path.join(welcomeRoot, "public", "app.js")],
+    ["/start.js", path.join(welcomeRoot, "public", "start.js")],
     ["/pixel-grid.js", path.join(welcomeRoot, "public", "pixel-grid.js")],
     ["/brand/icon.svg", path.join(repoRoot, "hub", "public", "icon.svg")],
     [
