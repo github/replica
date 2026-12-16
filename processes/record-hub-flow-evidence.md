@@ -1,6 +1,16 @@
 # Record Hub and canvas flow evidence
 
-Hub CI's **Journey evidence** check records matching registered journeys on pull requests. Find the downloadable media and separate failure diagnostics in the check's run summary. Follow this process to record a journey locally or publish reviewed media inline when requested. For the check, prerequisites, and limits, see [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows).
+When preparing a pull request, put passing journey screenshots and videos inline so reviewers do not need to download them. Hub CI records matching journeys independently. Its **Journey evidence** check is the download fallback, not an inline publisher. For an on-demand recording, use the journey requested and publish only when asked. See [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows) for prerequisites and limits.
+
+## Select journeys for a pull request
+
+From the repository root, compare the intended PR base and head commits:
+
+```sh
+node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" --include-journeys
+```
+
+Set both variables to full commit SHAs. If the PR does not exist yet, use the clean commit you intend to publish as its head. Record each selected journey from that commit. Report uncovered paths separately; an empty selection needs no recording, and a selector error is not an empty selection.
 
 ## 1. Write the flow
 
@@ -76,9 +86,17 @@ npx --no-install playwright show-trace .local/flow-evidence/RUN/JOURNEY/diagnost
 
 An interrupted or crashed run may lack finalized video and is not successful evidence. Fix the cause and start a new run; earlier evidence is not overwritten.
 
-## 4. Publish only when requested
+## 4. Attach inline to the pull request
 
-Prepare a successful run for the named public PR from `hub/`:
+Use only reviewed media from passing journeys. For PR evidence, `run.json` must show a finished, stable run, with the before and after commits matching the PR head and both checkouts clean. Set `FLOW_BASE_SHA` and `FLOW_HEAD_SHA` on the recorder command. Check the target head again before posting; if it moved, record the new head. Include the recorded SHA in the PR text so reviewers can spot stale evidence. Label a dirty run or a different revision as tooling verification, not as evidence for the PR head.
+
+### GitHub-hosted Copilot cloud agent
+
+If your host offers an attachment upload tool, use it for each reviewed PNG and MP4. Put the returned GitHub asset URLs in the PR description you are preparing: use image Markdown with the checkpoint label as alt text, and put each MP4 URL alone in its own paragraph. Use the host's PR publishing tools where supported. Uploading an asset does not put it on the PR; confirm the target PR actually contains every asset URL. If the host can upload but cannot edit the target PR, hand the prepared Markdown and asset URLs to the session or contributor that owns publication. Do not create a second PR to deliver the media. Direct cloud-agent posting to an existing PR is not verified.
+
+### Local or remote Copilot session with a signed-in GitHub CLI
+
+Once the PR is open, prepare each successful run for it from `hub/`:
 
 ```sh
 npm run flows:prepare-upload -- https://github.com/OWNER/REPOSITORY/pull/NUMBER .local/flow-evidence/RUN
@@ -95,4 +113,8 @@ gh pr comment "$PR_URL" --body-file comment.md \
 
 Attach every file listed in `upload.json`. Videos are appended as standalone URLs so GitHub renders players. Read back the posted comment, check every attachment, and verify playback. Keep the command's exit status and errors: partial uploads can still create a comment. Retry only failed files; never post the whole bundle again blindly.
 
-Publish only reviewed synthetic MP4/PNG media. Never attach traces, logs, copied prompt contents, browser storage, or private issue text. Traces can contain temporary session data even when the visible content is synthetic. Public-repository attachments are publicly accessible. Label a recording from another commit or with uncommitted changes as tooling verification, not proof of the target PR's head.
+### Download fallback
+
+If inline publication cannot be completed, link the matching PR head's **Journey evidence** run and say why the inline media is missing. No publishing credential is added to CI. Before finishing, confirm the screenshots render and videos play where access permits; report any missing media or unverified playback.
+
+Publish only reviewed synthetic MP4/PNG media. Never attach traces, logs, copied prompt contents, browser storage, or private issue text. Traces can contain temporary session data even when the visible content is synthetic. Public-repository attachments are publicly accessible.
