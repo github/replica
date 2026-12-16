@@ -20,6 +20,8 @@ jobs:
     outputs:
       hub: ${{ steps.changes.outputs.hub }}
       canvas: ${{ steps.changes.outputs.canvas }}
+      journeys: ${{ steps.changes.outputs.journeys }}
+      journey_gaps: ${{ steps.changes.outputs.journey_gaps }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,10 +38,135 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ "$EVENT_NAME" = pull_request ]; then
-            node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+            node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" --include-journeys >> "$GITHUB_OUTPUT"
           else
             printf 'hub=true\ncanvas=true\n' >> "$GITHUB_OUTPUT"
           fi
+
+  journey-evidence:
+    name: Journey evidence
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: journey-evidence-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    env:
+      JOURNEYS: ${{ needs.changes.outputs.journeys }}
+      JOURNEY_GAPS: ${{ needs.changes.outputs.journey_gaps }}
+      RECORD_JOURNEYS: ${{ needs.changes.result == 'success' && needs.changes.outputs.journeys != '' && needs.changes.outputs.journeys != '[]' }}
+      FLOW_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      FLOW_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    services:
+      postgres:
+        image: ${{ needs.changes.result == 'success' && needs.changes.outputs.journeys != '' && needs.changes.outputs.journeys != '[]' && 'postgres:18.6-bookworm' || '' }}
+        env:
+          POSTGRES_USER: replica
+          POSTGRES_PASSWORD: replica
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U replica -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Report selected journeys and coverage gaps
+        working-directory: .
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import html
+          import json
+          import os
+
+          print("## Journey evidence")
+          print(f"\nPR head: `{os.environ['FLOW_HEAD_SHA']}`")
+          if not os.environ["JOURNEYS"]:
+              raise SystemExit("Journey selection failed. See the change detection job.")
+          selected = json.loads(os.environ["JOURNEYS"])
+          gaps = json.loads(os.environ["JOURNEY_GAPS"])
+          print("\nSelected: " + (", ".join(selected) or "none"))
+          for surface, paths in gaps.items():
+              if paths:
+                  print(f"\nCoverage gap ({surface}): {len(paths)} unmatched paths.")
+                  print("<pre>" + html.escape("\n".join(paths)) + "</pre>")
+          if not selected and not any(gaps.values()):
+              print("\nNo relevant paths changed.")
+          PY
+      - if: env.RECORD_JOURNEYS == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - if: env.RECORD_JOURNEYS == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install recording dependencies
+        if: env.RECORD_JOURNEYS == 'true'
+        run: |
+          npm ci --engine-strict
+          npm ci --prefix ../packages/learning --ignore-scripts --engine-strict
+          npm ci --prefix ../actions/build --ignore-scripts --engine-strict
+          npx --no-install playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
+      - name: Record selected journeys
+        if: env.RECORD_JOURNEYS == 'true'
+        id: record
+        env:
+          TEST_DATABASE_URL: postgresql://replica:replica@127.0.0.1:5432/postgres
+        run: |
+          mapfile -t journeys < <(jq -r '.[]' <<< "$JOURNEYS")
+          test "${#journeys[@]}" -gt 0
+          files=()
+          for journey in "${journeys[@]}"; do
+            test -f "test/flows/$journey.flow.ts"
+            files+=("test/flows/$journey.flow.ts")
+          done
+          npm run test:flows -- "${files[@]}"
+      - name: Stage verified media and failure diagnostics
+        id: stage
+        if: ${{ !cancelled() && steps.record.outputs.run_directory != '' }}
+        env:
+          RUN_DIRECTORY: ${{ steps.record.outputs.run_directory }}
+        run: |
+          mapfile -t journeys < <(jq -r '.[]' <<< "$JOURNEYS")
+          node script/stage-flow-evidence/index.ts "$RUN_DIRECTORY" "$RUNNER_TEMP/journey-evidence" "$FLOW_HEAD_SHA" "${journeys[@]}"
+      - name: Upload successful journey media
+        id: media
+        if: ${{ !cancelled() && steps.stage.outputs.staged == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journey-media-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/journey-evidence/passed
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload failure diagnostics
+        id: diagnostics
+        if: ${{ !cancelled() && steps.stage.outputs.staged == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: journey-diagnostics-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/journey-evidence/diagnostics
+          if-no-files-found: ignore
+          retention-days: 3
+      - name: Link evidence from this check
+        if: ${{ !cancelled() && steps.stage.outputs.staged == 'true' }}
+        env:
+          MEDIA_URL: ${{ steps.media.outputs.artifact-url }}
+          DIAGNOSTICS_URL: ${{ steps.diagnostics.outputs.artifact-url }}
+        run: |
+          if [ -n "$MEDIA_URL" ]; then
+            printf '\n[Download videos and screenshots](%s) (14 days)\n' "$MEDIA_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$DIAGNOSTICS_URL" ]; then
+            printf '\n[Download failure diagnostics](%s) (3 days)\n' "$DIAGNOSTICS_URL" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        shell: bash
 
   check:
     needs: changes

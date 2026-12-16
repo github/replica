@@ -29,7 +29,17 @@ export function checkWorkflows(root: string): void {
   const workflow = (name: string): Workflow =>
     parse(readFileSync(resolve(root, `.github/workflows/${name}.yml`), "utf8")) as Workflow
   for (const [name, ids] of [
-    ["hub-ci", ["changes", "check", "integration", "windows-extension", "windows-hub-setup"]],
+    [
+      "hub-ci",
+      [
+        "changes",
+        "journey-evidence",
+        "check",
+        "integration",
+        "windows-extension",
+        "windows-hub-setup",
+      ],
+    ],
     ["actions-ci", ["test", "publish", "screenshots"]],
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
@@ -43,7 +53,14 @@ export function checkWorkflows(root: string): void {
     assert.deepEqual(triggers.push, { branches: ["main"] }, `${name}: run on every push to main`)
     assert.deepEqual(Object.keys(jobs).sort(), [...ids].sort(), `${name}: individual checks only`)
     for (const [id, job] of Object.entries(jobs)) {
-      if (name === "hub-ci" && id !== "changes") {
+      if (name === "hub-ci" && id === "journey-evidence") {
+        assert.equal(job.needs, "changes", "Journey evidence must use Hub change detection")
+        assert.equal(
+          expression(job.if),
+          "!cancelled() && github.event_name == 'pull_request'",
+          "Journey evidence must run only on pull requests",
+        )
+      } else if (name === "hub-ci" && id !== "changes") {
         const output = ["check", "windows-hub-setup"].includes(id) ? "hub" : "canvas"
         assert.equal(job.needs, "changes", `${name}/${id}: depend only on change detection`)
         const gate = `needs.changes.result != 'success' || needs.changes.outputs.${output} == 'true'`
@@ -149,15 +166,26 @@ export function checkWorkflows(root: string): void {
     )
   }
   const hub = workflow("hub-ci").jobs
+  const evidence = hub["journey-evidence"]
+  assert.deepEqual(evidence.permissions, { contents: "read" }, "Journey evidence must be read-only")
+  assert.equal(
+    evidence.steps?.find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.ref,
+    "${{ github.event.pull_request.head.sha }}",
+    "Journey evidence must record the exact pull request head",
+  )
   assert(
-    !Object.values(hub).some((job) =>
-      job.steps?.some((step) => step.run?.startsWith("npm run test:flows")),
+    !Object.entries(hub).some(
+      ([id, job]) =>
+        id !== "journey-evidence" &&
+        job.steps?.some((step) => step.run?.includes("npm run test:flows")),
     ),
-    "Hub journey recordings must run on demand, not in CI",
+    "Automatic Hub journey recording belongs only in the read-only evidence job",
   )
   assert.deepEqual(hub.changes.outputs, {
     hub: "${{ steps.changes.outputs.hub }}",
     canvas: "${{ steps.changes.outputs.canvas }}",
+    journeys: "${{ steps.changes.outputs.journeys }}",
+    journey_gaps: "${{ steps.changes.outputs.journey_gaps }}",
   })
   const changesCheckout = hub.changes.steps?.find((step) =>
     step.uses?.startsWith("actions/checkout@"),
@@ -175,7 +203,7 @@ export function checkWorkflows(root: string): void {
     detect?.run?.trim(),
     [
       'if [ "$EVENT_NAME" = pull_request ]; then',
-      '  node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"',
+      '  node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" --include-journeys >> "$GITHUB_OUTPUT"',
       "else",
       "  printf 'hub=true\\ncanvas=true\\n' >> \"$GITHUB_OUTPUT\"",
       "fi",
