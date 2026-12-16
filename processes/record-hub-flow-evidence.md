@@ -60,6 +60,10 @@ npx --no-install playwright install chromium
 npm run test:flows -- test/flows/JOURNEY.flow.ts
 ```
 
+For Copilot cloud agent sessions that run on GitHub Actions, [Copilot setup steps](../.github/workflows/copilot-setup-steps.yml) installs these dependencies, Chromium and FFmpeg. It also starts a disposable PostgreSQL server on loopback and sets `TEST_DATABASE_URL` to `postgresql://replica:replica@127.0.0.1:5432/postgres`. GitHub runs this setup for agent sessions only after the file is on the default branch. If the agent's shell does not inherit `TEST_DATABASE_URL`, export that URL before running the flow command. Shell inheritance has not been verified.
+
+[Copilot code review setup](../.github/workflows/copilot-code-review.yml) only checks out the repository, so reviews do not need the recording tools.
+
 Record each journey separately. The command prints the evidence directory. Confirm `run.json` and `journey.json` report success and a stable run. A dirty run is useful for iteration, but is not evidence for an exact clean commit.
 
 ## 3. Inspect
