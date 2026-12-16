@@ -96,7 +96,19 @@ export async function recordFlow(
               if (journey.screenshots.some((screenshot) => screenshot.file === file)) {
                 throw new Error(`Duplicate checkpoint: ${name}.`)
               }
-              await recordedPage.evaluate(() => document.fonts.ready.then(() => undefined))
+              await recordedPage.evaluate(async () => {
+                await document.fonts.ready
+                const animations = document
+                  .getAnimations()
+                  .filter(
+                    (animation) =>
+                      animation.playState === "running" &&
+                      Number.isFinite(animation.effect?.getTiming().iterations),
+                  )
+                await Promise.all(
+                  animations.map((animation) => animation.finished.catch(() => undefined)),
+                )
+              })
               await recordedPage.screenshot({ path: join(directory, file) })
               journey.screenshots.push({ file, label })
               // Keep verified checkpoints visible in the recording, not as a readiness wait.
