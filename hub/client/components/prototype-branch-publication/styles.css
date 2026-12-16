@@ -7,6 +7,7 @@
 
 .canvas-branch-publication > p {
   margin: 0;
+  color: var(--fgColor-muted);
 }
 
 .canvas-branch-publication > .hub-alert {
@@ -19,10 +20,6 @@
   align-items: center;
   gap: var(--base-size-8);
   margin-top: var(--base-size-4);
-}
-
-.canvas-branch-publication > p {
-  color: var(--fgColor-muted);
 }
 
 .canvas-branch-publication__actions [aria-busy="true"] svg {
