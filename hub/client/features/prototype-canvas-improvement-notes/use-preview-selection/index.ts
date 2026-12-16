@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
 
 import {
   ANCHOR_RESOLUTION_SCHEMA,
@@ -50,11 +58,19 @@ export function usePreviewSelection({
   const outage = useRef<{ frame: HTMLIFrameElement; url: string; unavailable: boolean } | null>(
     null,
   )
-  const anchorKey = JSON.stringify(
-    active
-      ? notes.filter((note) => note.anchor).map((note) => ({ id: note.id, anchor: note.anchor }))
-      : [],
+  const anchors = useMemo(
+    () =>
+      active
+        ? notes.flatMap((note) => (note.anchor ? [{ id: note.id, anchor: note.anchor }] : []))
+        : [],
+    [active, notes],
   )
+  const anchorKey = JSON.stringify(anchors)
+  const anchorStateRef = useRef({ key: anchorKey, anchors })
+  const resolvedAnchorKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    anchorStateRef.current = { key: anchorKey, anchors }
+  }, [anchorKey, anchors])
   const receiveSelection = useEffectEvent((value: unknown) => {
     if (!active || !annotating || composing) return
     const anchor = REVIEW_ANCHOR_SCHEMA.safeParse(value)
@@ -93,7 +109,6 @@ export function usePreviewSelection({
     const origin = new URL(frameUrl).origin
     let nonce = crypto.randomUUID()
     let lastResponse = Date.now()
-    const anchors: unknown = JSON.parse(anchorKey)
     function responded() {
       lastResponse = Date.now()
     }
@@ -107,11 +122,14 @@ export function usePreviewSelection({
     }
     function requestState() {
       frame?.contentWindow?.postMessage({ type: "replica:canvas:request-ready", nonce }, origin)
-      if (active)
+      if (active) {
+        const currentAnchors = anchorStateRef.current
         frame?.contentWindow?.postMessage(
-          { type: "replica:canvas:resolve", nonce, anchors },
+          { type: "replica:canvas:resolve", nonce, anchors: currentAnchors.anchors },
           origin,
         )
+        resolvedAnchorKeyRef.current = currentAnchors.key
+      }
     }
     function loaded() {
       nonce = crypto.randomUUID()
@@ -206,7 +224,7 @@ export function usePreviewSelection({
         origin,
       )
     }
-  }, [active, anchorKey, frameRef, frameUrl, onCancel, onProblem, onRoute])
+  }, [active, frameRef, frameUrl, onCancel, onProblem, onRoute])
 
   useEffect(() => {
     const frame = frameRef?.current
@@ -216,6 +234,12 @@ export function usePreviewSelection({
       new URL(frameUrl).origin,
     )
   }, [connection, frameRef, frameUrl, selectionShortcut])
+
+  useEffect(() => {
+    if (!active || !connection?.ready || resolvedAnchorKeyRef.current === anchorKey) return
+    send("replica:canvas:resolve", { anchors })
+    resolvedAnchorKeyRef.current = anchorKey
+  }, [active, anchorKey, anchors, connection?.ready, send])
 
   useEffect(() => {
     if (!active || !connection?.ready) return

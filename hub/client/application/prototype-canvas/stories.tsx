@@ -602,11 +602,23 @@ export const PickAndPolishComposer: Story = {
     const picker = await canvas.findByRole("button", { name: "Pick & polish" })
     await waitFor(() => expect(picker).toBeEnabled())
     await userEvent.click(picker)
-    const target = canvasElement.querySelector("iframe")?.contentDocument?.querySelector("button")
+    const previewDocument = canvasElement.querySelector("iframe")?.contentDocument
+    const target = previewDocument?.querySelector("button")
     if (!target) throw new Error("The preview save action is unavailable.")
-    await waitFor(() => expect(target).toHaveAttribute("data-selection-active", "true"))
+    await waitFor(() => {
+      if (!target.hasAttribute("data-selection-active"))
+        throw new Error("The preview should enter selection mode.")
+    })
     await userEvent.click(target)
     await canvas.findByRole("dialog", { name: "Add improvement note" })
+    await waitFor(() => {
+      if (
+        !canvasElement
+          .querySelector("iframe")
+          ?.contentDocument?.querySelector("[data-replica-canvas-selection-pin]")
+      )
+        throw new Error("The selected element should remain pinned while its note is composed.")
+    })
     await userEvent.type(
       canvas.getByRole("textbox", { name: "What should change?" }),
       "Keep the save action aligned with the project name.",

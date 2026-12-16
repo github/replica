@@ -238,6 +238,38 @@ function createOverlay() {
   return overlay
 }
 
+function createSelectionPin(anchor: ElementAnchor) {
+  const pin = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+  pin.setAttribute(BRIDGE_ATTRIBUTE, "")
+  pin.setAttribute("data-replica-canvas-selection-pin", "")
+  pin.setAttribute("aria-hidden", "true")
+  pin.setAttribute("viewBox", "0 0 24 24")
+  pin.setAttribute("width", "20")
+  pin.setAttribute("height", "20")
+  Object.assign(pin.style, {
+    position: "absolute",
+    left: `${anchor.elementOffset.x * 100}%`,
+    top: `${anchor.elementOffset.y * 100}%`,
+    transform: "translate(-50%, -100%)",
+    overflow: "visible",
+    pointerEvents: "none",
+    filter: "drop-shadow(0 1px 2px rgb(0 0 0 / 40%))",
+  })
+
+  const marker = document.createElementNS("http://www.w3.org/2000/svg", "path")
+  marker.setAttribute("d", "M12 23s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13z")
+  marker.setAttribute("fill", "var(--replica-selection-accent)")
+  marker.setAttribute("stroke", "white")
+  marker.setAttribute("stroke-width", "1.5")
+  const center = document.createElementNS("http://www.w3.org/2000/svg", "circle")
+  center.setAttribute("cx", "12")
+  center.setAttribute("cy", "10")
+  center.setAttribute("r", "2.5")
+  center.setAttribute("fill", "white")
+  pin.append(marker, center)
+  return pin
+}
+
 function positionOverlay(overlay: HTMLElement, rect: DOMRect | AnchorRect) {
   const documentPositioned = overlay.style.position === "absolute"
   const left = "left" in rect ? rect.left : rect.x - window.scrollX
@@ -429,6 +461,7 @@ function startAreaSelection(origin: string, nonce: string, allowElement = false)
   function complete(anchor: ElementAnchor | AreaAnchor, rect: DOMRect, element?: Element) {
     overlay.style.position = element && isViewportAnchoredElement(element) ? "fixed" : "absolute"
     positionOverlay(overlay, rect)
+    if (anchor.kind === "element") overlay.append(createSelectionPin(anchor))
     replaceSelectedOverlay(overlay, element)
     finishSelection()
     post(origin, {

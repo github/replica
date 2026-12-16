@@ -88,6 +88,39 @@ describe("installBridge() improvement selection", () => {
     })
   })
 
+  it("positions the element pin at the picked anchor offset", () => {
+    withSelection(({ pointer, anchor }) => {
+      pointer("pointerdown", 40, 40)
+      pointer("pointerup", 42, 42)
+
+      const selected = anchor()
+      if (selected.kind !== "element") throw new Error("Expected an element anchor")
+      const pin = document.querySelector<SVGElement>("[data-replica-canvas-selection-pin]")
+      expect(pin).not.toBeNull()
+      expect(pin!.style.left).toMatch(/%$/)
+      expect(pin!.style.top).toMatch(/%$/)
+      expect(Number.parseFloat(pin!.style.left)).toBeCloseTo(selected.elementOffset.x * 100)
+      expect(Number.parseFloat(pin!.style.top)).toBeCloseTo(selected.elementOffset.y * 100)
+    })
+  })
+
+  it("keeps an area outline without an element pin", () => {
+    withSelection(({ pointer, anchor }) => {
+      pointer("pointerdown", 100, 100)
+      pointer("pointermove", 300, 200)
+      pointer("pointerup", 300, 200)
+
+      expect(anchor()).toMatchObject({ kind: "area", rect: { width: 200, height: 100 } })
+      const outline = document.querySelector<HTMLElement>("[data-replica-canvas-bridge]")
+      expect(outline).not.toBeNull()
+      expect(outline!.style.left).toBe("100px")
+      expect(outline!.style.top).toBe("100px")
+      expect(outline!.style.width).toBe("200px")
+      expect(outline!.style.height).toBe("100px")
+      expect(document.querySelector("[data-replica-canvas-selection-pin]")).toBeNull()
+    })
+  })
+
   it.each([
     ["an element", [40, 40], [42, 42], { kind: "element", selector: "#save" }],
     ["a rectangle", [100, 100], [300, 200], { kind: "area", rect: { width: 200, height: 100 } }],
