@@ -6,6 +6,7 @@ import {
   FormControl,
   Heading,
   Label,
+  LinkButton,
   Select,
   Text,
   TextInput,
@@ -72,9 +73,9 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
               <form action={data.createPath} method="post" className="analytics-page__actions">
                 <input type="hidden" name="authorizationId" value={data.authorization.id} />
                 {data.authorization.authorizationUrl ? (
-                  <Button as="a" href={data.authorization.authorizationUrl} variant="primary">
+                  <LinkButton href={data.authorization.authorizationUrl} variant="primary">
                     Verify with GitHub
-                  </Button>
+                  </LinkButton>
                 ) : (
                   <Button
                     type="submit"

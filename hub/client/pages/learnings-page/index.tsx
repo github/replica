@@ -1,5 +1,5 @@
 import { PlugIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react"
+import { Heading, LinkButton } from "@primer/react"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
@@ -60,9 +60,9 @@ function LearningsContent({
       <div className="learnings-page__header-actions">
         {data.run ? <RequestLearningRun {...data.run} /> : null}
         {data.settingsPath ? (
-          <Button as="a" href={data.settingsPath} variant="invisible">
+          <LinkButton href={data.settingsPath} variant="invisible">
             Settings
-          </Button>
+          </LinkButton>
         ) : null}
       </div>
     ) : null
@@ -77,9 +77,9 @@ function LearningsContent({
           variant="warning"
           action={
             data.copilotPath ? (
-              <Button as="a" href={data.copilotPath} variant="default" size="small">
+              <LinkButton href={data.copilotPath} variant="default" size="small">
                 Connect Copilot
-              </Button>
+              </LinkButton>
             ) : undefined
           }
         />

@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@primer/react"
+import { Button, Heading, LinkButton, Text } from "@primer/react"
 
 import { ReplicaLogo } from "@components/replica-logo"
 
@@ -44,9 +44,9 @@ export function RouteFeedback({
                 {retrying ? "Retrying…" : "Try again"}
               </Button>
             ) : null}
-            <Button as="a" href={embedded ? "/repositories" : "/"} variant="default">
+            <LinkButton href={embedded ? "/repositories" : "/"} variant="default">
               Repositories
-            </Button>
+            </LinkButton>
           </div>
         ) : null}
       </div>

@@ -1,5 +1,5 @@
 import { WorkflowIcon } from "@primer/octicons-react"
-import { Banner, Button } from "@primer/react"
+import { Banner, Button, LinkButton } from "@primer/react"
 
 import type { WorkflowInstallationData } from "./types"
 
@@ -15,9 +15,9 @@ export function WorkflowInstallation({ data }: { data: WorkflowInstallationData 
     ) : null
   const secondaryAction =
     data.state === "requiresWriter" && data.documentationUrl && data.documentationLabel ? (
-      <Button as="a" href={data.documentationUrl} target="_blank" rel="noopener noreferrer">
+      <LinkButton href={data.documentationUrl} target="_blank" rel="noopener noreferrer">
         {data.documentationLabel}
-      </Button>
+      </LinkButton>
     ) : null
 
   return (

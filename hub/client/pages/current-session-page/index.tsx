@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@primer/react"
+import { Button, Heading, LinkButton, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { ReplicaLogo } from "@components/replica-logo"
@@ -20,9 +20,9 @@ export function CurrentSessionPage({ data }: { data: CurrentSessionPageData }) {
           <strong>{data.roleLabel}</strong>
         </Text>
         {data.administratorPath && data.administratorLabel ? (
-          <Button as="a" href={data.administratorPath} variant="default">
+          <LinkButton href={data.administratorPath} variant="default">
             {data.administratorLabel}
-          </Button>
+          </LinkButton>
         ) : null}
         <form action={data.signOutPath} method="post">
           <Button type="submit" variant="primary">

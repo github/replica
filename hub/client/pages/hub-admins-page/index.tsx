@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 
-import { Button, Heading, Text } from "@primer/react"
+import { Button, Heading, LinkButton, Text } from "@primer/react"
 
 import { AddHubAdministrators } from "@features/add-hub-administrators"
 import type { HubAdministratorSearchResults } from "@features/add-hub-administrators/types"
@@ -49,9 +49,9 @@ export function HubAdminsPage({
                 <Text as="p">{user.role}</Text>
               </div>
 
-              <Button as="a" href={user.confirmationPath} variant="default">
+              <LinkButton href={user.confirmationPath} variant="default">
                 {user.actionLabel}
-              </Button>
+              </LinkButton>
             </li>
           ))}
         </ul>
@@ -60,9 +60,9 @@ export function HubAdminsPage({
       )}
 
       {data.nextPath ? (
-        <Button as="a" href={data.nextPath} variant="default">
+        <LinkButton href={data.nextPath} variant="default">
           {data.nextLabel}
-        </Button>
+        </LinkButton>
       ) : null}
 
       {adding && data.addAdministrator ? (

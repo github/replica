@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-import { Button, PageHeader, Text } from "@primer/react"
+import { Button, LinkButton, PageHeader, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
@@ -33,9 +33,9 @@ export function HubAdministrationPage({
 
       {!data.signedOut && !data.administrationWorkspace && !data.authenticatedWorkspace ? (
         <nav className="hub-administration-page__actions" aria-label={data.heading}>
-          <Button as="a" href={data.repositoriesPath} variant="default">
+          <LinkButton href={data.repositoriesPath} variant="default">
             {data.repositoriesLabel}
-          </Button>
+          </LinkButton>
           <form action={data.signOutPath} method="post">
             <input type="hidden" name="_method" value="delete" />
 

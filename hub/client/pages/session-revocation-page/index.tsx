@@ -1,4 +1,4 @@
-import { Button, Checkbox, FormControl, Text } from "@primer/react"
+import { Button, Checkbox, FormControl, LinkButton, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubAdministrationPage } from "@features/hub-administration-page"
@@ -13,9 +13,9 @@ export function SessionRevocationPage({ data }: { data: SessionRevocationPageDat
       <Text as="p">{data.scope}</Text>
 
       {data.signedOut ? (
-        <Button as="a" href={data.signInPath} variant="primary">
+        <LinkButton href={data.signInPath} variant="primary">
           {data.signInLabel}
-        </Button>
+        </LinkButton>
       ) : null}
 
       {data.canRevoke ? (

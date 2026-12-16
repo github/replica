@@ -1,4 +1,4 @@
-import { Button, Checkbox, FormControl, Text } from "@primer/react"
+import { Button, Checkbox, FormControl, LinkButton, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubAdministrationPage } from "@features/hub-administration-page"
@@ -49,9 +49,9 @@ export function HubAdminConfirmationPage({
         </FormControl>
 
         <div className="hub-administration-page__actions">
-          <Button as="a" href={data.cancelPath} variant="default">
+          <LinkButton href={data.cancelPath} variant="default">
             {data.cancelLabel}
-          </Button>
+          </LinkButton>
           <Button type="submit" variant="primary" disabled={!!data.blockedLabel || pending}>
             {data.submitLabel}
           </Button>
