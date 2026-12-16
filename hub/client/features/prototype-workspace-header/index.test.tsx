@@ -90,17 +90,17 @@ describe("PrototypeWorkspaceHeader()", () => {
       within(menu).queryByText("Failed", { selector: ".review-shell__build-status" }),
     ).not.toBeInTheDocument()
     expect(
-      within(menu).getByRole("menuitem", { name: "v3, Running" }).querySelector(
-        '[data-component="Spinner"]',
-      ),
+      within(menu)
+        .getByRole("menuitem", { name: "v3, Running" })
+        .querySelector('[data-component="Spinner"]'),
     ).not.toBeNull()
     expect(
       within(menu).getByRole("menuitem", { name: "v4, Failed" }).querySelector("svg"),
     ).not.toBeNull()
     expect(
-      within(menu)      .getByRole("menuitem", { name: "v1, Successful" }).querySelector(
-        '[data-component="Spinner"], svg',
-      ),
+      within(menu)
+        .getByRole("menuitem", { name: "v1, Successful" })
+        .querySelector('[data-component="Spinner"], svg'),
     ).toBeNull()
   })
 

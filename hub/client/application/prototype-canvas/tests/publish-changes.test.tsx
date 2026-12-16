@@ -261,14 +261,9 @@ it("coordinates the publishing choice with sharing readiness without stacking di
   await screen.findByRole("button", { name: "Publish" })
   const share = screen.getByRole("button", { name: "Share prototype" })
   fireEvent.click(share)
-  fireEvent.click(
-    within(screen.getByRole("alertdialog", { name: "Publish before sharing" })).getByRole(
-      "button",
-      {
-        name: "Publish",
-      },
-    ),
-  )
+  const sharingDialog = screen.getByRole("alertdialog", { name: "Publish before sharing" })
+  const publish = within(sharingDialog).getByRole("button", { name: "Publish" })
+  fireEvent.click(publish)
   const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
   expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
@@ -276,7 +271,12 @@ it("coordinates the publishing choice with sharing readiness without stacking di
   expect(dialog).not.toBeInTheDocument()
   expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
   expect(screen.getByRole("alertdialog", { name: "Publish before sharing" })).toBeInTheDocument()
-  expect(share).toHaveFocus()
+  expect(
+    within(screen.getByRole("alertdialog", { name: "Publish before sharing" })).getByRole(
+      "button",
+      { name: "Publish" },
+    ),
+  ).toHaveFocus()
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   view.unmount()
 })

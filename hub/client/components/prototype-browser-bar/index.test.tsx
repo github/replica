@@ -45,7 +45,7 @@ it.each(["light", "dark"] as const)(
   },
 )
 
-it("updates the browser bar when the system appearance changes", () => {
+it("keeps the system appearance as the fallback while preserving the selected prototype appearance", () => {
   let systemDark = false
   const listeners = new Set<() => void>()
   vi.stubGlobal(
@@ -64,7 +64,7 @@ it("updates the browser bar when the system appearance changes", () => {
     .closest("[data-color-mode]")
   const darkAppearance = screen.getByRole("button", { name: "Dark appearance" })
 
-  expect(theme).toHaveAttribute("data-color-mode", "light")
+  expect(theme).toHaveAttribute("data-color-mode", "auto")
   expect(darkAppearance).toHaveAttribute("aria-pressed", "true")
 
   act(() => {
@@ -72,7 +72,7 @@ it("updates the browser bar when the system appearance changes", () => {
     for (const listener of listeners) listener()
   })
 
-  expect(theme).toHaveAttribute("data-color-mode", "dark")
+  expect(theme).toHaveAttribute("data-color-mode", "auto")
   expect(darkAppearance).toHaveAttribute("aria-pressed", "true")
 
   act(() => {
@@ -80,7 +80,7 @@ it("updates the browser bar when the system appearance changes", () => {
     for (const listener of listeners) listener()
   })
 
-  expect(theme).toHaveAttribute("data-color-mode", "light")
+  expect(theme).toHaveAttribute("data-color-mode", "auto")
   expect(darkAppearance).toHaveAttribute("aria-pressed", "true")
 })
 

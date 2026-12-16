@@ -23,9 +23,7 @@ export function PublishSettings({
         {copy.settings}
       </Heading>
       <div className="canvas-publish-settings__option">
-        <label id={labelId}>
-          {copy.alwaysCommit}
-        </label>
+        <label id={labelId}>{copy.alwaysCommit}</label>
         <ToggleSwitch
           className="canvas-publish-settings__toggle"
           aria-labelledby={labelId}

@@ -160,6 +160,7 @@ function ConnectedDemo({
 const meta = {
   title: "Prototype canvas/Hub panel",
   component: PrototypeCanvasHubPanel,
+  render: (args) => <ConnectedDemo {...args} />,
   decorators: [
     (Story) => (
       <CanvasReviewFeedback>

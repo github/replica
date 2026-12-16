@@ -66,8 +66,11 @@ describe("AddHubAdministrators()", () => {
     const body = dialog.querySelector<HTMLElement>(".add-hub-administrators__body")!
     const results = dialog.querySelector<HTMLElement>(".add-hub-administrators__results")!
     const observedElements = [body, body.firstElementChild, results, results.firstElementChild]
-    const fadeObservers = () =>
-      observers.filter(({ targets }) => targets.some((target) => observedElements.includes(target)))
+    function fadeObservers() {
+      return observers.filter(({ targets }) =>
+        targets.some((target) => observedElements.includes(target)),
+      )
+    }
     function resize() {
       for (const observer of fadeObservers()) observer.callback([], {} as ResizeObserver)
     }

@@ -81,7 +81,8 @@ describe("ShareReadinessDialog()", () => {
         detail: "Details",
         ...(kind === "progress" ? { publication: progress.publication } : {}),
       })
-      const dialog = screen.getByRole("alertdialog", { name: "Sharing" })
+      const dialog = screen.getByRole("dialog", { name: "Sharing" })
+      expect(screen.queryByRole("alertdialog", { name: "Sharing" })).not.toBeInTheDocument()
       const close = within(dialog).getByRole("button", { name: "Close" })
       const footer = close.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
       expect(within(footer).getAllByRole("button")).toEqual([close])

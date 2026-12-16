@@ -489,26 +489,30 @@ describe("App()", () => {
       await waitFor(() =>
         expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1),
       )
-      await screen.findByRole("alertdialog", { name: "Preparing your prototype" })
+      await screen.findByRole("dialog", { name: "Preparing your prototype" })
       expect(
-        within(screen.getByRole("alertdialog")).queryByRole("button", {
+        within(screen.getByRole("dialog")).queryByRole("button", {
           name: "Waiting for Copilot",
         }),
       ).not.toBeInTheDocument()
       fireEvent.click(screen.getByRole("button", { name: "Close sharing readiness" }))
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-      expect(
-        screen.getByRole("alertdialog", { name: "Preparing your prototype" }),
-      ).toBeInTheDocument()
+      expect(screen.getByRole("dialog", { name: "Preparing your prototype" })).toBeInTheDocument()
       fixture.hub = {
         ...publicationHub,
         state: "connected",
         prototype: { ...importedPrototype, canManageShareLinks: true },
       }
       fireEvent.focus(window)
-      const manage = await within(screen.getByRole("alertdialog")).findByRole("button", {
-        name: "Share prototype",
+      const manageDialog = await screen.findByRole("alertdialog", { name: "Ready to share" })
+      const manage = await waitFor(() => {
+        const button = screen
+          .getAllByRole("button", { name: "Share prototype" })
+          .find((candidate) => manageDialog.contains(candidate))
+        expect(button).toBeDefined()
+        return button
       })
+      if (!manage) throw new Error("Expected a Share prototype action.")
       expect(screen.queryByRole("main", { name: "Share prototype" })).not.toBeInTheDocument()
       expect(fetch.mock.calls.some(([path]) => path.includes("/share-links/"))).toBe(false)
       fireEvent.click(manage)

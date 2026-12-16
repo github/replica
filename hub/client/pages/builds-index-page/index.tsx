@@ -91,10 +91,7 @@ export function BuildsIndexPage({
                       {build.author.url ? (
                         <Link inline href={build.author.url} className="build-history__author">
                           <Avatar
-                            {...getUserAvatarProps(
-                              build.author.avatarUrl,
-                              "build-history__avatar",
-                            )}
+                            {...getUserAvatarProps(build.author.avatarUrl, "build-history__avatar")}
                             size={32}
                           />
 
@@ -103,10 +100,7 @@ export function BuildsIndexPage({
                       ) : (
                         <Text size="small" className="build-history__author build-history__state">
                           <Avatar
-                            {...getUserAvatarProps(
-                              build.author.avatarUrl,
-                              "build-history__avatar",
-                            )}
+                            {...getUserAvatarProps(build.author.avatarUrl, "build-history__avatar")}
                             size={32}
                           />
                           {build.author.label}

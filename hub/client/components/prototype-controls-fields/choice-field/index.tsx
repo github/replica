@@ -1,4 +1,5 @@
-import {Checkbox,
+import {
+  Checkbox,
   CheckboxGroup,
   FormControl,
   Radio,

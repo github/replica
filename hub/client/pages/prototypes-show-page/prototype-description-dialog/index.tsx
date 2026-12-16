@@ -6,6 +6,7 @@ import type { SubmitEvent } from "react"
 import { HubAlert } from "@components/hub-alert"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { IconButton } from "@primer/react"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { PrototypeDetailsControls, PrototypesShowPageData } from "../types"
@@ -117,152 +118,154 @@ export function PrototypeDescriptionDialog({
     }
   }
 
+  const alertBanner = alert ? <HubAlert variant="critical" layout="compact" title={alert} /> : null
+  const editForm =
+    editing && canEditDetails ? (
+      <form
+        id="prototype-description-edit"
+        action={onSaveDetails ? undefined : data.detailsEditPath}
+        method={onSaveDetails ? undefined : "post"}
+        className="prototype-description-dialog__form"
+        aria-busy={savingDetails}
+        noValidate={Boolean(onSaveDetails)}
+        onSubmit={submitDetails}
+      >
+        {!onSaveDetails ? (
+          <>
+            <input type="hidden" name="_method" value="patch" />
+
+            <input type="hidden" name="return_to" value="review" />
+            {data.buildPinned && data.selectedBuild ? (
+              <input type="hidden" name="build" value={data.selectedBuild.number} />
+            ) : null}
+          </>
+        ) : null}
+
+        <FormControl id="prototype-description-name" required>
+          <FormControl.Label>{data.nameLabel}</FormControl.Label>
+          <TextInput
+            ref={nameInput}
+            name="prototype[name]"
+            defaultValue={data.prototypeName}
+            required
+            block
+            disabled={savingDetails}
+          />
+        </FormControl>
+
+        <FormControl id="prototype-description-text">
+          <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
+          <Textarea
+            name="prototype[description]"
+            defaultValue={data.prototypeDescription ?? ""}
+            rows={4}
+            block
+            resize="vertical"
+            disabled={savingDetails}
+          />
+        </FormControl>
+
+        <FormControl id="prototype-description-start-page">
+          <FormControl.Label>{data.startPageLabel}</FormControl.Label>
+          <TextInput
+            name="prototype[start_page]"
+            defaultValue={data.startPage ?? ""}
+            placeholder="/"
+            block
+            disabled={savingDetails}
+          />
+          <FormControl.Caption>{data.startPageHint}</FormControl.Caption>
+        </FormControl>
+
+        {savingDetails ? (
+          <Text as="p" size="small" role="status">
+            Saving details…
+          </Text>
+        ) : null}
+      </form>
+    ) : null
+
+  const information = (
+    <>
+      <div className="prototype-description-dialog__author">
+        <Avatar {...getUserAvatarProps(data.author.avatarUrl)} size={32} />
+        <Text as="p" size="small" className="primer-text-muted">
+          {data.author.url ? <a href={data.author.url}>{data.author.label}</a> : data.author.label}
+        </Text>
+        {!hasDescription ? editButton : null}
+      </div>
+
+      {hasDescription ? (
+        <div className="prototype-description-dialog__body">
+          <div className="prototype-description-dialog__description-heading">
+            <Text as="p" className="prototype-description-dialog__eyebrow">
+              {data.descriptionLabel}
+            </Text>
+            {editButton}
+          </div>
+          <Text
+            as="p"
+            size="medium"
+            id={descriptionId}
+            className="prototype-description-dialog__description"
+          >
+            {data.prototypeDescription}
+          </Text>
+        </div>
+      ) : null}
+      <footer className="prototype-description-dialog__actions">
+        <ButtonGroup>
+          {data.branchSubmissionMode === "copilot" && data.newPrototypePath ? (
+            <Button variant="default" leadingVisual={<GitBranchIcon />} onClick={onBranch}>
+              {data.branchFromHereLabel}
+            </Button>
+          ) : null}
+          <Button variant="primary" onClick={onClose}>
+            {data.dismissInfoLabel}
+          </Button>
+        </ButtonGroup>
+      </footer>
+    </>
+  )
+
+  if (editing)
+    return (
+      <HubConfirmDialog
+        title={title}
+        confirmLabel={data.saveDetailsLabel ?? "Save details"}
+        cancelLabel={data.cancelEditLabel ?? "Cancel"}
+        closeLabel={data.closeInfoLabel}
+        confirmVariant="primary"
+        confirmDisabled={savingDetails || !canEditDetails}
+        confirmBusy={savingDetails}
+        confirmForm={canEditDetails ? "prototype-description-edit" : undefined}
+        closeDisabled={savingDetails}
+        onCancel={() => onEditingChange(false)}
+        onClose={onClose}
+        onEscape={() => onEditingChange(false)}
+        dialogRef={dialog}
+        initialFocusRef={nameInput}
+        className="prototype-description-dialog"
+        width="35rem"
+      >
+        {alertBanner}
+        {editForm}
+      </HubConfirmDialog>
+    )
+
   return (
     <CanvasDialog
       title={title}
-      role={editing ? "alertdialog" : "dialog"}
+      role="dialog"
       closeLabel={data.closeInfoLabel}
-      closeDisabled={savingDetails}
       onClose={onClose}
-      onEscape={() => (editing ? onEditingChange(false) : onClose())}
       dialogRef={dialog}
-      descriptionId={!editing && hasDescription ? descriptionId : undefined}
+      descriptionId={hasDescription ? descriptionId : undefined}
       width="35rem"
       className="prototype-description-dialog"
-      footerButtons={
-        editing
-          ? [
-              {
-                content: data.cancelEditLabel,
-                type: "button",
-                disabled: savingDetails,
-                onClick: () => onEditingChange(false),
-              },
-              {
-                buttonType: "primary",
-                content: data.saveDetailsLabel,
-                type: "submit",
-                form: "prototype-description-edit",
-                disabled: savingDetails,
-              },
-            ]
-          : undefined
-      }
     >
-      {alert ? <HubAlert variant="critical" layout="compact" title={alert} /> : null}
-
-      {editing && canEditDetails ? (
-        <form
-          id="prototype-description-edit"
-          action={onSaveDetails ? undefined : data.detailsEditPath}
-          method={onSaveDetails ? undefined : "post"}
-          className="prototype-description-dialog__form"
-          aria-busy={savingDetails}
-          noValidate={Boolean(onSaveDetails)}
-          onSubmit={submitDetails}
-        >
-          {!onSaveDetails ? (
-            <>
-              <input type="hidden" name="_method" value="patch" />
-
-              <input type="hidden" name="return_to" value="review" />
-              {data.buildPinned && data.selectedBuild ? (
-                <input type="hidden" name="build" value={data.selectedBuild.number} />
-              ) : null}
-            </>
-          ) : null}
-
-          <FormControl id="prototype-description-name" required>
-            <FormControl.Label>{data.nameLabel}</FormControl.Label>
-            <TextInput
-              ref={nameInput}
-              name="prototype[name]"
-              defaultValue={data.prototypeName}
-              required
-              block
-              disabled={savingDetails}
-            />
-          </FormControl>
-
-          <FormControl id="prototype-description-text">
-            <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
-            <Textarea
-              name="prototype[description]"
-              defaultValue={data.prototypeDescription ?? ""}
-              rows={4}
-              block
-              resize="vertical"
-              disabled={savingDetails}
-            />
-          </FormControl>
-
-          <FormControl id="prototype-description-start-page">
-            <FormControl.Label>{data.startPageLabel}</FormControl.Label>
-            <TextInput
-              name="prototype[start_page]"
-              defaultValue={data.startPage ?? ""}
-              placeholder="/"
-              block
-              disabled={savingDetails}
-            />
-            <FormControl.Caption>{data.startPageHint}</FormControl.Caption>
-          </FormControl>
-
-          {savingDetails ? (
-            <Text as="p" size="small" role="status">
-              Saving details…
-            </Text>
-          ) : null}
-        </form>
-      ) : (
-        <>
-          <div className="prototype-description-dialog__author">
-            <Avatar {...getUserAvatarProps(data.author.avatarUrl)} size={32} />
-            <Text as="p" size="small" className="primer-text-muted">
-              {data.author.url ? (
-                <a href={data.author.url}>{data.author.label}</a>
-              ) : (
-                data.author.label
-              )}
-            </Text>
-            {!hasDescription ? editButton : null}
-          </div>
-
-          {hasDescription ? (
-            <div className="prototype-description-dialog__body">
-              <div className="prototype-description-dialog__description-heading">
-                <Text as="p" className="prototype-description-dialog__eyebrow">
-                  {data.descriptionLabel}
-                </Text>
-                {editButton}
-              </div>
-              <Text
-                as="p"
-                size="medium"
-                id={descriptionId}
-                className="prototype-description-dialog__description"
-              >
-                {data.prototypeDescription}
-              </Text>
-            </div>
-          ) : null}
-        </>
-      )}
-
-      {!editing ? (
-        <footer className="prototype-description-dialog__actions">
-          <ButtonGroup>
-            {data.branchSubmissionMode === "copilot" && data.newPrototypePath ? (
-              <Button variant="default" leadingVisual={<GitBranchIcon />} onClick={onBranch}>
-                {data.branchFromHereLabel}
-              </Button>
-            ) : null}
-            <Button variant="primary" onClick={onClose}>
-              {data.dismissInfoLabel}
-            </Button>
-          </ButtonGroup>
-        </footer>
-      ) : null}
+      {alertBanner}
+      {information}
     </CanvasDialog>
   )
 }

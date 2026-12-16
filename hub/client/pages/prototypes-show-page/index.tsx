@@ -322,9 +322,8 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         </div>
       ) : null}
 
-      {review && bridge.selectedAnchor && review.selectedAnchorPoint ? (
+      {review && bridge.selectedAnchor ? (
         <ReviewCommentComposer
-          anchorPoint={review.selectedAnchorPoint}
           bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
           copy={data.reviewComments.copy}
           creating={review.comments.mutation?.kind === "create"}

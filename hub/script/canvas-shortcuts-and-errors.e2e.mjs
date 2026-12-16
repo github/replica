@@ -365,7 +365,7 @@ describe("Canvas comment errors", () => {
       // The bridge's selection surface receives this pointer click over the target.
       await preview.locator("[data-replica-canvas-bridge]").first().waitFor()
       await preview.locator("#save").click({ force: true })
-      const composer = page.getByRole("dialog", { name: reviewCommentsCopy.composerLabel })
+      const composer = page.getByRole("alertdialog", { name: reviewCommentsCopy.composerLabel })
       await composer
         .getByRole("textbox", { name: reviewCommentsCopy.composerLabel })
         .fill("Make Save clearer.")

@@ -48,11 +48,7 @@ export function ReviewConfirmationPanel({
     >
       <div className="review-confirmation-panel__copy">
         <strong>{heading}</strong>
-        {condensed ? (
-          <VisuallyHidden>{description}</VisuallyHidden>
-        ) : (
-          <span>{description}</span>
-        )}
+        {condensed ? <VisuallyHidden>{description}</VisuallyHidden> : <span>{description}</span>}
       </div>
 
       {errorLabel ? <span className="review-confirmation-panel__error">{errorLabel}</span> : null}

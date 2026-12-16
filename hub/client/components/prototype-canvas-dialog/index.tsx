@@ -104,7 +104,7 @@ export function CanvasDialog({
       if (descriptionId) dialog.setAttribute("aria-describedby", descriptionId)
       else dialog.removeAttribute("aria-describedby")
 
-      const handleKeyDown = (event: KeyboardEvent) => {
+      function handleKeyDown(event: KeyboardEvent) {
         if (event.key !== "Escape") return
         escapeKeyPressed.current = true
         queueMicrotask(() => {
@@ -112,7 +112,7 @@ export function CanvasDialog({
         })
       }
       const backdrop = dialog.parentElement
-      const handleBackdropClick = (event: MouseEvent) => {
+      function handleBackdropClick(event: MouseEvent) {
         backdropClick.current = event.target === backdrop
         queueMicrotask(() => {
           backdropClick.current = false

@@ -250,7 +250,9 @@ export function PrototypeWorkspaceHeader({
                       key={build.number}
                       build={build}
                       path={path}
-                      selected={build.number === selectedBuildNumber && build.state === "successful"}
+                      selected={
+                        build.number === selectedBuildNumber && build.state === "successful"
+                      }
                       onKeyDown={activateMenuLink}
                       onClickCapture={preserveMenuOnModifiedClick}
                     />

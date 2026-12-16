@@ -2086,7 +2086,9 @@ exit 1
       }
       const stylesheet = await fetch(new URL("/assets/renderer.css", server.url))
       assert.equal(stylesheet.status, 200)
-      const css = await stylesheet.text()
+      const overflowStylesheet = await fetch(new URL("/assets/renderer-overflow.css", server.url))
+      assert.equal(overflowStylesheet.status, 200)
+      const css = `${await stylesheet.text()}${await overflowStylesheet.text()}`
       assert.match(css, /--fgColor-default:/)
       assert.doesNotMatch(css, /\/assets\/(?:MonaSans|Hubot-Sans)/)
       assert.match(page.headers.get("content-security-policy"), /font-src 'self'/)

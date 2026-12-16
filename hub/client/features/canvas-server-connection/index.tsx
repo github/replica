@@ -1,4 +1,4 @@
-import { Button, Heading, Select } from "@primer/react"
+import { Button, Heading } from "@primer/react"
 import { useEffect, useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"
@@ -35,7 +35,6 @@ type Operation =
 export function CanvasServerConnection({ connection, onConnected }: Props) {
   const [discovery, setDiscovery] = useState<Discovery>({ kind: "scanning" })
   const [scanRevision, setScanRevision] = useState(0)
-  const [selectedScript, setSelectedScript] = useState("")
   const [operation, setOperation] = useState<Operation | null>(null)
   const [operationError, setOperationError] = useState("")
   const [status, setStatus] = useState<ServerStatus | null>(null)
@@ -43,7 +42,7 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
   const data = discovery.kind === "ready" ? discovery.data : null
   const development = data?.servers.length === 0 ? data.development : undefined
   const scripts = development?.scripts ?? []
-  const script = scripts.find(({ id }) => id === selectedScript) ?? scripts[0]
+  const script = scripts[0]
   const busy = operation !== null || discovery.kind === "scanning"
   const output = status?.startup?.output
   const warnings = new Set([status?.message ?? "", ...(data?.warnings ?? [])])
@@ -86,7 +85,6 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
   }, [connection, operation, scanRevision])
   function rescan() {
     setDiscovery({ kind: "scanning" })
-    setSelectedScript("")
     setOperationError("")
     setScanRevision((current) => current + 1)
   }
@@ -161,37 +159,48 @@ export function CanvasServerConnection({ connection, onConnected }: Props) {
         </ul>
       ) : null}
 
-      {development?.message ? <p>{development.message}</p> : null}
-      <div className="canvas-server-connection__actions">
-        {script ? (
-          <>
-            {scripts.length > 1 ? (
-              <Select
-                aria-label={copy.script}
-                value={script.id}
+      {development?.message ? (
+        scripts.length ? (
+          <p>{development.message}</p>
+        ) : (
+          <HubAlert variant="warning" layout="compact" title={development.message} />
+        )
+      ) : null}
+      {script && scripts.length === 1 ? (
+        <div className="canvas-server-connection__actions">
+          <code>{script.invocation}</code>
+          <Button
+            type="button"
+            size="small"
+            variant="primary"
+            aria-label={copy.startScript(script.invocation)}
+            disabled={busy}
+            onClick={() => void connect({ kind: "start", script: script.id })}
+          >
+            {copy.start}
+          </Button>
+        </div>
+      ) : null}
+      {scripts.length > 1 ? (
+        <ul className="canvas-server-connection__scripts" aria-label={copy.scripts}>
+          {scripts.map(({ id, invocation }) => (
+            <li key={id}>
+              <code>{invocation}</code>
+              <Button
+                type="button"
+                size="small"
+                variant="default"
+                aria-label={copy.startScript(invocation)}
                 disabled={busy}
-                onChange={(event) => setSelectedScript(event.target.value)}
+                onClick={() => void connect({ kind: "start", script: id })}
               >
-                {scripts.map(({ id, invocation }) => (
-                  <Select.Option key={id} value={id}>
-                    {invocation}
-                  </Select.Option>
-                ))}
-              </Select>
-            ) : (
-              <code>{script.invocation}</code>
-            )}
-            <Button
-              type="button"
-              size="small"
-              variant="primary"
-              disabled={busy}
-              onClick={() => void connect({ kind: "start", script: script.id })}
-            >
-              {copy.start}
-            </Button>
-          </>
-        ) : null}
+                {copy.start}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="canvas-server-connection__actions">
         <Button type="button" size="small" disabled={busy} onClick={rescan} variant="default">
           {copy.scan}
         </Button>

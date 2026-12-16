@@ -9,8 +9,12 @@ export function HubConfirmDialog({
   closeLabel = cancelLabel,
   onConfirm,
   onCancel,
+  onClose,
+  onEscape,
   returnFocusRef,
   initialFocusRef,
+  dialogRef,
+  cancelRef,
   descriptionId,
   confirmVariant = "danger",
   confirmDisabled = false,
@@ -28,8 +32,12 @@ export function HubConfirmDialog({
   closeLabel?: string
   onConfirm?: () => void
   onCancel: () => void
+  onClose?: () => void
+  onEscape?: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
   initialFocusRef?: RefObject<HTMLElement | null>
+  dialogRef?: RefObject<HTMLDivElement | null>
+  cancelRef?: RefObject<HTMLButtonElement | null>
   descriptionId?: string
   confirmVariant?: "primary" | "danger"
   confirmDisabled?: boolean
@@ -52,9 +60,11 @@ export function HubConfirmDialog({
       closeLabel={closeLabel}
       closeDisabled={closeDisabled}
       closeOnBackdropClick={closeOnBackdropClick}
-      onClose={onCancel}
+      onClose={onClose ?? onCancel}
+      onEscape={onEscape ?? onCancel}
       returnFocusRef={returnFocusRef}
       initialFocusRef={initialFocusRef}
+      dialogRef={dialogRef}
       descriptionId={descriptionId}
       className={`hub-confirm-dialog${className ? ` ${className}` : ""}`}
       footerButtons={[
@@ -64,6 +74,7 @@ export function HubConfirmDialog({
           type: "button",
           disabled: closeDisabled,
           autoFocus: !initialFocusRef && focusCancel,
+          ref: cancelRef,
           onClick: onCancel,
         },
         {

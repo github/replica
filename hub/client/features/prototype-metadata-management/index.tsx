@@ -1,15 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 
-import {
-  Button,
-  FormControl,
-  Heading,
-  Pagination,
-  Spinner,
-  Text,
-  TextInput,
-} from "@primer/react"
+import { Button, FormControl, Heading, Pagination, Spinner, Text, TextInput } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
@@ -47,10 +39,11 @@ export function PrototypeMetadataManagement({
   const unlistedHeadingId = useId()
   const registeredHeadingId = useId()
   const formId = useId()
-
-  useEffect(() => {
+  const [previousSaveState, setPreviousSaveState] = useState({ saved, saving })
+  if (previousSaveState.saved !== saved || previousSaveState.saving !== saving) {
+    setPreviousSaveState({ saved, saving })
     if (saved && !saving) setSelected(null)
-  }, [saved, saving])
+  }
 
   function open(
     entry: PrototypeMetadataEntry,

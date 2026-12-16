@@ -81,7 +81,6 @@ export const CommentComposer: Story = {
     rateLimitNotice: null,
     conversation: null,
     composer: {
-      anchorPoint: { x: 300, y: 200 },
       bodyMaximumBytes: 10_000,
       copy: reviewCommentsCopy,
       creating: false,

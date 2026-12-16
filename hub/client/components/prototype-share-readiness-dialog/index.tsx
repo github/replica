@@ -6,6 +6,7 @@ import { publicationCopy } from "@utils/resolve-prototype-publication/en"
 
 import { BranchPublication } from "../prototype-branch-publication"
 import { CanvasDialog } from "../prototype-canvas-dialog"
+import { HubConfirmDialog } from "../hub-confirm-dialog"
 
 export function ShareReadinessDialog({
   readiness,
@@ -46,29 +47,8 @@ export function ShareReadinessDialog({
         : readiness.kind === "retry"
           ? { label: publicationCopy.retry, onClick: onRetry }
           : publicationAction
-  return (
-    <CanvasDialog
-      role="alertdialog"
-      title={readiness.title}
-      closeLabel={copy.close}
-      onClose={onClose}
-      returnFocusRef={shareButtonRef}
-      descriptionId={descriptionId}
-      footerButtons={[
-        { content: action ? copy.cancel : copy.dismiss, onClick: onClose },
-        ...(action
-          ? [
-              {
-                buttonType: "primary" as const,
-                content: action.label,
-                disabled: busy,
-                "aria-busy": busy || undefined,
-                onClick: action.onClick,
-              },
-            ]
-          : []),
-      ]}
-    >
+  const content = (
+    <>
       <p id={descriptionId} role="status">
         {readiness.detail}
       </p>
@@ -83,6 +63,40 @@ export function ShareReadinessDialog({
           showAction={false}
         />
       ) : null}
+    </>
+  )
+
+  if (action)
+    return (
+      <HubConfirmDialog
+        title={readiness.title}
+        confirmLabel={action.label}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
+        confirmVariant="primary"
+        confirmDisabled={busy}
+        confirmBusy={busy}
+        onConfirm={action.onClick}
+        onCancel={onClose}
+        onClose={onClose}
+        returnFocusRef={shareButtonRef}
+        descriptionId={descriptionId}
+      >
+        {content}
+      </HubConfirmDialog>
+    )
+
+  return (
+    <CanvasDialog
+      role="dialog"
+      title={readiness.title}
+      closeLabel={copy.close}
+      onClose={onClose}
+      returnFocusRef={shareButtonRef}
+      descriptionId={descriptionId}
+      footerButtons={[{ content: copy.dismiss, onClick: onClose }]}
+    >
+      {content}
     </CanvasDialog>
   )
 }

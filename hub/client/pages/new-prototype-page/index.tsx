@@ -141,12 +141,7 @@ export function NewPrototypePage({
             <HubAlert title={data.submissionDisabledReason} variant="warning" />
           ) : null}
 
-          <Heading
-            as="h1"
-            variant="medium"
-            id={headingId}
-            className="new-prototype__heading"
-          >
+          <Heading as="h1" variant="medium" id={headingId} className="new-prototype__heading">
             {copy.heading}
           </Heading>
 
@@ -233,52 +228,52 @@ export function NewPrototypePage({
           width="35rem"
           className="new-prototype__dialog"
         >
-            <Text as="p" id={detailsDescriptionId} className="new-prototype__dialog-description">
-              {copy.detailsDescription}
-            </Text>
+          <Text as="p" id={detailsDescriptionId} className="new-prototype__dialog-description">
+            {copy.detailsDescription}
+          </Text>
 
-            <div className="new-prototype__fields">
-              {(
-                [
-                  ["change", copy.changeLabel, copy.changePlaceholder],
-                  ["audience", copy.audienceLabel, copy.audiencePlaceholder],
-                  ["outcome", copy.outcomeLabel, copy.outcomePlaceholder],
-                ] as const
-              ).map(([field, label, placeholder]) => (
-                <FormControl
-                  key={field}
-                  id={`new-prototype-${field}`}
-                  className="new-prototype__field"
-                >
-                  <FormControl.Label>{label}</FormControl.Label>
-                  <Textarea
-                    ref={field === "change" ? firstDetailsField : undefined}
-                    placeholder={placeholder}
-                    rows={2}
-                    block
-                    resize="vertical"
-                    value={draftDetails[field]}
-                    onChange={(event) =>
-                      setDraftDetails({ ...draftDetails, [field]: event.target.value })
-                    }
-                  />
-                </FormControl>
-              ))}
-            </div>
-
-            <div className="new-prototype__dialog-actions">
-              <Button
-                type="button"
-                variant="primary"
-                size="small"
-                onClick={() => {
-                  setDetails(draftDetails)
-                  closeDetails()
-                }}
+          <div className="new-prototype__fields">
+            {(
+              [
+                ["change", copy.changeLabel, copy.changePlaceholder],
+                ["audience", copy.audienceLabel, copy.audiencePlaceholder],
+                ["outcome", copy.outcomeLabel, copy.outcomePlaceholder],
+              ] as const
+            ).map(([field, label, placeholder]) => (
+              <FormControl
+                key={field}
+                id={`new-prototype-${field}`}
+                className="new-prototype__field"
               >
-                {copy.saveDetails}
-              </Button>
-            </div>
+                <FormControl.Label>{label}</FormControl.Label>
+                <Textarea
+                  ref={field === "change" ? firstDetailsField : undefined}
+                  placeholder={placeholder}
+                  rows={2}
+                  block
+                  resize="vertical"
+                  value={draftDetails[field]}
+                  onChange={(event) =>
+                    setDraftDetails({ ...draftDetails, [field]: event.target.value })
+                  }
+                />
+              </FormControl>
+            ))}
+          </div>
+
+          <div className="new-prototype__dialog-actions">
+            <Button
+              type="button"
+              variant="primary"
+              size="small"
+              onClick={() => {
+                setDetails(draftDetails)
+                closeDetails()
+              }}
+            >
+              {copy.saveDetails}
+            </Button>
+          </div>
         </CanvasDialog>
       ) : null}
     </RepositoryWorkspace>

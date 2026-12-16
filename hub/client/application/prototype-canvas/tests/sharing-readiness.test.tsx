@@ -192,7 +192,10 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Connect to Hub" }),
+      within(screen.getByRole("alertdialog", { name: "Connect before sharing" })).getByRole(
+        "button",
+        { name: "Connect to Hub" },
+      ),
     )
     await screen.findByText("ABCD")
     fireEvent.click(await screen.findByRole("button", { name: "Cancel and change Hub" }))
@@ -235,11 +238,9 @@ describe("App()", () => {
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Retry status" }),
     )
-    await screen.findByRole("alertdialog", { name: "Preparing your prototype" })
+    await screen.findByRole("dialog", { name: "Preparing your prototype" })
     expect(
-      within(screen.getByRole("alertdialog")).getByText(
-        /workflow succeeded. Waiting for Hub discovery/,
-      ),
+      within(screen.getByRole("dialog")).getByText(/workflow succeeded. Waiting for Hub discovery/),
     ).toBeInTheDocument()
     expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
     view.unmount()
@@ -257,9 +258,7 @@ describe("App()", () => {
     expect(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Retry status" }),
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole("alertdialog", { name: "Sharing target changed" }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Sharing target changed" })).not.toBeInTheDocument()
     fixture.hubError = ""
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", { name: "Retry status" }),
@@ -267,7 +266,7 @@ describe("App()", () => {
     await screen.findByRole("alertdialog", { name: "Publish before sharing" })
     view.unmount()
   })
-  it("keeps an initial checking dialog open for explicit Manage instead of navigating when status arrives", async () => {
+  it("shows a Manage confirmation after checking sharing readiness without navigating", async () => {
     const { fetch } = sharingFixture(undefined, {
       ...publicationHub,
       state: "connected",
@@ -283,9 +282,7 @@ describe("App()", () => {
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-    expect(
-      screen.getByRole("alertdialog", { name: "Checking sharing readiness" }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole("dialog", { name: "Checking sharing readiness" })).toBeInTheDocument()
     await act(async () => {
       resolveHub(
         new Response(
@@ -298,7 +295,15 @@ describe("App()", () => {
       )
       await pendingHub
     })
-    await within(screen.getByRole("alertdialog")).findByRole("button", { name: "Share prototype" })
+    const dialog = await screen.findByRole("alertdialog", { name: "Ready to share" })
+    const manage = await waitFor(() => {
+      const button = screen
+        .getAllByRole("button", { name: "Share prototype" })
+        .find((candidate) => dialog.contains(candidate))
+      expect(button).toBeDefined()
+      return button
+    })
+    if (!manage) throw new Error("Expected a Share prototype action.")
     expect(fetch.mock.calls.some(([path]) => path.includes("/share-links/"))).toBe(false)
     expect(screen.queryByRole("main", { name: "Share prototype" })).not.toBeInTheDocument()
     view.unmount()
@@ -331,7 +336,7 @@ describe("App()", () => {
       await finishPublish()
     })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-    await screen.findByRole("alertdialog", { name: "Preparing your prototype" })
+    await screen.findByRole("dialog", { name: "Preparing your prototype" })
     expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1)
     view.unmount()
   })
@@ -358,15 +363,15 @@ describe("App()", () => {
         fixture.hub = { ...fixture.hub, [change]: "another" }
       }
       fireEvent.focus(window)
-      await screen.findByRole("alertdialog", { name: "Sharing target changed" })
+      await screen.findByRole("dialog", { name: "Sharing target changed" })
       expect(
-        within(screen.getByRole("alertdialog")).queryByRole("button", { name: /Publish|Manage/ }),
+        within(screen.getByRole("dialog")).queryByRole("button", { name: /Publish|Manage/ }),
       ).not.toBeInTheDocument()
       expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
       fireEvent.click(screen.getByRole("button", { name: "Close sharing readiness" }))
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
       expect(
-        screen.queryByRole("alertdialog", { name: "Sharing target changed" }),
+        screen.queryByRole("dialog", { name: "Sharing target changed" }),
       ).not.toBeInTheDocument()
       view.unmount()
     },

@@ -98,7 +98,7 @@ export const Starting: Story = {
   args: { scenario: "starting" },
   play: async ({ canvasElement, userEvent }) => {
     await userEvent.click(
-      await within(canvasElement).findByRole("button", { name: "Start dev server" }),
+      await within(canvasElement).findByRole("button", { name: /^Start dev server/ }),
     )
   },
 }

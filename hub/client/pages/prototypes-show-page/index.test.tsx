@@ -638,6 +638,7 @@ describe("PrototypesShowPage()", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const edit = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    expect(edit).toHaveAttribute("aria-modal", "true")
     const name = within(edit).getByRole("textbox", { name: /^Name/ })
     const submit = within(edit).getByRole<HTMLButtonElement>("button", { name: "Save details" })
     const footer = submit.closest<HTMLElement>('[data-component="Dialog.Footer"]')!

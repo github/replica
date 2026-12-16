@@ -36,10 +36,7 @@ export function BuildMenuOption({
   // Failed and running Builds stay listed without navigation.
   if (!path)
     return (
-      <ActionList.Item
-        disabled
-        className="review-shell__build-option"
-      >
+      <ActionList.Item disabled className="review-shell__build-option">
         {content}
       </ActionList.Item>
     )

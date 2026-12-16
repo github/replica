@@ -252,19 +252,19 @@ describe("PrototypeMetadataManagement()", () => {
     )
 
     const pages = screen.getByRole("navigation", { name: data.paginationLabel })
-    expect(within(pages).getByRole("button", { name: "Previous page" })).toHaveAttribute(
+    expect(within(pages).getByRole("link", { name: "Previous Page" })).toHaveAttribute(
       "href",
       data.candidatePagePath,
     )
-    expect(within(pages).getByRole("button", { name: "Page 1" })).toHaveAttribute(
+    expect(within(pages).getByRole("link", { name: "Page 1" })).toHaveAttribute(
       "href",
       data.candidatePagePath,
     )
-    expect(within(pages).getByRole("button", { name: "Page 2" })).toHaveAttribute(
+    expect(within(pages).getByRole("link", { name: "Page 2" })).toHaveAttribute(
       "aria-current",
       "page",
     )
-    expect(within(pages).getByRole("button", { name: "Next page" })).toHaveAttribute(
+    expect(within(pages).getByRole("link", { name: "Next Page" })).toHaveAttribute(
       "href",
       `${data.candidatePagePath}?page=3`,
     )

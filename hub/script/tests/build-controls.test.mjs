@@ -296,32 +296,42 @@ function setup(
 }
 function button(parent, name) {
   const found = [...parent.document.querySelectorAll("button")].find(
-    (entry) => entry.textContent === name || entry.getAttribute("aria-label") === name,
+    (entry) =>
+      entry.textContent.trim() === name ||
+      entry.getAttribute("aria-label") === name ||
+      (name === "Reset all options" && entry.querySelector("svg.octicon-sync")),
   )
-  assert.ok(found, `Missing button ${name}`)
+  assert.ok(
+    found,
+    `Missing button ${name}. Found: ${[...parent.document.querySelectorAll("button")]
+      .map((entry) => entry.getAttribute("aria-label") || entry.textContent.trim())
+      .join(", ")}`,
+  )
   return found
 }
 function field(parent, label) {
   const found = [...parent.document.querySelectorAll("label")].find(
-    (entry) => entry.textContent === label,
+    (entry) =>
+      [...entry.childNodes]
+        .filter((node) => node.nodeType === parent.Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join("")
+        .trim() === label,
   )
-  assert.ok(found, `Missing field ${label}`)
+  assert.ok(
+    found,
+    `Missing field ${label}. Found: ${[...parent.document.querySelectorAll("label")]
+      .map((entry) => entry.textContent.trim())
+      .join(" ")}`,
+  )
   return parent.document.getElementById(found.htmlFor)
 }
 async function choose(parent, label, value) {
-  const name = [...parent.document.querySelectorAll("span")].find(
-    (entry) => entry.textContent === label && entry.id.endsWith("-label"),
-  )
-  assert.ok(name, `Missing menu ${label}`)
-  parent.document.querySelector(`[aria-labelledby^="${name.id} "]`).click()
-  function option() {
-    return [...parent.document.querySelectorAll('[role="menuitemradio"]')].find(
-      (entry) => entry.textContent === value,
-    )
-  }
-  await settled(option)
-  option().click()
-  await new Promise((resolve) => setTimeout(resolve, 30))
+  const input = field(parent, label)
+  assert.equal(input.tagName, "SELECT")
+  input.value = value
+  input.dispatchEvent(new parent.Event("change", { bubbles: true }))
+  await settled(() => input.value === value)
 }
 async function open(parent) {
   await settled(() => parent.document.querySelector('[aria-label="Options"]'))

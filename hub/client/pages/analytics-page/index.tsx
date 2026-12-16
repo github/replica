@@ -228,11 +228,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                             { key: "project_id", label: copy.projectId },
                           ]
                       ).map(({ key, label }) => (
-                        <FormControl
-                          key={key}
-                          id={`${prefix}-${key}`}
-                          required={!destination}
-                        >
+                        <FormControl key={key} id={`${prefix}-${key}`} required={!destination}>
                           <FormControl.Label>{label}</FormControl.Label>
                           <TextInput
                             aria-label={label}

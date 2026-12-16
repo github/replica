@@ -1,10 +1,8 @@
 import { createRef, useCallback, useState, type ComponentProps } from "react"
 import { createPortal } from "react-dom"
-import { Button } from "@primer/react"
+import { Button, CounterLabel } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, waitFor } from "storybook/test"
-
-import { HubCounter } from "@components/hub-counter"
 
 import { Toolbar } from "."
 
@@ -21,7 +19,7 @@ function ToolbarWithDisabledCounters(props: ComponentProps<typeof Toolbar>) {
       {targets
         ? createPortal(
             <Button size="small" aria-label="Comments, 1" disabled>
-              <HubCounter>1</HubCounter>
+              <CounterLabel>1</CounterLabel>
             </Button>,
             targets.review,
           )
@@ -29,7 +27,7 @@ function ToolbarWithDisabledCounters(props: ComponentProps<typeof Toolbar>) {
       {targets
         ? createPortal(
             <Button size="small" aria-label="Open improvement notes (2)" disabled>
-              <HubCounter>2</HubCounter>
+              <CounterLabel>2</CounterLabel>
             </Button>,
             targets.notes,
           )

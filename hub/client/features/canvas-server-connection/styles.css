@@ -22,7 +22,8 @@
 }
 
 .canvas-server-connection__actions,
-.canvas-server-connection__servers > li {
+.canvas-server-connection__servers > li,
+.canvas-server-connection__scripts > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -35,13 +36,23 @@
   overflow-wrap: anywhere;
 }
 
-.canvas-server-connection__servers {
+.canvas-server-connection__servers,
+.canvas-server-connection__scripts {
   padding: 0;
   list-style: none;
 }
 
 .canvas-server-connection > .hub-alert {
   margin-top: 0.75rem;
+}
+
+.canvas-server-connection__scripts {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.canvas-server-connection__scripts > li {
+  justify-content: space-between;
 }
 
 .canvas-server-connection__output {

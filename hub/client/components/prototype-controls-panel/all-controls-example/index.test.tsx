@@ -46,21 +46,16 @@ describe("AllControlsExample()", () => {
       expect(page.getByText("Updated description")).toBeInTheDocument()
       expect(page.getAllByRole("article")).toHaveLength(2)
     })
-    fireEvent.click(
-      panel.getByRole("button", {
-        name: "Presentation of the notes in each card Detailed descriptions of each note",
-      }),
-    )
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Short summaries of each note" }))
+    const presentation = panel.getByRole("combobox", {
+      name: "Presentation of the notes in each card",
+    })
+    fireEvent.change(presentation, {
+      target: { value: "Short summaries of each note" },
+    })
     await waitFor(() => expect(page.getAllByText("A short note to explore.")).toHaveLength(2))
-    fireEvent.click(
-      panel.getByRole("button", {
-        name: "Presentation of the notes in each card Short summaries of each note",
-      }),
-    )
-    fireEvent.click(
-      screen.getByRole("menuitemradio", { name: "Detailed descriptions of each note" }),
-    )
+    fireEvent.change(presentation, {
+      target: { value: "Detailed descriptions of each note" },
+    })
     await waitFor(() =>
       expect(
         page.getAllByText("Try changing the content, layout, density, and color."),
@@ -76,8 +71,9 @@ describe("AllControlsExample()", () => {
         page.queryAllByText("Try changing the content, layout, density, and color."),
       ).toHaveLength(0)
     })
-    fireEvent.click(panel.getByRole("button", { name: "Layout List" }))
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Grid" }))
+    fireEvent.change(panel.getByRole("combobox", { name: "Layout" }), {
+      target: { value: "Grid" },
+    })
     fireEvent.click(panel.getByRole("radio", { name: "Center" }))
     fireEvent.click(panel.getByRole("button", { name: "Compact" }))
     fireEvent.change(panel.getByRole("slider", { name: "Card opacity" }), {
@@ -121,12 +117,10 @@ describe("AllControlsExample()", () => {
       expect(panel.getByRole("checkbox", { name: "Show description" })).toBeChecked()
       expect(panel.getByRole("checkbox", { name: "Badges" })).toBeChecked()
       expect(panel.getByRole("checkbox", { name: "Notes" })).toBeChecked()
-      expect(panel.getByRole("button", { name: "Layout List" })).toBeInTheDocument()
+      expect(panel.getByRole("combobox", { name: "Layout" })).toHaveValue("List")
       expect(
-        panel.getByRole("button", {
-          name: "Presentation of the notes in each card Detailed descriptions of each note",
-        }),
-      ).toBeInTheDocument()
+        panel.getByRole("combobox", { name: "Presentation of the notes in each card" }),
+      ).toHaveValue("Detailed descriptions of each note")
       expect(panel.getByRole("radio", { name: "Left" })).toBeChecked()
       expect(panel.getByRole("button", { name: "Comfortable" })).toHaveAttribute(
         "aria-pressed",

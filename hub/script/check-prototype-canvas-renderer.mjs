@@ -373,7 +373,18 @@ await withCanvasBrowser(
         // Hover the uncovered row gutter, not the overlay, to activate its real hover layer.
         assert.ok(sibling.x + 2 < menuBounds.x)
         await page.mouse.move(sibling.x + 2, sibling.y + sibling.height / 2)
-        assert.ok(await rows.nth(1).evaluate((row) => row.matches(":hover")))
+        const hoveredRow = await rows.nth(1).evaluate(
+          (row, point) => ({
+            matches: row.matches(":hover"),
+            target: document.elementFromPoint(point.x, point.y)?.outerHTML.slice(0, 200),
+            hovered: [...document.querySelectorAll(":hover")].map((element) => element.className),
+          }),
+          { x: sibling.x + 2, y: sibling.y + sibling.height / 2 },
+        )
+        assert.ok(
+          hoveredRow.matches,
+          `The uncovered row gutter should hover: ${JSON.stringify(hoveredRow)}`,
+        )
         await assertMenuAboveSibling()
         await deleteItem.click()
         await deletion.waitFor()
