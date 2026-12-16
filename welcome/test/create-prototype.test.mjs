@@ -107,6 +107,7 @@ test("setup creates the repo, saves answers and the brief, then installs without
       destination: "~/Prototypes/ok",
       page: {
         description: "The checkout page",
+        url: "example.com/checkout",
         screenshots: [{ type: "image/png", data: PNG.toString("base64") }],
         reuse: "github/storefront",
       },
@@ -153,6 +154,33 @@ test("setup creates the repo, saves answers and the brief, then installs without
   ])
   const brief = await readFile(path.join(destination, ".agents", "first-page", "brief.md"), "utf8")
   assert.match(brief, /The checkout page[\s\S]*github\/storefront[\s\S]*screenshot-1\.png/)
+  assert.match(brief, /https:\/\/example\.com\/checkout/)
+  assert.equal(
+    await readFile(path.join(destination, ".agents", "welcome-setup.pending"), "utf8"),
+    "",
+  )
+})
+
+test("failed starter creation leaves no first-run marker in the incomplete folder", async () => {
+  const request = await validateSetupRequest(
+    form({ destination: "~/Prototypes/incomplete" }),
+    context,
+  )
+  const agentsDirectory = path.join(request.destination, ".agents")
+  const result = await runPrototypeSetup(request, {
+    repoRoot,
+    run: async () => {
+      await mkdir(agentsDirectory, { recursive: true })
+      throw new Error("Starter creation failed")
+    },
+    update: () => {},
+  })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.steps.find(({ id }) => id === "create").detail, "Starter creation failed")
+  await assert.rejects(readFile(path.join(agentsDirectory, "welcome-setup.pending")), {
+    code: "ENOENT",
+  })
 })
 
 test("a failed npm ci skips the package install and still hands off to the agent", async () => {
@@ -169,9 +197,13 @@ test("a failed npm ci skips the package install and still hands off to the agent
     packages: "skipped",
   })
   assert.equal(calls.length, 2)
+  assert.equal(
+    await readFile(path.join(request.destination, ".agents", "welcome-setup.pending"), "utf8"),
+    "",
+  )
   const kickoff = createPrototypeKickoff({ request, steps: result.steps })
   assert.match(kickoff, /Install the starter's dependencies: FAILED; run `npm ci` in this folder/)
-  assert.match(kickoff, /Install exactly those packages without asking again/)
+  assert.match(kickoff, /install only missing approved packages without asking again/)
 })
 
 test("command output stays out of the kickoff, so logs can't add instructions", async () => {
@@ -218,6 +250,28 @@ test("failed command output is shown with credentials masked", async () => {
   assert.doesNotMatch(message, /hunter2pass|abc123|npm_secretvalue/)
 })
 
+test("the reference page assumes HTTPS for a bare domain and preserves explicit HTTP", async () => {
+  for (const [input, expected] of [
+    [
+      "example.com:8443/settings?tab=profile#name",
+      "https://example.com:8443/settings?tab=profile#name",
+    ],
+    ["http://localhost:5173/settings", "http://localhost:5173/settings"],
+  ]) {
+    const request = await validateSetupRequest(form({ page: { url: input } }), context)
+    assert.equal(request.page.url, expected)
+  }
+})
+
+test("the reference page rejects relative paths and non-web URLs", async () => {
+  for (const url of ["/settings", "ftp://example.com/settings"]) {
+    assert.equal(
+      await rejection(validateSetupRequest(form({ page: { url } }), context)),
+      "page.url",
+    )
+  }
+})
+
 test("the form refuses answers with credentials but keeps ordinary links and token wording", async () => {
   const withSecret = [
     form({ intake: { "design-system-docs": "https://docs.example/?access_token=abc123" } }),
@@ -226,6 +280,7 @@ test("the form refuses answers with credentials but keeps ordinary links and tok
     }),
     form({ intake: { mcp: "npx tool --env API_KEY=sk_live_abcdefgh" } }),
     form({ page: { reuse: "https://user:pass@github.com/o/r" } }),
+    form({ page: { url: "example.com/settings?access%5Ftoken=abc123" } }),
   ]
   const fields = await Promise.all(
     withSecret.map((body) => rejection(validateSetupRequest(body, context))),
@@ -247,21 +302,23 @@ test("the form refuses answers with credentials but keeps ordinary links and tok
     "intake.design-system-repository",
     "intake.mcp",
     "page.reuse",
+    "page.url",
   ])
   assert.match(ordinary.intake.product, /Design token: blue/)
 })
 
-test("the kickoff verifies the preview, then writes context, then offers review, then builds", async () => {
+test("the kickoff verifies the preview and offers page choices when no brief was supplied", async () => {
   const request = await validateSetupRequest(form({ destination: "~/Prototypes/order" }), context)
   const kickoff = createPrototypeKickoff({
     request,
     steps: [{ id: "packages", label: "Install", state: "done" }],
   })
+
   const order = [
     /check that this session's working folder is/,
     /Canvas preflight/,
-    /Run \/setup-skills/,
-    /"Review the drafts now" or "Continue without review"/,
+    /Run \/setup-skills[^\n]*Welcome first-run/i,
+    /only missing[^\n]*active context/i,
     /Suggest two or three pages/,
   ].map((pattern) => kickoff.search(pattern))
 
@@ -269,7 +326,27 @@ test("the kickoff verifies the preview, then writes context, then offers review,
     order.every((index, i) => index > (order[i - 1] ?? -1)),
     `out of order: ${order}`,
   )
+  assert.match(kickoff, /preserve (?:all )?existing context files/i)
+  assert.match(kickoff, /without asking[^\n]*review or apply/i)
+  assert.match(kickoff, /build only when[^\n]*active context/i)
+  assert.doesNotMatch(kickoff, /review the drafts now|continue without review|use the drafts/i)
   assert.match(kickoff, /Don't commit, push, create a GitHub repository, or connect Hub/)
+})
+
+test("the kickoff continues from approved packages and active context straight into the requested page", async () => {
+  const request = await validateSetupRequest(
+    form({ page: { description: "An account settings page" } }),
+    context,
+  )
+  const kickoff = createPrototypeKickoff({
+    request,
+    steps: [{ id: "packages", label: "Install", state: "done" }],
+  })
+
+  assert.match(kickoff, /reuse installed packages and install only missing approved packages/i)
+  assert.match(kickoff, /with no new request or approval to build/i)
+  assert.match(kickoff, /Build the page described in `\.agents\/first-page\/brief\.md`/)
+  assert.doesNotMatch(kickoff, /suggest two or three pages|ask me whether session startup/i)
 })
 
 test("the server runs setup once, then opens VS Code in the prototype and the Copilot app via a handoff", async () => {

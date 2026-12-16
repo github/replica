@@ -186,16 +186,25 @@ export async function validateSetupRequest(body, { repoRoot, home, starters, exi
   }
 
   const page = body.page ?? {}
-  const pageUrl = answerText(page.url, "page.url", "Page URL")
+  let pageUrl = answerText(page.url, "page.url", "Page URL")
   if (pageUrl) {
+    if (/^[a-z\d-]+(?:\.[a-z\d-]+)+(?::\d+)?(?:[/?#]|$)/i.test(pageUrl)) {
+      pageUrl = `https://${pageUrl}`
+    }
     let parsed
     try {
       parsed = new URL(pageUrl)
     } catch {
-      throw new ValidationError("Enter a full page URL starting with https://.", "page.url")
+      throw new ValidationError("Enter a web address like example.com/settings.", "page.url")
     }
-    if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) {
-      throw new ValidationError("Enter a web page URL without a sign-in.", "page.url")
+    if (!["https:", "http:"].includes(parsed.protocol)) {
+      throw new ValidationError("Use an HTTP or HTTPS web address.", "page.url")
+    }
+    if (urlHasCredentials(pageUrl)) {
+      throw new ValidationError(
+        "Remove any sign-in details, tokens or keys from the URL.",
+        "page.url",
+      )
     }
   }
   const pageDescription = answerText(page.description, "page.description", "Page description")
@@ -397,6 +406,7 @@ export async function runPrototypeSetup(request, { repoRoot, run = defaultRunner
       )
       await writeFile(path.join(briefDirectory, "brief.md"), buildBrief(page, names))
     }
+    await writeFile(path.join(agentsDirectory, "welcome-setup.pending"), "", { flag: "wx" })
     set("answers", "done")
   } catch (error) {
     set("answers", "failed", error.message)

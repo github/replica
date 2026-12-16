@@ -1,6 +1,6 @@
 ---
 name: setup-skills
-description: "Configures shared sources and drafts context with independent writers. Plain/fresh setup offers installation of user-named packages and reuses built-in browser capabilities, adding browser tooling only for an evidenced required-check gap. Use for setup, source repair, writing context or refreshing drafts. Configure-only skips tooling and authoring; installations and activation require separate approval."
+description: "Configures shared sources and drafts context with independent writers. Use for setup, Welcome first-run setup, source repair, writing context or refreshing drafts. Configure-only skips tooling and authoring. Installations require separate approval; activation does too except for eligible Welcome first runs."
 ---
 
 # Setup skills
@@ -26,6 +26,7 @@ Task-specific goals, references and acceptance inputs are not setup questions.
 | --- | --- |
 | Configure-only or source changes explicitly without authoring | Configure/check sources, then stop. Do not require subagents, load authoring, create a writer run or launch writers. |
 | Write or refresh context drafts | Reuse complete saved intake and its exact skips/restrictions. Skip Fresh/Keep and source-update questions unless the user requested source changes. Ask only for missing/invalid answers, then continue to authoring. |
+| Welcome first-run setup | Verify [first-run eligibility](./references/source-workflow.md#welcome-first-run). Reuse saved answers without Fresh/Keep or source-update questions; keep tooling and package approval rules. Author only missing guidance needed for setup. |
 | Plain setup or fresh setup | Follow the existing-guidance choice below. Fresh configures/reuses sources, runs tooling/package setup, then authors drafts. Keep runs tooling/package setup with existing answers, then stops without source changes or authoring. |
 | Apply already reviewed drafts | Follow the source workflow's separate approval and activation rules. Do not launch new writers. |
 
@@ -98,7 +99,7 @@ No collector, claim JSON, renderer, pack generation or activation occurs here.
 ## Tooling and packages for plain/fresh setup
 
 Load [tooling/package setup](./references/browser-tooling.md) only for plain/fresh
-setup, after intake/access checks and before entering authoring. Follow its launch
+or Welcome first-run setup, after intake/access checks and before authoring. Follow its launch
 and approval-continuation preflight before dispatching exactly one additional
 independent agent for built-in browser capability assessment, conditional MCP/CLI
 setup for an evidenced required-check gap, missing user-named packages
@@ -134,8 +135,10 @@ repository and registry paths, selected documents, access outcomes and exact
 restrictions, including the resolved automatic local scope and legacy opt-outs.
 Follow that workflow rather than writing the documents in the
 coordinator's context. Default completion is **Draft context ready for review**,
-with precise limitations, not activation. Separate explicit approval is required
-to apply reviewed documents. No commit, push or publication without a separate request.
+with precise limitations, not activation. Eligible Welcome first runs follow the
+[add-only activation path](./references/source-workflow.md#welcome-first-run);
+all other runs need separate explicit approval to apply reviewed documents.
+No commit, push or publication without a separate request.
 
 ## Source boundaries
 
