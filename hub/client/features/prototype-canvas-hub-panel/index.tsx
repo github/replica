@@ -471,7 +471,7 @@ export function PrototypeCanvasHubPanel({
     }, 0)
     return () => window.clearTimeout(timeout)
   }, [commentsOpen, draftActive, onClose, open])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
     function handleEscape(event: KeyboardEvent) {
       if (

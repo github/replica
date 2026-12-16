@@ -27,6 +27,18 @@ export function HubSidebar({
       aria-hidden={!open}
       data-open={open}
       inert={!open}
+      onKeyDown={(event) => {
+        if (
+          !open ||
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          (event.target instanceof Element &&
+            event.target.closest('[role="dialog"], [role="alertdialog"], dialog, [role="menu"]'))
+        )
+          return
+        event.preventDefault()
+        onClose()
+      }}
     >
       <header className={styles.header}>
         <div className={styles.heading}>

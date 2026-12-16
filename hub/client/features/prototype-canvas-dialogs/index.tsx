@@ -1,3 +1,5 @@
+import { useMemo } from "react"
+
 import { BuildDetailsDialog } from "@components/prototype-build-details-dialog"
 import { HubConnectionDialog } from "@components/prototype-hub-connection-dialog"
 import { PublishChangesDialog } from "@components/prototype-publish-changes-dialog"
@@ -30,7 +32,16 @@ export function AppDialogs({
   const { intent, targetChanged } = shareIntent
   const shareHubOrigin = intent?.hubOrigin
   const presentedState = publication.presentedState
-
+  const connectionReturnFocusRef = useMemo(
+    () => ({
+      get current() {
+        return hubOpen
+          ? (connectionButtonRef.current ?? hubButtonRef.current)
+          : hubButtonRef.current
+      },
+    }),
+    [connectionButtonRef, hubButtonRef, hubOpen],
+  )
   return (
     <>
       {connection.open && (!intent || (intent.connecting && !targetChanged)) ? (
@@ -52,7 +63,7 @@ export function AppDialogs({
             connection.close()
             shareIntent.setConnecting(false)
           }}
-          hubButtonRef={intent ? shareButtonRef : hubOpen ? connectionButtonRef : hubButtonRef}
+          hubButtonRef={intent ? shareButtonRef : connectionReturnFocusRef}
         />
       ) : null}
       {intent &&

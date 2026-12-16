@@ -1,6 +1,6 @@
 import { PencilIcon, SyncIcon } from "@primer/octicons-react"
 import { Button, IconButton, TextInput } from "@primer/react"
-import { useEffect, useId, useRef, useState, type RefObject } from "react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react"
 
 import { useNativeRequired } from "@hooks/use-native-required"
 import { HubAlert } from "@components/hub-alert"
@@ -58,7 +58,7 @@ export function HubConnectionDialog({
   const previousEditing = useRef(showInput)
   const selectedOrigin = transactionPending ? approvalOrigin : status?.hubOrigin
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (transactionPending) return
     if (showInput) inputRef.current?.focus()
     else if (previousEditing.current) editButtonRef.current?.focus()
@@ -125,6 +125,7 @@ export function HubConnectionDialog({
       closeLabel={copy.closeConnectionDialog}
       onClose={onClose}
       returnFocusRef={hubButtonRef}
+      initialFocusRef={showInput ? inputRef : undefined}
     >
       <p>{copy.connectionDescription}</p>
       {selectionError || error ? (
@@ -147,6 +148,7 @@ export function HubConnectionDialog({
             <div className="hub-connection-origin-input">
               <TextInput
                 ref={requiredInputRef}
+                autoFocus={showInput}
                 id={originId}
                 type="url"
                 value={origin}

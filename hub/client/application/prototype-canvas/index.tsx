@@ -142,10 +142,9 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     message: string
   } | null>(null)
   const closeHub = useCallback(() => {
-    if (!hubOpen) return
     setHubOpen(false)
     hubButtonRef.current?.focus()
-  }, [hubOpen])
+  }, [])
   const {
     frameRef,
     frameKey,
