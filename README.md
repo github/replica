@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/assets/replica-readme-banner.png" alt="Replica" width="1200">
+  <img src=".github/assets/replica-readme-banner.png" alt="Candid photography: Wide compositions show activity through light, architecture, and the arrangement of tools. Immersive crops bring viewers close to gestures and exchanges while keeping the action clear." width="1200">
 </p>
 
 # Replica: An open-source prototyping tool
