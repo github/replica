@@ -40,9 +40,7 @@ export function HubSidebar({
           icon={XIcon}
           aria-label={closeLabel}
           aria-keyshortcuts={closeShortcut}
-          title={closeLabel}
           aria-describedby={closeDescriptionId}
-          unsafeDisableTooltip
           variant="invisible"
           size="small"
           className="hub-sidebar__close"

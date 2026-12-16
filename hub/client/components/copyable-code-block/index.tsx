@@ -39,8 +39,7 @@ export function CopyableCodeBlock({
       <IconButton
         icon={CopyIcon}
         aria-label={`${status === "copied" ? copiedLabel : copyLabel}: ${label}`}
-        title={status === "copied" ? copiedLabel : copyLabel}
-        unsafeDisableTooltip
+        description={status === "copied" ? copiedLabel : copyLabel}
         variant="invisible"
         size="small"
         className="copyable-code-block__button"
