@@ -78,7 +78,8 @@
                 >Design system <span class="field__optional">(optional)</span></span
               >
               <span class="setup__hint">
-                Your agent uses these to write design-system context before it builds.
+                Your agent adds missing design-system guidance before it builds, without replacing
+                existing guidance.
               </span>
             </summary>
             <div class="field">
@@ -159,7 +160,17 @@
               <label class="field__label" for="page-url"
                 >Reference page <span class="field__optional">(optional)</span></label
               >
-              <input id="page-url" name="page-url" type="url" placeholder="https://" />
+              <input
+                id="page-url"
+                name="page-url"
+                type="text"
+                inputmode="url"
+                placeholder="example.com/settings"
+                aria-describedby="page-url-hint"
+              />
+              <p id="page-url-hint" class="field__hint">
+                If you leave out the protocol, Welcome uses HTTPS.
+              </p>
             </div>
             <div class="field">
               <label class="field__label" for="page-screenshots"

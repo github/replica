@@ -41,7 +41,7 @@ On native Windows, the page can open the Copilot app; use **Copy prompt** for VS
 - The name, a new folder inside your home folder (`~/Prototypes/<name>` by default), and the starter.
 - The `/setup-skills` intake answers: design-system docs, component and design token packages, source repository, an MCP server or CLI command, and product sources. One packages field answers both the package and tokens questions. An empty field is saved as a skipped answer.
 - Whether to install the named component packages. Only npm registry names with an optional version are accepted, at most 10.
-- The first page to build: a description, a reference URL, up to five screenshots, and code to reuse: a GitHub repository or local folder the agent reads without changing. With none, the agent suggests a few pages.
+- The first page to build: a description, a reference URL, up to five screenshots, and code to reuse: a GitHub repository or local folder the agent reads without changing. Reference URLs like `example.com/settings` use HTTPS unless you include a protocol. With none, the agent suggests a few pages.
 
 Welcome then does the work that needs no agent, and shows each step's result:
 
@@ -49,7 +49,9 @@ Welcome then does the work that needs no agent, and shows each step's result:
 2. Saves the answers to `.agents/context-sources.json` in the format `/setup-skills` reads, and the page brief and screenshots to `.agents/first-page/`.
 3. Runs `npm ci`, then `npm install --save` for the approved packages. A failed install doesn't stop the handoff; the agent fixes it first.
 
-When it finishes, step 1 is marked done and **Open in** starts the agent with a kickoff prompt. The agent verifies the preview, runs `/setup-skills` with the saved answers, asks whether to review the context drafts, and then builds the page. VS Code and Copilot CLI open the new folder directly. The Copilot app can't open a local folder from a link, so it gets a short prompt asking the agent to add the folder and start a session there, with manual steps as a fallback. **Copy prompt** copies the kickoff for any agent. The last result is saved in the ignored `welcome/.local/prototype.json`, and step 1's **Open prototype setup** button reopens it.
+When it finishes, step 1 is marked done and **Open in** starts the agent with a kickoff prompt. The agent verifies the preview, finishes any missing package installs you approved, and runs Welcome's first-time `/setup-skills` with the saved answers. It adds missing, checked context without asking you to review or apply it. Existing guidance stays unchanged. Once setup is ready, the agent builds the page you specified in the same session without waiting for another request. If required context is missing, it reports what's blocking the build. Manual `/setup-skills` and later context refreshes still require review before applying drafts.
+
+VS Code and Copilot CLI open the new folder directly. The Copilot app can't open a local folder from a link, so it gets a short prompt asking the agent to add the folder and start a session there, with manual steps as a fallback. **Copy prompt** copies the kickoff for any agent. The last result is saved in the ignored `welcome/.local/prototype.json`, and step 1's **Open prototype setup** button reopens it.
 
 The form's **Copy a step-by-step prompt instead** link keeps the agent-led path from [prototype repository setup](../docs/prototype-repository-setup.md), for native Windows or when you'd rather have an agent do every step.
 

@@ -109,7 +109,7 @@ Skills and context templates are committed with the app, not installed by npm or
 
 Follow the app's supplied design-system skills and active `.agents/context/` guidance when present. These describe its included example, not your team's product policy. Minimal includes research templates rather than approved product context. Shared authoring skills stop on missing required context rather than inventing policy.
 
-When you want to add or change product and design-system guidance, ask `/setup-skills`. It reuses existing guidance and saved answers, drafts the shared context library and stops for review and separate activation approval. Do not replace supplied app guidance merely because a repository was just created.
+When you want to add or change product and design-system guidance, ask `/setup-skills`. It reuses existing guidance and saved answers, drafts the shared context library and stops for review and separate activation approval. The first run from the Welcome form can add missing context without those prompts. It never replaces supplied or existing guidance.
 
 Plain/fresh setup offers missing user-named token, component and other packages for approval before context writers begin. It reuses the built-in browser. Browser configuration changes require an evidenced gap for a concrete required check and separate installation approval. Configure-only and context refresh skip tooling/package setup.
 

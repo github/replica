@@ -1,6 +1,6 @@
 # Tooling and package setup
 
-Load only for plain/fresh setup. Use exactly one independent agent for browser
+Load only for plain/fresh setup or Welcome first-run setup. Use exactly one independent agent for browser
 capability assessment, user-named packages and the usage note, in the current
 consumer checkout. Browser configuration is conditional on an evidenced gap.
 This agent is additional to the context-document writers and owns no context
