@@ -125,6 +125,35 @@ describe("branch exclusions API", () => {
     },
   )
 
+  it.each([
+    { method: "GET", limit: 30 },
+    { method: "POST", limit: 5 },
+  ])("rate-limits $method requests per process", async ({ method, limit }) => {
+    const setup = dependencies()
+    await serve(setup, async (base) => {
+      const path = `${base}/api/repositories/11111111-1111-4111-8111-111111111111/branch-exclusions`
+      const headers = {
+        cookie: "__Host-hub_session=synthetic-session",
+        origin: "https://hub.example.test",
+        "content-type": "application/json",
+      }
+      let result: Response | undefined
+      for (let request = 0; request <= limit; request++) {
+        result = await fetch(path, {
+          method,
+          headers,
+          ...(method === "POST"
+            ? { body: JSON.stringify({ prefixes: [], revision: "a".repeat(64) }) }
+            : {}),
+        })
+      }
+
+      expect(result?.status).toBe(429)
+      expect(result?.headers.get("retry-after")).toBe("60")
+    })
+    expect(setup.branchExclusions.checkRateLimit).toHaveBeenCalledTimes(limit)
+  })
+
   it("does not read repository settings without a live session", async () => {
     const setup = dependencies()
     setup.restore.mockResolvedValue(null)
