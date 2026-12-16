@@ -24,14 +24,18 @@
 .share-link-item__actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--base-size-8);
+  flex-wrap: wrap;
 }
 
 .share-link-item__details h3 {
   margin: 0;
   font-size: var(--text-body-size-large);
   overflow-wrap: anywhere;
+}
+
+.share-link-item__actions {
+  gap: var(--base-size-8);
 }
 
 .share-link-item__actions > :first-child {
