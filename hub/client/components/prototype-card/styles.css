@@ -43,7 +43,7 @@
   color: var(--fgColor-default);
   font-size: 0.8125rem;
   font-weight: var(--base-text-weight-medium);
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .prototype-card__footer {
@@ -97,7 +97,7 @@
   width: 100%;
   color: var(--fgColor-muted);
   font-size: 0.8125rem;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
