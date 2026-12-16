@@ -45,9 +45,9 @@ function fixture() {
   git("init", "-b", "main")
   git("commit", "--allow-empty", "-m", "initial")
   const base = git("rev-parse", "HEAD")
-  const write = (path: string) => {
+  const write = (path: string, contents = "changed\n") => {
     mkdirSync(dirname(join(directory, path)), { recursive: true })
-    writeFileSync(join(directory, path), "changed\n")
+    writeFileSync(join(directory, path), contents)
   }
   const commit = () => {
     git("add", ".")
@@ -55,6 +55,19 @@ function fixture() {
     return git("rev-parse", "HEAD")
   }
   return { directory, git, base, write, commit }
+}
+
+function writeJourney(
+  repository: ReturnType<typeof fixture>,
+  id: string,
+  paths: string[],
+  directory = "hub/test/flows",
+) {
+  repository.write(`${directory}/${id}.flow.ts`)
+  repository.write(
+    `${directory}/${id}.coverage.json`,
+    `${JSON.stringify({ id, paths }, null, 2)}\n`,
+  )
 }
 
 describe("detectHubCiChanges()", () => {
@@ -105,35 +118,108 @@ describe("detectHubCiChanges()", () => {
   })
 
   describe("selectJourneys()", () => {
-    it.each(["hub-local-sign-in", "canvas-controls"])(
-      "selects only %s when its flow file changes",
-      (id) => {
-        expect(selectJourneys([`hub/test/flows/${id}.flow.ts`])).toEqual({
-          selected: [id],
-          gaps: { hub: [], canvas: [] },
-        })
-      },
-    )
-
-    it("selects both journeys once when shared recording code changes", () => {
-      const result = selectJourneys([
-        "hub/test/flows/record-flow/index.ts",
-        "hub/test/flows/hub-local-sign-in.flow.ts",
-      ])
-
-      expect(result.selected.toSorted()).toEqual(["canvas-controls", "hub-local-sign-in"])
-      expect(result.gaps).toEqual({ hub: [], canvas: [] })
-    })
-
-    it("records matched production paths and separately reports uncovered changes", () => {
-      const path = "hub/server/domains/reviews/other.ts"
+    it("selects the matching journey and reports an uncovered Hub path", () => {
+      const repository = fixture()
+      writeJourney(repository, "workspace-permissions", ["hub/server/features/permissions/"])
+      writeJourney(repository, "profile-settings", ["hub/server/features/settings/"])
+      const head = repository.commit()
+      const gap = "hub/server/experimental/unmapped.ts"
 
       expect(
-        selectJourneys(["README.md", path, "hub/client/application/hub/routes/sign-in/index.tsx"]),
+        selectJourneys(
+          ["hub/server/features/permissions/update.ts", gap],
+          head,
+          repository.directory,
+        ),
       ).toEqual({
-        selected: ["hub-local-sign-in"],
-        gaps: { hub: [path], canvas: [] },
+        selected: ["workspace-permissions"],
+        gaps: { hub: [gap], canvas: [] },
       })
+    })
+
+    it("selects every discovered journey for shared recording inputs", () => {
+      const repository = fixture()
+      writeJourney(repository, "hub-local-sign-in", ["hub/server/domains/authentication/"])
+      writeJourney(repository, "canvas-controls", ["hub/client/features/prototype-controls/"])
+      writeJourney(repository, "custom-build-preview", ["hub/server/features/build-preview/"])
+      const head = repository.commit()
+
+      expect(
+        selectJourneys(
+          ["hub/test/flows/record-flow/index.ts"],
+          head,
+          repository.directory,
+        ).selected.toSorted(),
+      ).toEqual(["canvas-controls", "custom-build-preview", "hub-local-sign-in"])
+    })
+
+    it("selects a journey when its flow or coverage sidecar changes", () => {
+      const repository = fixture()
+      writeJourney(repository, "custom-workspace", ["hub/server/features/workspace/"])
+      const head = repository.commit()
+
+      for (const path of [
+        "hub/test/flows/custom-workspace.flow.ts",
+        "hub/test/flows/custom-workspace.coverage.json",
+      ]) {
+        expect(selectJourneys([path], head, repository.directory)).toEqual({
+          selected: ["custom-workspace"],
+          gaps: { hub: [], canvas: [] },
+        })
+      }
+    })
+
+    it("reads journey coverage from the PR head rather than the base or worktree", () => {
+      const repository = fixture()
+      const id = "pr-defined-journey"
+      const sidecar = `hub/test/flows/${id}.coverage.json`
+      writeJourney(repository, id, ["hub/server/base-only/"])
+      repository.commit()
+      repository.git("checkout", "-b", "pr")
+      repository.write(
+        sidecar,
+        `${JSON.stringify({
+          id,
+          paths: ["hub/server/head-only/"],
+        })}\n`,
+      )
+      const head = repository.commit()
+      repository.write(
+        sidecar,
+        `${JSON.stringify({
+          id,
+          paths: ["hub/server/worktree-only/"],
+        })}\n`,
+      )
+
+      expect(
+        selectJourneys(["hub/server/head-only/sign-in.ts"], head, repository.directory),
+      ).toEqual({
+        selected: [id],
+        gaps: { hub: [], canvas: [] },
+      })
+    })
+
+    it("throws a clear error for malformed coverage metadata", () => {
+      const repository = fixture()
+      repository.write("hub/test/flows/broken.flow.ts")
+      repository.write("hub/test/flows/broken.coverage.json", "{not json")
+      const head = repository.commit()
+
+      expect(() => selectJourneys([], head, repository.directory)).toThrow(
+        /coverage|metadata|json/i,
+      )
+    })
+
+    it("throws a clear error when coverage metadata declares no flow", () => {
+      const repository = fixture()
+      repository.write(
+        "hub/test/flows/missing.coverage.json",
+        `${JSON.stringify({ id: "missing", paths: ["hub/server/"] })}\n`,
+      )
+      const head = repository.commit()
+
+      expect(() => selectJourneys([], head, repository.directory)).toThrow(/flow/i)
     })
   })
 

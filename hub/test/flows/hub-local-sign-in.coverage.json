@@ -1,0 +1,18 @@
+{
+  "id": "hub-local-sign-in",
+  "paths": [
+    "hub/server/domains/authentication/",
+    "hub/server/domains/build-preview/",
+    "hub/server/domains/local-development/",
+    "hub/server/routes/api/workspace/",
+    "hub/server/routes/build-preview/",
+    "hub/client/application/hub/routes/sign-in/",
+    "hub/client/application/hub/routes/home/",
+    "hub/client/application/hub/routes/repositories/",
+    "hub/client/application/hub/routes/prototype/",
+    "hub/client/application/hub/root.tsx",
+    "hub/client/application/hub/routes.ts",
+    "hub/client/features/prototype-preview/",
+    "hub/client/features/repository-workspace/"
+  ]
+}
