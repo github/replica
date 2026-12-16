@@ -113,6 +113,7 @@ jobs:
           npm ci --prefix ../packages/learning --ignore-scripts --engine-strict
           npm ci --prefix ../actions/build --ignore-scripts --engine-strict
           npx --no-install playwright install --with-deps chromium
+          sudo apt-get update
           sudo apt-get install -y ffmpeg
       - name: Record selected journeys
         if: env.RECORD_JOURNEYS == 'true'
