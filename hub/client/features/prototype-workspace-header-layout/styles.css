@@ -36,10 +36,6 @@
   flex-wrap: wrap;
 }
 
-.review-shell__name [data-component="IconButton"] {
-  flex: none;
-}
-
 .review-shell__branch {
   overflow: hidden;
   margin: 0;
