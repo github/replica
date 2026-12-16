@@ -61,7 +61,7 @@ export function ShareLinksContent({
     <Stack gap="normal">
       <PageHeader>
         <PageHeader.TitleArea>
-          <PageHeader.Title ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+          <PageHeader.Title as="h2" ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
             {labels.heading}
           </PageHeader.Title>
         </PageHeader.TitleArea>
