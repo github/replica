@@ -111,6 +111,9 @@
 @media (prefers-reduced-motion: reduce) {
   .review-page__comments {
     transition: none;
+  }
+
+  .review-page__comments {
     transform: none;
   }
 }

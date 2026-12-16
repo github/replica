@@ -15,6 +15,9 @@
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-small);
   line-height: var(--text-body-lineHeight-medium);
+}
+
+.thread-sample__toolbar {
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
