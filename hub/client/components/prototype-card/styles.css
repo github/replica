@@ -3,7 +3,7 @@
   width: 100%;
   padding: 0.6875rem;
   border: var(--borderWidth-thin) solid var(--borderColor-muted);
-  border-radius: 0.75rem;
+  border-radius: var(--borderRadius-large);
   background: var(--bgColor-default);
   box-shadow: var(--shadow-resting-small);
   flex-direction: column;
