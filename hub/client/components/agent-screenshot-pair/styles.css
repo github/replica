@@ -15,7 +15,7 @@
 .agent-screenshot-pair__caption {
   color: var(--fgColor-muted);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 /* A fixed height keeps the page from shifting when a lazy image finishes loading. */

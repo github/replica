@@ -7,7 +7,7 @@
 .build-details-list dt {
   margin-bottom: 0.375rem;
   color: var(--fgColor-muted, #656d76);
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .build-details-list dd {

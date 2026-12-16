@@ -52,7 +52,7 @@
   background: var(--bgColor-muted);
   color: var(--fgColor-default);
   font-size: 0.625rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 @media (prefers-reduced-motion: no-preference) {

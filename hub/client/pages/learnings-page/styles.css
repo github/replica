@@ -41,5 +41,5 @@
 .learnings-page__agent-connection a {
   margin-inline-start: auto;
   color: var(--fgColor-link);
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }

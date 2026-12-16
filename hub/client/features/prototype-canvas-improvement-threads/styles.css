@@ -141,7 +141,7 @@
 }
 
 .thread-sample__card:not(.thread-sample__card--resolved) .review-comment-row__author {
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .thread-sample__card-button {

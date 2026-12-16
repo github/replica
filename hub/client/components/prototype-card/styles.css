@@ -42,7 +42,7 @@
   overflow-wrap: anywhere;
   color: var(--fgColor-default);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: var(--base-text-weight-medium);
   line-height: 1.5;
 }
 
@@ -164,7 +164,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: var(--base-text-weight-medium);
 }
 
 .prototype-card__list-title .prototype-card__review-link {
