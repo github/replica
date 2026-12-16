@@ -6,7 +6,7 @@
 
 .build-details-list dt {
   margin-bottom: var(--base-size-6);
-  color: var(--fgColor-muted, #656d76);
+  color: var(--fgColor-muted);
   font-weight: var(--base-text-weight-semibold);
 }
 
@@ -27,7 +27,7 @@
 
 .build-details-list dd > svg {
   flex: none;
-  color: var(--fgColor-muted, #656d76);
+  color: var(--fgColor-muted);
 }
 
 .build-details-list button {
@@ -37,5 +37,5 @@
 .build-details-copy-error {
   display: block;
   margin-top: var(--base-size-16);
-  color: var(--fgColor-danger, #cf222e);
+  color: var(--fgColor-danger);
 }
