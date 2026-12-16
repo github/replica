@@ -11,7 +11,7 @@
 .thread-sample__toolbar {
   flex: none;
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: var(--base-size-12) var(--base-size-16);
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-small);
   line-height: var(--text-body-lineHeight-medium);
@@ -50,12 +50,12 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  padding: 0.5rem;
+  padding: var(--base-size-8);
 }
 
 .thread-sample__card {
   margin-inline-start: 0;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--base-size-8);
   padding-inline: var(--base-size-8);
 }
 
@@ -171,8 +171,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.375rem;
-  margin: var(--base-size-4) 0 0 1.75rem;
+  gap: var(--base-size-6);
+  margin: var(--base-size-4) 0 0 var(--base-size-28);
   font-size: 0.6875rem;
   color: var(--fgColor-muted);
   overflow-wrap: anywhere;
@@ -186,14 +186,14 @@
   display: flex;
   align-items: center;
   gap: var(--base-size-4);
-  margin: 0.5rem 0 0 1.75rem;
+  margin: var(--base-size-8) 0 0 var(--base-size-28);
   color: var(--fgColor-default);
   font-size: var(--text-body-size-small);
 }
 
 .thread-sample__menu {
   position: absolute;
-  top: 0.25rem;
+  top: var(--base-size-4);
   inset-inline-end: var(--base-size-8);
 }
 
@@ -239,7 +239,7 @@
 
 .thread-sample__copilot-avatar {
   background: var(--fgColor-success);
-  padding: 0.375rem;
+  padding: var(--base-size-6);
   object-fit: contain;
 }
 
@@ -261,7 +261,7 @@
 .thread-sample__quote {
   margin-block-end: var(--base-size-16);
   margin-inline: 0;
-  padding-inline-start: 1rem;
+  padding-inline-start: var(--base-size-16);
   border-inline-start: 3px solid var(--borderColor-default);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

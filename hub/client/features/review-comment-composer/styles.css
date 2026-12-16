@@ -10,7 +10,7 @@
   width: min(20rem, calc(100% - var(--base-size-16)));
   max-height: calc(100% - var(--base-size-16));
   overflow: auto;
-  padding: 0.75rem 1rem 1rem;
+  padding: var(--base-size-12) var(--base-size-16) var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.5625rem;
   background: var(--bgColor-inset);
@@ -22,7 +22,7 @@
 .review-comment-composer__form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .review-comment-composer__header,
@@ -30,7 +30,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .review-comment-composer__header h2 {

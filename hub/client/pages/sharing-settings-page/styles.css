@@ -1,7 +1,7 @@
 .sharing-settings-page__control,
 .sharing-settings-page__form {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .sharing-settings-page__form {

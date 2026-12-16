@@ -5,7 +5,7 @@
 
 .review-page__applied-learnings {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -14,11 +14,11 @@
 
 .review-page__applied-learnings > li {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-page__applied-learnings > li + li {
-  padding-top: 1rem;
+  padding-top: var(--base-size-16);
   border-top: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
@@ -47,7 +47,7 @@
 
 .review-page--comments-open:not(.review-page--minimized) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
-  column-gap: 1rem;
+  column-gap: var(--base-size-16);
 }
 
 .review-page__comments {
@@ -104,7 +104,7 @@
   }
 
   .review-page--comments-open .review-page__comments {
-    margin-top: 1rem;
+    margin-top: var(--base-size-16);
   }
 }
 

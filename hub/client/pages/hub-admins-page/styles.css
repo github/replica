@@ -3,12 +3,12 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .hub-admins-page__users {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -19,8 +19,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem;
+  gap: var(--base-size-16);
+  padding: var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: 0.5rem;
   background: var(--bgColor-default);

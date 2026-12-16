@@ -1,7 +1,7 @@
 .session-revocation-page__confirmation,
 .session-revocation-page__form {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
 }
 
 .session-revocation-page__checkbox {

@@ -1,6 +1,6 @@
 .hub-admin-confirmation-page__form {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
 }
 
 .hub-admin-confirmation-page__confirmation {

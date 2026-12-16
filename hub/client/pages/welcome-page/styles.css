@@ -137,7 +137,7 @@
 
 .welcome-page__action-copy {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--base-size-2);
 }
 
 a.welcome-page__action:hover {

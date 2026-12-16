@@ -1,16 +1,16 @@
 .security-audit-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
+  gap: var(--base-size-24);
   max-width: 75rem;
   margin-inline: auto;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
 }
 
 .security-audit-page__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .security-audit-page__scope {
@@ -57,7 +57,7 @@
 
 .security-audit-page th,
 .security-audit-page td {
-  padding: 0.75rem;
+  padding: var(--base-size-12);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   text-align: start;
   vertical-align: top;

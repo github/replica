@@ -1,20 +1,20 @@
 .review-thread-message {
   display: flex;
-  padding: 0.5rem 1rem 1rem;
+  padding: var(--base-size-8) var(--base-size-16) var(--base-size-16);
   flex-direction: column;
-  gap: 0.125rem;
+  gap: var(--base-size-2);
   font-size: var(--text-body-size-medium);
   line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-thread-message + .review-thread-message {
-  padding-top: 0.5rem;
+  padding-top: var(--base-size-8);
 }
 
 .review-thread-message__actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-thread-message__actions {
@@ -24,11 +24,11 @@
 .review-thread-message__edit {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-thread-message__body {
-  margin: 0 0 0 2.25rem;
+  margin: 0 0 0 var(--base-size-36);
   font-size: var(--text-body-size-medium);
   line-height: var(--text-body-lineHeight-medium);
   overflow-wrap: anywhere;
@@ -37,11 +37,11 @@
 
 .review-thread-message__edit,
 .review-thread-message > .review-comment-reactions__layout {
-  margin-inline-start: 2.25rem;
+  margin-inline-start: var(--base-size-36);
 }
 
 .review-thread-message > .review-comment-reactions__layout {
-  margin-block-start: 0.5rem;
+  margin-block-start: var(--base-size-8);
 }
 
 .review-thread-message__body--deleted {

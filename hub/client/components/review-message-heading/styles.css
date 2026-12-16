@@ -1,7 +1,7 @@
 .review-thread-message__header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-thread-message__byline {
@@ -10,7 +10,7 @@
   flex: 1;
   align-items: baseline;
   flex-wrap: wrap;
-  column-gap: 0.5rem;
+  column-gap: var(--base-size-8);
   line-height: 1.25rem;
 }
 

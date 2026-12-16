@@ -1,7 +1,7 @@
 .hub-connection-approval {
   display: grid;
   gap: var(--base-size-16);
-  margin-block: 1rem 0;
+  margin-block: var(--base-size-16) 0;
 }
 
 .hub-connection-approval p {

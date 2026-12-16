@@ -122,7 +122,9 @@
   border-radius: 50%;
   position: absolute;
   top: 50%;
-  inset-inline-start: calc(-1 * var(--base-size-24) + (1.25rem - var(--base-size-8)) / 2);
+  inset-inline-start: calc(
+    -1 * var(--base-size-24) + (var(--base-size-20) - var(--base-size-8)) / 2
+  );
   transform: translateY(-50%);
 }
 
@@ -175,7 +177,7 @@
 .review-comment-row__context {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-comment-row__content,
@@ -191,7 +193,7 @@
 .review-comment-row__copy {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--base-size-4);
 }
 
 .review-comment-row__metadata {

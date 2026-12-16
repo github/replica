@@ -22,5 +22,5 @@
 .review-comment-reactions__layout {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--base-size-4);
 }

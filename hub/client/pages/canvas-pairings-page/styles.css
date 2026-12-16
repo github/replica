@@ -6,7 +6,7 @@
 
 .canvas-pairings__frame {
   width: min(100%, 40rem);
-  margin: 2rem auto;
+  margin: var(--base-size-32) auto;
 }
 
 .canvas-pairings__brand {

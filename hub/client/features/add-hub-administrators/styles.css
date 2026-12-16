@@ -5,20 +5,20 @@
 
 .add-hub-administrators__content > * + *,
 .add-hub-administrators form > * + * {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .add-hub-administrators__results {
   max-height: 18rem;
   margin-inline: -0.25rem;
-  padding: 0.25rem;
+  padding: var(--base-size-4);
   overflow: auto;
 }
 
 .add-hub-administrators__body {
   max-height: calc(100dvh - 4.5rem - 2px);
   margin: -0.25rem;
-  padding: 0.25rem;
+  padding: var(--base-size-4);
   overflow: auto;
 }
 
@@ -69,17 +69,17 @@
 .add-hub-administrators__confirmation {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.75rem 0;
+  gap: var(--base-size-12);
+  padding: var(--base-size-12) 0;
   overflow-wrap: anywhere;
 }
 
 .add-hub-administrators__user {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   min-height: 2rem;
-  padding: 0.25rem 0;
+  padding: var(--base-size-4) 0;
   font-size: var(--text-body-size-medium);
 }
 
@@ -87,7 +87,7 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0.125rem 0.5rem;
+  gap: var(--base-size-2) var(--base-size-8);
   min-width: 0;
   overflow-wrap: anywhere;
 }

@@ -1,10 +1,10 @@
 .canvas-prototype-creation {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
   width: 100%;
   max-width: 48rem;
   margin-inline: auto;
-  padding-block: 2rem;
+  padding-block: var(--base-size-32);
 }
 
 .canvas-prototype-creation__fields {

@@ -1,6 +1,6 @@
 .canvas-commenting-recovery__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.25rem;
+  gap: var(--base-size-8);
+  margin-top: var(--base-size-20);
 }
