@@ -10,7 +10,7 @@ describe("HubConfirmDialog()", () => {
     render(<HubConfirmDialog {...story.args} />, {
       wrapper: ({ children }) => <HubThemeProvider colorMode="dark">{children}</HubThemeProvider>,
     })
-    const dialog = screen.getByRole("dialog", { name: story.args.title })
+    const dialog = screen.getByRole("alertdialog", { name: story.args.title })
 
     expect(dialog).toBeVisible()
     expect(document.documentElement).toHaveAttribute("data-color-mode", "dark")

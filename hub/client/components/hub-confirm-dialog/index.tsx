@@ -28,6 +28,7 @@ export function HubConfirmDialog({
       returnFocusRef={returnFocusRef}
       initialFocusRef={cancel}
       className="hub-confirm-dialog"
+      role="alertdialog"
     >
       <div className={styles.actions}>
         <Button ref={cancel} type="button" onClick={onCancel}>

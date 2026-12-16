@@ -384,18 +384,18 @@ describe("ShareLinksIndexPage()", () => {
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
     // The browser's confirm() keeps the browser theme, so Hub asks inside its own theme instead.
     fireEvent.click(deleteButton)
-    const dialog = screen.getByRole("dialog", { name: link.deletePrompt })
+    const dialog = screen.getByRole("alertdialog", { name: link.deletePrompt })
     expect(dialog.closest("[data-color-mode]")).toHaveAttribute(
       "data-color-mode",
       document.documentElement.getAttribute("data-color-mode"),
     )
     expect(submitted).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(submitted).not.toHaveBeenCalled()
 
     fireEvent.click(deleteButton)
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete link" }))
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete link" }))
     expect(submitted).toHaveBeenCalledOnce()
     expect(confirm).not.toHaveBeenCalled()
     confirm.mockRestore()

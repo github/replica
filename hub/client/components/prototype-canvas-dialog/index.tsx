@@ -29,6 +29,7 @@ export function CanvasDialog({
   dialogRef,
   descriptionId,
   width = "large",
+  role,
   className,
   children,
 }: {
@@ -43,6 +44,8 @@ export function CanvasDialog({
   dialogRef?: RefObject<HTMLDivElement | null>
   descriptionId?: string
   width?: ComponentProps<typeof Dialog>["width"]
+  /** Use "alertdialog" for confirmations that interrupt a destructive action. */
+  role?: ComponentProps<typeof Dialog>["role"]
   className?: string
   children: ReactNode
 }) {
@@ -151,6 +154,7 @@ export function CanvasDialog({
       ref={attachDialog}
       title={title}
       width={width}
+      role={role}
       returnFocusRef={returnFocus}
       initialFocusRef={initialFocusRef}
       onClose={handleClose}
