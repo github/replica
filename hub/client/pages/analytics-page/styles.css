@@ -30,7 +30,7 @@
   gap: 1rem;
   padding: 1.25rem;
   border: var(--borderWidth-thin) solid var(--borderColor-default);
-  border-radius: 0.75rem;
+  border-radius: var(--borderRadius-large);
   background: var(--bgColor-default);
 }
 
