@@ -33,10 +33,6 @@
   overflow-wrap: anywhere;
 }
 
-.improvement-demo__composer {
-  width: min(34rem, calc(100vw - 2rem));
-}
-
 .improvement-demo__dialog-actions {
   display: flex;
   align-items: center;

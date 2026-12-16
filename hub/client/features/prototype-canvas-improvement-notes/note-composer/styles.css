@@ -1,0 +1,68 @@
+.note-composer-shell {
+  position: absolute;
+  z-index: 45;
+  inset: var(--canvas-preview-top, 2.75rem) 0 0;
+  container-type: inline-size;
+  pointer-events: none;
+}
+
+.note-composer-backdrop {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.note-composer {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  width: min(22rem, calc(100% - var(--hub-space-16)));
+  max-height: calc(100% - var(--hub-space-16));
+  overflow: auto;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--hub-border-muted);
+  border-radius: 0.5625rem;
+  background: var(--hub-canvas-subtle);
+  color: var(--hub-fg-default);
+  box-shadow: var(--hub-shadow-review-overlay);
+  pointer-events: auto;
+}
+
+.note-composer__header {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-4);
+  margin-bottom: var(--base-size-8);
+  margin-inline-start: calc(-1 * var(--base-size-8));
+}
+
+.note-composer__header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: var(--brand-text-size-100);
+  font-weight: 600;
+}
+
+.note-composer .note-composer__move {
+  color: var(--hub-fg-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.note-composer[data-dragging] .note-composer__move {
+  cursor: grabbing;
+}
+
+.note-composer .improvement-demo__notice {
+  padding: 0 0 var(--base-size-8);
+}
+
+.note-composer .improvement-demo__dialog-actions {
+  margin-top: 0.75rem;
+}
