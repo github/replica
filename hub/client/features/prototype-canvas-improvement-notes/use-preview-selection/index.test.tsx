@@ -8,6 +8,15 @@ import { copy } from "../en"
 import type { Note } from "../types"
 import { usePreviewSelection } from "."
 
+function isClearSelectionMessage(message: unknown): boolean {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    "type" in message &&
+    message.type === "replica:canvas:clear-selection"
+  )
+}
+
 describe("usePreviewSelection()", () => {
   it("reports each outage once, keeps polling, and can report a new outage after recovery", async () => {
     const nonce = "00000000-0000-4000-8000-000000000001"
@@ -270,4 +279,92 @@ describe("usePreviewSelection()", () => {
       view.unmount()
     },
   )
+
+  it("keeps the active selection overlay through note refresh and clears it when composition closes", async () => {
+    const nonce = "00000000-0000-4000-8000-000000000004"
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    const frameRef = createRef<HTMLIFrameElement>()
+    const loaded = vi.fn()
+    render(<iframe ref={frameRef} title="Preview" onLoad={loaded} />)
+    await waitFor(() => expect(loaded).toHaveBeenCalled())
+
+    const source = frameRef.current!.contentWindow!
+    const post = vi.spyOn(source, "postMessage")
+    const onCancel = vi.fn()
+    const onProblem = vi.fn()
+    const onRoute = vi.fn()
+    const onSelect = vi.fn()
+    const onToggle = vi.fn()
+    const note: Note = {
+      id: 1,
+      localId: "note",
+      kind: "improvement_note",
+      author: "local",
+      body: "Improve this",
+      route: "/",
+      target: "Target",
+      selector: null,
+      rect: { x: 0, y: 0, width: 10, height: 10 },
+      anchor: octocatRootComment.anchor,
+      status: "open",
+      sync: "local",
+      revision: 1,
+      thread: { originalStatus: "open", messages: [] },
+    }
+    const view = renderHook(
+      ({ notes, composing }: { notes: Note[]; composing: boolean }) =>
+        usePreviewSelection({
+          frameRef,
+          previewUrl: "https://preview.example.test/",
+          notes,
+          annotating: false,
+          composing,
+          onSelect,
+          onRoute,
+          onCancel,
+          onProblem,
+          selectionShortcut: false,
+          onToggle,
+        }),
+      { initialProps: { notes: [] as Note[], composing: true } },
+    )
+
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source,
+          origin: "https://preview.example.test",
+          data: {
+            type: "replica:canvas:ready",
+            nonce,
+            protocolVersion: 1,
+            improvementSelection: true,
+            route: { pathname: "/", search: "", hash: "" },
+          },
+        }),
+      )
+    })
+    expect(view.result.current.ready).toBe(true)
+
+    post.mockClear()
+    view.rerender({ notes: [note], composing: true })
+    expect(view.result.current.ready).toBe(true)
+    expect(post.mock.calls.some(([message]) => isClearSelectionMessage(message))).toBe(false)
+    expect(post).toHaveBeenCalledWith(
+      {
+        type: "replica:canvas:resolve",
+        nonce,
+        anchors: [{ id: note.id, anchor: note.anchor }],
+      },
+      "https://preview.example.test",
+    )
+
+    post.mockClear()
+    view.rerender({ notes: [note], composing: false })
+    expect(post).toHaveBeenCalledWith(
+      { type: "replica:canvas:clear-selection", nonce },
+      "https://preview.example.test",
+    )
+    view.unmount()
+  })
 })

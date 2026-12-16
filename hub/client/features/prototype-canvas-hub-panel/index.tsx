@@ -24,7 +24,7 @@ import { ReviewCommentsSidebar } from "@features/review-comments-sidebar"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
 import { DEFAULT_REVIEW_COMMENT_FILTERS } from "@hooks/use-prototype-review/constants"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
-import { getAreaAnchorGeometry } from "@utils/get-area-anchor-geometry"
+import { getSelectionAnchorPoint } from "@utils/get-selection-anchor-point"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
 import { REVIEW_ANCHOR_SCHEMA } from "@utils/review-anchor/schemas"
 import type { AnchorResolution, ReviewAnchor, ReviewRoute } from "@utils/review-anchor/types"
@@ -396,25 +396,7 @@ export function PrototypeCanvasHubPanel({
   const hubEditorVisible = hubVisible && hubEditorOpen && !needsConnection
   const reviewControlsTarget =
     typeof document === "undefined" ? null : document.getElementById("canvas-review-controls")
-  const selectedAnchorPoint = selectedAnchor
-    ? selectedAnchor.kind === "element"
-      ? {
-          x:
-            selectedAnchor.rect.x -
-            selectedAnchor.viewport.scrollX +
-            selectedAnchor.rect.width * selectedAnchor.elementOffset.x,
-          y:
-            selectedAnchor.rect.y -
-            selectedAnchor.viewport.scrollY +
-            selectedAnchor.rect.height * selectedAnchor.elementOffset.y,
-        }
-      : getAreaAnchorGeometry(selectedAnchor, {
-          x: selectedAnchor.rect.x - selectedAnchor.viewport.scrollX,
-          y: selectedAnchor.rect.y - selectedAnchor.viewport.scrollY,
-          width: selectedAnchor.rect.width,
-          height: selectedAnchor.rect.height,
-        }).point
-    : null
+  const selectedAnchorPoint = selectedAnchor ? getSelectionAnchorPoint(selectedAnchor) : null
   useLayoutEffect(() => {
     identityRef.current = identity
     scopeEpochRef.current += 1

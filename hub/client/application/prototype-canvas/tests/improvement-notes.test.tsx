@@ -991,6 +991,78 @@ describe("App()", () => {
     },
   )
 
+  it("opens the note composer beside its target and lets users move it out of the way", async () => {
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
+    savedNotesFixture()
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(960)
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(560)
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(320)
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200)
+    render(
+      <App config={{ name: "Demo", prototypeUrl: origin, token: "local", pickAndPolish: true }} />,
+    )
+    const { frame, picker, post, ready } = await pickingPreview()
+    fireEvent.click(picker)
+    ready()
+    await waitFor(() => expect(post).toHaveBeenCalledWith(selectImprovement, origin))
+    receive(frame, { type: "replica:canvas:selected", anchor })
+
+    const dialog = screen.getByRole("dialog", { name: copy.add })
+    // The pick's center is (80, 50); the card sits just below and to its right.
+    expect(dialog).not.toBeInstanceOf(HTMLDialogElement)
+    expect(dialog).toHaveStyle({ left: "92px", top: "62px" })
+
+    const move = within(dialog).getByRole("button", { name: copy.moveComposer })
+    fireEvent.keyDown(move, { key: "ArrowRight", shiftKey: true })
+    expect(dialog).toHaveStyle({ left: "132px", top: "62px" })
+    vi.stubGlobal(
+      "PointerEvent",
+      class extends MouseEvent {
+        pointerId = 1
+        isPrimary = true
+      },
+    )
+    let captured = false
+    Object.assign(move, {
+      setPointerCapture: () => (captured = true),
+      releasePointerCapture: () => (captured = false),
+      hasPointerCapture: () => captured,
+    })
+    fireEvent.pointerDown(move, { clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(move, { clientX: 2000, clientY: 2000 })
+    // The 320 by 200 card stays 8px inside the 960 by 560 preview.
+    expect(dialog).toHaveStyle({ left: "632px", top: "352px" })
+    fireEvent.keyDown(move, { key: "Escape" })
+    expect(dialog).toHaveStyle({ left: "132px", top: "62px" })
+    expect(screen.getByRole("dialog", { name: copy.add })).toBe(dialog)
+    fireEvent.pointerDown(move, { clientX: 0, clientY: 0 })
+    fireEvent.pointerMove(move, { clientX: -1000, clientY: 100 })
+    fireEvent.pointerUp(move)
+    expect(dialog).toHaveStyle({ left: "8px", top: "162px" })
+    expect(captured).toBe(false)
+    fireEvent.click(picker)
+    expect(screen.getByRole("dialog", { name: copy.add })).toBe(dialog)
+    const textbox = within(dialog).getByRole("textbox", { name: copy.label })
+    act(() => textbox.focus())
+
+    fireEvent.keyDown(textbox, { key: "Escape" })
+    expect(screen.queryByRole("dialog", { name: copy.add })).not.toBeInTheDocument()
+    expect(picker).toHaveFocus()
+
+    fireEvent.click(picker)
+    ready()
+    receive(frame, { type: "replica:canvas:selected", anchor })
+    fireEvent.change(screen.getByRole("textbox", { name: copy.label }), {
+      target: { value: "Keep this draft" },
+    })
+    const outside = document.querySelector(".note-composer-backdrop")
+    if (!(outside instanceof HTMLButtonElement)) throw new Error("Expected the outside layer.")
+    fireEvent.click(outside)
+    const discard = within(screen.getByRole("dialog", { name: copy.discardTitle }))
+    fireEvent.click(discard.getByRole("button", { name: copy.keep }))
+    expect(screen.getByRole("textbox", { name: copy.label })).toHaveValue("Keep this draft")
+  })
+
   it.each(["pill", "address"])("handles focus when the Fix pill disappears: %s", async (focus) => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
     const { fetch, saved } = savedNotesFixture()

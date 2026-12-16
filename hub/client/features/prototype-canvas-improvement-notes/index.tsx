@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -18,9 +19,11 @@ import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ImprovementThreads } from "@features/prototype-canvas-improvement-threads"
 import { useReviewError } from "@hooks/use-review-error"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
+import { getSelectionAnchorPoint } from "@utils/get-selection-anchor-point"
 import type { ReviewAnchor } from "@utils/review-anchor/types"
 import { countPendingImprovements } from "@utils/count-pending-improvements"
 import { copy } from "./en"
+import { NoteComposer } from "./note-composer"
 import { improvementThreadView } from "./thread-view"
 import { usePreviewSelection } from "./use-preview-selection"
 import { useSavedNotes } from "./use-saved-notes"
@@ -128,6 +131,11 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
         ? copy.branchUnconfirmed
         : ""
   const composerOpen = selection !== null && !discarding && saved.state !== null
+  const selectedAnchor = selection?.anchor
+  const composerPoint = useMemo(
+    () => (selectedAnchor ? getSelectionAnchorPoint(selectedAnchor) : null),
+    [selectedAnchor],
+  )
   const notesCount = notes.filter((note) => note.status !== "resolved").length
   const routeError =
     routeProblem &&
@@ -371,6 +379,8 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
                 aria-pressed={annotating}
                 disabled={canvas.selectionDisabled || !preview.ready || !saved.state}
                 onClick={() => {
+                  // An open composer keeps its pick until it closes.
+                  if (selection) return
                   if (annotating) cancelPreviewSelection()
                   else beginSelection()
                 }}
@@ -497,14 +507,15 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
           {reviewError}
         </p>
       ) : null}
-      {composerOpen ? (
-        <CanvasDialog
+      {composerOpen && composerPoint ? (
+        <NoteComposer
+          anchorPoint={composerPoint}
           title={copy.add}
           closeLabel={copy.closeComposer}
+          moveLabel={copy.moveComposer}
           returnFocusRef={annotateRef}
           closeDisabled={submitting === "writing"}
           onClose={closeComposer}
-          className="improvement-demo__composer"
         >
           {composerError ? (
             <p role="alert" className="improvement-demo__notice">
@@ -550,7 +561,7 @@ export function ImprovementNotesPrototype({ canvas }: Props) {
               </Button>
             </div>
           </form>
-        </CanvasDialog>
+        </NoteComposer>
       ) : null}
       {discarding && saved.state ? (
         <CanvasDialog

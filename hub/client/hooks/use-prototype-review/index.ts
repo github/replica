@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { usePreviewBridge } from "@hooks/use-preview-bridge"
 import { useReviewComments } from "@hooks/use-review-comments"
 import { getAreaAnchorGeometry } from "@utils/get-area-anchor-geometry"
+import { getSelectionAnchorPoint } from "@utils/get-selection-anchor-point"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
 import type { ReviewThread } from "@utils/review-comment/types"
 import { reviewThreadMatchesFilters } from "@utils/review-thread-matches-filters"
@@ -175,23 +176,7 @@ export function usePrototypeReview({
         : selectedResolution.point
       : null
   const selectedAnchorPoint = bridge.selectedAnchor
-    ? bridge.selectedAnchor.kind === "element"
-      ? {
-          x:
-            bridge.selectedAnchor.rect.x -
-            bridge.selectedAnchor.viewport.scrollX +
-            bridge.selectedAnchor.rect.width * bridge.selectedAnchor.elementOffset.x,
-          y:
-            bridge.selectedAnchor.rect.y -
-            bridge.selectedAnchor.viewport.scrollY +
-            bridge.selectedAnchor.rect.height * bridge.selectedAnchor.elementOffset.y,
-        }
-      : getAreaAnchorGeometry(bridge.selectedAnchor, {
-          x: bridge.selectedAnchor.rect.x - bridge.selectedAnchor.viewport.scrollX,
-          y: bridge.selectedAnchor.rect.y - bridge.selectedAnchor.viewport.scrollY,
-          width: bridge.selectedAnchor.rect.width,
-          height: bridge.selectedAnchor.rect.height,
-        }).point
+    ? getSelectionAnchorPoint(bridge.selectedAnchor)
     : null
 
   function startSelection() {
