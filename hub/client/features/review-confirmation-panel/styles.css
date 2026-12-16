@@ -49,7 +49,7 @@
 
 .review-confirmation-panel__copy span,
 .review-confirmation-panel__error {
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .review-confirmation-panel__actions {

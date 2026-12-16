@@ -76,7 +76,7 @@
 .repository-detail__list th {
   padding: 0.75rem 1rem;
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-semibold);
   text-align: left;
   text-transform: uppercase;

@@ -22,7 +22,7 @@
   border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: var(--borderRadius-medium);
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .learnings-page__agent-connection p {

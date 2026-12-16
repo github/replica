@@ -1,5 +1,5 @@
 .setup__heading {
-  font-size: 2rem;
+  font-size: var(--text-title-size-large);
   letter-spacing: -0.05em;
   line-height: 1;
   overflow-wrap: anywhere;

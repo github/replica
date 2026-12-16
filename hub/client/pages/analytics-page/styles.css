@@ -109,7 +109,7 @@
   border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.5rem;
   background: var(--bgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

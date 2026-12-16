@@ -36,7 +36,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .build-history__author .build-history__avatar {

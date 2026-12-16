@@ -115,7 +115,7 @@
 
 .learning-library__table th {
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-medium);
 }
 
@@ -173,7 +173,7 @@
   display: block;
   margin-top: 0.125rem;
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
 }
 
 .learning-library__learning-link:hover,
@@ -246,7 +246,7 @@
 .learning-library__update-wording dt {
   margin-bottom: 0.125rem;
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-semibold);
 }
 
@@ -349,7 +349,7 @@
 /* Section labels stay smaller than the guidance so the learning itself reads first. */
 .learning-library__detail .learning-library__section-heading {
   color: var(--fgColor-default);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-semibold);
   letter-spacing: 0;
   line-height: var(--text-body-lineHeight-medium);
@@ -362,7 +362,7 @@
 
 .learning-library__section-header p {
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
 }
 
 .learning-library__evidence-list {
@@ -399,7 +399,7 @@
 .learning-library__history-entry {
   display: grid;
   gap: var(--base-size-4);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
   line-height: var(--text-body-lineHeight-medium);
   overflow-wrap: anywhere;
 }

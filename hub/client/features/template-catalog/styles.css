@@ -29,7 +29,7 @@
 .template-catalog__empty {
   margin: 0;
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 @container (min-width: 40rem) {

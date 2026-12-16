@@ -13,7 +13,7 @@
 .inbox-prototype-conversation__header span,
 .inbox-prototype-conversation__thread header span {
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
 }
 
 .inbox-prototype-conversation__body {
@@ -48,7 +48,7 @@
 }
 
 .inbox-prototype-conversation__thread h2 {
-  font-size: 1rem;
+  font-size: var(--text-body-size-large);
 }
 
 @container (min-width: 64rem) {

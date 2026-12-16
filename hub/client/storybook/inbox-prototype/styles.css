@@ -2,7 +2,7 @@
   padding: 0.625rem 1.5rem;
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
 }
 
 .inbox-prototype__page {

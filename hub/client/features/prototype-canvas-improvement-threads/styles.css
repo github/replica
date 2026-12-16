@@ -13,7 +13,7 @@
   margin: 0;
   padding: 0.75rem 1rem;
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   line-height: var(--text-body-lineHeight-medium);
 }
 
@@ -188,7 +188,7 @@
   gap: var(--base-size-4);
   margin: 0.5rem 0 0 1.75rem;
   color: var(--fgColor-default);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
 }
 
 .thread-sample__menu {

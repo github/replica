@@ -14,7 +14,7 @@
 .canvas-server-connection > p {
   margin: 0.75rem 0;
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .canvas-server-connection > p:empty {
