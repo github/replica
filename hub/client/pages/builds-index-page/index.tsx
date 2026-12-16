@@ -37,7 +37,7 @@ export function BuildsIndexPage({
       <Stack gap="normal">
         <PageHeader>
           <PageHeader.TitleArea>
-            <PageHeader.Title>{data.buildsHeading}</PageHeader.Title>
+            <PageHeader.Title as="h2">{data.buildsHeading}</PageHeader.Title>
           </PageHeader.TitleArea>
         </PageHeader>
         {preferenceError ? <p role="alert">{preferenceError}</p> : null}
