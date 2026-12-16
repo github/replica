@@ -7,6 +7,7 @@
 
 .review-thread-reply-form__error {
   color: var(--fgColor-danger);
+  font-size: var(--text-body-size-medium);
 }
 
 .review-thread-reply-form {
@@ -28,8 +29,4 @@
 
 .review-thread-reply-form__submit {
   flex-shrink: 0;
-}
-
-.review-thread-reply-form__error {
-  font-size: var(--text-body-size-medium);
 }
