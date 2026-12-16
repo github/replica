@@ -1,5 +1,5 @@
 import { CheckIcon } from "@primer/octicons-react"
-import { ActionList, ActionMenu, Button, PageHeader, Text } from "@primer/react"
+import { ActionList, ActionMenu, Button, LinkButton, PageHeader, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
@@ -62,9 +62,9 @@ export function SecurityAuditPage({ data }: { data: SecurityAuditPageData }) {
       <Text as="p">{data.retention}</Text>
       {!data.workspace && !data.administrationWorkspace ? (
         <div className="security-audit-page__actions">
-          <Button as="a" href={data.repositoriesPath} variant="default">
+          <LinkButton href={data.repositoriesPath} variant="default">
             {data.repositoriesLabel}
-          </Button>
+          </LinkButton>
           <form action={data.signOutPath} method="post">
             <input type="hidden" name="_method" value="delete" />
 
@@ -126,9 +126,9 @@ export function SecurityAuditPage({ data }: { data: SecurityAuditPageData }) {
         <Text as="p">{data.emptyLabel}</Text>
       )}
       {data.nextPath ? (
-        <Button as="a" href={data.nextPath} variant="default">
+        <LinkButton href={data.nextPath} variant="default">
           {data.nextLabel}
-        </Button>
+        </LinkButton>
       ) : null}
     </section>
   )

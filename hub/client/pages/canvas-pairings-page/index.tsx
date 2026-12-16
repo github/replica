@@ -1,5 +1,5 @@
 import { MarkGithubIcon } from "@primer/octicons-react"
-import { Button, Heading, Link, Text } from "@primer/react"
+import { Button, Heading, Link, LinkButton, Text } from "@primer/react"
 
 import { HubToast } from "@components/hub-toast"
 
@@ -80,18 +80,18 @@ export function CanvasPairingsPage({
                 >
                   {data.approveLabel}
                 </Button>
-                <Button as="a" href={data.cancelPath} variant="default">
+                <LinkButton href={data.cancelPath} variant="default">
                   {data.cancelLabel}
-                </Button>
+                </LinkButton>
               </form>
             </>
           ) : (
             <>
               {data.notice ? <HubToast title={data.notice} /> : null}
               {data.createPath && data.createLabel ? (
-                <Button as="a" href={data.createPath} variant="primary">
+                <LinkButton href={data.createPath} variant="primary">
                   {data.createLabel}
-                </Button>
+                </LinkButton>
               ) : null}
               {data.grants.length ? (
                 <ul className="canvas-pairings__grants">
@@ -117,9 +117,9 @@ export function CanvasPairingsPage({
                   {data.emptyLabel}
                 </Text>
               )}
-              <Button as="a" href={data.backPath} variant="default">
+              <LinkButton href={data.backPath} variant="default">
                 {data.backLabel}
-              </Button>
+              </LinkButton>
             </>
           )}
         </section>

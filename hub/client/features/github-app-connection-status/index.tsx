@@ -1,5 +1,5 @@
 import { CheckCircleFillIcon, QuestionIcon, XCircleFillIcon } from "@primer/octicons-react"
-import { Button, Heading, Text } from "@primer/react"
+import { Button, Heading, LinkButton, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 
@@ -116,9 +116,9 @@ export function GithubAppConnectionStatus({
           variant={passed ? "success" : "info"}
           title="GitHub sign-in is enabled"
           action={
-            <Button as="a" href={signInPath} variant="primary" size="small">
+            <LinkButton href={signInPath} variant="primary" size="small">
               Sign in with GitHub
-            </Button>
+            </LinkButton>
           }
         />
       ) : null}
