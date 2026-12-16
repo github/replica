@@ -8,7 +8,7 @@
   padding: var(--base-size-12);
   padding-inline-end: var(--base-size-32);
   overflow-x: auto;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-inset);
   font-family: var(--fontStack-monospace);

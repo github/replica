@@ -11,7 +11,7 @@
   align-items: start;
   gap: 1rem 2rem;
   padding: 1.25rem;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
 }
@@ -106,7 +106,8 @@
 
 .learning-activity__day {
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--borderColor-default) 65%, transparent);
+  border: var(--borderWidth-thin) solid
+    color-mix(in srgb, var(--borderColor-default) 65%, transparent);
   background: color-mix(
     in srgb,
     var(--bgColor-success-emphasis) calc(var(--activity-level, 0) * 100%),
@@ -116,7 +117,8 @@
 }
 
 .learning-activity__day-upcoming {
-  border: 1px solid color-mix(in srgb, var(--borderColor-default) 35%, transparent);
+  border: var(--borderWidth-thin) solid
+    color-mix(in srgb, var(--borderColor-default) 35%, transparent);
 }
 
 .learning-activity__day--failed {
@@ -147,7 +149,7 @@
 
 .learning-activity__legend-cell {
   display: inline-block;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   background: color-mix(
     in srgb,
     var(--bgColor-success-emphasis) calc(var(--activity-level, 0) * 100%),
@@ -161,7 +163,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .learning-activity__run-summary > div:first-child {

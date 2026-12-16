@@ -2,7 +2,7 @@
   width: min(100%, 36rem);
   margin: auto;
   padding: clamp(1rem, 3vw, 1.5rem);
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-large);
   background: var(--bgColor-default);
 }
@@ -49,7 +49,7 @@
   margin: 0.75rem 0 0;
   padding: 0.75rem;
   overflow: auto;
-  border: 1px solid var(--borderColor-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: var(--borderRadius-small);
   background: var(--bgColor-muted);
   color: var(--fgColor-default);

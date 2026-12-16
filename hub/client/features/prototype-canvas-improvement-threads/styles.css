@@ -18,7 +18,7 @@
 }
 
 .thread-sample__toolbar {
-  border-bottom: 1px solid var(--borderColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .thread-sample__filters {
@@ -96,7 +96,7 @@
 .thread-sample__selection {
   flex: none;
   padding: var(--base-size-12) var(--base-size-16);
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
   background: var(--bgColor-muted);
   animation: thread-sample-selection-slide-in 180ms ease-out;
 }

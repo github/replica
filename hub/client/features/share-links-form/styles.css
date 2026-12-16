@@ -6,7 +6,7 @@
 
 .share-links__form {
   padding: var(--base-size-16) 0;
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .share-links__form-row {

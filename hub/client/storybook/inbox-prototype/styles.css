@@ -1,6 +1,6 @@
 .inbox-prototype__notice {
   padding: 0.625rem 1.5rem;
-  border-bottom: 1px solid var(--borderColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   color: var(--fgColor-muted);
   font-size: 0.75rem;
 }

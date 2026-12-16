@@ -58,7 +58,7 @@
 .security-audit-page th,
 .security-audit-page td {
   padding: 0.75rem;
-  border-bottom: 1px solid var(--borderColor-default);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   text-align: start;
   vertical-align: top;
   overflow-wrap: break-word;

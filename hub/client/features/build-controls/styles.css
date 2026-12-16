@@ -4,7 +4,7 @@
   top: var(--base-size-8);
   right: var(--base-size-8);
   padding: var(--base-size-4);
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
 }

@@ -92,7 +92,7 @@
   align-content: start;
   padding: 0.6875rem;
   background: var(--bgColor-default);
-  border: 1px solid var(--borderColor-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: var(--borderRadius-large);
   color: var(--fgColor-default);
   box-shadow: var(--shadow-inset);

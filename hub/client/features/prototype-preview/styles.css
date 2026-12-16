@@ -38,7 +38,7 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border: 1px solid var(--borderColor-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.75rem;
   /* Keep preview layers below menus and popovers. */
   position: relative;
@@ -52,7 +52,7 @@
   padding: var(--base-size-8) var(--base-size-12);
   align-items: center;
   gap: 1px;
-  border-bottom: 1px solid var(--borderColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.75rem 0.75rem 0 0;
   background: var(--bgColor-muted);
 }

@@ -37,7 +37,7 @@
   background: var(--fgColor-accent);
   width: var(--base-size-8);
   height: var(--base-size-8);
-  border: 1px solid var(--bgColor-default);
+  border: var(--borderWidth-thin) solid var(--bgColor-default);
   border-radius: 50%;
   position: absolute;
   top: -0.125rem;

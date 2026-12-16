@@ -24,7 +24,7 @@
 
 .share-links__external {
   padding-block-start: var(--base-size-24);
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .share-links__group-description {

@@ -3,7 +3,7 @@
 }
 
 .share-link-item + .share-link-item {
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .share-link-item__metadata {

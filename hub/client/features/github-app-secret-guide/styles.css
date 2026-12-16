@@ -17,7 +17,7 @@
 .github-app-values th,
 .github-app-values td {
   padding: var(--base-size-8);
-  border-bottom: 1px solid var(--borderColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   text-align: left;
   vertical-align: top;
 }
