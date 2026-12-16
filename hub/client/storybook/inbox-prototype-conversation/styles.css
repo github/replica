@@ -1,13 +1,13 @@
 .inbox-prototype-conversation {
-  padding: 1.5rem;
+  padding: var(--base-size-24);
 }
 
 .inbox-prototype-conversation__header {
   display: flex;
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--base-size-24);
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .inbox-prototype-conversation__header span,
@@ -19,7 +19,7 @@
 .inbox-prototype-conversation__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .inbox-prototype-conversation iframe {
@@ -40,11 +40,11 @@
 
 .inbox-prototype-conversation__thread > header {
   display: flex;
-  padding: 1rem;
+  padding: var(--base-size-16);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .inbox-prototype-conversation__thread h2 {

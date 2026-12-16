@@ -22,13 +22,13 @@
   padding: var(--base-size-32);
   flex: 1;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
 }
 
 .repository-detail__prototypes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 26.1875rem), 1fr));
-  column-gap: 1.25rem;
+  column-gap: var(--base-size-20);
   row-gap: 1.5325rem;
 }
 
@@ -74,7 +74,7 @@
 }
 
 .repository-detail__list th {
-  padding: 0.75rem 1rem;
+  padding: var(--base-size-12) var(--base-size-16);
   color: var(--fgColor-muted);
   font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-semibold);

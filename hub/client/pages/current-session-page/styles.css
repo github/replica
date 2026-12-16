@@ -3,16 +3,16 @@
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 2rem;
-  padding: 2rem;
+  gap: var(--base-size-32);
+  padding: var(--base-size-32);
   background: var(--bgColor-default);
 }
 
 .current-session-page__card {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
   width: min(100%, 32rem);
-  padding: 2rem;
+  padding: var(--base-size-32);
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: 1rem;
   background: var(--bgColor-inset);

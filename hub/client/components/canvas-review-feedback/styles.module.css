@@ -1,12 +1,12 @@
 .notification {
   position: fixed;
   z-index: 60;
-  top: calc(var(--canvas-preview-top, 5.25rem) + 0.75rem);
+  top: calc(var(--canvas-preview-top, 5.25rem) + var(--base-size-12));
   left: 50%;
   width: min(32rem, calc(100% - 2rem));
   transform: translateX(-50%);
 }
 
 :global(.canvas-dialog) .notification {
-  top: 0.75rem;
+  top: var(--base-size-12);
 }

@@ -12,7 +12,7 @@
 .review-thread-reply-form {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-thread-reply-form__composer {

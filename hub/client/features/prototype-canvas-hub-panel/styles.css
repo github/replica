@@ -11,7 +11,7 @@
 }
 
 .canvas-hub-connection {
-  margin-bottom: 1.5rem;
+  margin-bottom: var(--base-size-24);
 }
 
 .canvas-hub-status {
@@ -34,7 +34,7 @@
 }
 
 .canvas-hub-settings {
-  margin-bottom: 1rem;
+  margin-bottom: var(--base-size-16);
 }
 
 .canvas-hub-publication__title,
@@ -42,7 +42,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .canvas-hub-publication__title {
@@ -61,14 +61,14 @@
 
 .canvas-hub-publication__status {
   flex: none;
-  margin-top: 0.25rem;
+  margin-top: var(--base-size-4);
 }
 
 .canvas-hub-publication__branch {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
-  margin: 0.5rem 0 0;
+  gap: var(--base-size-6);
+  margin: var(--base-size-8) 0 0;
   color: var(--fgColor-muted);
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -80,7 +80,7 @@ a.canvas-hub-publication__branch:hover {
 }
 
 .canvas-hub-publication__description {
-  margin: 1rem 0;
+  margin: var(--base-size-16) 0;
   overflow-wrap: anywhere;
 }
 
@@ -94,15 +94,15 @@ a.canvas-hub-publication__branch:hover {
 }
 
 .canvas-hub-publication__description-field {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .canvas-hub-publication__form .canvas-hub-form-actions {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .canvas-hub-content .canvas-hub-publication__form .canvas-hub-publication__start-page-field {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .canvas-hub-publication > button {
@@ -111,18 +111,18 @@ a.canvas-hub-publication__branch:hover {
 
 .canvas-hub-section,
 .canvas-hub-publication--after-status {
-  margin-top: 1.25rem;
-  padding-top: 1.25rem;
+  margin-top: var(--base-size-20);
+  padding-top: var(--base-size-20);
   border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .canvas-hub-section > p {
-  margin: 0.75rem 0 0;
+  margin: var(--base-size-12) 0 0;
   color: var(--fgColor-muted);
 }
 
 .canvas-hub-build {
-  margin-top: 0.75rem;
+  margin-top: var(--base-size-12);
 }
 
 .canvas-hub-build__identity {
@@ -136,7 +136,7 @@ a.canvas-hub-publication__branch:hover {
 }
 
 .canvas-hub-build > p {
-  margin: 0.5rem 0 0;
+  margin: var(--base-size-8) 0 0;
   color: var(--fgColor-muted);
 }
 
@@ -172,7 +172,7 @@ a.canvas-hub-publication__branch:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.25rem 0.5rem;
+  gap: var(--base-size-4) var(--base-size-8);
 }
 
 .canvas-hub-origin > a {
@@ -190,11 +190,11 @@ a.canvas-hub-publication__branch:hover {
 .canvas-hub-origin + p,
 .canvas-hub-origin + .canvas-hub-publication,
 .canvas-hub-content > p + p {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .canvas-hub-origin-form {
-  margin-block: 0.75rem;
+  margin-block: var(--base-size-12);
 }
 
 .canvas-hub-origin-form p {
@@ -205,20 +205,20 @@ a.canvas-hub-publication__branch:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .canvas-hub-origin-form > p {
-  margin: 0.5rem 0 0;
+  margin: var(--base-size-8) 0 0;
 }
 
 .canvas-hub-origin-form > .canvas-hub-form-actions {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .canvas-hub-form-actions {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .canvas-marker-layer {
@@ -235,22 +235,22 @@ a.canvas-hub-publication__branch:hover {
 
 .canvas-comments-sidebar-content {
   display: flex;
-  padding: 0 1rem 1rem;
+  padding: 0 var(--base-size-16) var(--base-size-16);
   flex-direction: column;
   overflow: hidden;
 }
 
 .canvas-comments-sidebar-shell .review-comment-filter-controls {
-  padding-top: 1rem;
+  padding-top: var(--base-size-16);
 }
 
 .canvas-comments-local-notice {
   flex: none;
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .canvas-comments-sidebar-shell .review-comment-filter-controls__filters {
-  padding: 0.25rem 1rem 1rem;
+  padding: var(--base-size-4) var(--base-size-16) var(--base-size-16);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   margin-inline: -1rem;
 }
@@ -279,10 +279,10 @@ a.canvas-hub-publication__branch:hover {
 .canvas-selection-notice {
   position: absolute;
   z-index: 46;
-  top: calc(var(--canvas-preview-top, 2.75rem) + 0.75rem);
+  top: calc(var(--canvas-preview-top, 2.75rem) + var(--base-size-12));
   left: 50%;
   max-width: min(30rem, calc(100% - 2rem));
-  padding: 0.75rem 1rem;
+  padding: var(--base-size-12) var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--bgColor-danger-emphasis);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);

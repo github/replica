@@ -1,9 +1,9 @@
 .review-thread-conversation__header {
   display: flex;
   min-height: 3rem;
-  padding: 0.5rem 1rem;
+  padding: var(--base-size-8) var(--base-size-16);
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   flex: none;
 }
@@ -24,7 +24,7 @@
 }
 
 .review-thread-conversation__footer {
-  padding: 0 0.25rem 0.25rem;
+  padding: 0 var(--base-size-4) var(--base-size-4);
   flex: none;
 }
 

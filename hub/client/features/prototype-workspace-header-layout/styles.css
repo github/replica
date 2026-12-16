@@ -68,7 +68,7 @@
 
 .review-shell__build-warning {
   display: inline-flex;
-  margin-left: 0.375rem;
+  margin-left: var(--base-size-6);
   color: var(--fgColor-attention);
   vertical-align: middle;
 }

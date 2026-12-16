@@ -1,7 +1,7 @@
 .review-comment-composer__form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .review-comment-composer__error {

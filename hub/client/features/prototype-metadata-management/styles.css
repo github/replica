@@ -70,7 +70,7 @@
 .prototype-metadata__form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
   gap: var(--base-size-12);
 }
 

@@ -3,9 +3,9 @@
   --calendar-gap: clamp(1px, 0.3cqi, 2px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--base-size-16);
   container-type: inline-size;
-  padding: 1.25rem;
+  padding: var(--base-size-20);
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
@@ -19,13 +19,13 @@
 
 .learning-activity__heading {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--base-size-6);
 }
 
 .learning-activity__graph {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .learning-activity__day:focus-visible {
@@ -34,7 +34,7 @@
 }
 
 .learning-activity__calendar-inset {
-  padding: 0.25rem;
+  padding: var(--base-size-4);
 }
 
 .learning-activity__calendar {
@@ -52,7 +52,7 @@
 
 .learning-activity__weekday-labels > span {
   align-self: center;
-  padding-inline-end: 0.25rem;
+  padding-inline-end: var(--base-size-4);
   color: var(--fgColor-muted);
   font-size: 0.625rem;
   line-height: 1;
@@ -121,7 +121,7 @@
 .learning-activity__legend {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--base-size-4);
   margin-inline-start: auto;
   color: var(--fgColor-muted);
   font-size: 0.6875rem;
@@ -141,14 +141,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding-top: 1rem;
+  gap: var(--base-size-16);
+  padding-top: var(--base-size-16);
   border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .learning-activity__run-summary > div:first-child {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--base-size-4);
 }
 
 .learning-activity__run-summary > div:first-child > p {
@@ -159,14 +159,14 @@
   display: grid;
   grid-template-columns: repeat(3, auto);
   justify-content: start;
-  gap: 2rem;
+  gap: var(--base-size-32);
   margin: 0;
 }
 
 .learning-activity__run-metrics > div {
   display: grid;
   align-content: start;
-  gap: 0.25rem;
+  gap: var(--base-size-4);
 }
 
 .learning-activity__run-metrics dt {
@@ -190,7 +190,7 @@
 
   .learning-activity__run-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
+    gap: var(--base-size-16);
     align-self: stretch;
     overflow-wrap: anywhere;
   }

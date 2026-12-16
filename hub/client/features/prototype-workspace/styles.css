@@ -68,7 +68,7 @@
 
 @container (max-width: 48rem) {
   .review-page {
-    padding: 1rem;
+    padding: var(--base-size-16);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 0fr) auto;
     transition:

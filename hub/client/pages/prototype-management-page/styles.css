@@ -12,7 +12,7 @@
   display: grid;
   width: min(100%, 60rem);
   margin: 0 auto;
-  padding: var(--base-size-32) var(--base-size-24) 4rem;
+  padding: var(--base-size-32) var(--base-size-24) var(--base-size-64);
   gap: var(--base-size-24);
 }
 

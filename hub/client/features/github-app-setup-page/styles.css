@@ -2,14 +2,14 @@
   background: var(--bgColor-muted);
   display: grid;
   min-height: 100vh;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
   place-items: center;
   color: var(--fgColor-default);
 }
 
 .setup__card {
   width: min(100%, 34rem);
-  padding: 1rem;
+  padding: var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
@@ -23,7 +23,7 @@
 .setup__content {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
 }
 
 .setup__form {

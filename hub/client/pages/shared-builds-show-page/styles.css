@@ -15,7 +15,7 @@
 .shared-build__unavailable {
   display: grid;
   place-items: center;
-  padding: 2rem;
+  padding: var(--base-size-32);
 }
 
 .shared-build__frame {

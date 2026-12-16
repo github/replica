@@ -35,7 +35,7 @@
 .build-history__author {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--base-size-4);
   font-size: var(--text-body-size-medium);
 }
 

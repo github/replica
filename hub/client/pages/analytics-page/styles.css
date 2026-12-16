@@ -27,8 +27,8 @@
 .analytics-page__card {
   container-type: inline-size;
   display: grid;
-  gap: 1rem;
-  padding: 1.25rem;
+  gap: var(--base-size-16);
+  padding: var(--base-size-20);
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-large);
   background: var(--bgColor-default);
@@ -36,7 +36,7 @@
 
 .analytics-page__form {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .analytics-page__section-header {
@@ -44,14 +44,14 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .analytics-page__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .analytics-page__disconnect {
@@ -73,13 +73,13 @@
 
 .analytics-page__events {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   border: 0;
   padding: 0;
 }
 
 .analytics-page__events legend {
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--base-size-12);
   font-weight: var(--base-text-weight-semibold);
 }
 
@@ -94,7 +94,7 @@
 
 .analytics-page__preview {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   min-width: 0;
 }
 
@@ -105,7 +105,7 @@
 .analytics-page__preview pre {
   overflow-x: auto;
   margin: 0;
-  padding: 1rem;
+  padding: var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.5rem;
   background: var(--bgColor-muted);
@@ -116,8 +116,8 @@
 
 .analytics-page__secret {
   display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
+  gap: var(--base-size-12);
+  padding: var(--base-size-16);
   border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: 0.5rem;
 }

@@ -14,11 +14,11 @@
 .share-link-item__details {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .share-link-item__layout {
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .share-link-item__actions {
@@ -35,7 +35,7 @@
 }
 
 .share-link-item__actions {
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .share-link-item__actions > :first-child {

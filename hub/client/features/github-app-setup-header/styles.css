@@ -19,11 +19,11 @@
 .setup-header {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .setup-header__identity {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }

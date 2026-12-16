@@ -1,8 +1,9 @@
 .hub-connection-origin {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   width: 100%;
+  margin-bottom: var(--base-size-16);
 }
 
 .hub-connection-origin a {
@@ -19,14 +20,15 @@
 
 .hub-connection-origin-field {
   display: grid;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
+  gap: var(--base-size-8);
+  margin-bottom: var(--base-size-16);
+  justify-items: start;
 }
 
 .hub-connection-origin-input {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   width: 100%;
 }
 
@@ -38,8 +40,8 @@
 .hub-connection-action-row {
   display: flex;
   align-items: stretch;
-  gap: 0.5rem;
-  margin-top: 1rem;
+  gap: var(--base-size-8);
+  margin-top: var(--base-size-16);
 }
 
 .hub-connection-action-row > button:not(:only-child) {
@@ -49,5 +51,5 @@
 }
 
 .hub-connection-error {
-  margin-block: 1rem;
+  margin-block: var(--base-size-16);
 }

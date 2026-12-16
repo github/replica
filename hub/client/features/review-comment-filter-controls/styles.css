@@ -1,14 +1,14 @@
 .review-comment-filter-controls {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   padding: 0;
 }
 
 .review-comment-filter-controls__search {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-comment-filter-controls--compact .review-comment-filter-controls__search {
@@ -24,8 +24,8 @@
 .review-comment-filter-controls__filters {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding-top: 0.25rem;
+  gap: var(--base-size-8);
+  padding-top: var(--base-size-4);
 }
 
 .review-comment-filter-controls__toggle,
@@ -34,12 +34,12 @@
   min-height: 2rem;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   font-size: var(--text-body-size-medium);
 }
 
 .review-comment-filter-controls__participant {
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-comment-filter-controls__participant-trigger {

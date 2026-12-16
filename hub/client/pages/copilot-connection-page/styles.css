@@ -1,12 +1,12 @@
 .copilot-connection-page {
   display: grid;
-  gap: 2rem;
+  gap: var(--base-size-32);
 }
 
 .copilot-connection-page__section,
 .copilot-connection-page__form {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .copilot-connection-page__form {
