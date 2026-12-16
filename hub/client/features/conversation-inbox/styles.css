@@ -4,7 +4,7 @@
   border-radius: var(--borderRadius-large);
   background: var(--bgColor-default);
   color: var(--fgColor-default);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .conversation-inbox[data-mode="preview"] {
@@ -29,7 +29,7 @@
 }
 
 .conversation-inbox[data-mode="preview"] .conversation-inbox__title h2 {
-  font-size: 1rem;
+  font-size: var(--text-body-size-large);
   line-height: var(--text-body-lineHeight-medium);
 }
 
@@ -49,7 +49,7 @@
   color: var(--button-primary-fgColor-rest);
   align-items: center;
   justify-content: center;
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-semibold);
 }
 
@@ -143,7 +143,7 @@
 .conversation-inbox__context {
   padding-top: 0.1875rem;
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   line-height: var(--text-body-lineHeight-medium);
 }
 
@@ -196,7 +196,7 @@
 
 .conversation-inbox__message time {
   color: var(--fgColor-muted);
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
 }
 
 .conversation-inbox__read {

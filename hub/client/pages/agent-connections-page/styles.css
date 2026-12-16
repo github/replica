@@ -64,7 +64,7 @@
 
 .agent-connections__item span {
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .agent-connections__approval {

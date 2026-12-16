@@ -16,7 +16,7 @@
 
 .review-thread-message__byline time,
 .review-thread-message__byline > span:not(.review-thread-message__identity) {
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   color: var(--fgColor-muted);
 }
 

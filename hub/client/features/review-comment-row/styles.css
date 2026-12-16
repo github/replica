@@ -110,7 +110,7 @@
   z-index: 1;
   cursor: pointer;
   white-space: nowrap;
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
 }
 
 .review-comment-row__unread {
@@ -151,7 +151,7 @@
 
 .review-comment-row__build {
   flex-shrink: 0;
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   white-space: nowrap;
 }
 
@@ -199,7 +199,7 @@
 }
 
 .review-comment-row__context {
-  font-size: 0.75rem;
+  font-size: var(--text-body-size-small);
   align-items: center;
 }
 

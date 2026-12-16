@@ -13,7 +13,7 @@
 
 .share-control-settings__description {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
   line-height: var(--text-body-lineHeight-medium);
   color: var(--fgColor-muted);
 }

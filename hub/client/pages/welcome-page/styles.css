@@ -54,14 +54,14 @@
 }
 
 .welcome-page__heading {
-  font-size: 2rem;
+  font-size: var(--text-title-size-large);
   line-height: 1.4;
   font-weight: var(--base-text-weight-medium);
 }
 
 .welcome-page .welcome-page__description {
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
   line-height: 1.25rem;
 }
 

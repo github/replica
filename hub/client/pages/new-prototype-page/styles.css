@@ -34,7 +34,7 @@
 .new-prototype__dialog-description {
   margin: 0.5rem 0 1.5rem;
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
   line-height: var(--text-body-lineHeight-medium);
 }
 

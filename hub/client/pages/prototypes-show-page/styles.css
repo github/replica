@@ -1,6 +1,6 @@
 .review-page__applied-learnings-caption {
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .review-page__applied-learnings {
@@ -9,7 +9,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .review-page__applied-learnings > li {
@@ -24,7 +24,7 @@
 
 .review-page__applied-learnings h3 {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
   font-weight: var(--base-text-weight-semibold);
 }
 

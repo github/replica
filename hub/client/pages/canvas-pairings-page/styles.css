@@ -50,7 +50,7 @@
 
 .canvas-pairings__label {
   color: var(--fgColor-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .canvas-pairings__actions {
