@@ -6,7 +6,7 @@ import path from "node:path"
 import { describe, it } from "node:test"
 
 import { withContext } from "../test-support/with-context/index.mjs"
-import { createCanvasContext, currentCanvasContext } from "./index.mjs"
+import { createCanvasContext, currentCanvasContext, verifiedLocalRepositoryHint } from "./index.mjs"
 
 const base = {
   prototypeUrl: "HTTPS://EXAMPLE.COM:443/demo#section",
@@ -212,6 +212,32 @@ describe("createCanvasContext()", () => {
       const current = await currentCanvasContext(context)
       assert.equal(current.target.repository, "local/example")
       assert.equal(current.target.branch, "feature/local")
+    } finally {
+      await rm(workspace, { recursive: true, force: true })
+    }
+  })
+
+  it("matches a local checkout whose folder name has capital letters", async () => {
+    const workspace = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
+    const repositoryPath = path.join(workspace, ".local/prototypes/MyProto")
+    await mkdir(repositoryPath, { recursive: true })
+    try {
+      execFileSync("git", ["init", "-q", "-b", "main"], {
+        cwd: repositoryPath,
+      })
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/github/replica.git"], {
+        cwd: repositoryPath,
+      })
+      const context = await createCanvasContext({
+        prototypeUrl: base.prototypeUrl,
+        repository: "local/MyProto",
+        branch: "main",
+        sessionWorkspacePath: workspace,
+        repositoryPath,
+      })
+      assert.equal(context.target.repository, "local/myproto")
+      assert.equal((await currentCanvasContext(context)).target.repository, "local/myproto")
+      assert.equal(verifiedLocalRepositoryHint("local/MyProto", repositoryPath), "local/myproto")
     } finally {
       await rm(workspace, { recursive: true, force: true })
     }

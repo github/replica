@@ -33,6 +33,7 @@
     ".react-router/types/**/*",
     "server",
     "script/**/*.ts",
+    "script/**/*.d.mts",
     "test",
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",

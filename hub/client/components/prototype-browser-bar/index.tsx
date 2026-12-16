@@ -6,7 +6,7 @@ import {
   SunIcon,
   SyncIcon,
 } from "@primer/octicons-react"
-import { useState, type Ref, type SubmitEvent } from "react"
+import { useState, useSyncExternalStore, type Ref, type SubmitEvent } from "react"
 import { ThemeProvider } from "@primer/react-brand"
 
 import { browserDisconnected, copy } from "@utils/prototype-canvas/en"
@@ -29,6 +29,16 @@ type Props = Partial<Navigation> & {
   onAppearanceChange: (appearance: "light" | "dark") => void
 }
 
+function subscribeToSystemTheme(onChange: () => void) {
+  const preference = window.matchMedia("(prefers-color-scheme: dark)")
+  preference.addEventListener("change", onChange)
+  return () => preference.removeEventListener("change", onChange)
+}
+
+function systemIsDark() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+}
+
 export function BrowserBar({
   address,
   addressRef,
@@ -43,6 +53,7 @@ export function BrowserBar({
   onReload,
 }: Props) {
   const [edit, setEdit] = useState<{ address: string; value: string; error: string } | null>(null)
+  const systemDark = useSyncExternalStore(subscribeToSystemTheme, systemIsDark, () => false)
   const activeEdit = edit?.address === address ? edit : null
   const draft = activeEdit?.value ?? address ?? ""
   const error = activeEdit?.error ?? ""
@@ -69,7 +80,7 @@ export function BrowserBar({
   }
 
   return (
-    <ThemeProvider colorMode="auto" className="canvas-browser-theme">
+    <ThemeProvider colorMode={systemDark ? "dark" : "light"} className="canvas-browser-theme">
       <nav className="canvas-browser-bar" aria-label={copy.browserNavigation}>
         <div className="canvas-browser-bar__navigation">
           <button

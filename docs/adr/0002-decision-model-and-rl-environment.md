@@ -1,6 +1,8 @@
 # ADR 0002: Decision model and reinforcement learning environment
 
-Status: the environment, customer-operated reference runtime, and opt-in Hub control plane are implemented. Formal maintainer acceptance of this ADR is not recorded.
+Status: host-neutral decision questions and taskset generation, plus Hub's opt-in control plane, are implemented. The proposed Python environment, reference trainer, and single-node reference runtime are deferred and are not shipped. Formal maintainer acceptance of this ADR is not recorded.
+
+This ADR preserves the original proposal for historical context. Its environment and reference-runtime sections describe work that is not available in the repository. Hub's current integration with compatible customer-operated runtimes is documented in the [decision-model control plane](../../hub/docs/decision-model-control-plane.md).
 
 ## Context
 
@@ -30,7 +32,7 @@ The requirements are:
 
 ## Decision
 
-The sections below are proposed implementation choices. An operator exports review threads and accepted learnings into a training export, and a host writes Build screenshot metadata into a Builds file. The `replica-learning` command combines those inputs into a taskset, which is a directory of screenshots paired with the repository's questions and expected answers from review history. An OpenEnv environment serves tasks from the taskset to a trainer, an evaluation script writes an evaluation report, and a person decides whether to promote the trained model.
+The sections below record the original proposed implementation choices. An operator exports review threads and accepted learnings into a training export, and a host writes Build screenshot metadata into a Builds file. The `replica-learning` command combines those inputs into a taskset, which is a directory of screenshots paired with the repository's questions and expected answers from review history. The proposed OpenEnv environment would serve tasks from the taskset to a trainer, an evaluation script would write an evaluation report, and a person would decide whether to promote the trained model.
 
 ```mermaid
 flowchart LR
@@ -94,9 +96,9 @@ The environment scores all three types, so labels for choice and score questions
 
 A reward for correct answers alone teaches a model to answer with full confidence, because confidence costs nothing when it is right. RL with right-or-wrong rewards is known to make models overconfident. Proper scoring rules instead train for calibration, which means that how often an answer turns out true matches the probability the model gave it. Calibrated probabilities matter here, because Hub will need a probability threshold to decide what to show reviewers.
 
-### The environment runs where the team chooses
+### Proposed environment: run where the team chooses
 
-`packages/learning/environments/brand-check` is an OpenEnv environment. Each episode is one task with one step: the environment shows the page's screenshots and the questions, the policy (the model being trained or evaluated) answers with probabilities, and the environment returns the reward. Learning from one action and its reward for a given input, without a sequence of steps, is called a contextual bandit.
+The proposed OpenEnv environment would run one task per episode and one step per task: it would show the page's screenshots and questions, the policy (the model being trained or evaluated) would answer with probabilities, and the environment would return the reward. Learning from one action and its reward for a given input, without a sequence of steps, is called a contextual bandit.
 
 The environment reads a taskset from a directory mounted read-only, and the image holds no data. It answers only clients that send a secret token the team chooses, except for its health check. Without the token, another account on a shared machine, or any web page open in the operator's browser, could connect to the environment and read the screenshots and learnings. A team runs it in one of two places:
 
@@ -120,18 +122,18 @@ The base model list ships with `replica-learning decision models`, so any host c
 
 The list leaves out models above 10 billion parameters and models built on a base model from a company outside the US.
 
-### A person promotes a trained model
+### Proposed runtime: a person promotes a trained model
 
-A trained model should replace the base model only when a repository administrator approves it. The standalone evaluation command writes a report with two numbers to compare against the base model on the test set: the mean reward, which should be higher, and the calibration error, which should not be worse. That command does not record a promotion decision or serve a model.
+A trained model should replace the base model only when a repository administrator approves it. In the proposal, a standalone evaluation command would write a report with two numbers to compare against the base model on the test set: the mean reward, which should be higher, and the calibration error, which should not be worse. That command would not record a promotion decision or serve a model.
 
-The customer-operated, single-node reference Replica decision runtime accepts a taskset, tracks a job bounded by update, wall-time, and required credit limits, writes authoritative connector usage with the immutable candidate and durable job, and serves only the candidate an operator explicitly promotes. Promotion and rollback require the generation the operator read; the connector compares and advances that generation atomically, preserves exact idempotent retries, and appends every successful decision. A deterministic fixture backend runs this lifecycle without a GPU or external model download. Fixture candidates are for development and tests only and cannot be promoted in production. The real local backend trains d1-omni on NVIDIA CUDA or Apple silicon MPS and serves the verified pinned base model plus the promoted adapter; CPU mode is inference-only and does not claim model-quality validation. Provider-neutral infrastructure contracts separate taskset and artifact access, durable jobs and leases, candidates and promotion generations, content-free copy inventory and deletion receipts, training, inference, credentials, and usage reporting. Local and hosted implementations must preserve tenant and repository scope, hard-budget failure behavior, consent-withdrawal revocation, restart recovery, and the same conformance suite. Hub's opt-in control plane stores candidate and evaluation references, administrator decisions, and usage metadata while model artifacts remain in the customer runtime.
+The original proposal described a customer-operated, single-node reference runtime for taskset transfer, bounded jobs, candidates, explicit promotion and rollback, inference, usage, and consent-withdrawal deletion. It also proposed provider-neutral connectors so local or hosted runtimes could implement those lifecycle boundaries. That reference runtime is deferred and is not shipped. Hub's opt-in control plane retains contracts for coordinating compatible customer-operated runtimes; model artifacts remain in the customer runtime.
 
-## Consequences
+## Consequences in the original proposal
 
-- Teams can train on their own review outcomes without sending them anywhere they did not choose.
-- Teams can practice and test the complete lifecycle with a deterministic backend before spending GPU budget. Its report proves the orchestration and scoring path, not real-model quality.
-- A taskset copies screenshots and learning text. It lives under `.replica/` in a checkout, or outside any checkout. The runtime records its source export, permitting grants and purposes, review and evidence digests, connector reference, retention metadata, and derived candidates and reports without copying raw evidence into receipts. Withdrawal revokes new and current runtime use before connector deletion begins.
-- Runtime deletion cannot prove deletion from infrastructure outside its configured connectors. Operators must separately clear customer-derived model and trainer caches, merged weights, external registries, backups, and provider logs. Unmodified shared base models are not customer-derived copies.
+- The proposed workflow would let teams train on their own review outcomes without sending them anywhere they did not choose.
+- The proposed deterministic backend would let teams practice the lifecycle before spending GPU budget. Its report would prove the orchestration and scoring path, not real-model quality; the backend is not shipped.
+- A taskset copies screenshots and learning text. It lives under `.replica/` in a checkout, or outside any checkout. The proposed runtime would record its source export, permitting grants and purposes, review and evidence digests, connector reference, retention metadata, and derived candidates and reports without copying raw evidence into receipts. It would revoke new and current use before connector deletion begins.
+- A runtime cannot prove deletion from infrastructure outside its configured connectors. Operators must separately clear customer-derived model and trainer caches, merged weights, external registries, backups, and provider logs. Unmodified shared base models are not customer-derived copies.
 - The Builds file holds screenshots of every published Build of each reviewed prototype. The operator should delete it after writing the taskset.
 - A "follows" label rests on the reviewer's check of the fix, which may have covered one width and theme. The other screenshots of that page count as fixed unless a later thread reports the same theme there.
 - A "breaks" label can still be wrong when the reviewer found the problem after scrolling, opening a menu, or resizing the window to another width, because the screenshots show each page as it first loads at two widths. Older Builds that kept light screenshots only give "follows" labels alone.
@@ -153,7 +155,7 @@ The customer-operated, single-node reference Replica decision runtime accepts a 
 
 ## Where RL pays off in Replica
 
-This version proves the environment, labels, and reward. RL gains more in places where supervised learning has no labels to learn from:
+The original proposal aimed to prove the environment, labels, and reward. RL may offer more value in places where supervised learning has no labels to learn from:
 
 1. **Training the agent that builds prototypes:** An agent builds a prototype in a sandbox, and the decision model, the build, and later reviews score the result. Nobody can label "the right code", but a calibrated check against accepted learnings can score each attempt cheaply. Reviewers stay the ground truth, and a held-out set of human reviews catches an agent that learns to fool the checker.
 2. **Learning from reviewers' answers to the model's checks:** Once Hub shows the model's flags on new Builds, reviewers confirm or dismiss them. That feedback covers only what the model flagged, which is the setting a contextual bandit learns from.

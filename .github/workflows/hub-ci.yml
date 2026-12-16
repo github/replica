@@ -161,7 +161,7 @@ jobs:
     if: ${{ !cancelled() }}
     name: Canvas extension (Windows)
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       RUN_CHECKS: ${{ needs.changes.result != 'success' || needs.changes.outputs.canvas == 'true' }}
     steps:

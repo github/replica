@@ -7,10 +7,9 @@ import os from "node:os"
 import path from "node:path"
 import { it } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
-import { pathToFileURL } from "node:url"
 
 import { containmentUnavailable, launchInWindowsJob } from "../windows-job/index.mjs"
-import { createDevServerManager } from "./index.mjs"
+import { createManager } from "./fixtures/windows-manager.mjs"
 
 // Stands in for react-router dev: the server is a grandchild of the package manager and listens
 // on both IPv4 and IPv6 loopback.
@@ -89,10 +88,6 @@ async function waitUntilStopped(pids, timeout = 5000) {
   assert.deepEqual(pids.filter(running), [])
 }
 
-function createManager() {
-  return createDevServerManager({ store: { lock: (_key, callback) => callback() } })
-}
-
 it(
   "starts react-router dev in a private Windows job and stops its process tree",
   { skip: process.platform !== "win32" },
@@ -156,8 +151,7 @@ it(
     const gate = path.join(checkout, "gate")
     const quoted = `'${gate.replaceAll("'", "''")}'`
     let child
-    const manager = createDevServerManager({
-      store: { lock: (_key, callback) => callback() },
+    const manager = createManager({
       launch(command, args, options) {
         const helper = Buffer.from(args.at(-1), "base64").toString("utf16le")
         const gated = [
@@ -247,14 +241,14 @@ it(
   { skip: process.platform !== "win32" },
   async (t) => {
     const checkout = await createCheckout(t, "react-router dev")
-    const manager = pathToFileURL(path.join(import.meta.dirname, "index.mjs")).href
+    const manager = new URL("./fixtures/windows-manager.mjs", import.meta.url).href
     const owner = spawn(
       process.execPath,
       [
         "--input-type=module",
         "-e",
-        `const { createDevServerManager } = await import(${JSON.stringify(manager)})
-const server = await createDevServerManager({ store: { lock: (_key, callback) => callback() } }).acquire(process.argv[1])
+        `const { createManager } = await import(${JSON.stringify(manager)})
+const server = await createManager().acquire(process.argv[1])
 const { scripts } = await server.describe()
 console.log(await server.start(scripts[0].id))
 setInterval(() => {}, 1000)`,

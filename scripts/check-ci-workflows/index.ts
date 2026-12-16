@@ -44,7 +44,7 @@ export function checkWorkflows(root: string): void {
     assert.deepEqual(Object.keys(jobs).sort(), [...ids].sort(), `${name}: individual checks only`)
     for (const [id, job] of Object.entries(jobs)) {
       if (name === "hub-ci" && id !== "changes") {
-        const output = id === "check" || id === "windows-hub-setup" ? "hub" : "canvas"
+        const output = ["check", "windows-hub-setup"].includes(id) ? "hub" : "canvas"
         assert.equal(job.needs, "changes", `${name}/${id}: depend only on change detection`)
         const gate = `needs.changes.result != 'success' || needs.changes.outputs.${output} == 'true'`
         assert.equal(
@@ -136,7 +136,25 @@ export function checkWorkflows(root: string): void {
     ),
     "starter-ci/test: run scripts/check-starter.sh for each catalog starter",
   )
+  for (const command of [
+    "npm ci --prefix actions/build --ignore-scripts --engine-strict",
+    "npm ci --prefix scripts --ignore-scripts --engine-strict",
+    "npx --prefix actions/build playwright install --with-deps chromium",
+    "npm run test:starter-accessibility --prefix scripts",
+    'node scripts/check-starter-accessibility/index.mjs "$RUNNER_TEMP/prototype" "${{ matrix.starter.directory }}/accessibility.json"',
+  ]) {
+    assert(
+      starterCheck.steps?.some((step) => step.run === command && !step.if),
+      `starter-ci/test: missing accessibility prerequisite or check: ${command}`,
+    )
+  }
   const hub = workflow("hub-ci").jobs
+  assert(
+    !Object.values(hub).some((job) =>
+      job.steps?.some((step) => step.run?.startsWith("npm run test:flows")),
+    ),
+    "Hub journey recordings must run on demand, not in CI",
+  )
   assert.deepEqual(hub.changes.outputs, {
     hub: "${{ steps.changes.outputs.hub }}",
     canvas: "${{ steps.changes.outputs.canvas }}",

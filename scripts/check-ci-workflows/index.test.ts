@@ -60,6 +60,19 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/learning runtime/)
   })
 
+  it("rejects automatic flow recording in Hub CI", () => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    assert(workflow.jobs.check.steps)
+    workflow.jobs.check.steps.push({
+      if: "env.RUN_CHECKS == 'true'",
+      run: "npm run test:flows -- -t changed journey",
+    })
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow(/on demand, not in CI/)
+  })
+
   it.each(["windows-extension", "windows-hub-setup"])(
     "rejects running the %s job on Ubuntu",
     (id) => {
@@ -199,6 +212,24 @@ describe("checkWorkflows()", () => {
     const path = join(directory, "scripts/check-starter.sh")
     writeFileSync(path, readFileSync(path, "utf8").replace("npm ci --engine-strict", "npm ci"))
     expect(() => checkWorkflows(directory)).toThrow(/starter-ci\/test: enforce dependency engines/)
+  })
+
+  it.each([
+    "npm ci --prefix actions/build",
+    "npm ci --prefix scripts",
+    "playwright install",
+    "npm run test:starter-accessibility",
+    "node scripts/check-starter-accessibility/index.mjs",
+  ])("rejects Starter CI without %s", (command) => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/starter-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    assert(workflow.jobs.test.steps)
+    workflow.jobs.test.steps = workflow.jobs.test.steps.filter(
+      (step) => !step.run?.includes(command),
+    )
+    writeFileSync(path, stringify(workflow))
+    expect(() => checkWorkflows(directory)).toThrow(/missing accessibility prerequisite or check/)
   })
 
   it.each([

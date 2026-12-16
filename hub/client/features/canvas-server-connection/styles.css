@@ -22,6 +22,7 @@
 }
 
 .canvas-server-connection__actions,
+.canvas-server-connection__scripts > li,
 .canvas-server-connection__servers > li {
   display: flex;
   flex-wrap: wrap;
@@ -30,24 +31,32 @@
   margin-top: 0.75rem;
 }
 
-.canvas-server-connection__actions > select {
-  max-width: 100%;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-  font: inherit;
+.canvas-server-connection__status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
+.canvas-server-connection__scripts > li,
 .canvas-server-connection__servers > li {
   justify-content: space-between;
   overflow-wrap: anywhere;
 }
 
+.canvas-server-connection__scripts,
 .canvas-server-connection__servers {
   padding: 0;
   list-style: none;
+}
+
+.canvas-server-connection__scripts code {
+  font-family: var(--brand-fontStack-monospace);
+  font-size: 1rem;
+}
+
+.canvas-server-connection__scripts button,
+.canvas-server-connection__servers button {
+  margin-left: auto;
 }
 
 .canvas-server-connection > .hub-alert {
