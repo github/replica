@@ -176,6 +176,22 @@ export const productPublicResponseSchema = z.discriminatedUnion("state", [
   }),
 ])
 
+export const productPrototypePublishingSchema = z.object({
+  canAdminister: z.boolean(),
+  // False when this Hub does not publish Builds to the private prototype service.
+  available: z.boolean(),
+  repositories: z.array(
+    z.object({
+      id: z.uuid(),
+      nameWithOwner: z.string().min(1),
+      enabled: z.boolean(),
+      lastPublishedAt: timestamp.nullable(),
+    }),
+  ),
+})
+
+export const productPrototypePublishingInputSchema = z.object({ enabled: z.boolean() }).strict()
+
 export const productMutationResponseSchema = z.object({ notice: z.string().min(1) })
 export const productLinkCreatedResponseSchema = productMutationResponseSchema.extend({
   link: productShareLinkSchema,

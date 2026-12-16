@@ -78,10 +78,16 @@ const playingHub = {
 const on = (choice: Partial<PrivatePreviewChoice> = {}): PrivatePreviewChoice => ({
   reader: "on",
   inline: false,
+  publishing: false,
   writerRepositoryIds: [],
   ...choice,
 })
-const removed: PrivatePreviewChoice = { reader: "removed", inline: false, writerRepositoryIds: [] }
+const removed: PrivatePreviewChoice = {
+  reader: "removed",
+  inline: false,
+  publishing: false,
+  writerRepositoryIds: [],
+}
 const dnsReady: DnsResolver = {
   cname: async () => [generated],
   txt: async () => [["VERIFY123"]],

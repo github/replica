@@ -124,7 +124,7 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
       block(
         `saved state ${stateTarget.key} is missing, but private preview resources exist. Restore the state from a blob version before retrying. No changes were made.`,
       )
-    return { inputs: hubPreviewInputs(inputs, { writerRepositoryIds: [] }), finish: async () => [] }
+    return { inputs: hubPreviewInputs(inputs, {}), finish: async () => [] }
   }
 
   const origin = hubOrigin(inputs)
@@ -413,11 +413,11 @@ export async function preparePrivatePreview<T extends HubPreviewInputs>(
   }
   if (target.writer)
     notes.push(
-      `Private preview publishing is on for repositories ${choice.writerRepositoryIds.join(", ")}.`,
+      `Private preview publishing is on. Hub administrators turn repositories on in Hub Settings, under Prototype publishing.${choice.writerRepositoryIds.length ? ` Repositories ${choice.writerRepositoryIds.join(", ")} start switched on.` : ""}`,
     )
   const released = hubPreviewInputs(inputs, {
     ...(playback && { playback, readerSecret: secret }),
-    writerRepositoryIds: target.writer ? choice.writerRepositoryIds : [],
+    ...(target.writer && { writer: { repositoryIds: choice.writerRepositoryIds } }),
   })
   // Another release may have run between the Hub release and this cleanup.
   const hubUnchanged = async () => {

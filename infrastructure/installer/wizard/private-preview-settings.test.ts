@@ -149,13 +149,14 @@ async function draftWith(
 
 it("saves a private preview choice made during Update and deploys with it", async () => {
   const { options, install, saved } = await fixture({
-    selects: ["on", "on"],
+    selects: ["on", "on", "on"],
     texts: ["preview.replica.coreai.design", "123"],
   })
   const choice = {
     reader: "on",
     inline: true,
     hostname: "preview.replica.coreai.design",
+    publishing: true,
     writerRepositoryIds: ["123"],
   }
 
@@ -178,6 +179,7 @@ it("resumes an interrupted deployment with the saved choice without asking again
   const privatePreview: PrivatePreviewChoice = {
     reader: "on",
     inline: false,
+    publishing: true,
     writerRepositoryIds: ["123"],
   }
   const { options, path, install, ui, saved } = await fixture({ privatePreview })
@@ -222,7 +224,7 @@ it("keeps the reader off on Create without offering it", async () => {
 it("asks again when On needs Hub sign-in settings, then deploys only the valid choice", async () => {
   const { options, install, ui, saved } = await fixture({
     hubSignIn: false,
-    selects: ["on", "off", "off"],
+    selects: ["on", "off", "off", "off"],
   })
 
   await runWizard({ ...options, entryAction: "update" })
@@ -243,11 +245,12 @@ it("asks again when Update would change the hostname of a reader that is on", as
     reader: "on",
     inline: false,
     hostname: "preview.replica.coreai.design",
+    publishing: false,
     writerRepositoryIds: [],
   }
   const { options, install, ui, saved } = await fixture({
     privatePreview,
-    texts: ["other.replica.coreai.design", "", "preview.replica.coreai.design", ""],
+    texts: ["other.replica.coreai.design", "preview.replica.coreai.design"],
   })
 
   await runWizard({ ...options, entryAction: "update" })

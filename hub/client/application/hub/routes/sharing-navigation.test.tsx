@@ -54,6 +54,7 @@ describe("Public sharing navigation", () => {
       "Canvas connections",
       "Hub administrators",
       "Public sharing",
+      "Prototype publishing",
       "End all Hub sessions",
       "Copilot connection",
       "GitHub App",

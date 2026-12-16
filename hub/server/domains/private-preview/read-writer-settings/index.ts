@@ -26,14 +26,14 @@ export function readPrivatePreviewWriterSettings(
       "Set HUB_PRIVATE_PREVIEW_WRITE_ENABLED to true or false.",
     )
   }
-  const repositoryIds = repositories?.split(",") ?? []
+  // Listed repositories publish until a Hub administrator changes their switch.
+  const defaultRepositoryIds = repositories ? repositories.split(",") : []
   if (
-    repositoryIds.length === 0 ||
-    new Set(repositoryIds).size !== repositoryIds.length ||
-    repositoryIds.some((repositoryId) => !privatePreviewAddress(repositoryId, "1"))
+    new Set(defaultRepositoryIds).size !== defaultRepositoryIds.length ||
+    defaultRepositoryIds.some((repositoryId) => !privatePreviewAddress(repositoryId, "1"))
   ) {
     throw new PrivatePreviewWriterConfigurationError(
-      "HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID must list distinct numeric GitHub repository IDs, separated by commas.",
+      "HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID must be empty or list distinct numeric GitHub repository IDs, separated by commas.",
     )
   }
   let source: ReturnType<typeof readArtifactStorageEnvironment>
@@ -59,7 +59,7 @@ export function readPrivatePreviewWriterSettings(
         "HUB_PRIVATE_PREVIEW_WRITE_DIRECTORY must not overlap ARTIFACT_STORAGE_DIRECTORY.",
       )
     }
-    return { repositoryIds, storage, sourceDirectory: source.directory }
+    return { defaultRepositoryIds, storage, sourceDirectory: source.directory }
   }
   if (
     source.provider === "azure-blob" &&
@@ -70,5 +70,5 @@ export function readPrivatePreviewWriterSettings(
       "HUB_PRIVATE_PREVIEW_WRITE_CONTAINER must differ from AZURE_STORAGE_CONTAINER.",
     )
   }
-  return { repositoryIds, storage }
+  return { defaultRepositoryIds, storage }
 }

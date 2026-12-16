@@ -15,6 +15,7 @@ import {
 const on = (overrides: Partial<PrivatePreviewChoice> = {}): PrivatePreviewChoice => ({
   reader: "on",
   inline: false,
+  publishing: false,
   writerRepositoryIds: [],
   ...overrides,
 })
@@ -41,9 +42,16 @@ describe("private preview settings", () => {
 
   it.each([
     ["the reader", on()],
-    ["only the writer", { ...offChoice, writerRepositoryIds: ["123"] }],
+    ["only the writer", { ...offChoice, publishing: true }],
   ])("needs the preview root when an operator opts in to %s", (_, choice) => {
     expect(needsPreviewRoot(choice, false)).toBe(true)
+  })
+
+  it("grants the writer when publishing is on without a starting repository list", () => {
+    expect(
+      targetVariables({ ...offChoice, publishing: true }, noPreviewState, { dnsReady: false })
+        .writer,
+    ).toBe(true)
   })
 
   it("keeps an upgraded install's disabled reader disabled rather than deleting it", () => {
@@ -88,6 +96,7 @@ describe("private preview settings", () => {
     const removed: PrivatePreviewChoice = {
       reader: "removed",
       inline: false,
+      publishing: false,
       writerRepositoryIds: [],
     }
 
@@ -104,7 +113,12 @@ describe("private preview settings", () => {
     ["turning the reader off", offChoice],
     [
       "removing the reader",
-      { reader: "removed", inline: false, writerRepositoryIds: [] } as PrivatePreviewChoice,
+      {
+        reader: "removed",
+        inline: false,
+        publishing: false,
+        writerRepositoryIds: [],
+      } as PrivatePreviewChoice,
     ],
   ])("keeps everything Hub may still use before %s, then applies the target", (_, choice) => {
     const target = targetVariables(choice, enabledState, { dnsReady: false })
@@ -129,6 +143,7 @@ describe("private preview settings", () => {
       choice: on({
         inline: true,
         hostname: "preview.replica.example.com",
+        publishing: true,
         writerRepositoryIds: ["123"],
       }),
     },

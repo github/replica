@@ -7,6 +7,7 @@ import {
   PeopleIcon,
   ShieldCheckIcon,
   SignOutIcon,
+  UploadIcon,
 } from "@primer/octicons-react"
 
 import { HubSettingsLayout } from "."
@@ -35,6 +36,12 @@ const administration = {
       icon: PeopleIcon,
     },
     { section: "sharing", label: "Public sharing", path: "/settings/sharing", icon: LinkIcon },
+    {
+      section: "publishing",
+      label: "Prototype publishing",
+      path: "/settings/publishing",
+      icon: UploadIcon,
+    },
     {
       section: "sessions",
       label: "End all Hub sessions",

@@ -220,6 +220,13 @@ export interface SharePasswordRequirementChangedAudit extends SecurityAuditEvent
   requirement: "required" | "optional"
 }
 
+export interface PrivatePreviewPublishingChangedAudit extends SecurityAuditEvent {
+  type: "private_preview_publishing_changed"
+  actorMembershipId: string
+  repositoryId: string
+  enabled: boolean
+}
+
 export interface CopilotConnectionAudit extends SecurityAuditEvent {
   type: "copilot_connection"
   actorMembershipId: string | null
@@ -324,6 +331,7 @@ export type CreateSecurityAuditEvent =
   | AdministratorAuthorizationAudit
   | CopilotConnectionAudit
   | SharePasswordRequirementChangedAudit
+  | PrivatePreviewPublishingChangedAudit
   | AllHubSessionsEndedAudit
   | AllHubSessionsEndFailedAudit
   | AdmissionDeniedAudit

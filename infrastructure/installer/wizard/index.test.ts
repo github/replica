@@ -197,7 +197,7 @@ it("selects the cloud before Azure discovery and saves a configure-only run with
     },
   })
   expect(saved.azure).not.toHaveProperty("stateAllowedIp")
-  expect(ui.text).toHaveBeenCalledTimes(4)
+  expect(ui.text).toHaveBeenCalledTimes(3)
   expect((await stat(path)).mode & 0o777).toBe(0o600)
   expect(events).not.toContainEqual(
     expect.stringMatching(/\bcreate\b|\bapply\b|provider register|docker buildx build/),
@@ -420,9 +420,7 @@ it("normalizes saved legacy configuration before provisioning without asking to 
   expect(JSON.parse(await readFile(path, "utf8"))).toEqual(expected)
   expect((await stat(path)).mode & 0o777).toBe(0o600)
   expect(ui.cloud).not.toHaveBeenCalled()
-  expect(vi.mocked(ui.text).mock.calls.map(([message]) => message.split(" ")[0])).toEqual([
-    "Publish",
-  ])
+  expect(ui.text).not.toHaveBeenCalled()
 })
 
 it("checkpoints a corrected build proxy in the draft and complete config before retry, then restores it after another failure", async () => {
@@ -541,9 +539,7 @@ it("checkpoints a corrected build proxy in the draft and complete config before 
     runWizard({ ui, run, path, directory, existing: saved, session: reopened }),
   ).resolves.toContain("https://hub.example.com")
 
-  expect(vi.mocked(ui.text).mock.calls.map(([message]) => message.split(" ")[0])).toEqual([
-    "Publish",
-  ])
+  expect(ui.text).not.toHaveBeenCalled()
   expect(ui.confirm).toHaveBeenCalledTimes(1)
   expect(ui.cloud).not.toHaveBeenCalled()
   expect(install).toHaveBeenCalledTimes(2)

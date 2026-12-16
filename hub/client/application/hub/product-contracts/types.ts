@@ -6,6 +6,7 @@ import type {
   productPublicResponseSchema,
   productShareInputSchema,
   productShareLinkSchema,
+  productPrototypePublishingSchema,
   productSharingResponseSchema,
   productSharingSettingsInputSchema,
   productSharingSettingsSchema,
@@ -21,6 +22,7 @@ export type ProductShareLink = z.infer<typeof productShareLinkSchema>
 export type ProductShareInput = z.infer<typeof productShareInputSchema>
 export type ProductSharingResponse = z.infer<typeof productSharingResponseSchema>
 export type ProductSharingSettings = z.infer<typeof productSharingSettingsSchema>
+export type ProductPrototypePublishing = z.infer<typeof productPrototypePublishingSchema>
 export type ProductSharingSettingsInput = z.infer<typeof productSharingSettingsInputSchema>
 export type ProductPublicResponse = z.infer<typeof productPublicResponseSchema>
 export type ProductActionResult = { saved: true; notice: string } | { saved: false; error: string }

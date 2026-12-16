@@ -25,6 +25,7 @@ import type {
   AdministratorAuthorizationAudit,
   CopilotConnectionAudit,
   SharePasswordRequirementChangedAudit,
+  PrivatePreviewPublishingChangedAudit,
   AllHubSessionsEndFailedAudit,
   AllHubSessionsEndedAudit,
   SessionCreatedAudit,
@@ -55,6 +56,7 @@ export type ParsedSecurityAuditEvent =
   | AdministratorAuthorizationAudit
   | CopilotConnectionAudit
   | SharePasswordRequirementChangedAudit
+  | PrivatePreviewPublishingChangedAudit
   | AllHubSessionsEndFailedAudit
   | AllHubSessionsEndedAudit
   | SessionCreatedAudit

@@ -26,6 +26,7 @@ export const noPreviewState: PreviewState = { reader: "absent", inline: false, w
 export const offChoice: PrivatePreviewChoice = {
   reader: "off",
   inline: false,
+  publishing: false,
   writerRepositoryIds: [],
 }
 
@@ -53,7 +54,8 @@ export function targetVariables(
     inline_enabled: enabled && choice.inline,
     custom_hostname: hostname,
     bind_custom_hostname: hostname !== null && (current.boundHostname === hostname || dnsReady),
-    writer: choice.reader !== "removed" && choice.writerRepositoryIds.length > 0,
+    // The container-scoped grant follows publishing, not the optional starting list.
+    writer: choice.reader !== "removed" && choice.publishing,
   }
 }
 
@@ -86,7 +88,7 @@ export function sameVariables(left: PreviewVariables, right: PreviewVariables) {
 }
 
 export function needsPreviewRoot(choice: PrivatePreviewChoice, stateExists: boolean) {
-  return stateExists || choice.reader === "on" || choice.writerRepositoryIds.length > 0
+  return stateExists || choice.reader === "on" || choice.publishing
 }
 
 type StateResource = {

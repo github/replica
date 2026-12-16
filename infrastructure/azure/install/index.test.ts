@@ -581,7 +581,12 @@ it("rejects an already cancelled installation before commands, approval, or work
 
 it("blocks a saved private preview reader without Hub sign-in settings before approval or cloud changes", async () => {
   const s = await scenario()
-  s.config.privatePreview = { reader: "on", inline: false, writerRepositoryIds: [] }
+  s.config.privatePreview = {
+    reader: "on",
+    inline: false,
+    publishing: false,
+    writerRepositoryIds: [],
+  }
   s.ui.confirm = vi.fn(async () => true)
   const availability = vi.fn<PostgresAvailability>(async () => true)
 
@@ -1985,7 +1990,12 @@ async function withSignIn(s: Awaited<ReturnType<typeof scenario>>) {
     }),
     { mode: 0o600 },
   )
-  s.config.privatePreview = { reader: "on", inline: true, writerRepositoryIds: [] }
+  s.config.privatePreview = {
+    reader: "on",
+    inline: true,
+    publishing: false,
+    writerRepositoryIds: [],
+  }
 }
 
 function previewStep(order: string[]) {

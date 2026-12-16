@@ -103,7 +103,10 @@ it("asks for subscription rights to create a reader group the first time its fea
 
   const missing = await findMissingAccess({
     azure,
-    config: { ...config, privatePreview: { reader: "on", inline: false, writerRepositoryIds: [] } },
+    config: {
+      ...config,
+      privatePreview: { reader: "on", inline: false, publishing: false, writerRepositoryIds: [] },
+    },
   })
 
   expect(missing).toEqual([
@@ -138,7 +141,12 @@ it("asks for subscription rights when publishing turns on the private prototype 
     azure,
     config: {
       ...config,
-      privatePreview: { reader: "off", inline: false, writerRepositoryIds: ["123"] },
+      privatePreview: {
+        reader: "off",
+        inline: false,
+        publishing: true,
+        writerRepositoryIds: ["123"],
+      },
     },
   })
 

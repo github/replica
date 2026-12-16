@@ -67,6 +67,10 @@ describe("settingsNavigationData()", () => {
           },
           { label: "Public sharing", path: `/settings/sharing?repositoryId=${repositoryId}` },
           {
+            label: "Prototype publishing",
+            path: `/settings/publishing?repositoryId=${repositoryId}`,
+          },
+          {
             label: "End all Hub sessions",
             path: `/settings/sessions?repositoryId=${repositoryId}`,
           },

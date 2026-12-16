@@ -305,6 +305,16 @@ export function getSecurityAuditData(
         // Avoid a context key containing "password", which audit readers redact.
         context: { actorMembershipId: event.actorMembershipId, requirement: event.requirement },
       }
+    case "private_preview_publishing_changed":
+      // A Hub setting, so it is listed with Hub audits rather than the repository's.
+      return {
+        id: event.id,
+        action: `repository.private_preview_publishing.${event.enabled ? "enabled" : "disabled"}`,
+        outcome: SecurityAuditOutcome.SUCCESS,
+        targetType: "repository",
+        targetId: event.repositoryId,
+        context: { actorMembershipId: event.actorMembershipId },
+      }
     case "copilot_connection":
       return {
         id: event.id,

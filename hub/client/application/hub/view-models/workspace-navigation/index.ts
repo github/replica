@@ -68,6 +68,11 @@ export function workspaceNavigation(
               ]
             : []),
           {
+            section: "publishing",
+            label: "Prototype publishing",
+            path: resourcePath("/settings/publishing", context),
+          },
+          {
             section: "sessions",
             label: "End all Hub sessions",
             path: resourcePath("/settings/sessions", context),

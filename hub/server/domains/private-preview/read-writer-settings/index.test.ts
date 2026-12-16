@@ -23,7 +23,7 @@ const filesystemEnvironment = {
 describe("readPrivatePreviewWriterSettings()", () => {
   it("keeps the exact GitHub repository ID and uses the runtime identity for the dedicated container", () => {
     expect(readPrivatePreviewWriterSettings(environment)).toEqual({
-      repositoryIds: ["9007199254740993"],
+      defaultRepositoryIds: ["9007199254740993"],
       storage: {
         provider: "azure-blob",
         accountUrl: "https://previewtest.blob.core.windows.net",
@@ -33,18 +33,30 @@ describe("readPrivatePreviewWriterSettings()", () => {
     })
   })
 
-  it("enables each listed repository", () => {
+  it("switches each listed repository on by default", () => {
     expect(
       readPrivatePreviewWriterSettings({
         ...environment,
         HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: "901,9007199254740993",
-      })?.repositoryIds,
+      })?.defaultRepositoryIds,
     ).toEqual(["901", "9007199254740993"])
   })
 
+  it.each([undefined, ""])(
+    "enables publishing without a default repository list: %j",
+    (repositories) => {
+      expect(
+        readPrivatePreviewWriterSettings({
+          ...environment,
+          HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: repositories,
+        })?.defaultRepositoryIds,
+      ).toEqual([])
+    },
+  )
+
   it("uses a dedicated filesystem directory for the enabled repository", () => {
     expect(readPrivatePreviewWriterSettings(filesystemEnvironment)).toEqual({
-      repositoryIds: ["901"],
+      defaultRepositoryIds: ["901"],
       storage: { provider: "filesystem", directory: "/srv/replica/artifacts-private" },
       sourceDirectory: "/srv/replica/artifacts",
     })
@@ -95,10 +107,6 @@ describe("readPrivatePreviewWriterSettings()", () => {
     {
       condition: "no explicit opt-in",
       overrides: { HUB_PRIVATE_PREVIEW_WRITE_ENABLED: undefined },
-    },
-    {
-      condition: "no repository ID",
-      overrides: { HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID: undefined },
     },
     {
       condition: "a noncanonical repository ID",

@@ -1,9 +1,9 @@
 import { parseArgs } from "node:util"
 
 import { createConfiguredArtifactStorage } from "../../../domains/artifacts/create-configured-artifact-storage/index.ts"
-import { createPrivatePreviewWriter } from "../../../domains/private-preview/create-private-preview-writer/index.ts"
 import { publishGitHubBuildPreview } from "../../../domains/private-preview/publish-github-build-preview/index.ts"
 import { readPrivatePreviewWriterSettings } from "../../../domains/private-preview/read-writer-settings/index.ts"
+import { resolvePrivatePreviewWriter } from "../../../domains/private-preview/resolve-private-preview-writer/index.ts"
 import { logLevels } from "../../../integrations/pino/constants.ts"
 import { createLogger } from "../../../integrations/pino/create-logger/index.ts"
 import { automaticPrototypeBranchPrefix } from "../../../domains/prototypes/constants.ts"
@@ -69,13 +69,19 @@ export async function runPrivatePreviewReplay(args: string[]) {
   let step = "read writer settings"
   try {
     const preview = readPrivatePreviewWriterSettings(process.env)
-    if (!preview?.repositoryIds.includes(address.repositoryId)) {
-      fail("Private preview publication is disabled or not configured for this repository.")
-      return
-    }
-    step = "find the Build"
+    step = "read the repository's publishing setting"
     const { prisma } = await import("../../../integrations/prisma/index.ts")
     try {
+      const privatePreviewWriter = await resolvePrivatePreviewWriter(
+        prisma,
+        preview,
+        address.repositoryId,
+      )
+      if (!privatePreviewWriter) {
+        fail("Private preview publication is disabled or not configured for this repository.")
+        return
+      }
+      step = "find the Build"
       const filter = { branchPrefix: automaticPrototypeBranchPrefix, distDigest: prepareDistDigest }
       const pending = await findPrivatePreviewTarget(prisma, address, "pending", filter)
       const unpublished =
@@ -89,7 +95,7 @@ export async function runPrivatePreviewReplay(args: string[]) {
             database: prisma,
             logger,
             storage: await createConfiguredArtifactStorage(process.env),
-            privatePreviewWriter: createPrivatePreviewWriter(preview, address.repositoryId),
+            privatePreviewWriter,
           },
           buildId,
           address,

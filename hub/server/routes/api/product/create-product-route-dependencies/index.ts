@@ -68,6 +68,8 @@ import { resolvePersistedRepositoryScope } from "../resolve-persisted-repository
 import type { resolveRepositoryScope } from "../resolve-repository-scope/index.ts"
 import type { ProductViewer, WorkspaceProductRouteDependencies } from "../types.ts"
 import { canViewPrivatePreview } from "../../../../domains/private-preview/can-view-private-preview/index.ts"
+import { changePublishingSetting } from "../../../../domains/private-preview/change-publishing-setting/index.ts"
+import { listPublishingSettings } from "../../../../domains/private-preview/list-publishing-settings/index.ts"
 
 interface CreateProductRouteDependenciesOptions {
   analyticsSettings?: AnalyticsSettings
@@ -96,6 +98,8 @@ interface CreateProductRouteDependenciesOptions {
   privatePreviewHubOrigin?: string
   privatePreviewInline?: boolean
   privatePreviewLocalSignIn?: boolean
+  /** Repositories that publish by default; absent when this deployment does not publish. */
+  privatePreviewPublishingDefaults?: readonly string[]
   getRepositoryPermission?: WorkspaceProductRouteDependencies["getRepositoryPermission"]
   withReviewCommentDeleteLock?: <T>(operation: () => Promise<T>) => Promise<T>
 }
@@ -117,6 +121,7 @@ export function createProductRouteDependencies({
   privatePreviewHubOrigin,
   privatePreviewInline = false,
   privatePreviewLocalSignIn = false,
+  privatePreviewPublishingDefaults,
   getRepositoryPermission: permissionOverride,
   withReviewCommentDeleteLock,
 }: CreateProductRouteDependenciesOptions = {}): WorkspaceProductRouteDependencies {
@@ -353,7 +358,13 @@ export function createProductRouteDependencies({
       expectedAccessRevision,
     )
   }
+  const publishingDefaults = privatePreviewPublishingDefaults ?? []
   return {
+    privatePreviewPublishing: {
+      available: privatePreviewPublishingDefaults !== undefined,
+      list: () => listPublishingSettings(prisma, publishingDefaults),
+      change: (input) => changePublishingSetting(prisma, publishingDefaults, input),
+    },
     getRepositoryPermission,
     async getVerifiedRepositoryPermission(viewer, repositoryId, knownGitHubRepositoryId) {
       if (permissionOverride) return permissionOverride(viewer, repositoryId)

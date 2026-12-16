@@ -26,6 +26,7 @@ const settingsSections = new Set<WorkspaceNavData["selectedSection"]>([
   "canvas",
   "admins",
   "sharing",
+  "publishing",
   "sessions",
   "copilot",
   "audit",

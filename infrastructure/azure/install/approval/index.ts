@@ -7,8 +7,8 @@ import { guidedPostgresProfile, type PostgresProfile } from "../profile.ts"
 import { createBuildSnapshot } from "../build-context/index.ts"
 
 function describePrivatePreview({ privatePreview: choice }: AzureInstallation["config"]) {
-  const writer = choice?.writerRepositoryIds.length
-    ? ` Publishing for repositories ${choice.writerRepositoryIds.join(", ")} with a create-only grant on Hub's identity.`
+  const writer = choice?.publishing
+    ? ` Publishing on with a create-only grant on Hub's identity; Hub administrators choose repositories in Hub.${choice.writerRepositoryIds.length ? ` Repositories ${choice.writerRepositoryIds.join(", ")} start switched on.` : ""}`
     : " Publishing off."
   if (choice?.reader === "on")
     return `on. Reader ${readerLocation(choice.hostname)}, its identity, ingress and grants are created or updated, and Hub opens Builds in a new tab${choice.inline ? " and inline" : ""}.${writer}`

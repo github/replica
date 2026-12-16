@@ -40,6 +40,7 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
     | "audit"
     | "admins"
     | "sharing"
+    | "publishing"
     | "sessions"
     | "copilot"
     | "appearance"
@@ -48,7 +49,7 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
   repositoriesLabel?: string
   repositoriesPath?: string
   administrationLinks?: Array<{
-    section: "admins" | "sharing" | "sessions" | "copilot"
+    section: "admins" | "sharing" | "publishing" | "sessions" | "copilot"
     label: string
     path: string
   }>

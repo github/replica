@@ -91,6 +91,8 @@ function actorFor(record: SecurityAuditListRecord) {
     case "analytics_destination.delete":
     case "share_link.revoked":
     case "share_link.password_changed":
+    case "repository.private_preview_publishing.enabled":
+    case "repository.private_preview_publishing.disabled":
     case "public_sharing.password_requirement.changed": {
       const parsed = actorContextSchema.safeParse(record.context)
       return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
@@ -345,6 +347,9 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
         .safeParse(record.context)
       return parsed.success ? { requirement: parsed.data.requirement } : {}
     }
+    case "repository.private_preview_publishing.enabled":
+    case "repository.private_preview_publishing.disabled":
+      return targetId ? { repositoryId: targetId } : {}
     case "github_app.connection.tested": {
       const parsed = z
         .object({

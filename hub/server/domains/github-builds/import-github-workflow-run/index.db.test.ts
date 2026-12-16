@@ -7,6 +7,7 @@ import { join } from "node:path"
 
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
+import { createAdministratorSession } from "../../../../test/database/create-administrator-session"
 import { createApp } from "../../../create-app"
 import type { AzureBlobArtifactSettings } from "../../../integrations/azure-blob/create-azure-blob-artifact-storage/types"
 import { createPrivateArtifactReader } from "../../../integrations/filesystem/create-private-artifact-reader"
@@ -31,9 +32,11 @@ import { privatePreviewAddress } from "../../../utils/private-preview-address"
 import type { ArtifactStorage } from "../../artifacts/create-artifact-storage/types"
 import { extractDistPackage } from "../../build-artifacts/extract-dist-package"
 import { readBuildPreviewFile } from "../../build-preview/read-build-preview-file"
+import { changePublishingSetting } from "../../private-preview/change-publishing-setting"
 import { createPrivatePreviewAuthority } from "../../private-preview/create-authority"
 import { createPrivatePreviewWriter } from "../../private-preview/create-private-preview-writer"
 import { readPrivatePreviewWriterSettings } from "../../private-preview/read-writer-settings"
+import { resolvePrivatePreviewWriter } from "../../private-preview/resolve-private-preview-writer"
 import {
   readerAuthorizePath,
   readerExchangePath,
@@ -1045,6 +1048,55 @@ describe("importGitHubWorkflowRun", () => {
       expect(denied).toMatchObject({ exitCode: 1, stdout: "", blobCalls: 0 })
       expect(denied.stderr).toMatch(/\S/)
       await expect(fixture.findBuild(build.id)).resolves.toEqual(build)
+    })
+
+    it("publishes the next Build after an administrator switches the repository on", async () => {
+      const fixture = await createPrototypeFixture()
+      const { repositoryId, id } = fixture.run
+      const settings = readPrivatePreviewWriterSettings({
+        ARTIFACT_STORAGE_PROVIDER: "azure",
+        AZURE_STORAGE_ACCOUNT: "synthetic",
+        AZURE_STORAGE_CONTAINER: "ordinary-artifacts",
+        HUB_PRIVATE_PREVIEW_WRITE_ENABLED: "true",
+        HUB_PRIVATE_PREVIEW_WRITE_CONTAINER: "private-preview-artifacts",
+      })
+      if (!settings) throw new Error("Missing test preview writer settings.")
+      const { storage: destination, writer } = createPrivatePreviewDestination(repositoryId)
+      async function importWithCurrentSwitch() {
+        const resolved = await resolvePrivatePreviewWriter(prisma, settings, String(repositoryId))
+        return fixture.importRun(undefined, resolved && { ...resolved, storage: writer.storage })
+      }
+      const address = privatePreviewAddress(String(repositoryId), String(id))!
+      fixture.packages.set(distArtifactName, privatePreviewPackage(address.mount))
+
+      await expect(importWithCurrentSwitch()).resolves.toMatchObject({ dist: "imported" })
+      const off = await fixture.findBuild()
+      expect(off).toMatchObject({ number: 1, state: "successful", privatePreviewState: null })
+      expect(writer.storage.write).not.toHaveBeenCalled()
+
+      const administrator = await createAdministratorSession()
+      await expect(
+        changePublishingSetting(prisma, settings.defaultRepositoryIds, {
+          repositoryId: fixture.repository.id,
+          enabled: true,
+          actorMembershipId: administrator.membershipId,
+          sessionDigest: administrator.sessionDigest,
+        }),
+      ).resolves.toBe("saved")
+      fixture.run.id = id + 1
+      fixture.run.headSha = "b".repeat(40)
+      const next = privatePreviewAddress(String(repositoryId), String(fixture.run.id))!
+      fixture.packages.set(distArtifactName, privatePreviewPackage(next.mount))
+
+      await expect(importWithCurrentSwitch()).resolves.toMatchObject({ dist: "imported" })
+      const on = await prisma.build.findFirstOrThrow({
+        where: { prototypeId: off.prototypeId, number: 2 },
+        include: { artifacts: true },
+      })
+      expect(on).toMatchObject({ state: "successful", privatePreviewState: "ready" })
+      const { storageKey } = on.artifacts.find(({ path }) => path === "dist/index.html")!
+      await expect(destination.read(storageKey)).resolves.toMatchObject({ status: "ok" })
+      expect(await fixture.findBuild(off.id)).toMatchObject({ privatePreviewState: null })
     })
 
     it("prepares a retained Build only for its exact enabled repository, owning run, Build, and digest", async () => {
