@@ -2,6 +2,6 @@
   border-radius: var(--borderRadius-small);
   background: var(--bgColor-inset);
   color: var(--fgColor-default);
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
   padding-inline: 0.15em;
 }

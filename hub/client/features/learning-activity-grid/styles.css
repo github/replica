@@ -198,7 +198,7 @@
   grid-row: 1;
   margin: 0;
   font-size: var(--text-title-size-medium);
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
   line-height: 1;
 }
 

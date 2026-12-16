@@ -50,7 +50,7 @@
   align-items: center;
   justify-content: center;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .conversation-inbox__filters {

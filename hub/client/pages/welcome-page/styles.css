@@ -56,7 +56,7 @@
 .welcome-page__heading {
   font-size: 2rem;
   line-height: 1.4;
-  font-weight: 500;
+  font-weight: var(--base-text-weight-medium);
 }
 
 .welcome-page .welcome-page__description {
@@ -107,7 +107,7 @@
 .welcome-page__card-heading {
   font-size: 0.8125rem;
   line-height: 1.21875rem;
-  font-weight: 500;
+  font-weight: var(--base-text-weight-medium);
   overflow-wrap: anywhere;
 }
 

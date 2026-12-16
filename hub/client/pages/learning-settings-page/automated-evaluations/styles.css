@@ -32,7 +32,7 @@
 /* A shared label width lines up the budget input with the switch below it. */
 .evaluation-settings__label {
   min-width: 12rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .evaluation-settings__budget-input {

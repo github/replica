@@ -81,7 +81,7 @@
 .learning-library__filter[aria-current="true"] {
   background: var(--borderColor-muted);
   color: var(--fgColor-default);
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .learning-library__filter:focus-visible,
@@ -116,7 +116,7 @@
 .learning-library__table th {
   color: var(--fgColor-muted);
   font-size: 0.75rem;
-  font-weight: 500;
+  font-weight: var(--base-text-weight-medium);
 }
 
 .learning-library__table tr:last-child td {
@@ -164,7 +164,7 @@
 
 .learning-library__learning-link {
   color: var(--fgColor-default);
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
   overflow-wrap: anywhere;
   text-decoration: none;
 }
@@ -213,7 +213,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .learning-library__guidance {
@@ -247,7 +247,7 @@
   margin-bottom: 0.125rem;
   color: var(--fgColor-muted);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .learning-library__update-wording dd {

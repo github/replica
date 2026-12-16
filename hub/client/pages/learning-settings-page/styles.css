@@ -42,7 +42,7 @@
 }
 
 .learning-settings__label {
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .learning-settings__muted,

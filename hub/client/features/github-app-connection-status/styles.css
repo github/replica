@@ -22,7 +22,7 @@
 }
 
 .github-app-settings__state {
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .github-app-settings__state--present {

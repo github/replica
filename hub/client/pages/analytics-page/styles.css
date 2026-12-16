@@ -80,7 +80,7 @@
 
 .analytics-page__events legend {
   margin-bottom: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .analytics-page__hint {

@@ -30,7 +30,7 @@
 .replica-logo__wordmark {
   font-family: var(--brand-body-fontFamily);
   font-size: calc(var(--replica-logo-size) * 0.75);
-  font-weight: 500;
+  font-weight: var(--base-text-weight-medium);
   font-style: normal;
   font-variation-settings:
     "ital" 0,

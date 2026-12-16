@@ -89,11 +89,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--fgColor-muted);
-  font-weight: 400;
+  font-weight: var(--base-text-weight-normal);
 }
 
 .review-comment-row--unread .review-comment-row__author {
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .review-comment-row__author-and-build {

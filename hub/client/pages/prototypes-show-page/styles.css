@@ -25,7 +25,7 @@
 .review-page__applied-learnings h3 {
   margin: 0;
   font-size: 0.875rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .review-page__applied-learnings > li > p {

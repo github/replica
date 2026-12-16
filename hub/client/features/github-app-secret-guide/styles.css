@@ -10,7 +10,7 @@
 
 .github-app-values caption {
   text-align: left;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
   padding-bottom: var(--base-size-8);
 }
 
