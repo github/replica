@@ -127,25 +127,6 @@
   white-space: nowrap;
 }
 
-.review-shell__more-trigger {
-  width: var(--control-medium-size);
-  min-width: var(--control-medium-size);
-  height: var(--control-medium-size);
-  min-height: var(--control-medium-size);
-  padding: 0;
-  gap: 0;
-}
-
-.review-shell__more-trigger > [data-testid="Button-trailing-visual"],
-.review-shell__more-trigger > span:nth-child(2) {
-  display: none;
-}
-
-div:has(> [data-testid="ActionMenu"] .review-shell__more-trigger[aria-expanded="true"])
-  + [role="tooltip"] {
-  display: none;
-}
-
 .review-shell__more-menu [role="menu"] {
   box-sizing: border-box;
   width: max-content;

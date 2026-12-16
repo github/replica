@@ -275,16 +275,15 @@ export function PrototypeWorkspaceHeader({
             open={moreMenuOpen}
             onOpenChange={(open) => handleMenuOpenChange(setMoreMenuOpen, open)}
           >
-            <ActionMenu.Button
-              className="review-shell__more-trigger"
-              variant="default"
-              size="small"
-              aria-label={data.moreActionsLabel}
-              title={data.moreActionsLabel}
-              leadingVisual={<KebabHorizontalIcon size={16} />}
-            >
-              {""}
-            </ActionMenu.Button>
+            <ActionMenu.Anchor>
+              <IconButton
+                className="review-shell__more-trigger"
+                variant="default"
+                size="medium"
+                aria-label={data.moreActionsLabel}
+                icon={KebabHorizontalIcon}
+              />
+            </ActionMenu.Anchor>
             <ActionMenu.Overlay aria-label={data.moreActionsLabel} align="end">
               <ActionList>
                 {menuLinks.map(({ label, path, icon: Icon }) => (
