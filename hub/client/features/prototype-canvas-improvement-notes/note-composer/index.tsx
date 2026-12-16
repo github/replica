@@ -72,6 +72,7 @@ export function NoteComposer({
       }),
     )
     observer.observe(container)
+    if (cardRef.current) observer.observe(cardRef.current)
     return () => observer.disconnect()
   }, [cardRef, constrain, moved])
 
