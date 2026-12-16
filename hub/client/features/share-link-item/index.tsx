@@ -80,8 +80,6 @@ export function ShareLinkItem({
             type="submit"
             icon={TrashIcon}
             aria-label={deleteLabel}
-            title={deleteLabel}
-            unsafeDisableTooltip
             variant="danger"
             disabled={busy}
           />
