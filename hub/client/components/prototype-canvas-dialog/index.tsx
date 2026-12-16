@@ -45,6 +45,7 @@ export function CanvasDialog({
   dialogRef?: RefObject<HTMLDivElement | null>
   descriptionId?: string
   width?: ComponentProps<typeof Dialog>["width"]
+  /** Use "alertdialog" for confirmations that interrupt a destructive action. */
   role?: ComponentProps<typeof Dialog>["role"]
   footerButtons?: ComponentProps<typeof Dialog>["footerButtons"]
   className?: string
