@@ -343,7 +343,7 @@
   font-size: 0.75rem;
   font-weight: var(--base-text-weight-semibold);
   letter-spacing: 0;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .learning-library__section-header {
@@ -368,7 +368,7 @@
   display: grid;
   gap: 0.25rem;
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
   overflow-wrap: anywhere;
 }
 
@@ -387,7 +387,7 @@
 }
 
 .learning-library__evidence-item p {
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
   white-space: pre-wrap;
 }
 

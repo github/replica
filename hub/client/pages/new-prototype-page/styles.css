@@ -35,7 +35,7 @@
   margin: 0.5rem 0 1.5rem;
   color: var(--fgColor-muted);
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .new-prototype__fields {

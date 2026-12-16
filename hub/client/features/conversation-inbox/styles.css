@@ -30,7 +30,7 @@
 
 .conversation-inbox[data-mode="preview"] .conversation-inbox__title h2 {
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .conversation-inbox__title {
@@ -137,14 +137,14 @@
 }
 
 .conversation-inbox__action {
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .conversation-inbox__context {
   padding-top: 0.1875rem;
   color: var(--fgColor-muted);
   font-size: 0.75rem;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .conversation-inbox__message .conversation-inbox__excerpt {
@@ -152,7 +152,7 @@
   margin-top: 0.5rem;
   overflow: hidden;
   color: var(--fgColor-default);
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

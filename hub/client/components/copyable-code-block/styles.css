@@ -13,7 +13,7 @@
   background: var(--bgColor-inset);
   font-family: var(--fontStack-monospace);
   font-size: var(--text-body-size-small);
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
   white-space: pre;
 }
 

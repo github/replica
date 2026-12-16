@@ -14,7 +14,7 @@
 .share-control-settings__description {
   margin: 0;
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
   color: var(--fgColor-muted);
 }
 
