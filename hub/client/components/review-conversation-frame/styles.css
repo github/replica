@@ -25,7 +25,7 @@
     width: min(20rem, calc(100% - var(--base-size-16)));
     height: auto;
     max-height: calc(100% - var(--base-size-16));
-    border: 1px solid var(--borderColor-default);
+    border: var(--borderWidth-thin) solid var(--borderColor-default);
     border-radius: 0.75rem;
     inset: auto;
   }

@@ -19,7 +19,7 @@
 
 .review-page__applied-learnings > li + li {
   padding-top: 1rem;
-  border-top: 1px solid var(--borderColor-default);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
 .review-page__applied-learnings h3 {

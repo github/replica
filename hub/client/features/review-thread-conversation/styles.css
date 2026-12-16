@@ -4,7 +4,7 @@
   padding: 0.5rem 1rem;
   align-items: center;
   gap: 0.5rem;
-  border-bottom: 1px solid var(--borderColor-default);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   flex: none;
 }
 
@@ -30,7 +30,7 @@
 
 .review-thread-conversation__footer--blocked {
   padding: 0;
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 @container (min-width: 48rem) {

@@ -12,7 +12,7 @@
   justify-content: space-between;
   gap: var(--base-size-12);
   padding: var(--base-size-8) var(--base-size-12);
-  border: 1px solid var(--borderColor-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: var(--borderRadius-medium);
   font-size: var(--text-body-size-small);
 }

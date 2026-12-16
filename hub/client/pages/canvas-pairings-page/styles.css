@@ -20,7 +20,7 @@
   display: grid;
   gap: var(--base-size-16);
   padding: var(--base-size-24);
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
 }
@@ -37,7 +37,7 @@
   display: grid;
   gap: var(--base-size-8);
   padding: var(--base-size-16);
-  border: 1px solid var(--borderColor-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: var(--borderRadius-small);
   background: var(--bgColor-inset);
 }
@@ -75,7 +75,7 @@
   justify-content: space-between;
   gap: var(--base-size-16);
   padding: var(--base-size-16);
-  border: 1px solid var(--borderColor-muted);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
   border-radius: var(--borderRadius-small);
 }
 

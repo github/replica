@@ -27,7 +27,7 @@
   flex-direction: column;
   gap: var(--base-size-8);
   padding-block-start: var(--base-size-24);
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .canvas-share-internal-actions {

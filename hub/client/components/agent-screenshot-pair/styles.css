@@ -23,7 +23,7 @@
 .agent-screenshot-pair__unavailable {
   height: 11rem;
   overflow: hidden;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-small);
   background: var(--bgColor-default);
 }

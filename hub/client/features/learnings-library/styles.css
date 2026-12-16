@@ -96,7 +96,7 @@
 
 .learning-library__table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
 }
 
@@ -108,7 +108,7 @@
 .learning-library__table th,
 .learning-library__table td {
   padding: 0.875rem 1rem;
-  border-bottom: 1px solid var(--borderColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   text-align: start;
   vertical-align: top;
 }
@@ -193,7 +193,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--borderColor-default);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
 .learning-library__detail-header > div:first-child {
@@ -232,7 +232,7 @@
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-inset);
 }
@@ -321,7 +321,7 @@
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--fgColor-danger) 40%, transparent);
+  border: var(--borderWidth-thin) solid color-mix(in srgb, var(--fgColor-danger) 40%, transparent);
   border-radius: var(--borderRadius-medium);
   /* Brand's danger-subtle is close to the heading red in dark mode, so this tints
      the canvas instead. */
@@ -339,7 +339,7 @@
   display: grid;
   gap: 0.75rem;
   padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--borderColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .learning-library__section:last-child {
@@ -406,7 +406,7 @@
   display: grid;
   gap: 0.375rem;
   padding: 0.75rem 1rem;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-inset);
   overflow-wrap: anywhere;

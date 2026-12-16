@@ -10,7 +10,7 @@
 .setup__card {
   width: min(100%, 34rem);
   padding: 1rem;
-  border: 1px solid var(--borderColor-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
 }

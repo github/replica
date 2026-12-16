@@ -113,7 +113,7 @@ a.canvas-hub-publication__branch:hover {
 .canvas-hub-publication--after-status {
   margin-top: 1.25rem;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--borderColor-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .canvas-hub-section > p {
@@ -283,7 +283,7 @@ a.canvas-hub-publication__branch:hover {
   left: 50%;
   max-width: min(30rem, calc(100% - 2rem));
   padding: 0.75rem 1rem;
-  border: 1px solid var(--bgColor-danger-emphasis);
+  border: var(--borderWidth-thin) solid var(--bgColor-danger-emphasis);
   border-radius: var(--borderRadius-medium);
   background: var(--bgColor-default);
   color: var(--fgColor-default);
