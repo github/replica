@@ -52,6 +52,7 @@ Preserve the existing `client/{application,pages,features,components,hooks,utils
 ## Interface
 
 - Use Primer React components and Primer Primitives tokens first, as decided in [ADR 0004](../../docs/adr/0004-primer-react-and-primitives.md). Styles use Primer Primitives CSS variables directly, such as `--fgColor-muted` and `--base-size-8`.
+- Run `npm run lint:css` from the repository root to report Primer stylelint issues in Hub CSS. It does not fail CI while existing issues remain. Do not run it with `--fix` across files: Primer autofix rounds values without a token, such as `13px`, to the nearest token and changes the rendered UI. The same root config lets the Primer MCP `lint_css` tool load Primer rules.
 - `client/tokens/base.css` keeps `--hub-*` variables only for Hub layout geometry and stacking layers that Primer does not define, such as the repository sidebar width. Do not add `--hub-*` aliases for colors, spacing, radii, shadows, or type.
 - When changing a screen, replace any `hub-*` components it uses that have direct Primer equivalents.
 - Build a focused, accessible Hub-owned control only when Primer React has no suitable component or composition.
