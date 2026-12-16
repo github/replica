@@ -395,7 +395,9 @@ describe("ShareLinksIndexPage()", () => {
     expect(submitted).not.toHaveBeenCalled()
 
     fireEvent.click(deleteButton)
-    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete link" }))
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete link" }),
+    )
     expect(submitted).toHaveBeenCalledOnce()
     expect(confirm).not.toHaveBeenCalled()
     confirm.mockRestore()

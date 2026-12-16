@@ -784,7 +784,9 @@ describe("ShareLinksPage()", () => {
     const f = fixture()
     fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
     // Hub's own dialog follows Hub's theme, unlike the browser's confirm().
-    expect(screen.getByRole("alertdialog", { name: shareCopy.deletePrompt("Review") })).toBeVisible()
+    expect(
+      screen.getByRole("alertdialog", { name: shareCopy.deletePrompt("Review") }),
+    ).toBeVisible()
     fireEvent.click(screen.getAllByRole("button", { name: shareCopy.deleteCancel }).at(-1)!)
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(f.props.onDelete).not.toHaveBeenCalled()
