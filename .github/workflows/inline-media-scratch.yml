@@ -64,12 +64,16 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - name: Post artifact links
+      - name: Post artifact and inline media links
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           SWATCH_URL: ${{ needs.produce.outputs.swatch-url }}
           VIDEO_URL: ${{ needs.produce.outputs.video-url }}
         run: |
-          body=$(printf 'Synthetic unzipped artifact test (sign-in required, expires in 7 days):\n\n- [color-swatch.png](%s)\n- [test-pattern.mp4](%s)\n' "$SWATCH_URL" "$VIDEO_URL")
+          body=$(printf 'Synthetic artifact files (sign-in required, expire in 7 days):\n\n- [color-swatch.png](%s)\n- [test-pattern.mp4](%s)\n\nGitHub Actions text-only inline-media test:\n\n![Synthetic blue swatch](%s)\n\n%s\n' \
+            "$SWATCH_URL" \
+            "$VIDEO_URL" \
+            "https://github.com/user-attachments/assets/e3f7820c-bcd8-4820-bd0c-3a99d1f7bb92" \
+            "https://github.com/user-attachments/assets/716a0c78-b44e-4841-955a-b0bd2cc45e77")
           gh pr comment "$PR_NUMBER" --repo github/replica --body "$body"
