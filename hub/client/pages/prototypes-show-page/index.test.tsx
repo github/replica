@@ -1647,6 +1647,9 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
     const deleteItem = screen.getByRole("menuitem", { name: "Delete prototype" })
     expect(deleteItem).toHaveClass("review-shell__more-action--danger")
+    expect(within(deleteItem).getByText("Delete prototype")).toHaveStyle({
+      color: "var(--hub-fg-danger)",
+    })
     fireEvent.click(deleteItem)
     const dialog = screen.getByRole("dialog", { name: "Delete Welcome prototype?" })
     expect(within(dialog).getByText("Branch: prototype/welcome")).toBeVisible()

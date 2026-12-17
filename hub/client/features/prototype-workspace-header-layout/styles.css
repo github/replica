@@ -179,7 +179,8 @@ div:has(> [data-testid="ActionMenu"] .review-shell__more-trigger[aria-expanded="
   column-gap: var(--base-size-8);
 }
 
-.review-shell__more-action--danger {
+.review-shell__more-action--danger,
+.review-shell__more-action--danger span {
   color: var(--hub-fg-danger);
 }
 
