@@ -37,7 +37,10 @@ export async function prepareFlowUpload(
       .object({ state: z.literal("OPEN"), headRefOid: z.string() })
       .parse(JSON.parse(stdout)).headRefOid
   }
-  const limit = await readVideoUploadLimit(repository)
+  const limit =
+    options.expectedHead === undefined
+      ? await readVideoUploadLimit(repository)
+      : { bytes: 10_000_000, reason: "Automatic PR Artifacts use a 10 MB limit per file." }
   const root = await realpath(resolve(directory))
   const run = flowRunSchema.parse(JSON.parse(await readFile(join(root, "run.json"), "utf8")))
   if (run.status !== "passed" || !run.stable || !run.after || !run.finishedAt) {
