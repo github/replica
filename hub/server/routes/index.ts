@@ -311,6 +311,18 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           app.delete(
             "/api/repositories/:repositoryId/prototype-management/:prototypeId",
             requireOrigin(authentication.signOut.applicationOrigin),
+            expressRateLimit({
+              windowMs: 60_000,
+              limit: 5,
+              standardHeaders: true,
+              legacyHeaders: false,
+              handler(_request, response) {
+                response.set("Retry-After", "60").status(429).json({
+                  code: "rate_limited",
+                  error: "Too many prototype deletion requests. Wait before trying again.",
+                })
+              },
+            }),
             handlePrototypeDelete(
               authentication.currentSession,
               product.deletePrototype.bind(product),

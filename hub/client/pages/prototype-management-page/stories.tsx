@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
+import { keepFormsLocal } from "@/storybook/keep-forms-local"
 
 import { PrototypeManagementPage } from "."
 import type { PrototypeManagementPageData } from "./types"
@@ -118,6 +119,7 @@ const data: PrototypeManagementPageData = {
 const meta = {
   title: "Hub/Pages/Prototypes/Manage",
   component: PrototypeManagementPage,
+  decorators: [keepFormsLocal],
   args: { data },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof PrototypeManagementPage>

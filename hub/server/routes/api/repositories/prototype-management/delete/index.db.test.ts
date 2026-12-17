@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished } from "vitest"
 
 import { createApp } from "../../../../../create-app"
 import { prisma } from "../../../../../integrations/prisma"
-import { prepareGitHubBuildWithRetry } from "../../../../../domains/github-builds/prepare-github-workflow-run-build"
+import { prepareGitHubBuildWithRetry } from "../../../../../domains/github-builds/prepare-github-build-with-retry"
 import { createAuthenticationRouteDependencies } from "../../../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../../../product/create-product-route-dependencies"
 
@@ -219,6 +219,26 @@ function remove(url: string, token: string) {
 }
 
 describe("prototype DELETE API", () => {
+  it("throttles repeated deletion requests before they can reach GitHub", async () => {
+    const server = await openServer()
+    const reader = await createMember(server.github, "read")
+    const writer = await createMember(server.github, "write")
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated")
+    const endpoint = url(prototype!.id)
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await remove(endpoint, reader.token)).status).toBe(404)
+    }
+
+    const throttled = await remove(endpoint, writer.token)
+    expect(throttled.status).toBe(429)
+    expect(throttled.headers.get("Retry-After")).toBe("60")
+    expect(server.github.deletedPaths).toEqual([])
+  })
+
   it("deletes only the chosen branch and retires that prototype for a repository writer", async () => {
     const server = await openServer()
     const reader = await createMember(server.github, "read")
