@@ -209,9 +209,10 @@ export async function runLearningCommand(
         )
       }
     }
-    const secrets = [learningDatabaseUrl, githubToken].filter((value): value is string =>
+    const literalSecrets = [learningDatabaseUrl, githubToken].filter((value): value is string =>
       Boolean(value),
     )
+    const passwords: string[] = []
     let hideDiagnostics = false
     if (learningDatabaseUrl) {
       try {
@@ -222,34 +223,39 @@ export async function runLearningCommand(
           url = new URL(learningDatabaseUrl.replace("@/", "@replica-placeholder/"))
         }
         if (!["postgres:", "postgresql:"].includes(url.protocol)) throw new Error()
-        if (url.password) secrets.push(url.password, decodeURIComponent(url.password))
+        if (url.password) passwords.push(url.password, decodeURIComponent(url.password))
         for (const part of url.search.slice(1).split("&")) {
           const password = new URLSearchParams(part).get("password")
-          if (password) secrets.push(password, part.slice(part.indexOf("=") + 1))
+          if (password) passwords.push(password, part.slice(part.indexOf("=") + 1))
         }
       } catch {
         hideDiagnostics = true
       }
     }
-    secrets.sort((first, second) => second.length - first.length)
-    const passwords = secrets.filter(
-      (value) => value !== githubToken && value !== learningDatabaseUrl,
-    )
-    const passwordPattern = passwords.length
-      ? new RegExp(
-          `(?<![\\w./-])(?:${passwords.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w./-])`,
-          "u",
-        )
+    function longestFirst(first: string, second: string) {
+      return second.length - first.length
+    }
+    function escapePattern(value: string) {
+      return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    }
+    const passwordAlternatives = passwords.sort(longestFirst).map(escapePattern).join("|")
+    const passwordPattern = passwordAlternatives
+      ? new RegExp(`(?<![\\w./-])(?:${passwordAlternatives})(?![\\w./-])`, "u")
+      : null
+    const redactionSources = literalSecrets.sort(longestFirst).map(escapePattern)
+    // Keep public names intact, but treat a sentence-ending period as punctuation.
+    if (passwordAlternatives)
+      redactionSources.push(`(?<!\\w[./-]?)(?:${passwordAlternatives})(?![./-]?\\w)`)
+    const redactionPattern = redactionSources.length
+      ? new RegExp(redactionSources.join("|"), "gu")
       : null
     function containsCredential(text: string) {
       if (githubToken && text.includes(githubToken)) return true
       if (learningDatabaseUrl && text.includes(learningDatabaseUrl)) return true
-      // Local installs can use "replica" as their password. A public schema name like
-      // "replica.learning-config/v1" is not a credential echoed in a diagnostic.
       return passwordPattern?.test(text) ?? false
     }
     function redact(value: string) {
-      return secrets.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), value)
+      return redactionPattern ? value.replace(redactionPattern, "[redacted]") : value
     }
     function redactResult(value: unknown): unknown {
       if (typeof value === "string") return redact(value)
@@ -381,12 +387,12 @@ export async function runLearningCommand(
           return
         }
         const stdout = Buffer.concat(output).toString("utf8")
-        const stderr = redact(Buffer.concat(errors).toString("utf8").trim())
         if (code !== 0) {
           if (hideDiagnostics) {
             reject(new LearningCommandError("learning_failed", "replica-learning failed."))
             return
           }
+          const stderr = redact(Buffer.concat(errors).toString("utf8").trim())
           const match = errorPattern.exec(stderr)
           let result: unknown
           if (stdout.trim()) {
@@ -412,7 +418,7 @@ export async function runLearningCommand(
           // A successful result can carry signed evidence. Refuse it rather than changing it.
           const result: unknown = JSON.parse(
             stdout,
-            secrets.length
+            literalSecrets.length || passwordPattern
               ? (key, value: unknown) => {
                   if (
                     containsCredential(key) ||

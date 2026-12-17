@@ -512,6 +512,53 @@ describe("runLearningCommand()", () => {
     })
   })
 
+  it("preserves public names while redacting credentials in failure diagnostics", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        const databaseUrl = process.env.REPLICA_LEARNING_DATABASE_URL
+        const token = process.env.COPILOT_GITHUB_TOKEN
+        const password = new URL(databaseUrl).password
+        const diagnostic = "replica-learning could not read replica.learning-config/v1"
+        process.stdout.write(JSON.stringify({
+          replicaVersion: "replica.learning-config/v1",
+          details: [diagnostic, databaseUrl, "before-" + token + "-after"],
+          [password]: "password=" + password + ".",
+        }))
+        process.stderr.write("error (invalid_request): " + diagnostic +
+          "; url=" + databaseUrl + "; token=before-" + token + "-after" +
+          "; userinfo=:" + password + "@; password=" + password + ".")
+        process.exitCode = 1
+      `,
+    )
+
+    await expect(
+      runLearningCommand(["label", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+        githubToken: "synthetic-token",
+        environment: { PATH: process.env.PATH },
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      message:
+        "replica-learning could not read replica.learning-config/v1; url=[redacted]; token=before-[redacted]-after; userinfo=:[redacted]@; password=[redacted].",
+      result: {
+        replicaVersion: "replica.learning-config/v1",
+        details: [
+          "replica-learning could not read replica.learning-config/v1",
+          "[redacted]",
+          "before-[redacted]-after",
+        ],
+        "[redacted]": "password=[redacted].",
+      },
+    })
+  })
+
   it("keeps the database URL and password out of command errors", async () => {
     const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
     await mkdir(directory)
