@@ -53,8 +53,7 @@ export function CanvasDialog({
 }) {
   const feedback = useContext(ReviewErrorContext)
   const portalContainerName = useId()
-  const escapeKeyPressed = useRef(false)
-  const backdropClick = useRef(false)
+  const gestureEvent = useRef<Event | null>(null)
   const container = useRef<HTMLDivElement | null>(null)
   const closing = useRef(false)
   const closeFocusTarget = useRef<HTMLElement | null>(null)
@@ -82,8 +81,19 @@ export function CanvasDialog({
       // Keep Primer's focus trap from pulling the caller-directed focus back into the dialog.
       event.stopImmediatePropagation()
     }
+    // Primer reports Escape and backdrop clicks as the same "escape" gesture from listeners that run
+    // after this one. Keep the event itself so the intent lasts exactly as long as its dispatch.
+    function recordGesture(event: Event) {
+      gestureEvent.current = event
+    }
     document.addEventListener("focus", handleFocus, true)
-    return () => document.removeEventListener("focus", handleFocus, true)
+    window.addEventListener("keydown", recordGesture, true)
+    window.addEventListener("click", recordGesture, true)
+    return () => {
+      document.removeEventListener("focus", handleFocus, true)
+      window.removeEventListener("keydown", recordGesture, true)
+      window.removeEventListener("click", recordGesture, true)
+    }
   }, [])
   const portalContext = useMemo(() => ({ portalContainerName }), [portalContainerName])
   const registerPortals = useCallback(
@@ -105,26 +115,8 @@ export function CanvasDialog({
       if (descriptionId) dialog.setAttribute("aria-describedby", descriptionId)
       else dialog.removeAttribute("aria-describedby")
 
-      function handleKeyDown(event: KeyboardEvent) {
-        if (event.key !== "Escape") return
-        escapeKeyPressed.current = true
-        queueMicrotask(() => {
-          escapeKeyPressed.current = false
-        })
-      }
-      const backdrop = dialog.parentElement
-      function handleBackdropClick(event: MouseEvent) {
-        backdropClick.current = event.target === backdrop
-        queueMicrotask(() => {
-          backdropClick.current = false
-        })
-      }
-      dialog.addEventListener("keydown", handleKeyDown, true)
-      backdrop?.addEventListener("click", handleBackdropClick, true)
       const unregister = registerDialog?.(dialog)
       return () => {
-        dialog.removeEventListener("keydown", handleKeyDown, true)
-        backdrop?.removeEventListener("click", handleBackdropClick, true)
         if (container.current === dialog) container.current = null
         if (dialogRef?.current === dialog) dialogRef.current = null
         unregister?.()
@@ -132,24 +124,35 @@ export function CanvasDialog({
     },
     [descriptionId, dialogRef, registerDialog],
   )
-  const handleClose = useCallback(
-    (gesture: "close-button" | "escape") => {
-      if (closeDisabled) return
-      closing.current = true
-      try {
-        if (gesture === "escape" && backdropClick.current) {
-          if (closeOnBackdropClick) onClose()
-        } else if (gesture === "escape" && escapeKeyPressed.current) {
-          ;(onEscape ?? onClose)()
-        } else {
+  // Primer re-registers its Escape handler in a passive effect, so a keypress right after a prop
+  // change can reach an older handler. Read the latest props when the gesture arrives.
+  const latest = useRef({ closeDisabled, closeOnBackdropClick, onClose, onEscape })
+  useLayoutEffect(() => {
+    latest.current = { closeDisabled, closeOnBackdropClick, onClose, onEscape }
+  })
+  const handleClose = useCallback((gesture: "close-button" | "escape") => {
+    const { closeDisabled, closeOnBackdropClick, onClose, onEscape } = latest.current
+    if (closeDisabled) return
+    const event = gestureEvent.current
+    const dispatching = event && event.eventPhase !== Event.NONE ? event : null
+    closing.current = true
+    try {
+      if (gesture === "escape" && dispatching?.type === "click") {
+        if (closeOnBackdropClick && dispatching.target === container.current?.parentElement)
           onClose()
-        }
-      } finally {
-        closing.current = false
+      } else if (
+        gesture === "escape" &&
+        dispatching?.type === "keydown" &&
+        (dispatching as KeyboardEvent).key === "Escape"
+      ) {
+        ;(onEscape ?? onClose)()
+      } else {
+        onClose()
       }
-    },
-    [closeDisabled, closeOnBackdropClick, onClose, onEscape],
-  )
+    } finally {
+      closing.current = false
+    }
+  }, [])
 
   return (
     <Dialog

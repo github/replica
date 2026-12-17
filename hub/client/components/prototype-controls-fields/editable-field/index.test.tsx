@@ -46,44 +46,44 @@ describe("EditableField()", () => {
     expect(input).toHaveValue("Retried title")
   })
 
-  it.each([
-    { min: 0, max: 10, value: 0 },
-    { min: 0, max: 10, value: 10 },
-    { min: 0.2, max: 1, value: 0.5 },
-    { min: -10, max: 10, value: -5 },
-    { min: 3, max: 3, value: 3 },
-  ])(
-    "shows the slider value without an editable number for $min to $max at $value",
-    ({ min, max, value }) => {
-      function Example({ current }: { current: number }) {
-        return (
-          <HubThemeProvider>
-            <EditableField
-              id="opacity"
-              control={{
-                id: "opacity",
-                label: "Opacity",
-                type: "slider",
-                default: value,
-                min,
-                max,
-                step: 0.1,
-              }}
-              value={current}
-              disabled={false}
-              onCommit={() => undefined}
-            />
-          </HubThemeProvider>
-        )
-      }
-      const { rerender } = render(<Example current={value} />)
-      const slider = screen.getByRole("slider", { name: "Opacity" })
-      expect(slider).toHaveValue(String(value))
-      expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument()
-      expect(screen.getByText(String(value))).toBeVisible()
-      rerender(<Example current={max} />)
-      expect(slider).toHaveValue(String(max))
-      expect(screen.getByText(String(max))).toBeVisible()
-    },
-  )
+  it("accepts exact numeric entry beside the slider and keeps both inputs labelled", async () => {
+    const onCommit = vi.fn((next: unknown) => ({ value: next }))
+    render(
+      <HubThemeProvider>
+        <EditableField
+          id="opacity"
+          control={{
+            id: "opacity",
+            label: "Opacity",
+            type: "slider",
+            default: 0.5,
+            min: 0,
+            max: 1,
+            step: 0.1,
+          }}
+          value={0.5}
+          disabled={false}
+          onCommit={onCommit}
+        />
+      </HubThemeProvider>,
+    )
+    const slider = screen.getByRole("slider", { name: "Opacity" })
+    const exact = screen.getByRole("spinbutton", { name: "Opacity" })
+    expect(exact).toHaveAttribute("step", "0.1")
+
+    fireEvent.change(exact, { target: { value: "0.7" } })
+    await waitFor(() => expect(onCommit).toHaveBeenLastCalledWith(0.7))
+    expect(slider).toHaveValue("0.7")
+
+    fireEvent.change(exact, { target: { value: "2" } })
+    expect(exact).toHaveAttribute("aria-invalid", "true")
+    expect(exact).toHaveAccessibleDescription("must be <= max")
+    expect(onCommit).toHaveBeenCalledTimes(1)
+    fireEvent.blur(exact)
+    expect(exact).toHaveValue(0.5)
+
+    fireEvent.change(slider, { target: { value: "0.8" } })
+    await waitFor(() => expect(onCommit).toHaveBeenLastCalledWith(0.8))
+    expect(exact).toHaveValue(0.8)
+  })
 })

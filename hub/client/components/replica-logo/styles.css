@@ -28,7 +28,7 @@
 }
 
 .replica-logo__wordmark {
-  font-family: var(--brand-body-fontFamily);
+  font-family: var(--fontStack-sansSerif);
   font-size: calc(var(--replica-logo-size) * 0.75);
   font-weight: var(--base-text-weight-medium);
   font-style: normal;

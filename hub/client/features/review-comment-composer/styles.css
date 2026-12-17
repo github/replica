@@ -1,7 +1,47 @@
+.review-comment-composer-backdrop {
+  position: absolute;
+  z-index: 39;
+  inset: 0;
+  border: 0;
+  background: transparent;
+}
+
+.review-comment-composer {
+  position: absolute;
+  z-index: 40;
+  width: min(20rem, calc(100% - var(--base-size-16)));
+  max-height: calc(100% - var(--base-size-16));
+  overflow: auto;
+  padding: var(--base-size-12) var(--base-size-16) var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-large);
+  background: var(--overlay-bgColor);
+  box-shadow: var(--shadow-floating-medium);
+}
+
 .review-comment-composer__form {
   display: flex;
   flex-direction: column;
   gap: var(--base-size-12);
+}
+
+.review-comment-composer__header,
+.review-comment-composer__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--base-size-12);
+}
+
+.review-comment-composer__heading {
+  margin: 0;
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.review-comment-composer__actions {
+  justify-content: flex-end;
+  gap: var(--base-size-8);
 }
 
 .review-comment-composer__error {

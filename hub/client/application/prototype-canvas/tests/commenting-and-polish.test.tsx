@@ -292,8 +292,8 @@ describe("App()", () => {
     bridge.receive(noteNonce, { type: "replica:canvas:selected", anchor })
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     bridge.receive(commentNonce, { type: "replica:canvas:selected", anchor })
-    const composer = screen.getByRole("alertdialog", { name: commentsCopy.composerHeading })
-    expect(screen.getAllByRole("alertdialog")).toEqual([composer])
+    const composer = screen.getByRole("dialog", { name: commentsCopy.composerHeading })
+    expect(screen.getAllByRole("dialog")).toEqual([composer])
     const draft = within(composer).getByRole("textbox", { name: commentsCopy.composerLabel })
     fireEvent.change(draft, { target: { value: "Keep this comment draft." } })
     fireEvent.click(improvements)
@@ -301,7 +301,7 @@ describe("App()", () => {
     expect(draft).toHaveValue("Keep this comment draft.")
     fireEvent.keyDown(draft, { key: "Escape" })
     fireEvent.click(screen.getByRole("button", { name: commentsCopy.discardButtonLabel }))
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
 
     fireEvent.click(screen.getByRole("button", { name: notesCopy.annotate }))
     bridge.ready()
@@ -363,7 +363,7 @@ describe("App()", () => {
       ),
     )
     bridge.receive(nonce, { type: "replica:canvas:selected", anchor: comment.anchor })
-    const composer = screen.getByRole("alertdialog", { name: commentsCopy.composerHeading })
+    const composer = screen.getByRole("dialog", { name: commentsCopy.composerHeading })
     fireEvent.change(within(composer).getByRole("textbox", { name: commentsCopy.composerLabel }), {
       target: { value: "Keep this comment draft." },
     })
@@ -492,7 +492,7 @@ describe("App()", () => {
     )
     bridge.receive(commentNonce, { type: "replica:canvas:selected", anchor: comment.anchor })
     const draft = within(
-      screen.getByRole("alertdialog", { name: commentsCopy.composerHeading }),
+      screen.getByRole("dialog", { name: commentsCopy.composerHeading }),
     ).getByRole("textbox", { name: commentsCopy.composerLabel })
     fireEvent.change(draft, { target: { value: "Keep this comment draft." } })
     await waitFor(() =>

@@ -1,25 +1,20 @@
 # Notices
 
-Replica's own code is licensed under the [MIT License](LICENSE). Replica also includes third-party fonts that use a different license.
+Replica's own code is licensed under the [MIT License](LICENSE). Replica also includes a third-party font that uses a different license.
 
 ## Fonts
 
-The Replica prototype canvas includes these font files in `.github/extensions/replica-prototype/assets/`.
+Hub and the Replica prototype canvas include this font file, unchanged, from the [Mona Sans v2.0.27 release](https://github.com/github/mona-sans/releases/tag/v2.0.27). It is `fonts/webfonts/variable/MonaSansVF[opsz,wght].woff2` from that release's webfonts archive, renamed for URLs. Its license, copied from that release's `LICENSE` file, ships beside each copy as `MonaSans-LICENSE.txt`: in `hub/client/tokens/fonts/`, in the Hub client build, and in `.github/extensions/replica-prototype/assets/`.
 
 | Font | Files | Source | License |
 | --- | --- | --- | --- |
-| Mona Sans | `MonaSansVF-wdth-wght-opsz.woff2` | [github/mona-sans](https://github.com/github/mona-sans) | SIL Open Font License 1.1 |
-| Mona Sans Mono | `MonaSansMonoVF-wght.woff2` | [github/mona-sans](https://github.com/github/mona-sans) | SIL Open Font License 1.1 |
-| Hubot Sans | `Hubot-Sans.woff2` | [github/hubot-sans](https://github.com/github/hubot-sans) | SIL Open Font License 1.1 |
+| Mona Sans | `MonaSansVF-opsz-wght.woff2` | [github/mona-sans](https://github.com/github/mona-sans) | SIL Open Font License 1.1 |
 
-Copyright notices:
+Copyright notice:
 
 ```text
 Copyright (c) 2023, GitHub https://github.com/github/mona-sans
 with Reserved Font Name "Mona Sans"
-
-Copyright (c) 2022, GitHub https://github.com/github/hubot-sans
-with Reserved Font Name "Hubot Sans"
 ```
 
 ## SIL Open Font License 1.1

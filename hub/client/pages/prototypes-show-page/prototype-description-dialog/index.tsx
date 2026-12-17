@@ -7,6 +7,7 @@ import { HubAlert } from "@components/hub-alert"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { IconButton } from "@primer/react"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
+import { useNativeRequired } from "@hooks/use-native-required"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { PrototypeDetailsControls, PrototypesShowPageData } from "../types"
@@ -33,6 +34,7 @@ export function PrototypeDescriptionDialog({
   const descriptionId = useId()
   const dialog = useRef<HTMLDivElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
+  const requiredNameRef = useNativeRequired(true, nameInput)
   const wasEditing = useRef(false)
   const wasSaving = useRef(savingDetails)
   const previouslySaved = useRef(detailsSaved)
@@ -144,10 +146,9 @@ export function PrototypeDescriptionDialog({
         <FormControl id="prototype-description-name" required>
           <FormControl.Label>{data.nameLabel}</FormControl.Label>
           <TextInput
-            ref={nameInput}
+            ref={requiredNameRef}
             name="prototype[name]"
             defaultValue={data.prototypeName}
-            required
             block
             disabled={savingDetails}
           />
@@ -231,6 +232,7 @@ export function PrototypeDescriptionDialog({
   if (editing)
     return (
       <HubConfirmDialog
+        role="dialog"
         title={title}
         confirmLabel={data.saveDetailsLabel ?? "Save details"}
         cancelLabel={data.cancelEditLabel ?? "Cancel"}

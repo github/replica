@@ -105,7 +105,7 @@ describe("Controls examples", () => {
     expect(screen.getByRole("radio", { name: "Center" })).toBeVisible()
   })
 
-  it("shows slider values as read-only text and keeps number fields editable", async () => {
+  it("keeps slider values and number fields exactly editable", async () => {
     render(<ThemeProvider colorMode="auto">{NumericLabels.render()}</ThemeProvider>)
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
     const count = screen.getByRole("spinbutton", { name: "Item count" })
@@ -115,14 +115,13 @@ describe("Controls examples", () => {
       }),
     ).toHaveValue(12)
     const slider = screen.getByRole("slider", { name: "Opacity" })
-    const label = screen.getByText("Opacity", { selector: "label" })
-    expect(screen.queryByRole("spinbutton", { name: "Opacity" })).not.toBeInTheDocument()
-    expect(label).toHaveTextContent("Opacity1")
+    const exact = screen.getByRole("spinbutton", { name: "Opacity" })
+    expect(exact).toHaveValue(1)
     expect(slider).toHaveAttribute("step", "0.1")
     expect(count).toHaveAttribute("step", "1")
     fireEvent.change(slider, { target: { value: "0.3" } })
     await waitFor(() => {
-      expect(label).toHaveTextContent("Opacity0.3")
+      expect(exact).toHaveValue(0.3)
       expect(slider).toHaveAccessibleName("Opacity")
     })
     fireEvent.change(count, { target: { value: "101" } })
@@ -137,7 +136,7 @@ describe("Controls examples", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset example" }))
     await waitFor(() => {
       expect(slider).toHaveValue("1")
-      expect(label).toHaveTextContent("Opacity1")
+      expect(exact).toHaveValue(1)
     })
   })
 

@@ -220,7 +220,7 @@ Use the existing browser workflow for rendered checks. Source and jsdom tests do
 
 ## Interface components
 
-The canvas uses Primer React components and Primitives tokens, with their default appearance. Buttons, fields, menus, dialogs, switches, avatars, counters, tooltips, and loading indicators use the stock components. Shared widgets use the same implementation in Hub; unrelated Hub UI still uses Primer Brand.
+The canvas uses Primer React components and Primitives tokens, with their default appearance. Buttons, fields, menus, dialogs, switches, avatars, counters, tooltips, and loading indicators use the stock components. Shared widgets use the same implementation in Hub, which also uses Primer React and Primitives.
 
 `CanvasThemeProvider` scopes the base styles, semantic tokens, and portal container to the canvas appearance. Default text uses Primer's medium body size and line-height tokens (14px at the standard root size), without changing the document root size. Menus and dialogs stay in that scope. Dialogs give nested overlays their own portal root inside the dialog so keyboard focus stays within the modal. Browser chrome follows the system preference independently of the prototype appearance. Canvas stories use the same provider.
 
@@ -238,7 +238,7 @@ Some behavior remains specific to Replica:
 | Reviews and Pick & polish | Preview pins, target selection geometry, rich thread cards, reaction animation, and iframe coordination remain custom. Their actions, menus, fields, and confirmations use Primer. |
 | Floating Fix pill | A Primer button keeps its native interactions and counter. Custom pill styling uses Primer's radius, spacing, and color tokens for a borderless control with a darker floating shadow. |
 
-These are composition or behavior gaps, not reasons to recreate Brand styling. Prefer stock component props; use layout styles only where the canvas needs them.
+These are composition or behavior gaps, not reasons to recreate custom styling. Prefer stock component props; use layout styles only where the canvas needs them.
 
 ## Contributor workflow
 

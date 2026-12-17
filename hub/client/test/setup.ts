@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest"
+import { apply as applyPopoverPolyfill } from "@oddbird/popover-polyfill/fn"
 import { cleanup } from "@testing-library/react"
 import { beforeEach } from "vitest"
 
@@ -80,6 +81,28 @@ Object.defineProperty(Element.prototype, "scrollTo", {
   configurable: true,
   writable: true,
   value() {},
+})
+
+// Primer applies this polyfill in jsdom. Unlike browsers, its hidePopover() returns focus to the
+// element focused when the popover opened, even while focus is moving elsewhere. Browsers restore
+// focus only when it is inside the popover, so suppress the polyfill's restoration otherwise.
+applyPopoverPolyfill()
+// eslint-disable-next-line @typescript-eslint/unbound-method -- The original receiver is supplied with call below.
+const polyfillHidePopover = HTMLElement.prototype.hidePopover
+Object.defineProperty(HTMLElement.prototype, "hidePopover", {
+  configurable: true,
+  writable: true,
+  value(this: HTMLElement) {
+    if (this.contains(document.activeElement)) return polyfillHidePopover.call(this)
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- Restored unchanged below.
+    const focus = HTMLElement.prototype.focus
+    HTMLElement.prototype.focus = () => undefined
+    try {
+      polyfillHidePopover.call(this)
+    } finally {
+      HTMLElement.prototype.focus = focus
+    }
+  },
 })
 
 // Vitest resolves @primer/live-region-element's Node export, which does not define the element.

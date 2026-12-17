@@ -14,6 +14,7 @@ const meta = {
   title: "Hub/Features/Review/Comment Composer",
   component: ReviewCommentComposer,
   args: {
+    anchorPoint: { x: 360, y: 180 },
     bodyMaximumBytes: 10_000,
     copy: reviewCommentsCopy,
     creating: false,
@@ -27,7 +28,7 @@ const meta = {
           backgroundColor: "var(--bgColor-muted)",
           height: "32rem",
           position: "relative",
-          width: "52rem",
+          width: "min(52rem, 100%)",
         }}
       >
         <Story />
@@ -63,7 +64,7 @@ export const DiscardConfirmation: Story = {
     const cancelButton = cancelButtons.at(-1)
     if (!cancelButton) throw new Error("Expected the comment composer cancel button")
     await userEvent.click(cancelButton)
-    await canvas.findByRole("alertdialog", { name: reviewCommentsCopy.discardHeading })
+    await canvas.findByRole("button", { name: reviewCommentsCopy.keepLabel })
   },
 }
 

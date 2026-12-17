@@ -30,6 +30,7 @@ import { ReviewCommentControl } from "@features/prototype-workspace-header/revie
 import { DEFAULT_REVIEW_COMMENT_FILTERS } from "@hooks/use-prototype-review/constants"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 import { dialogRoleSelector } from "@utils/dialog-role-selector"
+import { getAreaAnchorGeometry } from "@utils/get-area-anchor-geometry"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
 import { REVIEW_ANCHOR_SCHEMA } from "@utils/review-anchor/schemas"
 import type { AnchorResolution, ReviewAnchor, ReviewRoute } from "@utils/review-anchor/types"
@@ -417,6 +418,25 @@ export function PrototypeCanvasHubPanel({
   const hubVisible = open && !commentsOpen
   const reviewControlsTarget =
     typeof document === "undefined" ? null : document.getElementById("canvas-review-controls")
+  const selectedAnchorPoint = selectedAnchor
+    ? selectedAnchor.kind === "element"
+      ? {
+          x:
+            selectedAnchor.rect.x -
+            selectedAnchor.viewport.scrollX +
+            selectedAnchor.rect.width * selectedAnchor.elementOffset.x,
+          y:
+            selectedAnchor.rect.y -
+            selectedAnchor.viewport.scrollY +
+            selectedAnchor.rect.height * selectedAnchor.elementOffset.y,
+        }
+      : getAreaAnchorGeometry(selectedAnchor, {
+          x: selectedAnchor.rect.x - selectedAnchor.viewport.scrollX,
+          y: selectedAnchor.rect.y - selectedAnchor.viewport.scrollY,
+          width: selectedAnchor.rect.width,
+          height: selectedAnchor.rect.height,
+        }).point
+    : null
   useLayoutEffect(() => {
     identityRef.current = identity
     scopeEpochRef.current += 1
@@ -1941,8 +1961,9 @@ export function PrototypeCanvasHubPanel({
         }
         rateLimitNotice={!hubVisible ? (!selectedAnchor && createError) || null : null}
         composer={
-          selectedAnchor
+          selectedAnchor && selectedAnchorPoint
             ? {
+                anchorPoint: selectedAnchorPoint,
                 bodyMaximumBytes: 10000,
                 copy: reviewCommentsCopy,
                 creating: mutation?.kind === "create",

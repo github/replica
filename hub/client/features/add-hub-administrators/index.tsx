@@ -78,6 +78,7 @@ export function AddHubAdministrators({
 
   return (
     <HubConfirmDialog
+      role="dialog"
       title={data.heading}
       closeLabel={data.cancelLabel}
       cancelLabel={data.cancelLabel}

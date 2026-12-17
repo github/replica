@@ -46,7 +46,7 @@ describe("Hub listing management", () => {
     expect(router.state.location.pathname).toBe(managementPath)
 
     fireEvent.click(screen.getByRole("button", { name: `Edit details: ${prototype.branchName}` }))
-    const editor = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const editor = screen.getByRole("dialog", { name: "Edit prototype details" })
     const name = within(editor).getByRole("textbox", { name: /^Name/ })
     const description = within(editor).getByRole("textbox", { name: "Description (optional)" })
     const startPage = within(editor).getByRole("textbox", { name: "Start page (optional)" })
@@ -78,7 +78,7 @@ describe("Hub listing management", () => {
     expect(screen.getByTitle(`${draft.name}, Build ${latest.number} preview`)).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     expect(
-      within(screen.getByRole("alertdialog")).getByRole("textbox", { name: "Description" }),
+      within(screen.getByRole("dialog")).getByRole("textbox", { name: "Description" }),
     ).toHaveValue(draft.description)
     await router.settle(() => router.navigate(`${galleryPath}?q=Refined`))
     expect(screen.getByRole("link", { name: draft.name })).toHaveAttribute("href", path)

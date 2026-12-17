@@ -29,8 +29,9 @@ export function CanvasPrototypeCreation({
   const submitter = useRef<HTMLElement | null>(null)
   const [brief, setBrief] = useState("")
   const [templateId, setTemplateId] = useState("default")
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [details, setDetails] = useState({ change: "", audience: "", outcome: "" })
+  // Edits stay in this draft until Save details; closing the dialog any other way discards them.
+  const [detailsDraft, setDetailsDraft] = useState<typeof details | null>(null)
   const data = catalog.kind === "ready" ? catalog.data : null
   // After a catalog refresh, a removed template falls back without losing the brief or details.
   const selectedTemplateId = data?.templates.some((template) => template.id === templateId)
@@ -106,7 +107,7 @@ export function CanvasPrototypeCreation({
               submitLabel={labels.submitLabel}
               addDetails={hasSavedDetails ? labels.editDetails : labels.addDetails}
               hasSavedDetails={hasSavedDetails}
-              onAddDetails={() => setDetailsOpen(true)}
+              onAddDetails={() => setDetailsDraft(details)}
               addDetailsButtonRef={detailsOpener}
               inputRef={briefField}
               templatePicker={
@@ -122,11 +123,13 @@ export function CanvasPrototypeCreation({
                 />
               }
             />
-            {detailsOpen ? (
+            {detailsDraft ? (
               <CanvasDialog
                 title={labels.detailsHeading}
                 closeLabel={labels.closeDetails}
-                onClose={() => setDetailsOpen(false)}
+                closeDisabled={busy}
+                closeOnBackdropClick={false}
+                onClose={() => setDetailsDraft(null)}
                 returnFocusRef={detailsOpener}
                 initialFocusRef={firstDetailsField}
                 descriptionId={detailsDescriptionId}
@@ -140,24 +143,39 @@ export function CanvasPrototypeCreation({
                       ["outcome", labels.outcomeLabel, labels.outcomePlaceholder],
                     ] as const
                   ).map(([field, label, placeholder]) => (
-                    <FormControl key={field}>
+                    <FormControl key={field} disabled={busy}>
                       <FormControl.Label>{label}</FormControl.Label>
                       <Textarea
                         ref={field === "change" ? firstDetailsField : undefined}
                         block
                         rows={2}
                         maxLength={4000}
-                        value={details[field]}
+                        value={detailsDraft[field]}
                         placeholder={placeholder}
-                        onChange={(event) => {
-                          setDetails({ ...details, [field]: event.target.value })
-                          onChange()
-                        }}
+                        onChange={(event) =>
+                          setDetailsDraft({ ...detailsDraft, [field]: event.target.value })
+                        }
                       />
                     </FormControl>
                   ))}
                   <div className="canvas-prototype-creation__details-actions">
-                    <Button type="button" variant="primary" onClick={() => setDetailsOpen(false)}>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => {
+                        if (busy) return
+                        if (
+                          Object.entries(detailsDraft).some(
+                            ([field, value]) => details[field as keyof typeof details] !== value,
+                          )
+                        ) {
+                          setDetails(detailsDraft)
+                          onChange()
+                        }
+                        setDetailsDraft(null)
+                      }}
+                    >
                       {labels.saveDetails}
                     </Button>
                   </div>

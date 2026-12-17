@@ -42,6 +42,10 @@
   justify-content: flex-end;
 }
 
+.branch-exclusions-settings__add {
+  align-items: flex-end;
+}
+
 .branch-exclusions-settings__add > :first-child {
   min-width: 0;
   flex: 1;
@@ -73,16 +77,16 @@
   align-items: center;
   gap: var(--base-size-8);
   padding: var(--base-size-4) var(--base-size-8);
-  border-radius: var(--brand-borderRadius-small);
-  background: var(--brand-color-canvas-subtle);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-muted);
 }
 
 .branch-exclusions-settings__row-value {
   min-width: 0;
   flex: 1;
   overflow-wrap: anywhere;
-  font-family: var(--brand-fontStack-monospace);
-  font-size: 0.875rem;
+  font-family: var(--fontStack-monospace);
+  font-size: var(--text-body-size-medium);
 }
 
 .branch-exclusions-settings__row-actions {
@@ -97,17 +101,17 @@
 
 .branch-exclusions-settings__row[data-change="Added"] .branch-exclusions-settings__row-bar,
 .branch-exclusions-settings__row[data-change="Edited"] .branch-exclusions-settings__row-bar {
-  background: color-mix(in srgb, currentColor 10%, var(--brand-color-canvas-default));
-  color: var(--brand-color-success-fg);
+  background: color-mix(in srgb, currentColor 10%, var(--bgColor-default));
+  color: var(--fgColor-success);
 }
 
 .branch-exclusions-settings__row[data-change="Deleted"] .branch-exclusions-settings__row-bar {
-  background: color-mix(in srgb, currentColor 10%, var(--brand-color-canvas-default));
-  color: var(--brand-color-danger-fg);
+  background: color-mix(in srgb, currentColor 10%, var(--bgColor-default));
+  color: var(--fgColor-danger);
 }
 
 .branch-exclusions-settings__validation {
-  color: var(--brand-color-danger-fg);
+  color: var(--fgColor-danger);
 }
 
 .branch-exclusions-settings__dialog {

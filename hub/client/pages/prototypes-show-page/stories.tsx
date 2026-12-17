@@ -622,9 +622,7 @@ export const DetailsSaveRetry: Story = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details" }))
-    const editor = within(
-      await canvas.findByRole("alertdialog", { name: "Edit prototype details" }),
-    )
+    const editor = within(await canvas.findByRole("dialog", { name: "Edit prototype details" }))
     const name = editor.getByRole("textbox", { name: /^Name/ })
     const description = editor.getByRole("textbox", { name: "Description" })
     const startPage = editor.getByRole("textbox", { name: "Start page (optional)" })

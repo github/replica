@@ -127,7 +127,7 @@ export function MentionInput({ value, onValueChange, onKeyDown, ref, ...props }:
         ref={inputRef}
         value={value}
         aria-autocomplete={source ? "list" : undefined}
-        aria-controls={open ? listId : undefined}
+        aria-controls={open && !waiting && !failed ? listId : undefined}
         aria-activedescendant={open && suggestions.length ? `${listId}-${activeIndex}` : undefined}
         onChange={(event) => {
           setCaret(event.currentTarget.selectionStart)
@@ -188,7 +188,6 @@ export function MentionInput({ value, onValueChange, onKeyDown, ref, ...props }:
       {open && source ? (
         <Overlay
           ref={popup}
-          id={listId}
           className="mention-input__suggestions"
           style={position}
           position="fixed"
@@ -239,7 +238,7 @@ export function MentionInput({ value, onValueChange, onKeyDown, ref, ...props }:
               </Button>
             </div>
           ) : (
-            <ActionList role="listbox" aria-label={source.copy.suggestions}>
+            <ActionList id={listId} role="listbox" aria-label={source.copy.suggestions}>
               {suggestions.map((candidate, index) => (
                 <ActionList.Item
                   key={candidate.githubId ?? candidate.login}

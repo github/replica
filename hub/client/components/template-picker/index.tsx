@@ -1,8 +1,8 @@
 import { BrowserIcon } from "@primer/octicons-react"
 import { ActionList, AnchoredOverlay, Button } from "@primer/react"
+import { useTheme } from "@primer/react/next"
 import { useEffect, useId, useRef, useState } from "react"
 
-import { useOptionalHubTheme } from "@hooks/use-optional-hub-theme"
 import { screenshotViewportStyles } from "@utils/screenshot-viewports"
 
 import type { StartingTemplate } from "./types"
@@ -28,7 +28,7 @@ export function TemplatePicker({
   const [open, setOpen] = useState(false)
   const [failedScreenshots, setFailedScreenshots] = useState<string[]>([])
   const selected = templates.find((template) => template.id === selectedId)
-  const theme = useOptionalHubTheme()
+  const { resolvedColorMode } = useTheme()
 
   useEffect(() => {
     if (!open) return
@@ -116,7 +116,7 @@ export function TemplatePicker({
         >
           {templates.map((template, index) => {
             const screenshotSrc =
-              theme?.resolvedColorMode === "dark" && template.darkScreenshotSrc
+              resolvedColorMode === "dark" && template.darkScreenshotSrc
                 ? template.darkScreenshotSrc
                 : template.screenshotSrc
             return (

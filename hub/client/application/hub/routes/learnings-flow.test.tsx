@@ -598,7 +598,7 @@ describe("Learnings frontend integration", () => {
         Guidance: "Put the primary button below each form.",
         "Why apply it?": "Make the placement clear.",
       },
-      { role: "alertdialog" },
+      { role: "dialog" },
     )
     await router.settle(() => fireEvent.click(submit))
 
@@ -621,7 +621,7 @@ describe("Learnings frontend integration", () => {
       learning.content,
     )
     expect(screen.queryByRole("region", { name: "Suggested update" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   })
 
   it("keeps a failed dismissal for retry and removes it without changing the learning", async () => {
@@ -776,11 +776,11 @@ describe("Learnings frontend integration", () => {
         Title: "One primary button",
         "Why change it?": "Say what to name it.",
       },
-      { role: "alertdialog", submit: "Save changes" },
+      { role: "dialog", submit: "Save changes" },
     )
     await router.settle(() => fireEvent.click(submit))
 
-    const dialog = screen.getByRole("alertdialog", { name: "Edit learning" })
+    const dialog = screen.getByRole("dialog", { name: "Edit learning" })
     expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
     expect(dialog).toBeVisible()
     expect(screen.getByRole("textbox", { name: /^Why change it\?/ })).toHaveValue(

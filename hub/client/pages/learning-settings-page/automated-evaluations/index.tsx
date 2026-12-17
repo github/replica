@@ -1,6 +1,7 @@
 import { Button, Heading, Text, TextInput, ToggleSwitch } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import type { LearningSettingsChange, LearningSettingsPageData } from "../types"
 import "./styles.css"
@@ -27,6 +28,7 @@ export function AutomatedEvaluations({
   onChange: (change: LearningSettingsChange) => void
   screenshotRecord: string | null
 }) {
+  const requiredInputRef = useNativeRequired<HTMLInputElement>(true)
   const limit = Number(data.monthlyBudgetCredits)
   const used = Number(data.usedCredits)
   const budgetNotSet = limit === 0
@@ -82,6 +84,7 @@ export function AutomatedEvaluations({
               Shared Hub budget
             </label>
             <TextInput
+              ref={requiredInputRef}
               aria-describedby="evaluation-budget-usage"
               className="evaluation-settings__budget-input"
               key={data.monthlyBudgetCredits}

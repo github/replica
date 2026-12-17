@@ -125,7 +125,11 @@ describe("Learning settings", () => {
     ).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Review comments" })).not.toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Pick & polish notes" })).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText("Shared Hub budget", { selector: "input" }), {
+    const budgetInput = screen.getByLabelText("Shared Hub budget", { selector: "input" })
+    fireEvent.change(budgetInput, { target: { value: "" } })
+    await router.settle(() => fireEvent.click(screen.getByRole("button", { name: "Save" })))
+    expect(changes).toEqual([])
+    fireEvent.change(budgetInput, {
       target: { value: "0.000000001" },
     })
     await router.settle(() => fireEvent.click(screen.getByRole("button", { name: "Save" })))

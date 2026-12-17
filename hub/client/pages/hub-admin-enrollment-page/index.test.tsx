@@ -43,6 +43,10 @@ describe("HubAdminEnrollmentPage()", () => {
       "/api/auth/entra/admin-enrollment/start",
     )
     expect(screen.getByLabelText(/Bootstrap secret/)).toHaveAttribute("type", "password")
+    expect(screen.getByLabelText<HTMLInputElement>(/Bootstrap secret/).validity.valueMissing).toBe(
+      true,
+    )
+    expect(form?.checkValidity()).toBe(false)
     expect(form?.querySelector('input[name="authenticity_token"]')).toBeNull()
     expect(form?.querySelector('input[name="user_id"]')).toBeNull()
   })

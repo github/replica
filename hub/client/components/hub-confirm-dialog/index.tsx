@@ -4,6 +4,7 @@ import { CanvasDialog } from "../prototype-canvas-dialog"
 
 export function HubConfirmDialog({
   title,
+  role = "alertdialog",
   confirmLabel,
   cancelLabel,
   closeLabel = cancelLabel,
@@ -27,6 +28,8 @@ export function HubConfirmDialog({
   children,
 }: {
   title: string
+  /** Use "dialog" for edit and entry forms; keep "alertdialog" for confirmations. */
+  role?: "dialog" | "alertdialog"
   confirmLabel: string
   cancelLabel: string
   closeLabel?: string
@@ -54,7 +57,7 @@ export function HubConfirmDialog({
   const focusCancel = confirmVariant === "danger" || confirmDisabled || confirmBusy
   return (
     <CanvasDialog
-      role="alertdialog"
+      role={role}
       width={width}
       title={title}
       closeLabel={closeLabel}

@@ -130,8 +130,7 @@ describe("PrototypeBriefComposer()", () => {
     fireEvent.keyDown(field, { key: "Escape" })
 
     expect(screen.queryByRole("textbox", { name: LABEL })).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Keep my draft" })).toBeInTheDocument()
-    expect(field).not.toHaveFocus()
+    expect(screen.getByRole("button", { name: "Keep my draft" })).toHaveFocus()
     expect(outsideKeyDown).not.toHaveBeenCalled()
   })
 

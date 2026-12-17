@@ -201,7 +201,7 @@ describe("Hub repository journey", () => {
     )
     const router = await renderHubFlow(server, `${data.path}?build=1`)
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
     const heading = within(dialog).getByRole("heading", { level: 1 })
     const headingText = heading.textContent?.replace(/\s+/g, " ").trim() ?? ""
     expect(heading).toBeVisible()
@@ -244,10 +244,10 @@ describe("Hub repository journey", () => {
     await router.settle(() =>
       fireEvent.click(within(dialog).getByRole("button", { name: "Save details" })),
     )
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     expect(screen.getByTitle("Welcome revised, Build 1 preview")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const reopened = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const reopened = screen.getByRole("dialog", { name: "Edit prototype details" })
     expect(within(reopened).getByRole("textbox", { name: /^Name/ })).toHaveValue("Welcome revised")
     expect(within(reopened).getByRole("textbox", { name: "Description" })).toHaveValue(
       "A revised welcome flow.",
@@ -264,7 +264,7 @@ describe("Hub repository journey", () => {
     const server = editorApi(data)
     const router = await renderHubFlow(server, data.path)
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
     const name = within(dialog).getByRole("textbox", { name: /^Name/ })
     const description = within(dialog).getByRole("textbox", { name: "Description" })
     fireEvent.change(name, { target: { value: "   " } })
@@ -285,7 +285,7 @@ describe("Hub repository journey", () => {
     const server = editorApi(data)
     const router = await renderHubFlow(server, data.path)
     fireEvent.click(await screen.findByRole("button", { name: "Edit details" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
     const name = within(dialog).getByRole("textbox", { name: /^Name/ })
     const description = within(dialog).getByRole("textbox", { name: "Description" })
     fireEvent.change(name, { target: { value: "Keep this name draft" } })
@@ -310,7 +310,7 @@ describe("Hub repository journey", () => {
 
     expect(failedSave).toHaveBeenCalledOnce()
     expect(failedReads).not.toHaveBeenCalled()
-    expect(screen.getByRole("alertdialog", { name: "Edit prototype details" })).toBe(dialog)
+    expect(screen.getByRole("dialog", { name: "Edit prototype details" })).toBe(dialog)
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "Saving is temporarily unavailable.",
     )
