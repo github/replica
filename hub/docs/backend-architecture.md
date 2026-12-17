@@ -65,7 +65,7 @@ The identity kernel owns one fixed bounded retry count and backoff for expected 
 
 ## When access ends
 
-Once a session or access grant ends, no request or job that relies on it may succeed. This includes work that started before it ended and was still waiting for the database or another service. This policy applies to every route, middleware, and job that acts on a session or access grant. A guide must document any exception.
+Once a session or access grant ends, no request or job that relies on it may succeed. This includes work that started before it ended and was still waiting for the database or another service. Work that changes data succeeds when Hub saves the changes. Work that only reads succeeds when Hub finishes preparing its response. Hub may still send the response for work that succeeded before the session or access grant ended. This policy applies to every route, middleware, and job that acts on a session or access grant. A guide must document any exception.
 
 ## Database lock order
 
@@ -73,8 +73,8 @@ If two transactions take the same locks in opposite orders, each can end up wait
 
 - List its locks in the order it takes them. Include rows it reads with `FOR UPDATE` or `FOR SHARE`, rows it updates, advisory locks taken with functions such as `pg_advisory_lock()`, and locks taken inside helper functions. When one statement locks rows in several tables, don't assume which table it locks first.
 - Compare that order with other transactions that lock the same tables. Also compare it with the orders Hub's guides give, such as those for [repository management](authentication.md#github-repository-access) and [browser sessions](authentication.md#browser-session). Use the order the guides give. When they give none, use the order the other transactions use.
-- When a guide's order covers the transaction, take every lock it lists. For example, Hub changes the global revocation row to end every session at once. A transaction that skips that row's lock can keep acting for a session that ended while it ran.
-- Taking locks isn't a lock order problem by itself, and neither is setting a transaction's `isolationLevel` to `Serializable`. That setting makes PostgreSQL run overlapping transactions as if they ran one at a time.
+- When a guide gives the lock order for a kind of transaction, take every lock it requires, in that order. A guide can require some locks only in some cases, and can let some work skip a lock on purpose. For example, Hub changes the global revocation row to end every session at once. A transaction that must lock that row but skips it can keep acting for a session that ended while it ran.
+- Taking locks isn't a lock order problem by itself, and neither is setting a transaction's `isolationLevel` to `Serializable`. That setting makes PostgreSQL stop a transaction with an error when overlapping transactions might not give the same result as running one at a time. It doesn't choose an order for locks, so `Serializable` transactions that take locks in opposite orders can still deadlock.
 
 ## Response caching
 
@@ -82,5 +82,6 @@ The `Cache-Control` header on each response tells browsers and shared caches, su
 
 - Public files whose names include a hash of their content use `public, max-age=31536000, immutable`. Browsers can keep them for a year without asking the server again.
 - Responses for public HTML pages, and for other public files whose names don't include a hash, must tell browsers to check with the server on each request, for example with `no-cache`. `no-cache` lets a browser keep a copy, but the browser must ask the server whether the copy is current before using it.
+- The private reader's [review bridge script](build-previews.md#inline-review), `/__replica/bridge/v3.js`, has no hash in its name, but browsers don't need to check with the server each time they load it. The script is the same for every viewer and contains no Hub credentials. The reader sends it with `private, max-age=300`, so browsers can reuse it for five minutes.
 - Responses that depend on who is viewing, or that Hub sends only after an access check, use `private, no-cache` or `no-store`. Use these even when the file name includes a hash, so Hub checks access on every request. `private` stops shared caches from storing the response, and `no-store` stops every cache from storing it.
 - Never mark content that can change as `immutable` or let caches keep it for a long time. Never mark private content `public`.
