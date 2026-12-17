@@ -1,6 +1,7 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import { compareTimestampAndId } from "../../../utils/compare-timestamp-and-id/index.ts"
 import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
+import { lockPrototypeBranchLifecycle } from "../../prototypes/lock-prototype-branch-lifecycle/index.ts"
 
 /**
  * Preserves branch histories across deletion. Network evidence names the exact owner
@@ -22,7 +23,11 @@ export async function recordGitHubBranchHeads(
   for (const head of input.heads) {
     if (isHubGeneratedBranch(head.branchName)) continue
     await database.$transaction(async (transaction) => {
-      // Share the lock order with deletion and workflow preparation.
+      // Take the branch lock before the repository row lock, matching deletion's lock order.
+      await lockPrototypeBranchLifecycle(transaction, {
+        repositoryScope: `github:${input.githubRepositoryId}`,
+        branchName: head.branchName,
+      })
       const [repository] = await transaction.$queryRaw<
         Array<{ id: string; defaultBranch: string }>
       >`

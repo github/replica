@@ -28,6 +28,7 @@ import { ReviewCommentError } from "../../../../domains/review-comments/errors.t
 import type { GitHubReviewDirectory } from "../../../../integrations/github/create-review-directory/types.ts"
 import { logger } from "../../../../integrations/pino/index.ts"
 import { prisma } from "../../../../integrations/prisma/index.ts"
+import { lockPrototypeBranchLifecycle } from "../../../../repositories/prototypes/lock-prototype-branch-lifecycle/index.ts"
 import { readRepositoryPermission } from "../../../../integrations/github/read-repository-permission/index.ts"
 import type {
   RepositoryPermission,
@@ -855,14 +856,55 @@ export function createProductRouteDependencies({
                 branchName: prototype.branchName,
                 name: prototype.name,
                 actorMembershipId: viewer.membershipId,
+                branchPresenceRevision: prototype.branchPresenceRevision,
                 ...repository,
               }
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
           ),
+        withBranchLock: async (target, operation) =>
+          prisma.$transaction(
+            async (transaction) => {
+              await lockPrototypeBranchLifecycle(transaction, {
+                repositoryScope:
+                  target.githubRepositoryId === null
+                    ? `local:${target.repositoryId}`
+                    : `github:${target.githubRepositoryId}`,
+                branchName: target.branchName,
+              })
+              const current = await transaction.prototype.findUnique({
+                where: { id: target.prototypeId },
+                select: {
+                  repositoryId: true,
+                  branchName: true,
+                  branchDeletedAt: true,
+                  branchPresenceRevision: true,
+                },
+              })
+              if (
+                !current ||
+                current.repositoryId !== target.repositoryId ||
+                current.branchName !== target.branchName ||
+                current.branchDeletedAt ||
+                current.branchPresenceRevision !== target.branchPresenceRevision
+              ) {
+                throw new PrototypeDeletionError("not_found", "Prototype not found.")
+              }
+              return operation({
+                ...target,
+                branchPresenceRevision: current.branchPresenceRevision,
+              })
+            },
+            { timeout: 35_000 },
+          ),
         retire: (deleted) =>
           prisma.$transaction(async (transaction) => {
-            await retirePrototypeBranch(transaction, deleted)
+            await retirePrototypeBranch(transaction, {
+              ...deleted,
+              ...(deleted.githubRepositoryId === null
+                ? {}
+                : { expectedBranchPresenceRevision: deleted.branchPresenceRevision }),
+            })
             const revokedShareLinkIds = await revokePrototypeExportLinks(
               transaction,
               deleted.prototypeId,

@@ -13,6 +13,7 @@ export interface PrototypeDeletionTarget {
   actorMembershipId: string
   githubRepositoryId: bigint | null
   localPath: string | null
+  branchPresenceRevision: number
 }
 
 function githubFailure(error: GitHubBranchDeletionError, branchName: string) {
@@ -46,6 +47,7 @@ function githubFailure(error: GitHubBranchDeletionError, branchName: string) {
  */
 export async function deletePrototype({
   authorize,
+  withBranchLock,
   retire,
   githubCredentials,
   requestGitHub,
@@ -53,6 +55,10 @@ export async function deletePrototype({
   deleteGitBranch = deleteLocalBranch,
 }: {
   authorize: () => Promise<PrototypeDeletionTarget | null>
+  withBranchLock: <Result>(
+    target: PrototypeDeletionTarget,
+    operation: (lockedTarget: PrototypeDeletionTarget) => Promise<Result>,
+  ) => Promise<Result>
   retire: (target: PrototypeDeletionTarget) => Promise<string[]>
   githubCredentials?: RepositoryPermissionInput["credentials"]
   requestGitHub?: typeof fetch
@@ -62,38 +68,54 @@ export async function deletePrototype({
   const target = await authorize()
   if (!target) throw new PrototypeDeletionError("not_found", "Prototype not found.")
 
-  if (target.localPath) {
-    try {
-      await deleteGitBranch(target.localPath, target.branchName)
-    } catch (error) {
-      if (!(error instanceof LocalBranchDeletionError)) throw error
-      throw new PrototypeDeletionError(
-        "rejected",
-        `Git did not delete the ${target.branchName} branch${error.reason ? `: ${error.reason}` : "."}`,
-        { cause: error },
-      )
+  return withBranchLock(target, async (lockedTarget) => {
+    const current = await authorize()
+    if (
+      !current ||
+      current.prototypeId !== lockedTarget.prototypeId ||
+      current.repositoryId !== lockedTarget.repositoryId ||
+      current.branchName !== lockedTarget.branchName ||
+      current.branchPresenceRevision !== lockedTarget.branchPresenceRevision
+    ) {
+      throw new PrototypeDeletionError("not_found", "Prototype not found.")
     }
-  } else if (target.githubRepositoryId !== null && githubCredentials) {
-    try {
-      await deleteGitHubBranch(
-        {
-          credentials: githubCredentials,
-          githubRepositoryId: target.githubRepositoryId,
-          branchName: target.branchName,
-        },
-        requestGitHub,
-      )
-    } catch (error) {
-      if (!(error instanceof GitHubBranchDeletionError)) throw error
-      throw githubFailure(error, target.branchName)
-    }
-  } else {
-    throw new PrototypeDeletionError(
-      "unavailable",
-      "Hub is not connected to this repository, so it cannot delete the branch.",
-    )
-  }
 
-  const revokedShareLinkIds = await retire(target)
-  return { ...target, revokedShareLinkIds }
+    if (current.localPath) {
+      try {
+        await deleteGitBranch(current.localPath, current.branchName)
+      } catch (error) {
+        if (!(error instanceof LocalBranchDeletionError)) throw error
+        throw new PrototypeDeletionError(
+          "rejected",
+          `Git did not delete the ${current.branchName} branch${error.reason ? `: ${error.reason}` : "."}`,
+          { cause: error },
+        )
+      }
+    } else if (current.githubRepositoryId !== null && githubCredentials) {
+      try {
+        await deleteGitHubBranch(
+          {
+            credentials: githubCredentials,
+            githubRepositoryId: current.githubRepositoryId,
+            branchName: current.branchName,
+          },
+          requestGitHub,
+        )
+      } catch (error) {
+        if (!(error instanceof GitHubBranchDeletionError)) throw error
+        throw githubFailure(error, current.branchName)
+      }
+    } else {
+      throw new PrototypeDeletionError(
+        "unavailable",
+        "Hub is not connected to this repository, so it cannot delete the branch.",
+      )
+    }
+
+    const revokedShareLinkIds = await retire({
+      ...current,
+      branchPresenceRevision: lockedTarget.branchPresenceRevision,
+    })
+    return { ...current, revokedShareLinkIds }
+  })
 }

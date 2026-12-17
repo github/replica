@@ -17,9 +17,17 @@ const nameWithOwner = "team/design"
 
 interface GitHubState {
   permissions: Map<string, { githubUserId: number; permission: string }>
-  deleteResponse: () => Response
+  deleteResponse: () => Response | Promise<Response>
   contentsTokenStatus: number
   deletedPaths: string[]
+}
+
+function deferred<Value>() {
+  let resolve!: (value: Value | PromiseLike<Value>) => void
+  const promise = new Promise<Value>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
 }
 
 async function openServer() {
@@ -65,6 +73,8 @@ async function openServer() {
     )
     const grant = collaborator ? github.permissions.get(collaborator[1]!) : undefined
     if (grant) {
+      permissionLookups += 1
+      permissionLookupWaiters.get(permissionLookups)?.()
       return Promise.resolve(
         Response.json({ permission: grant.permission, user: { id: grant.githubUserId } }),
       )
@@ -100,6 +110,21 @@ async function openServer() {
       }),
     }),
   )
+  let permissionLookups = 0
+  const permissionLookupWaiters = new Map<number, () => void>()
+  function waitForPermissionLookups(count: number) {
+    if (permissionLookups >= count) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      permissionLookupWaiters.set(count, resolve)
+    })
+  }
+  let prototypeRequests = 0
+  const prototypeRequestWaiters = new Map<number, () => void>()
+  server.on("request", (request) => {
+    if (!request.url?.includes("/prototype-management/")) return
+    prototypeRequests += 1
+    prototypeRequestWaiters.get(prototypeRequests)?.()
+  })
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
   onTestFinished(
@@ -109,7 +134,18 @@ async function openServer() {
       }),
   )
   const { port } = server.address() as AddressInfo
-  return { github, url: `http://127.0.0.1:${port}` }
+  function waitForPrototypeRequests(count: number) {
+    if (prototypeRequests >= count) return Promise.resolve()
+    return new Promise<void>((resolve) => {
+      prototypeRequestWaiters.set(count, resolve)
+    })
+  }
+  return {
+    github,
+    url: `http://127.0.0.1:${port}`,
+    waitForPermissionLookups,
+    waitForPrototypeRequests,
+  }
 }
 
 async function createMember(github: GitHubState, permission: string, administrator = false) {
@@ -317,6 +353,80 @@ describe("prototype DELETE API", () => {
 
     expect((await remove(url(outdated!.id), writer.token)).status).toBe(404)
     expect(await canDelete(url(outdated!.id), writer.token)).toBe(false)
+  })
+
+  it("serializes overlapping deletes so a stale request cannot delete the branch again", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "write")
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated")
+    const deleteStarted = deferred<void>()
+    const releaseDelete = deferred<Response>()
+    server.github.deleteResponse = () => {
+      deleteStarted.resolve()
+      return releaseDelete.promise
+    }
+    onTestFinished(() => releaseDelete.resolve(new Response(null, { status: 204 })))
+
+    const first = remove(url(prototype!.id), writer.token)
+    await deleteStarted.promise
+    const second = remove(url(prototype!.id), writer.token)
+    await server.waitForPrototypeRequests(2)
+    await server.waitForPermissionLookups(2)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    releaseDelete.resolve(new Response(null, { status: 204 }))
+
+    const firstResponse = await first
+    const secondResponse = await second
+    expect(firstResponse.status).toBe(200)
+    expect(server.github.deletedPaths).toEqual([
+      `/repos/${nameWithOwner}/git/refs/heads/prototype/outdated`,
+    ])
+    expect(secondResponse.status).toBe(404)
+    const retired = await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })
+    expect(retired.branchDeletedAt).toBeInstanceOf(Date)
+    expect(retired.branchPresenceRevision).toBe(1)
+  })
+
+  it("does not retire a prototype identity advanced by branch polling during GitHub deletion", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "write")
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated")
+    const deleteStarted = deferred<void>()
+    const releaseDelete = deferred<Response>()
+    server.github.deleteResponse = () => {
+      deleteStarted.resolve()
+      return releaseDelete.promise
+    }
+    onTestFinished(() => releaseDelete.resolve(new Response(null, { status: 204 })))
+
+    const deletion = remove(url(prototype!.id), writer.token)
+    await deleteStarted.promise
+    const returnedHead = "a".repeat(40)
+    await prisma.prototype.update({
+      where: { id: prototype!.id },
+      data: {
+        branchDeletedAt: null,
+        branchPresenceRevision: { increment: 1 },
+        branchHeadSha: returnedHead,
+      },
+    })
+    releaseDelete.resolve(new Response(null, { status: 204 }))
+
+    expect((await deletion).status).toBe(200)
+    expect(
+      await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } }),
+    ).toMatchObject({
+      branchDeletedAt: null,
+      branchPresenceRevision: 1,
+      branchHeadSha: returnedHead,
+    })
   })
 
   it("revokes the deleted prototype's export links and reports their revocation as pending", async () => {

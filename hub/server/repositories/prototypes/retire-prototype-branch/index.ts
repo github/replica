@@ -7,7 +7,12 @@ import type { Prisma } from "../../../generated/prisma/client.ts"
  */
 export async function retirePrototypeBranch(
   database: Prisma.TransactionClient,
-  input: { repositoryId: string; prototypeId: string; branchName: string },
+  input: {
+    repositoryId: string
+    prototypeId: string
+    branchName: string
+    expectedBranchPresenceRevision?: number
+  },
 ) {
   const [repository] = await database.$queryRaw<Array<{ id: string }>>`
     SELECT "id" FROM "repositories"
@@ -26,6 +31,9 @@ export async function retirePrototypeBranch(
       repositoryId: input.repositoryId,
       branchName: input.branchName,
       branchDeletedAt: null,
+      ...(input.expectedBranchPresenceRevision === undefined
+        ? {}
+        : { branchPresenceRevision: input.expectedBranchPresenceRevision }),
     },
     data: { branchDeletedAt: new Date(), branchPresenceRevision: { increment: 1 } },
   })
