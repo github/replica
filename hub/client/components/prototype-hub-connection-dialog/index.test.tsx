@@ -213,6 +213,7 @@ it("connects to an edited URL and retains invalid drafts and selection failures"
     )
   }
   const view = render(<Example />)
+  expect(screen.getByRole("dialog")).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: "Edit Hub URL" }))
   const input = screen.getByRole("textbox", { name: "Hub URL" })
   expect(screen.getByRole("button", { name: "Connect to the Hub" })).toBeEnabled()

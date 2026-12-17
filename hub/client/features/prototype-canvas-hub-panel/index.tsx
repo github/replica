@@ -484,8 +484,8 @@ export function PrototypeCanvasHubPanel({
       event.preventDefault()
       onClose()
     }
-    document.addEventListener("keydown", handleEscape)
-    return () => document.removeEventListener("keydown", handleEscape)
+    document.addEventListener("keydown", handleEscape, true)
+    return () => document.removeEventListener("keydown", handleEscape, true)
   }, [open, onClose])
   const editingCurrent =
     editing && (draftIdentity === identity || (hubStatusFailed && draftScope === hubScope))

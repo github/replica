@@ -63,7 +63,7 @@ describe("HubSidebar()", () => {
     expect(sidebar).not.toHaveAttribute("inert")
   })
 
-  it("keeps a blocked close action disabled and described", () => {
+  it("keeps a blocked close action disabled and labelled", () => {
     const onClose = vi.fn()
     render(
       <HubSidebar title="Hub" open closeLabel="Close Hub" closeDisabled onClose={onClose}>
@@ -72,7 +72,7 @@ describe("HubSidebar()", () => {
     )
     const close = screen.getByRole("button", { name: "Close Hub" })
     expect(close).toBeDisabled()
-    expect(close).toHaveAccessibleDescription("Close Hub")
+    expect(close).toHaveAccessibleName("Close Hub")
     fireEvent.click(close)
     expect(onClose).not.toHaveBeenCalled()
   })

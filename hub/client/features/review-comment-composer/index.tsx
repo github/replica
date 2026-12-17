@@ -66,7 +66,6 @@ export function ReviewCommentComposer({
     const saved = await onSubmit(draft)
     if (!saved) setCreateFailed(true)
   }
-
   return (
     <HubConfirmDialog
       title={confirmingDiscard ? copy.discardHeading : copy.composerHeading}

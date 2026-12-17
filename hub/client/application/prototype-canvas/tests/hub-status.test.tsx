@@ -36,10 +36,10 @@ describe("App()", () => {
     expect(commentsButton).toHaveAttribute("aria-expanded", "false")
     expect(screen.getByRole("complementary", { name: "Hub" })).toBeVisible()
     expect(screen.getByTitle("Demo prototype")).toBe(frame)
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
-    await act(() => vi.advanceTimersByTimeAsync(0))
-    await waitFor(() => expect(hubButton).toHaveFocus())
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(hubButton).toHaveAttribute("aria-expanded", "false")
     expect(screen.queryByRole("complementary", { name: "Hub" })).not.toBeInTheDocument()
+    expect(hubButton).toHaveFocus()
     view.unmount()
   })
 
