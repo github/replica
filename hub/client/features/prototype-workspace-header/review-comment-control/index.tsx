@@ -31,6 +31,7 @@ export function ReviewCommentControl({
   bridgeReady,
   canCreateComment = true,
   copy,
+  menuLabel = copy.commentMenuLabel,
   selectionBlocked,
   selecting,
   shortcuts = true,
@@ -39,12 +40,15 @@ export function ReviewCommentControl({
   onStartSelection,
 }: ReviewCommentControlProps) {
   const descriptionId = useId()
-  const unavailable = !bridgeReady || selectionBlocked || (!canCreateComment && !visibilityAction)
-  const actionDescription = !bridgeReady
-    ? copy.bridgeUnavailableLabel
-    : selectionBlocked
-      ? copy.selectionBlockedLabel
-      : copy.commentMenuLabel
+  const canStartSelection = bridgeReady && canCreateComment
+  const unavailable = selectionBlocked || (!canStartSelection && !visibilityAction)
+  const commentShortcut = shortcuts && bridgeReady ? "C" : undefined
+  const triggerShortcut = menuLabel === copy.commentMenuLabel ? commentShortcut : undefined
+  const actionDescription = selectionBlocked
+    ? copy.selectionBlockedLabel
+    : unavailable && !bridgeReady
+      ? copy.bridgeUnavailableLabel
+      : menuLabel
 
   if (selecting) {
     return (
@@ -72,9 +76,9 @@ export function ReviewCommentControl({
       <ActionMenu.Button
         className="review-comment-control__trigger"
         variant="secondary"
-        aria-label={copy.commentMenuLabel}
+        aria-label={menuLabel}
         aria-describedby={descriptionId}
-        aria-keyshortcuts={shortcuts ? "C" : undefined}
+        aria-keyshortcuts={triggerShortcut}
         leadingVisual={<ChatIcon size={16} />}
         onClick={(event) => {
           const button = event.currentTarget
@@ -90,22 +94,24 @@ export function ReviewCommentControl({
       >
         {""}
       </ActionMenu.Button>
-      <ActionMenu.Overlay aria-label={copy.commentMenuLabel}>
+      <ActionMenu.Overlay aria-label={menuLabel}>
         <ActionMenu.Item
           className="review-comment-control__menu-item"
           value="comment"
           leadingVisual={<CommentIcon size={16} />}
-          aria-keyshortcuts={shortcuts ? "C" : undefined}
-          disabled={!canCreateComment}
+          aria-keyshortcuts={commentShortcut}
+          disabled={!canStartSelection}
           onClick={onStartSelection}
           onKeyDown={(event) => {
-            if (canCreateComment && (event.key === "Enter" || event.key === " ")) {
+            if (canStartSelection && (event.key === "Enter" || event.key === " ")) {
               event.preventDefault()
               onStartSelection()
             }
           }}
         >
-          <MenuLabel shortcut={shortcuts ? ["C"] : undefined}>{copy.commentMenuLabel}</MenuLabel>
+          <MenuLabel shortcut={commentShortcut ? [commentShortcut] : undefined}>
+            {copy.commentMenuLabel}
+          </MenuLabel>
         </ActionMenu.Item>
         {visibilityAction ? (
           <ActionMenu.Item
@@ -140,7 +146,7 @@ export function ReviewCommentControl({
     <ShortcutTooltip
       id={descriptionId}
       text={actionDescription}
-      shortcut={shortcuts ? "C" : undefined}
+      shortcut={triggerShortcut}
       type="description"
     >
       <div>{menu}</div>
