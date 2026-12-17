@@ -9,7 +9,7 @@
 
 Replica helps product teams turn ideas into interactive prototypes using their own components, patterns, and tools. People across design, product, and engineering can describe a change in the GitHub Copilot app, try it locally, and review it with their team and users.
 
-Replica learning can suggest guidance based on feedback from those reviews. Once your team approves a suggestion, Copilot can use it in future prototypes, so you spend less time repeating the same corrections. That leaves more time to test assumptions and work through questions together, so each prototype builds on what the last one taught you. Your team still decides what should ship and how to build it.
+With consent, [Replica learning (preview)](packages/learning/README.md#what-the-first-loop-does) can suggest guidance from agent chats, Hub review comments, and Pick & polish notes. A person reviews and approves each suggestion before a connected agent can recall it in future prototypes. That gives teams a way to build on earlier work and spend more time testing assumptions and working through new questions. Your team still decides what should ship and how to build it.
 
 Replica is MIT-licensed. You can prototype locally without a server. Hub adds an optional shared service for sign-in, saved Builds, previews, reviews, and deployment.
 
@@ -25,21 +25,21 @@ Catch up with the December 2026 [live webinar recording](https://www.youtube.com
 
 Choose the path that fits. Local prototyping works without Hub.
 
-**Not sure where to start?** Run `npm start` from the repository root. A local page offers each path below and sends step-by-step instructions to your agent.
+**Not sure where to start?** Run `npm start` from the repository root to open the Replica Welcome page and choose a guided setup path.
 
 ### Prototype locally
 
-Follow [Create your first local prototype](docs/local-prototyping.md) to try Replica on your own, or [Get started with Replica](docs/getting-started.md) to join your team's repository. Both paths use a local preview and do not require Hub. [Replica learning](packages/learning/README.md#try-it) can suggest guidance from your chats and Pick & polish notes for you to review. It also works without Hub.
+Follow [Create your first local prototype](docs/local-prototyping.md) to try Replica on your own, or [Get started with Replica](docs/getting-started.md) to join your team's repository. Both paths use a local preview and do not require Hub. To try Replica learning on a prototype, follow the [learning setup guide](packages/learning/README.md#try-it); it works without Hub.
 
 ### Set up shared team guidance
 
-Follow [environment setup](docs/prototype-environment.md) to add your team's design system and tools, including accessibility checks, to a shared prototype repository. This local team setup does not require Hub. For help creating a new repository or adapting an existing one, point your agent at [prototype repository setup](processes/prototype-repository-setup.md).
+Follow [environment setup](docs/prototype-environment.md) to add your team's design-system guidance to a shared prototype repository. You can also include accessibility guidance and tools your team already uses. This local team setup does not require Hub. For help creating a new repository or adapting an existing one, point your agent at [prototype repository setup](processes/prototype-repository-setup.md).
 
 ### Use Hub with an existing repository
 
 Connect an existing GitHub repository to Hub and configure a compatible [GitHub Actions workflow](hub/docs/github-actions-builds.md). You do not need the Replica starter or canvas. Your team operates Hub; Replica does not provide managed hosting. See [Hub deployment](hub/docs/deployment.md).
 
-With Hub, teammates with repository access can open the latest Build, choose an older one in History, and comment. Public links are view-only and available when Hub is configured to allow them. Hub also supports optional analytics integrations. See [Hub sharing](hub/docs/share-links.md#internal-and-external-links) and [Hub analytics](hub/docs/analytics.md).
+With Hub, signed-in members who can access a repository can comment on internal links and use History to open earlier Builds. Public links show one selected Build without sign-in or comments when sharing is enabled. Hub can send selected prototype, Build, and review events to connected analytics services, but it does not track activity inside previews. See [Hub sharing](hub/docs/share-links.md#internal-and-external-links) and [Hub analytics](hub/docs/analytics.md).
 
 **How did setup go?** [Share your feedback](https://survey.alchemer.com/s3/9055055/Replica-feedback). It helps us make Replica easier to start.
 
@@ -70,7 +70,7 @@ Keep credentials and real customer data out of prototype repositories. GitHub se
 
 Replica learning keeps the chats it learns from in `.replica/learning/` inside your prototype checkout. It saves them only after you agree, and only while Git ignores that folder.
 
-Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing and integration with a customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
+Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing, analytics delivery, and integration with a customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
 
 Hub remains under active development. The Azure path is a reference installation for a named non-production environment, not a managed Replica service or a production-readiness guarantee. Operators remain responsible for credentials, networking, backups, domains, and release operations.
 
