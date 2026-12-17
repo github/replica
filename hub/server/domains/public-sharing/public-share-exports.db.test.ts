@@ -10,6 +10,7 @@ import type { ArtifactStorage } from "../artifacts/create-artifact-storage/types
 import { digestDistFiles } from "../build-artifacts/digest-dist-files"
 import { verifyPublicSharePassword } from "../public-share-export/verify-public-share-password"
 import { publicSharePolicySchema } from "../public-share-export/types"
+import { revokePrototypeExportLinks } from "../../repositories/public-sharing/revoke-prototype-export-links"
 import { configureHostedSharingPolicy } from "./configure-hosted-sharing-policy"
 import { createPublicSharingService } from "./create-public-sharing-service"
 import { deletePublicShareExportFiles } from "./delete-public-share-export-files"
@@ -374,6 +375,39 @@ describe("public share exports", () => {
     })
     expect(await hub.list()).toEqual([])
     expect(await hub.revoke(retried.publicId)).toBe(false)
+  })
+
+  it("publishes revocations made by deleting a prototype and reports a policy it could not write", async () => {
+    const target = await createExportTarget()
+    const hub = await startSharing(target)
+    const published = await hub.create()
+    const retried = await hub.create()
+    await hub.synchronize(published.id)
+    await hub.synchronize(retried.id)
+    hub.enqueue.mockClear()
+
+    const revokedIds = await prisma.$transaction((transaction) =>
+      revokePrototypeExportLinks(transaction, target.prototype.id, new Date()),
+    )
+    expect(revokedIds.toSorted()).toEqual([published.id, retried.id].toSorted())
+
+    hub.exports.failNext("replace", /policy\.json$/)
+    expect(await hub.sharing.publishRevocations(revokedIds)).toBe("revoking")
+    expect(hub.enqueue).toHaveBeenCalledOnce()
+    const pendingId = hub.enqueue.mock.calls[0]![0][0]!
+    const pending = pendingId === published.id ? published : retried
+    const written = pendingId === published.id ? retried : published
+    expect(hub.exports.json(`shares/${written.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
+    expect(hub.exports.json(`shares/${pending.publicId}/policy.json`)).toMatchObject({
+      state: "active",
+    })
+
+    expect(await hub.sharing.publishRevocations([pendingId])).toBe("revoked")
+    expect(hub.exports.json(`shares/${pending.publicId}/policy.json`)).toMatchObject({
+      state: "revoked",
+    })
   })
 
   it("refuses export links without a password or with one shorter than 16 characters", async () => {

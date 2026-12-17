@@ -67,7 +67,7 @@ const data: PrototypeManagementPageData = {
     deleteConfirmLabel: "Delete prototype and branch",
     deleteDialogHeading: "Delete",
     deleteConsequences: [
-      "The prototype leaves the gallery and its share links stop working.",
+      "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
       "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
     ],
     saveLabel: "Save details",
@@ -179,6 +179,24 @@ export const DeleteConfirmation: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Delete prototype: prototype/welcome" }),
     )
+  },
+}
+
+export const RevocationPending: Story = {
+  args: {
+    data: {
+      ...data,
+      management: {
+        ...data.management,
+        registered: data.management.registered.filter(
+          ({ branchName }) => branchName !== "prototype/welcome",
+        ),
+      },
+    },
+    warning: {
+      title: "Prototype deleted. Share link revocation is pending.",
+      description: "Exported share links may still work while Hub retries. No action is needed.",
+    },
   },
 }
 

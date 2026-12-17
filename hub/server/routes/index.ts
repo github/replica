@@ -326,6 +326,7 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
             handlePrototypeDelete(
               authentication.currentSession,
               product.deletePrototype.bind(product),
+              publicSharing?.publishRevocations.bind(publicSharing),
             ),
           )
         }

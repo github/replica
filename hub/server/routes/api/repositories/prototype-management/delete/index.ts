@@ -6,6 +6,7 @@ import { PrototypeDeletionError } from "../../../../../domains/prototypes/errors
 import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import { GitHubProviderRequestError } from "../../../../../integrations/github/errors.ts"
 import type { CurrentSessionDependencies } from "../../../auth/types.ts"
+import type { PublicSharingRouteDependencies } from "../../../public-sharing/types.ts"
 import { readProductSession } from "../../../product/read-product-session/index.ts"
 import type { ProductRouteDependencies } from "../../../product/types.ts"
 
@@ -20,6 +21,7 @@ const errorStatus = {
 export function delete_(
   session: CurrentSessionDependencies,
   deletePrototype: NonNullable<ProductRouteDependencies["deletePrototype"]>,
+  publishRevocations?: PublicSharingRouteDependencies["publishRevocations"],
 ): RequestHandler {
   return async (request, response, next) => {
     try {
@@ -39,8 +41,16 @@ export function delete_(
         repositoryId: repositoryId.data,
         sessionDigest: hashAuthenticationValue(cookie),
       })
+      // The branch is already gone, so a revocation that cannot publish yet is reported, not failed.
+      const revocation =
+        deleted.revokedShareLinkIds.length === 0
+          ? "revoked"
+          : publishRevocations
+            ? await publishRevocations(deleted.revokedShareLinkIds)
+            : "revoking"
       response.json({
         notice: `Deleted ${deleted.name ?? deleted.branchName} and its ${deleted.branchName} branch.`,
+        ...(revocation === "revoking" ? { revocationPending: true } : {}),
       })
     } catch (error) {
       if (error instanceof GitHubProviderRequestError) {

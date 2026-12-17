@@ -280,6 +280,60 @@ describe("prototype DELETE API", () => {
     expect(await canDelete(url(outdated!.id), writer.token)).toBe(false)
   })
 
+  it("revokes the deleted prototype's export links and reports their revocation as pending", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "write")
+    const {
+      prototypes: [shared, other],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated", "prototype/other")
+    const user = await prisma.user.create({ data: {} })
+    const identity = await prisma.externalIdentity.create({
+      data: { userId: user.id, provider: "github", issuer: "https://github.com", subject: "77" },
+    })
+    async function exportLink(prototypeId: string) {
+      const build = await prisma.build.create({
+        data: { prototypeId, number: 1, state: "successful" },
+      })
+      return prisma.shareLink.create({
+        data: {
+          prototypeId,
+          buildId: build.id,
+          createdById: user.id,
+          createdByExternalIdentityId: identity.id,
+          createdByLogin: "reviewer",
+          publicId: randomUUID(),
+          label: "Review",
+          backend: "export",
+          exportState: "active",
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      })
+    }
+    const deletedLink = await exportLink(shared!.id)
+    const otherLink = await exportLink(other!.id)
+
+    const response = await remove(url(shared!.id), writer.token)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      notice: "Deleted prototype/outdated and its prototype/outdated branch.",
+      revocationPending: true,
+    })
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: deletedLink.id },
+        select: { revokedAt: true, exportState: true, policyRevision: true },
+      }),
+    ).toEqual({
+      revokedAt: expect.any(Date) as Date,
+      exportState: "revoking",
+      policyRevision: deletedLink.policyRevision + 1,
+    })
+    expect(await prisma.shareLink.findUniqueOrThrow({ where: { id: otherLink.id } })).toEqual(
+      otherLink,
+    )
+  })
+
   it("retries an older serializable Build import after branch retirement", async () => {
     const server = await openServer()
     const writer = await createMember(server.github, "write")

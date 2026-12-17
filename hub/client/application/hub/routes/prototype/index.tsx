@@ -14,7 +14,7 @@ import { ApiContractError } from "@application/hub/requests/api-contract-error"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 import { getAppliedLearnings } from "@application/hub/requests/get-applied-learnings"
 import { getPrototype } from "@application/hub/requests/get-prototype"
-import { productMutationResponseSchema } from "@application/hub/product-contracts"
+import { productDeletionResponseSchema } from "@application/hub/product-contracts"
 import type { AppliedLearningResponse } from "@application/hub/learnings-contracts/types"
 import { updatePrototype } from "@application/hub/requests/update-prototype"
 import { PrototypeScreen } from "@application/hub/screens/prototype-screen"
@@ -87,18 +87,24 @@ export async function clientAction({
 }: Pick<Route.ClientActionArgs, "request" | "params">): Promise<ActionResponse> {
   if (request.method.toUpperCase() === "DELETE") {
     const repositoryId = readRecordIdentifier(params.repositoryId, "repository")
+    let response
     try {
-      await requestProductJson(
+      response = await requestProductJson(
         request,
         `/api/repositories/${repositoryId}/prototype-management/${readRecordIdentifier(params.prototypeId, "prototype")}`,
-        productMutationResponseSchema,
+        productDeletionResponseSchema,
         { method: "DELETE" },
       )
     } catch (error) {
       return productActionError(error)
     }
-    // The deleted prototype leaves the gallery, which confirms the deletion.
-    throw redirect(`/repositories/${repositoryId}`)
+    // The deleted prototype leaves the gallery, which confirms the deletion. A pending share link
+    // revocation needs a visible warning, which the listing page shows.
+    throw redirect(
+      response.revocationPending
+        ? `/repositories/${repositoryId}/prototypes/manage?revocation=pending`
+        : `/repositories/${repositoryId}`,
+    )
   }
   if (request.method.toUpperCase() !== "POST") {
     throw new Response("Method not allowed.", {

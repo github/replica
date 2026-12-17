@@ -42,7 +42,7 @@ export function prototypeShowData(
             heading: `Delete ${data.prototype.name}?`,
             branch: `Branch: ${data.prototype.branchName}`,
             consequences: [
-              "The prototype leaves the gallery and its share links stop working.",
+              "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
               "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
             ],
             confirmLabel: "Delete prototype and branch",

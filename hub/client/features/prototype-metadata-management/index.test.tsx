@@ -25,7 +25,7 @@ const data: PrototypeMetadataManagementData = {
   deleteConfirmLabel: "Delete prototype and branch",
   deleteDialogHeading: "Delete",
   deleteConsequences: [
-    "The prototype leaves the gallery and its share links stop working.",
+    "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
     "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
   ],
   saveLabel: "Save details",

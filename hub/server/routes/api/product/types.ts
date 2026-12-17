@@ -138,12 +138,15 @@ export interface ProductRouteDependencies {
     repositoryId: string,
     prototypeId: string,
   ): Promise<boolean>
-  /** Deletes a listed prototype's branch and retires the prototype in Hub. */
+  /**
+   * Deletes a listed prototype's branch and retires the prototype in Hub, revoking its export
+   * links. Their revoked policies still need publishing.
+   */
   deletePrototype?(input: {
     prototypeId: string
     repositoryId: string
     sessionDigest: string
-  }): Promise<{ name: string | null; branchName: string }>
+  }): Promise<{ name: string | null; branchName: string; revokedShareLinkIds: string[] }>
   findBuildPreviewTarget(
     repositoryId: string,
     prototypeId: string,

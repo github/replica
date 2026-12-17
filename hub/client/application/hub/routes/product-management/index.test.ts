@@ -89,6 +89,17 @@ describe("product management clientAction()", () => {
       notice: "Deleted Welcome and its prototype/welcome branch.",
     })
 
+    response = Response.json({
+      notice: "Deleted Welcome and its prototype/welcome branch.",
+      revocationPending: true,
+    })
+    const pending = await clientAction({ request: deleteForm(), params: { repositoryId: "2001" } })
+    expect(pending.data).toEqual({
+      saved: true,
+      notice: "Deleted Welcome and its prototype/welcome branch.",
+      revocationPending: true,
+    })
+
     response = Response.json({ error: refusal }, { status: 409 })
     const refused = await clientAction({ request: deleteForm(), params: { repositoryId: "2001" } })
     expect(refused.init?.status).toBe(409)

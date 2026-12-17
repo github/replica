@@ -62,6 +62,28 @@ describe("prototype route", () => {
     expect((redirect as Response).headers.get("Location")).toBe("/repositories/2001")
   })
 
+  it("shows the listing warning after a deletion whose share link revocation is pending", async () => {
+    const url = new URL("/api/repositories/2001/prototype-management/1", window.location.origin)
+    stubHubFetch(
+      http.delete(url.href, () =>
+        Response.json({ notice: "Deleted Welcome and its branch.", revocationPending: true }),
+      ),
+    )
+    const request = new Request(
+      new URL("/repositories/2001/prototypes/1", window.location.origin),
+      { method: "DELETE" },
+    )
+
+    const redirect = await clientAction({
+      request,
+      params: { repositoryId: "2001", prototypeId: "1" },
+    }).catch((error: unknown) => error)
+
+    expect((redirect as Response).headers.get("Location")).toBe(
+      "/repositories/2001/prototypes/manage?revocation=pending",
+    )
+  })
+
   it("keeps the prototype page and its message when Hub refuses the deletion", async () => {
     const url = new URL("/api/repositories/2001/prototype-management/1", window.location.origin)
     stubHubFetch(

@@ -23,4 +23,5 @@ export type ProductSharingResponse = z.infer<typeof productSharingResponseSchema
 export type ProductSharingSettings = z.infer<typeof productSharingSettingsSchema>
 export type ProductSharingSettingsInput = z.infer<typeof productSharingSettingsInputSchema>
 export type ProductPublicResponse = z.infer<typeof productPublicResponseSchema>
-export type ProductActionResult = { saved: true; notice: string } | { saved: false; error: string }
+export type ProductActionResult =
+  { saved: true; notice: string; revocationPending?: true } | { saved: false; error: string }

@@ -54,6 +54,7 @@ import { recordPrototypeIntroduction } from "../../../../repositories/prototype-
 import { lockEditablePrototype } from "../../../../repositories/prototypes/lock-editable-prototype/index.ts"
 import { lockVisiblePrototype } from "../../../../repositories/prototypes/lock-visible-prototype/index.ts"
 import { retirePrototypeBranch } from "../../../../repositories/prototypes/retire-prototype-branch/index.ts"
+import { revokePrototypeExportLinks } from "../../../../repositories/public-sharing/revoke-prototype-export-links/index.ts"
 import { findRepositoryReviewAccess } from "../../../../repositories/review-comments/find-repository-review-access/index.ts"
 import { findReviewRepository } from "../../../../repositories/review-comments/collaboration-queries/index.ts"
 import { findSessionGitHubSubject } from "../../../../repositories/review-comments/inbox-queries/index.ts"
@@ -861,15 +862,25 @@ export function createProductRouteDependencies({
         retire: (deleted) =>
           prisma.$transaction(async (transaction) => {
             await retirePrototypeBranch(transaction, deleted)
+            const revokedShareLinkIds = await revokePrototypeExportLinks(
+              transaction,
+              deleted.prototypeId,
+              new Date(),
+            )
             await recordRepositoryAudit(transaction, {
               action: "prototype.deleted",
               actorMembershipId: deleted.actorMembershipId,
               repositoryId: deleted.repositoryId,
               targetId: deleted.prototypeId,
             })
+            return revokedShareLinkIds
           }),
       })
-      return { name: target.name, branchName: target.branchName }
+      return {
+        name: target.name,
+        branchName: target.branchName,
+        revokedShareLinkIds: target.revokedShareLinkIds,
+      }
     },
     ...(artifactStorage
       ? {

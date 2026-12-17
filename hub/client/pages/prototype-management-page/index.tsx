@@ -19,6 +19,7 @@ export function PrototypeManagementPage({
   saveError,
   saved,
   readOnly,
+  warning,
 }: {
   data: PrototypeManagementPageData
   candidates?: PageSectionState
@@ -27,6 +28,8 @@ export function PrototypeManagementPage({
   saveError?: string | null
   saved?: boolean
   readOnly?: boolean
+  /** A completed action that still needs attention, such as a pending share link revocation. */
+  warning?: { title: string; description: string } | null
 }) {
   return (
     <RepositoryWorkspace
@@ -55,6 +58,14 @@ export function PrototypeManagementPage({
 
         <div className="prototype-management-page__content">
           {data.alert ? <HubAlert title={data.alert} variant="critical" layout="compact" /> : null}
+          {warning ? (
+            <HubAlert
+              title={warning.title}
+              description={warning.description}
+              variant="warning"
+              layout="compact"
+            />
+          ) : null}
 
           <PrototypeMetadataManagement
             data={data.management}

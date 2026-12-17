@@ -41,7 +41,8 @@ function githubFailure(error: GitHubBranchDeletionError, branchName: string) {
 /**
  * Deletes a listed prototype's branch, then retires it in Hub. The branch goes first so Hub never
  * hides a prototype whose branch would bring it back on the next import or local scan. Builds,
- * reviews, and share records are kept.
+ * reviews, and share records are kept. Retirement returns the export links it revoked, whose
+ * revoked policies still need publishing.
  */
 export async function deletePrototype({
   authorize,
@@ -52,7 +53,7 @@ export async function deletePrototype({
   deleteGitBranch = deleteLocalBranch,
 }: {
   authorize: () => Promise<PrototypeDeletionTarget | null>
-  retire: (target: PrototypeDeletionTarget) => Promise<void>
+  retire: (target: PrototypeDeletionTarget) => Promise<string[]>
   githubCredentials?: RepositoryPermissionInput["credentials"]
   requestGitHub?: typeof fetch
   deleteGitHubBranch?: typeof deleteRepositoryBranch
@@ -93,6 +94,6 @@ export async function deletePrototype({
     )
   }
 
-  await retire(target)
-  return target
+  const revokedShareLinkIds = await retire(target)
+  return { ...target, revokedShareLinkIds }
 }
