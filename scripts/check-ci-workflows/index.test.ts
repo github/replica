@@ -1,5 +1,13 @@
 import assert from "node:assert/strict"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { join, resolve } from "node:path"
 
 import { afterEach, describe, expect, it } from "vitest"
@@ -42,6 +50,45 @@ function deploymentFixture() {
   return { directory, path, workflow }
 }
 
+type TrustedWorkflow = {
+  name?: string
+  on?: Record<string, unknown>
+  permissions?: Record<string, string>
+  concurrency?: { "cancel-in-progress"?: boolean }
+  jobs: Record<
+    string,
+    {
+      name?: string
+      permissions?: Record<string, string>
+      concurrency?: { "cancel-in-progress"?: boolean }
+      strategy?: { matrix?: Record<string, unknown> }
+      steps?: Array<{
+        name?: string
+        uses?: string
+        with?: Record<string, string | number | boolean>
+        env?: Record<string, string>
+        run?: string
+      }>
+    }
+  >
+}
+
+function publisherFixture() {
+  const directory = fixture()
+  const workflowsDirectory = join(directory, ".github/workflows")
+  const paths = readdirSync(workflowsDirectory)
+    .filter((name) => name.endsWith(".yml"))
+    .map((name) => join(workflowsDirectory, name))
+  const matches = paths.filter((path) => {
+    const workflow = parse(readFileSync(path, "utf8")) as TrustedWorkflow
+    return workflow.on && "workflow_run" in workflow.on
+  })
+  assert.equal(matches.length, 1, "Expected one trusted workflow_run publisher")
+  const path = matches[0]!
+  const workflow = parse(readFileSync(path, "utf8")) as TrustedWorkflow
+  return { directory, path, workflow }
+}
+
 describe("checkWorkflows()", () => {
   it("accepts the committed independent checks on both supported Node versions", () => {
     expect(() => checkWorkflows(root)).not.toThrow()
@@ -60,7 +107,7 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/learning runtime/)
   })
 
-  it("rejects automatic flow recording in Hub CI", () => {
+  it("rejects automatic flow recording outside the evidence job", () => {
     const directory = fixture()
     const path = join(directory, ".github/workflows/hub-ci.yml")
     const workflow = parse(readFileSync(path, "utf8")) as Workflow
@@ -70,7 +117,7 @@ describe("checkWorkflows()", () => {
       run: "npm run test:flows -- -t changed journey",
     })
     writeFileSync(path, stringify(workflow))
-    expect(() => checkWorkflows(directory)).toThrow(/on demand, not in CI/)
+    expect(() => checkWorkflows(directory)).toThrow(/only in the read-only evidence job/)
   })
 
   it.each(["windows-extension", "windows-hub-setup"])(
@@ -175,6 +222,14 @@ describe("checkWorkflows()", () => {
       mutate(workflow: Workflow) {
         assert(workflow.jobs.changes.outputs)
         delete workflow.jobs.changes.outputs.canvas
+      },
+    },
+    {
+      name: "required checks affected by journey selection errors",
+      mutate(workflow: Workflow) {
+        const journeys = workflow.jobs.changes.steps?.find((step) => step.id === "journeys")
+        assert(journeys)
+        delete journeys["continue-on-error"]
       },
     },
     {
@@ -530,6 +585,215 @@ describe("checkWorkflows()", () => {
     )
     assert(build?.run)
     build.run = mutate(build.run)
+    writeFileSync(path, stringify(workflow))
+
+    expect(() => checkWorkflows(directory)).toThrow()
+  })
+
+  it("accepts the read-only recorder and trusted publisher boundary", () => {
+    expect(() => checkWorkflows(root)).not.toThrow()
+
+    const hub = parse(readFileSync(join(root, ".github/workflows/hub-ci.yml"), "utf8")) as Workflow
+    expect(hub.jobs["journey-evidence"].permissions).toEqual({ contents: "read" })
+
+    const { workflow } = publisherFixture()
+    expect(Object.keys(workflow.on ?? {})).toEqual(["workflow_run"])
+    expect(workflow.on?.workflow_run).toMatchObject({
+      workflows: ["Hub CI"],
+      types: ["completed"],
+    })
+    expect(workflow.name).toBe("Journey evidence CI")
+    expect(workflow.permissions).toEqual({})
+    const preflight = Object.values(workflow.jobs).find(
+      (job) => job.permissions?.actions === "read" && job.permissions?.statuses !== "write",
+    )
+    expect(preflight).toBeDefined()
+    expect(preflight?.permissions?.actions).toBe("read")
+    expect(
+      Object.values(preflight?.permissions ?? {}).every((permission) => permission === "read"),
+    ).toBe(true)
+
+    const publisherJobs = Object.values(workflow.jobs).filter(
+      (job) => job.permissions?.statuses === "write",
+    )
+    expect(publisherJobs).toHaveLength(1)
+    const publisher = publisherJobs[0]
+    expect(publisher?.permissions).toEqual({
+      actions: "read",
+      contents: "write",
+      "pull-requests": "write",
+      statuses: "write",
+    })
+    expect(publisher?.strategy).toBeUndefined()
+    const artifactPublishSteps = publisher?.steps?.filter((step) =>
+      step.run?.includes("hub/script/publish-flow-artifact/index.ts"),
+    )
+    expect(artifactPublishSteps).toHaveLength(1)
+    expect(artifactPublishSteps?.[0]?.run).toContain('"$PR_NUMBERS"')
+    const publisherConfiguration = [
+      ...(publisher?.steps ?? []).flatMap((step) => [
+        ...Object.values(step.env ?? {}),
+        ...Object.values(step.with ?? {}).map(String),
+        step.run ?? "",
+      ]),
+    ]
+    expect(
+      publisherConfiguration.some(
+        (value) =>
+          value === "Journey evidence CI" ||
+          (value.includes("context") && value.includes("Journey evidence CI")),
+      ),
+    ).toBe(true)
+    const checkoutSteps = Object.values(workflow.jobs).flatMap((job) =>
+      (job.steps ?? []).filter((step) => step.uses?.startsWith("actions/checkout@")),
+    )
+    expect(checkoutSteps.length).toBeGreaterThan(0)
+    expect(
+      checkoutSteps.every(
+        (step) =>
+          step.with?.ref === "${{ github.event.repository.default_branch }}" &&
+          step.with?.["persist-credentials"] === false,
+      ),
+    ).toBe(true)
+    expect(
+      Object.values(workflow.jobs)
+        .flatMap((job) => job.steps ?? [])
+        .every(
+          (step) =>
+            !step.run ||
+            !/(?:node|npm|bash|sh)\s+\$RUNNER_TEMP\/journey-evidence-media(?:\/|\s)/.test(step.run),
+        ),
+    ).toBe(true)
+    const actionReferences = Object.values(workflow.jobs).flatMap((job) =>
+      (job.steps ?? []).flatMap((step) => (step.uses ? [step.uses] : [])),
+    )
+    expect(
+      actionReferences.every(
+        (reference) => reference.startsWith("./") || /@[a-f0-9]{40}(?:\s|$)/.test(reference),
+      ),
+    ).toBe(true)
+    expect(publisher?.steps?.some((step) => step.run?.includes("sha256sum --check"))).toBe(true)
+  })
+
+  it("rejects widening the Hub CI journey recorder permissions", () => {
+    const directory = fixture()
+    const path = join(directory, ".github/workflows/hub-ci.yml")
+    const workflow = parse(readFileSync(path, "utf8")) as Workflow
+    workflow.jobs["journey-evidence"].permissions = { contents: "write" }
+    writeFileSync(path, stringify(workflow))
+
+    expect(() => checkWorkflows(directory)).toThrow(/Journey evidence must be read-only/)
+  })
+
+  it.each([
+    {
+      name: "non-empty workflow-level permissions",
+      mutate(workflow: TrustedWorkflow) {
+        workflow.permissions = { contents: "read" }
+      },
+    },
+    {
+      name: "an additional workflow trigger",
+      mutate(workflow: TrustedWorkflow) {
+        workflow.on!.pull_request = null
+      },
+    },
+    {
+      name: "publisher permissions outside the narrow status scope",
+      mutate(workflow: TrustedWorkflow) {
+        const publisher = Object.values(workflow.jobs).find(
+          (job) => job.permissions?.statuses === "write",
+        )
+        assert(publisher?.permissions)
+        publisher.permissions.checks = "write"
+      },
+    },
+    {
+      name: "a later checkout targeting the PR head",
+      mutate(workflow: TrustedWorkflow) {
+        const publisher = Object.values(workflow.jobs).find(
+          (job) => job.permissions?.statuses === "write",
+        )
+        assert(publisher?.steps)
+        publisher.steps.push({
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          with: { ref: "${{ github.event.workflow_run.head_sha }}" },
+        })
+      },
+    },
+    {
+      name: "execution of downloaded artifact code",
+      mutate(workflow: TrustedWorkflow) {
+        const publisher = Object.values(workflow.jobs).find(
+          (job) => job.permissions?.statuses === "write",
+        )
+        assert(publisher?.steps)
+        publisher.steps.push({
+          run: "node $RUNNER_TEMP/journey-evidence-media/upload.js",
+        })
+      },
+    },
+    {
+      name: "cancellation of an in-flight per-PR publish",
+      mutate(workflow: TrustedWorkflow) {
+        const publisher = Object.values(workflow.jobs).find(
+          (job) => job.permissions?.statuses === "write",
+        )
+        assert(publisher)
+        publisher.concurrency = {
+          ...publisher.concurrency,
+          "cancel-in-progress": true,
+        }
+      },
+    },
+    {
+      name: "a matrix that publishes once per PR",
+      mutate(workflow: TrustedWorkflow) {
+        const publisher = Object.values(workflow.jobs).find(
+          (job) => job.permissions?.statuses === "write",
+        )
+        assert(publisher)
+        publisher.strategy = { matrix: { pull_request: [12, 13] } }
+      },
+    },
+    {
+      name: "a display name that is not PR-visible",
+      mutate(workflow: TrustedWorkflow) {
+        workflow.name = "Hub evidence publisher"
+      },
+    },
+    {
+      name: "a different commit status context",
+      mutate(workflow: TrustedWorkflow) {
+        const publisher = Object.values(workflow.jobs).find(
+          (job) => job.permissions?.statuses === "write",
+        )
+        assert(publisher?.steps)
+        let changed = false
+        for (const step of publisher.steps) {
+          if (step.run?.includes("Journey evidence CI")) {
+            step.run = step.run.replaceAll("Journey evidence CI", "Other status")
+            changed = true
+          }
+          for (const [key, value] of Object.entries(step.env ?? {})) {
+            if (value.includes("Journey evidence CI")) {
+              step.env![key] = value.replaceAll("Journey evidence CI", "Other status")
+              changed = true
+            }
+          }
+          for (const [key, value] of Object.entries(step.with ?? {})) {
+            if (typeof value === "string" && value.includes("Journey evidence CI")) {
+              step.with![key] = value.replaceAll("Journey evidence CI", "Other status")
+              changed = true
+            }
+          }
+        }
+        assert(changed, "Expected the publisher to configure its commit status context")
+      },
+    },
+  ])("rejects a trusted publisher with $name", ({ mutate }) => {
+    const { directory, path, workflow } = publisherFixture()
+    mutate(workflow)
     writeFileSync(path, stringify(workflow))
 
     expect(() => checkWorkflows(directory)).toThrow()

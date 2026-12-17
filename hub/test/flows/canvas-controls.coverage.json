@@ -1,0 +1,17 @@
+{
+  "id": "canvas-controls",
+  "paths": [
+    ".github/extensions/replica-prototype/",
+    "hub/client/application/prototype-canvas/",
+    "hub/client/hooks/use-prototype-controls-connection/",
+    "hub/client/utils/prototype-canvas/",
+    "hub/client/utils/prototype-controls/",
+    "hub/client/utils/prototype-controls-connection/",
+    "hub/client/utils/prototype-controls-url/",
+    "hub/client/components/prototype-canvas-toolbar/",
+    "hub/client/components/prototype-controls-panel/",
+    "hub/client/components/prototype-controls-fields/",
+    "hub/client/components/prototype-controls-toggle/",
+    "hub/script/canvas-browser-harness/"
+  ]
+}

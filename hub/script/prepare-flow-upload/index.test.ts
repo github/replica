@@ -1,5 +1,4 @@
 import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { describe, expect, it, onTestFinished, vi } from "vitest"
@@ -7,6 +6,15 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { prepareFlowUpload } from "./index"
 
 const limit = vi.hoisted(() => vi.fn())
+const readPullRequest = vi.hoisted(() =>
+  vi.fn(() =>
+    Promise.resolve({
+      stdout: JSON.stringify({ state: "OPEN", headRefOid: "a".repeat(40) }),
+      stderr: "",
+    }),
+  ),
+)
+const headSha = "a".repeat(40)
 vi.mock("../read-video-upload-limit/index.ts", () => ({ readVideoUploadLimit: limit }))
 vi.mock("node:child_process", async () => {
   const { promisify } = await import("node:util")
@@ -15,19 +23,15 @@ vi.mock("node:child_process", async () => {
   }
   return {
     execFile: Object.assign(execFile, {
-      [promisify.custom]: () =>
-        Promise.resolve({
-          stdout: JSON.stringify({ state: "OPEN", headRefOid: "a".repeat(40) }),
-          stderr: "",
-        }),
+      [promisify.custom]: readPullRequest,
     }),
   }
 })
 
 async function fixture() {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "replica-flow-upload-")))
+  const root = await realpath(await mkdtemp(join(import.meta.dirname, ".flow-upload-test-")))
   onTestFinished(() => rm(root, { recursive: true, force: true }))
-  const revision = { commit: "a".repeat(40), dirty: true, fingerprint: "b".repeat(64) }
+  const revision = { commit: headSha, dirty: true, fingerprint: "b".repeat(64) }
   await writeFile(
     join(root, "run.json"),
     JSON.stringify({
@@ -58,6 +62,30 @@ async function fixture() {
   await writeFile(join(root, "create/diagnostics/trace.zip"), "private diagnostic")
   limit.mockResolvedValue({ bytes: 100_000_000, reason: "Paid plan." })
   return { root, journey }
+}
+
+type RunFixture = {
+  before: { commit: string; dirty: boolean; fingerprint: string }
+  after: { commit: string; dirty: boolean; fingerprint: string }
+  head?: string
+}
+
+const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const mp4Signature = Buffer.from([
+  0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00, 0x00, 0x00, 0x00,
+  0x69, 0x73, 0x6f, 0x32,
+])
+
+async function prepareStrictFixture() {
+  const { root } = await fixture()
+  const run = JSON.parse(await readFile(join(root, "run.json"), "utf8")) as RunFixture
+  run.before.dirty = false
+  run.after.dirty = false
+  run.head = headSha
+  await writeFile(join(root, "run.json"), JSON.stringify(run))
+  await writeFile(join(root, "create/media/outcome.png"), pngSignature)
+  await writeFile(join(root, "create/media/flow.mp4"), mp4Signature)
+  return root
 }
 
 describe("prepareFlowUpload()", () => {
@@ -100,5 +128,57 @@ describe("prepareFlowUpload()", () => {
     await expect(prepareFlowUpload("https://github.com/team/app/pull/12", root)).rejects.toThrow(
       "regular files",
     )
+  })
+
+  it("accepts a clean exact-head run with PNG and MP4 signatures in strict mode", async () => {
+    const root = await prepareStrictFixture()
+    readPullRequest.mockClear()
+
+    await expect(
+      prepareFlowUpload("https://github.com/team/app/pull/12", root, {
+        expectedHead: headSha,
+      }),
+    ).resolves.toMatchObject({
+      pr: "https://github.com/team/app/pull/12",
+      attachments: [join(root, "create/media/outcome.png"), join(root, "create/media/flow.mp4")],
+    })
+    expect(readPullRequest).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["dirty before recording", (run: RunFixture) => (run.before.dirty = true)],
+    ["dirty after recording", (run: RunFixture) => (run.after.dirty = true)],
+    ["a mismatched requested PR head", (run: RunFixture) => (run.head = "c".repeat(40))],
+    ["a mismatched before commit", (run: RunFixture) => (run.before.commit = "c".repeat(40))],
+    ["a mismatched after commit", (run: RunFixture) => (run.after.commit = "c".repeat(40))],
+    [
+      "a changed checkout fingerprint",
+      (run: RunFixture) => (run.after.fingerprint = "c".repeat(64)),
+    ],
+  ])("rejects strict mode with %s", async (_description, mutate) => {
+    const root = await prepareStrictFixture()
+    const run = JSON.parse(await readFile(join(root, "run.json"), "utf8")) as RunFixture
+    mutate(run)
+    await writeFile(join(root, "run.json"), JSON.stringify(run))
+
+    await expect(
+      prepareFlowUpload("https://github.com/team/app/pull/12", root, {
+        expectedHead: headSha,
+      }),
+    ).rejects.toThrow()
+  })
+
+  it.each([
+    ["PNG", "create/media/outcome.png", Buffer.from("not a PNG")],
+    ["MP4", "create/media/flow.mp4", Buffer.from("not an MP4")],
+  ])("rejects a malformed %s signature in strict mode", async (_format, path, bytes) => {
+    const root = await prepareStrictFixture()
+    await writeFile(join(root, path), bytes)
+
+    await expect(
+      prepareFlowUpload("https://github.com/team/app/pull/12", root, {
+        expectedHead: headSha,
+      }),
+    ).rejects.toThrow()
   })
 })

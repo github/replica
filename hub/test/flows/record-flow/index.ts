@@ -52,9 +52,12 @@ export async function recordFlow(
   const manifest = join(directory, "journey.json")
   await writeFile(manifest, JSON.stringify(journey, null, 2))
   const errors: unknown[] = []
+  let setupPhase: typeof journey.setupFailure = "target-startup"
   try {
     await environment(async ({ url, artifactDirectory }) => {
+      setupPhase = "browser-launch"
       const browser = await chromium.launch()
+      setupPhase = "browser-setup"
       try {
         const context = await browser.newContext({
           viewport: journey.viewport,
@@ -76,6 +79,7 @@ export async function recordFlow(
           await context.tracing.start({ screenshots: true, snapshots: true })
           page = await context.newPage()
           page.setDefaultTimeout(10_000)
+          setupPhase = undefined
           const recordedPage = page
           const interactions = createRecordedInteractions(page)
           disposeInteractions = () => interactions.dispose()
@@ -96,7 +100,19 @@ export async function recordFlow(
               if (journey.screenshots.some((screenshot) => screenshot.file === file)) {
                 throw new Error(`Duplicate checkpoint: ${name}.`)
               }
-              await recordedPage.evaluate(() => document.fonts.ready.then(() => undefined))
+              await recordedPage.evaluate(async () => {
+                await document.fonts.ready
+                const animations = document
+                  .getAnimations()
+                  .filter(
+                    (animation) =>
+                      animation.playState === "running" &&
+                      Number.isFinite(animation.effect?.getTiming().iterations),
+                  )
+                await Promise.all(
+                  animations.map((animation) => animation.finished.catch(() => undefined)),
+                )
+              })
               await recordedPage.screenshot({ path: join(directory, file) })
               journey.screenshots.push({ file, label })
               // Keep verified checkpoints visible in the recording, not as a readiness wait.
@@ -150,6 +166,7 @@ export async function recordFlow(
     errors.push(error)
   }
   journey.status = errors.length ? "failed" : "passed"
+  if (errors.length && setupPhase) journey.setupFailure = setupPhase
   if (!errors.length) await rm(join(diagnostics, "trace.zip"))
   await writeFile(manifest, JSON.stringify(journey, null, 2))
   if (errors.length) {
