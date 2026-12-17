@@ -62,3 +62,25 @@ Keep network, provider, and filesystem work outside the transaction. Provider va
 After an asynchronous wait or lock acquisition, reread expiry, revocation, and current authority before returning success. Locking serializes database writes but does not order evidence produced outside the transaction. Externally issued authority evidence must carry a durable monotonic ordering marker, including removal evidence, so a delayed callback cannot restore older authority.
 
 The identity kernel owns one fixed bounded retry count and backoff for expected serialization and aggregate-creation conflicts around the complete transaction. Consumers cannot configure or disable this policy. Do not retry invariant or foreign-key failures. Write a database denial or failure audit only after the rejected state transaction has rolled back and the operation has reached its terminal result. When accepted provider evidence must revoke authority but leaves admission denied, commit the revocation, its success audits, session termination, and the admission-denied audit together; this is a successful authority transition with no admitted session. Write a typed provider-validation failure audit after external validation rejects and before returning the safe kernel error.
+
+## When access ends
+
+Once a session or access grant ends, no request or job that relies on it may succeed. This includes work that started before it ended and was still waiting for the database or another service. This policy applies to every route, middleware, and job that acts on a session or access grant. A guide must document any exception.
+
+## Database lock order
+
+If two transactions take the same locks in opposite orders, each can end up waiting for a lock the other holds. This is a deadlock. PostgreSQL detects it and stops one of the transactions with an error. Before adding or changing a transaction:
+
+- List its locks in the order it takes them. Include rows it reads with `FOR UPDATE` or `FOR SHARE`, rows it updates, advisory locks taken with functions such as `pg_advisory_lock()`, and locks taken inside helper functions. When one statement locks rows in several tables, don't assume which table it locks first.
+- Compare that order with other transactions that lock the same tables. Also compare it with the orders Hub's guides give, such as those for [repository management](authentication.md#github-repository-access) and [browser sessions](authentication.md#browser-session). Use the order the guides give. When they give none, use the order the other transactions use.
+- When a guide's order covers the transaction, take every lock it lists. For example, Hub changes the global revocation row to end every session at once. A transaction that skips that row's lock can keep acting for a session that ended while it ran.
+- Taking locks isn't a lock order problem by itself, and neither is setting a transaction's `isolationLevel` to `Serializable`. That setting makes PostgreSQL run overlapping transactions as if they ran one at a time.
+
+## Response caching
+
+The `Cache-Control` header on each response tells browsers and shared caches, such as proxies, whether they can keep a copy and for how long. A wrong value can make browsers download unchanged files again, show old content, or let shared caches store private responses. Check the header for each kind of path that a route or static file handler serves. Include headers that a framework sends by default. For example, `express.static()` sends `public, max-age=0` unless the code sets another value.
+
+- Public files whose names include a hash of their content use `public, max-age=31536000, immutable`. Browsers can keep them for a year without asking the server again.
+- Responses for public HTML pages, and for other public files whose names don't include a hash, must tell browsers to check with the server on each request, for example with `no-cache`. `no-cache` lets a browser keep a copy, but the browser must ask the server whether the copy is current before using it.
+- Responses that depend on who is viewing, or that Hub sends only after an access check, use `private, no-cache` or `no-store`. Use these even when the file name includes a hash, so Hub checks access on every request. `private` stops shared caches from storing the response, and `no-store` stops every cache from storing it.
+- Never mark content that can change as `immutable` or let caches keep it for a long time. Never mark private content `public`.

@@ -5,8 +5,8 @@ The [Hub overview](../README.md) distinguishes local development, configured hos
 - [Architecture](architecture.md): accepted stack, boundaries, and non-goals.
 - [Routed frontend](frontend.md): connected routes, API contracts, and the signed-in workspace.
 - [Route map](frontend.md#route-map): page URLs and compatibility redirects.
-- [Code architecture conventions](backend-architecture.md): repositories, integrations, utilities, and domains.
-- [Coding conventions](coding-conventions.md): frontend layers and interface rules.
+- [Code architecture conventions](backend-architecture.md): repositories, integrations, utilities, domains, ended sessions and access grants, database lock order, and response caching.
+- [Coding conventions](coding-conventions.md): input from users and other systems, frontend layers, and interface rules.
 - [Development](development.md): local API and frontend setup.
 - [Deployment](deployment.md): production image, runtime roles, setup, and health.
 - [Artifact storage](artifact-storage.md): provider selection and immutable byte storage.
