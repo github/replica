@@ -159,6 +159,7 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
     }
     case "membership.created":
     case "membership.restored":
+    case "prototype.deleted":
       return targetId ? { targetId } : {}
     case "membership.assignment.created":
     case "membership.assignment.restored": {
