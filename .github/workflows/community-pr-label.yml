@@ -26,7 +26,19 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          role="$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$PR_AUTHOR/permission" --jq '.role_name')"
+          permission_endpoint="repos/$GITHUB_REPOSITORY/collaborators/$PR_AUTHOR/permission"
+          if role="$(gh api "$permission_endpoint" --jq '.role_name' 2>/dev/null)"; then
+            :
+          else
+            response="$(gh api --include --silent "$permission_endpoint" 2>&1)" || true
+            status="$(printf '%s\n' "$response" | awk '$1 ~ /^HTTP\// { status = $2 } END { print status }')"
+            if [ "$status" != "404" ]; then
+              printf 'Could not check repository permissions for %s (HTTP %s).\n' \
+                "$PR_AUTHOR" "${status:-unknown}" >&2
+              exit 1
+            fi
+            role=none
+          fi
           case "$role" in
             admin | maintain | write | triage)
               echo "Skipping: $PR_AUTHOR has $role access."
