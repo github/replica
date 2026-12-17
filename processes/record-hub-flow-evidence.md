@@ -86,6 +86,8 @@ npx --no-install playwright show-trace .local/flow-evidence/RUN/JOURNEY/diagnost
 
 An interrupted or crashed run may lack finalized video and is not successful evidence. Fix the cause and start a new run; earlier evidence is not overwritten.
 
+If CI fails before the page opens, the journey manifest in the diagnostics download identifies the failed setup stage: target startup, browser launch, or browser setup. See the recording step log for details. Raw failure reports stay out of artifacts.
+
 ## 4. Attach inline to the pull request
 
 Use only reviewed media from passing journeys. For PR evidence, `run.json` must show a finished, stable run, with the before and after commits matching the PR head and both checkouts clean. Set `FLOW_BASE_SHA` and `FLOW_HEAD_SHA` on the recorder command. Check the target head again before posting; if it moved, record the new head. Include the recorded SHA in the PR text so reviewers can spot stale evidence. Label a dirty run or a different revision as tooling verification, not as evidence for the PR head.

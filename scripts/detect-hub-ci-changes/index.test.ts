@@ -139,6 +139,8 @@ describe("detectHubCiChanges()", () => {
     it.each([
       ["hub/client/application/prototype-canvas/index.tsx", "canvas-controls"],
       ["hub/client/hooks/use-prototype-controls-connection/index.ts", "canvas-controls"],
+      ["hub/client/application/hub-application/index.tsx", "hub-local-sign-in"],
+      ["hub/client/pages/home-index-page/index.tsx", "hub-local-sign-in"],
       ["hub/server/routes/api/auth/start/post/index.ts", "hub-local-sign-in"],
     ])("selects the registered pilot for %s", (path, id) => {
       const repository = fixture()

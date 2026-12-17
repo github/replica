@@ -7,6 +7,7 @@
     "hub/server/routes/api/auth/",
     "hub/server/routes/api/workspace/",
     "hub/server/routes/build-preview/",
+    "hub/client/application/hub-application/index.tsx",
     "hub/client/application/hub/routes/sign-in/",
     "hub/client/application/hub/routes/home/",
     "hub/client/application/hub/routes/repositories/",
@@ -14,6 +15,9 @@
     "hub/client/application/hub/root.tsx",
     "hub/client/application/hub/routes.ts",
     "hub/client/features/prototype-preview/",
-    "hub/client/features/repository-workspace/"
+    "hub/client/features/repository-workspace/",
+    "hub/client/pages/home-index-page/index.tsx",
+    "hub/client/pages/home-index-page/styles.css",
+    "hub/test/with-local-hub/"
   ]
 }

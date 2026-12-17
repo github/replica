@@ -28,6 +28,7 @@ export const flowJourneySchema = z.object({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   title: z.string().min(1),
   status: z.enum(["running", "passed", "failed"]),
+  setupFailure: z.enum(["target-startup", "browser-launch", "browser-setup"]).optional(),
   viewport: z.object({ width: z.literal(1280), height: z.literal(720) }),
   theme: z.literal("light"),
   screenshots: z.array(z.object({ file: z.string(), label: z.string() })),
