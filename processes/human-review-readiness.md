@@ -1,6 +1,6 @@
 # Human review readiness
 
-This policy applies only to agent PRs for Replica Hub. Apply it even when there is no automated gate.
+This process applies to agent-authored PRs across all projects in public `github/replica`. Human-authored PRs, including community contributions, follow the regular contribution process. Every covered PR must resolve an issue in private `github/replica-internal` and link to it. Apply this process even when there is no automated gate.
 
 ## Work across repositories
 
@@ -16,7 +16,7 @@ Keep private issue text out of public PR descriptions, readiness records, commit
 
 ## Ready for human review
 
-Every Hub agent PR links the issue it resolves. Request human review only when every requirement below is marked PASS or N/A.
+Request human review only when every requirement below is marked PASS or N/A.
 
 ## Readiness record
 
@@ -34,7 +34,7 @@ Base: `<base SHA>` · Head: `<head SHA>`
 | Acceptance criteria | `<status>` | `<evidence>` |
 | Required CI | `<status>` | `<evidence>` |
 | Regression test | `<status>` | `<evidence or N/A reason>` |
-| Changed user journeys (screenshots and flow video) | `<status>` | `<evidence or N/A reason>` |
+| Changed user journeys | `<status>` | `<evidence or N/A reason>` |
 | Code review | `<status>` | `<verdict link>` |
 | Test review | `<status>` | `<verdict link>` |
 | Flow and UX review | `<status>` | `<verdict link or N/A reason>` |
@@ -48,7 +48,7 @@ Base: `<base SHA>` · Head: `<head SHA>`
 <!-- agent-readiness:end -->
 ```
 
-- Place it before the `Storybook screenshots` section, which stays last. Required Storybook screenshots stay in that section; link to them from the record.
+- Place it at the end of `What changes`, before the `Storybook screenshots` section when that section is present. Keep `Storybook screenshots` last and link required screenshots from the record. For Hub or canvas UI changes, include the required Storybook evidence there; see the [Storybook guide](../hub/docs/storybook.md#ui-changes-and-pull-request-evidence). This project-specific requirement does not apply to other projects.
 - Edit only the text between the markers. Leave the rest of the description unchanged.
 - Keep every requirement row, even when it does not apply.
 - Set the summary to `PASS` or `BLOCKED`.
@@ -69,15 +69,15 @@ You cannot waive a requirement that applies. Only a human reviewer can accept an
 - **Acceptance criteria:** Always applies. Meet every criterion and link it to specific evidence, such as a test result, recording, or documented verification.
 - **Required CI:** Always applies. Every check the repository requires for the submitted revision has passed. Checks you ran locally do not count. Pending, missing, or failing required checks are BLOCKED. If you cannot determine which checks are required or what their results are, mark this BLOCKED.
 - **Regression test:** Applies when the change corrects incorrect behavior. Link a focused test. Run the same test against the code before the fix and show that it fails because of the defect, then show that it passes with the fix. Record the command and the relevant output from both runs. A failure caused by setup, a missing dependency, or a missing interface does not prove the defect. If you cannot write such a test, mark this BLOCKED and explain why.
-- **Changed user journeys:** Applies when the change alters a user-visible path or outcome. Attach or link screenshots and a flow video for each changed journey. Show the changed behavior and its outcome.
+- **Changed user journeys:** Applies when the change alters a user-visible path or outcome. Show each changed journey and its outcome: use screenshots and a flow video for UI journeys, or the command or trigger and its captured result for non-UI journeys. If required evidence is unavailable, mark this BLOCKED and explain what is needed.
 
 ### Independent reviews
 
-Record each role's status in its own row. For each required review, link the independent review agent's verdict for the recorded base and head. Mark the row PASS only if the verdict is PASS and no blocking findings remain. Mark a missing required verdict BLOCKED.
+Record each role's status in its own row. For each required review, link the independent review agent's verdict for the recorded base and head. Mark the row PASS only if the verdict is PASS and no blocking findings remain. Mark a missing required verdict BLOCKED, including when no reviewer is available, and report what reviewer is needed.
 
 - **Code review:** Always applies. Check the change for correctness and regressions.
 - **Test review:** Always applies. Check that tests cover the changed behavior or verify why no tests are needed.
-- **Flow and UX review:** Applies when the changed user journeys requirement applies. Review each changed journey and its outcome using the screenshots and flow video. Otherwise, mark this row N/A and give a concrete reason.
+- **Flow and UX review:** Applies when the changed user journeys requirement applies. Review each changed journey and its outcome using the evidence recorded for that journey. Otherwise, mark this row N/A and give a concrete reason.
 - **Conventions review:** Always applies. Check the exact change against repository conventions.
 
 ## Retry and report blockers
@@ -88,7 +88,7 @@ You get the initial assessment plus at most two repair cycles, counted across al
 
 ## Labels
 
-For Hub agent PRs, put work state labels on the linked issue in `github/replica-internal` only, never on the PR in `github/replica`. These labels exist only in `github/replica-internal`. The PR shows its state through GitHub: draft means not ready, and a review request means ready. The linked issue has at most one of these labels:
+For agent PRs, put work state labels on the linked issue in `github/replica-internal` only, never on the PR in `github/replica`. These labels exist only in `github/replica-internal`. The PR shows its state through GitHub: draft means not ready, and a review request means ready. The linked issue has at most one of these labels:
 
 - `agent-ready`: approved for an agent to start or resume.
 - `agent-working`: an agent has claimed it.
