@@ -142,7 +142,7 @@ export function RepositoriesShowPage({
             />
           ) : null}
           {data.alert ? <HubAlert title={data.alert} variant="critical" layout="compact" /> : null}
-          {data.notice ? <HubToast title={data.notice} variant="info" /> : null}
+          {data.notice ? <HubToast title={data.notice} /> : null}
 
           {data.candidateCheckFailed ? (
             <HubAlert title={data.candidateCheckFailed} variant="warning" />

@@ -58,7 +58,7 @@ Hub settings and audit loaders request their own authorized data. They do not re
 
 Sign-in, enrollment, no-access recovery, GitHub App setup, Copilot-initiated Canvas pairing, and public shared previews stay outside the signed-in navigation. Signed-in authorization confirmations keep the navigation until they end or downgrade the current session, then show completion without private navigation.
 
-Routine notices and successful form results appear as dismissible toasts stacked in the bottom-right corner. They do not take focus, expire on a timer, or occupy space in the page layout. Dismissing a toast hides that message until it changes or its owning page or result remounts. Validation failures, access restrictions, action choices and consequential warnings remain inline beside the affected content.
+Routine notices and successful form results appear as toasts stacked in the bottom-right corner. They do not take focus, expire on a timer, or occupy space in the page layout. A toast has a title and optional description. Neutral is the default; error, warning, and success tones add a tint and icon. Toasts without an action have a close button. Toasts with an action show Cancel and the action instead; either button closes the toast. Dismissing a toast hides that message until it changes or its owning page or result remounts. Validation failures, access restrictions, and consequential warnings remain inline beside the affected content.
 
 ### Route map
 

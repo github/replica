@@ -1,20 +1,95 @@
 .hub-toast-region {
   position: fixed;
-  inset: auto var(--base-size-16) var(--base-size-16) auto;
+  inset: auto 0 0 auto;
   z-index: var(--hub-layer-toast);
+  box-sizing: border-box;
   display: flex;
-  inline-size: min(28rem, calc(100vw - 2rem));
-  max-block-size: calc(100dvh - 2rem);
+  inline-size: min(30rem, 100vw);
+  max-block-size: 100dvh;
   overflow-y: auto;
   flex-direction: column;
   gap: var(--base-size-12);
+  padding: var(--base-size-16);
   pointer-events: none;
 }
 
 .hub-toast {
+  --toast-tint: transparent;
+  --toast-border: var(--borderColor-default);
+  --toast-icon: var(--fgColor-default);
+
   display: flex;
+  align-items: flex-start;
   flex: none;
-  flex-wrap: nowrap;
+  gap: var(--base-size-8);
+  padding: var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--toast-border);
+  border-radius: var(--borderRadius-large);
+  background: linear-gradient(var(--toast-tint), var(--toast-tint)) var(--bgColor-default);
+  color: var(--fgColor-default);
   box-shadow: var(--shadow-floating-medium);
   pointer-events: auto;
+}
+
+.hub-toast[data-variant="default"] {
+  padding-inline-start: var(--base-size-20);
+}
+
+.hub-toast[data-variant="error"] {
+  --toast-tint: var(--bgColor-danger-muted);
+  --toast-border: var(--borderColor-danger-muted);
+  --toast-icon: var(--fgColor-danger);
+}
+
+.hub-toast[data-variant="warning"] {
+  --toast-tint: var(--bgColor-attention-muted);
+  --toast-border: var(--borderColor-attention-muted);
+  --toast-icon: var(--fgColor-attention);
+}
+
+.hub-toast[data-variant="success"] {
+  --toast-tint: var(--bgColor-success-muted);
+  --toast-border: var(--borderColor-success-muted);
+  --toast-icon: var(--fgColor-success);
+}
+
+.hub-toast__message {
+  display: flex;
+  gap: var(--base-size-8);
+}
+
+.hub-toast__icon {
+  display: flex;
+  align-items: center;
+  flex: none;
+  block-size: 1lh;
+  color: var(--toast-icon);
+}
+
+.hub-toast__content {
+  align-self: center;
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.hub-toast__title {
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.hub-toast__description {
+  margin-block-start: var(--base-size-4);
+}
+
+.hub-toast__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--base-size-8);
+  margin-block-start: var(--base-size-8);
+}
+
+.hub-toast__close {
+  align-self: center;
+  flex: none;
 }
