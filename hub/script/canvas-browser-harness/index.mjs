@@ -40,7 +40,7 @@ function sanitize(message) {
   return String(message).replace(/https?:\/\/\S+/g, "[local resource]")
 }
 
-async function launchChromium() {
+export async function launchChromium() {
   const options = {
     executablePath: process.env.REPLICA_CHROMIUM_PATH || undefined,
     chromiumSandbox: process.env.REPLICA_CHROMIUM_NO_SANDBOX !== "1",

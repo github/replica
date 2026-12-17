@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url"
 
 import react from "@vitejs/plugin-react"
-import { chromium } from "playwright"
 import { createServer } from "vite"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 
+import { launchChromium } from "../canvas-browser-harness/index.mjs"
 import { viteAliases } from "../../vite-aliases.ts"
 
 const root = fileURLToPath(new URL(".", import.meta.url))
@@ -44,10 +44,7 @@ describe("CanvasDialog dismissal in a real browser", () => {
       server: { host: "127.0.0.1", port: 0 },
     })
     await server.listen()
-    browser = await chromium.launch({
-      executablePath: process.env.REPLICA_CHROMIUM_PATH || undefined,
-      chromiumSandbox: process.env.REPLICA_CHROMIUM_NO_SANDBOX !== "1",
-    })
+    browser = await launchChromium()
   }, 120_000)
 
   afterAll(async () => {
