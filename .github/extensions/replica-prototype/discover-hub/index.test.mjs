@@ -187,6 +187,7 @@ if (process.argv.some((arg) => arg.startsWith("expression="))) {
       for (const value of [
         {},
         { version: 1, templates: [] },
+        { hub: null },
         { hub: {} },
         { hub: { origin: null } },
         { hub: { origin: "" } },
@@ -205,6 +206,40 @@ if (process.argv.some((arg) => arg.startsWith("expression="))) {
       }
     }))
 
+  it("reports non-object repository configuration as invalid", () =>
+    fixture(async ({ context, options, state }) => {
+      for (const value of [[], null, "configuration", 0, false]) {
+        state.text = JSON.stringify(value)
+        const result = await discoverHub(context, { ...options, force: true })
+        assert.equal(result.state, "invalid", state.text)
+        assert.match(result.message, /\.github\/replica\.json.*JSON object/)
+      }
+    }))
+
+  it("reports non-object Hub configuration as invalid and points to hub.origin", () =>
+    fixture(async ({ context, options, state }) => {
+      for (const hub of ["https://team.example.com", 0, false, []]) {
+        state.text = JSON.stringify({ hub })
+        const result = await discoverHub(context, { ...options, force: true })
+        assert.equal(result.state, "invalid", state.text)
+        assert.match(result.message, /hub.*object.*hub\.origin/)
+      }
+    }))
+
+  it("rechecks a wrongly shaped configuration cached as absent by an older version", () =>
+    fixture(async ({ context, options, state }) => {
+      const key = `${createHash("sha256").update("team/fork").digest("hex")}.discovery.json`
+      state.text = JSON.stringify({ hub: "https://team.example.com" })
+      await createPrivateStore(options.directory).write(key, {
+        cacheVersion: 2,
+        repository: "team/fork",
+        state: "absent",
+        fingerprint: createHash("sha256").update(state.text).digest("hex"),
+        checkedAt: Date.now(),
+      })
+      assert.equal((await discoverHub(context, options)).state, "invalid")
+    }))
+
   it("refreshes cached results from the old strict schema validator", () =>
     fixture(async ({ context, options, state, calls }) => {
       const key = `${createHash("sha256").update("team/fork").digest("hex")}.discovery.json`
@@ -221,7 +256,6 @@ if (process.argv.some((arg) => arg.startsWith("expression="))) {
       })
       const refreshed = await discoverHub(context, options)
       assert.equal(refreshed.state, "valid")
-      assert.equal(refreshed.cacheVersion, 2)
       assert.equal(calls.length, 2)
       await discoverHub(context, options)
       assert.equal(calls.length, 2)

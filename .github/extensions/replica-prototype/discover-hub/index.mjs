@@ -12,7 +12,7 @@ import { readErrorCode } from "../read-error-code/index.mjs"
 import { gitShaPattern } from "../identity-patterns/index.mjs"
 const execFileAsync = promisify(execFile)
 const TTL = 5 * 60_000
-const CACHE_VERSION = 2
+const CACHE_VERSION = 3
 const FILE = ".github/replica.json"
 async function runDiscoveryCommand(command, args, cwd) {
   try {
@@ -114,7 +114,12 @@ export async function discoverHub(context, options = {}) {
           if (blob?.__typename !== "Blob" || blob.isTruncated || typeof blob.text !== "string")
             throw new Error(`${FILE} must be a complete JSON file.`)
           const value = readHubObject(JSON.parse(blob.text))
-          const origin = readHubObject(value?.hub)?.origin
+          if (!value || Array.isArray(value))
+            throw new Error("The top level must be a JSON object.")
+          const hub = readHubObject(value.hub)
+          if (value.hub != null && (!hub || Array.isArray(hub)))
+            throw new Error("hub must be an object with the URL in hub.origin.")
+          const origin = hub?.origin
           const fingerprint = createHash("sha256").update(blob.text).digest("hex")
           if (origin == null || (typeof origin === "string" && !origin.trim())) {
             result = { state: "absent", fingerprint }
