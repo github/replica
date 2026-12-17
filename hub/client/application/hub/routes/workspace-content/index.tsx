@@ -10,7 +10,6 @@ import {
 
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import { noRepositoryAccessLocation } from "@application/hub/no-repository-access-location"
-import { ApiContractError } from "@application/hub/requests/api-contract-error"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 import { RouteErrorFeedback } from "@application/hub/route-error-feedback"
 import { RouteFeedback } from "@application/hub/route-feedback"
@@ -22,10 +21,7 @@ export function ErrorBoundary() {
   const checkStarted = useRef(false)
   const [sessionChecked, setSessionChecked] = useState(false)
   const unauthorized =
-    (isRouteErrorResponse(error) ||
-      error instanceof ApiRequestError ||
-      error instanceof ApiContractError) &&
-    error.status === 401
+    (isRouteErrorResponse(error) || error instanceof ApiRequestError) && error.status === 401
   const noAccess = unauthorized ? noRepositoryAccessLocation(error) : null
   const checkingSession = unauthorized && !noAccess && !sessionChecked
 

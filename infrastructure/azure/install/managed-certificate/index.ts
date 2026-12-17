@@ -23,18 +23,39 @@ export async function bindManagedCertificate({
   signal?: AbortSignal
 }): Promise<boolean> {
   const binding = async () => {
-    const hosts: unknown = JSON.parse(await azure(
-      "containerapp", "hostname", "list", "--name", app, "--resource-group", group,
-      "--query", "[].{name:name,bindingType:bindingType}",
-    ))
-    return (Array.isArray(hosts) ? (hosts as { name?: unknown; bindingType?: unknown }[]) : [])
-      .find(({ name }) => name === hostname)?.bindingType
+    const hosts: unknown = JSON.parse(
+      await azure(
+        "containerapp",
+        "hostname",
+        "list",
+        "--name",
+        app,
+        "--resource-group",
+        group,
+        "--query",
+        "[].{name:name,bindingType:bindingType}",
+      ),
+    )
+    return (
+      Array.isArray(hosts) ? (hosts as { name?: unknown; bindingType?: unknown }[]) : []
+    ).find(({ name }) => name === hostname)?.bindingType
   }
   if ((await binding()) === "SniEnabled") return true
   try {
     await azure(
-      "containerapp", "hostname", "bind", "--hostname", hostname, "--name", app,
-      "--resource-group", group, "--environment", environmentId, "--validation-method", "CNAME",
+      "containerapp",
+      "hostname",
+      "bind",
+      "--hostname",
+      hostname,
+      "--name",
+      app,
+      "--resource-group",
+      group,
+      "--environment",
+      environmentId,
+      "--validation-method",
+      "CNAME",
     )
   } catch (error) {
     if (signal?.aborted) throw error
@@ -44,6 +65,8 @@ export async function bindManagedCertificate({
     return false
   }
   if ((await binding()) === "SniEnabled") return true
-  warn(`Azure accepted ${hostname} but has not bound its certificate yet. ${consequence} Run Update again later.`)
+  warn(
+    `Azure accepted ${hostname} but has not bound its certificate yet. ${consequence} Run Update again later.`,
+  )
   return false
 }

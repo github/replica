@@ -1,0 +1,56 @@
+.agent-screenshot-pair {
+  display: grid;
+  /* The 40% floor keeps this to two columns however wide the space is. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(12rem, 40%)), 1fr));
+  gap: 0.75rem;
+}
+
+.agent-screenshot-pair__figure {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  margin: 0;
+}
+
+.agent-screenshot-pair__caption {
+  color: var(--hub-fg-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* A fixed height keeps the page from shifting when a lazy image finishes loading. */
+.agent-screenshot-pair__frame,
+.agent-screenshot-pair__unavailable {
+  height: 11rem;
+  overflow: hidden;
+  border: 1px solid var(--hub-border-default);
+  border-radius: var(--hub-radius-small);
+  background: var(--hub-canvas-default);
+}
+
+.agent-screenshot-pair__frame {
+  display: block;
+}
+
+.agent-screenshot-pair__frame:focus-visible {
+  outline: 2px solid var(--hub-focus);
+  outline-offset: 2px;
+}
+
+.agent-screenshot-pair__frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.agent-screenshot-pair__unavailable {
+  display: grid;
+  margin: 0;
+  padding: 0 0.75rem;
+  place-items: center;
+  color: var(--hub-fg-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}

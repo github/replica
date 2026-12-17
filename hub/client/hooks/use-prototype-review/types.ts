@@ -3,7 +3,6 @@ import type { ReviewCommentsTransport } from "@hooks/use-review-comments/use-rev
 import type { ReviewCommentFilters } from "@utils/review-comment/types"
 
 export interface PrototypeReviewOptions {
-  authenticityToken: string
   iframeRef: RefObject<HTMLIFrameElement | null>
   previewTheme: "light" | "dark"
   prototypeId: string

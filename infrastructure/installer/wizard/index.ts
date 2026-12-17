@@ -29,6 +29,7 @@ export async function runWizard({
   session: originalSession,
   entryAction = originalSession?.draft ? "resume" : existing ? "update" : "create",
   signal,
+  imageBuild,
 }: {
   ui: WizardUI
   run: RunCommand
@@ -39,6 +40,7 @@ export async function runWizard({
   session?: WizardSession
   entryAction?: "create" | "update" | "resume"
   signal?: AbortSignal
+  imageBuild?: "registry" | "local"
 }): Promise<string> {
   signal?.throwIfAborted()
   if (existing) existing = parseConfig(existing)
@@ -163,10 +165,15 @@ export async function runWizard({
   // The default needs no saved setting, so earlier configurations stay unchanged.
   if (
     privatePreview &&
-    (existing?.privatePreview || privatePreview.reader !== "off" || privatePreview.writerRepositoryIds.length)
+    (existing?.privatePreview ||
+      privatePreview.reader !== "off" ||
+      privatePreview.writerRepositoryIds.length)
   )
     config.privatePreview = privatePreview
-  if (publicShare && (existing?.publicShare || publicShare.reader !== "off" || publicShare.hostname))
+  if (
+    publicShare &&
+    (existing?.publicShare || publicShare.reader !== "off" || publicShare.hostname)
+  )
     config.publicShare = publicShare
   await ui.phase?.("review")
   const save = async (next: DeploymentConfig, previous?: DeploymentConfig) =>
@@ -193,6 +200,7 @@ export async function runWizard({
     ui,
     availability,
     ...(signal && { signal }),
+    ...(imageBuild && { imageBuild }),
     async saveNpmRegistry(registry) {
       await session?.answer("useProxy", true)
       await session?.answer("npmRegistry", registry)

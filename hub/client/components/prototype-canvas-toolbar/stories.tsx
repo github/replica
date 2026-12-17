@@ -1,6 +1,8 @@
 import { createRef } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
+import { ToolbarWithDisabledCounters } from "@/storybook/fixtures/toolbar-with-disabled-counters"
+
 import { Toolbar } from "."
 
 const config = {
@@ -16,7 +18,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "Neutral toolbar toggles use the standard Brand hover fill when selected, and the darker pressed fill when a selected button is hovered or pressed. Unselected and disabled styling stays with the original components. Edit details includes a pencil icon. Below 1024px, Edit details and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
+          "Neutral toolbar toggles use the standard Brand hover fill when selected, and the darker pressed fill when a selected button is hovered or pressed. Unselected and disabled styling stays with the original components. The Hub toggle reads **Connect to Hub** with a plug icon until a Hub is connected, then **Hub** with a server icon. Below 1024px, the Hub toggle and the live canvas Pick & polish control retain their icons, accessible names, and tooltips while hiding their labels.",
       },
     },
   },
@@ -53,8 +55,11 @@ type Story = StoryObj<typeof meta>
 
 export const NotPublished: Story = {}
 
-export const ControlsClosed: Story = {
-  args: { onControls: () => undefined, controlsOpen: false },
+export const OptionsShortcut: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(canvas.getByRole("button", { name: "Options" }))
+    await canvas.findByRole("tooltip")
+  },
 }
 
 export const ControlsOpen: Story = {
@@ -115,3 +120,23 @@ export const Unavailable: Story = {
 }
 export const Publishing: Story = { args: { publishing: true } }
 export const HubOpen: Story = { args: { hubOpen: true } }
+export const HubDisconnected: Story = { args: { hubDisconnected: true } }
+
+export const DisabledCounters: Story = {
+  args: { config: { ...config, pickAndPolish: true } },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "While a selection or composer is active in one surface, the other surface's counter button is disabled. It uses the standard disabled button border and a muted count that stays readable in both themes.",
+      },
+    },
+  },
+  render: (args) => <ToolbarWithDisabledCounters {...args} />,
+  play: async ({ canvas }) => {
+    for (const name of ["Comments, 1", "Open improvement notes (2)"]) {
+      const button = await canvas.findByRole("button", { name })
+      if (!(button as HTMLButtonElement).disabled) throw new Error(`${name} must be disabled.`)
+    }
+  },
+}

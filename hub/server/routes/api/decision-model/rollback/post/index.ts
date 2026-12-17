@@ -16,6 +16,7 @@ export function post(dependencies: DecisionModelRouteDependencies): RequestHandl
       if (!session) return
       response.json(
         await dependencies.rollback({
+          sessionDigest: session.sessionDigest,
           repositoryId,
           actorMembershipId: session.membershipId,
           actorLogin: session.login,

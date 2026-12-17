@@ -7,7 +7,9 @@ import { askPrivatePreview } from "./index.ts"
 function fakeUI({ selects = [], texts = [] }: { selects?: string[]; texts?: string[] }) {
   return {
     cloud: vi.fn(async () => "azure" as const),
-    select: vi.fn(async (_: string, options: { value: string }[]) => selects.shift() ?? options[0]!.value),
+    select: vi.fn(
+      async (_: string, options: { value: string }[]) => selects.shift() ?? options[0]!.value,
+    ),
     text: vi.fn(async (_message: string, _initial?: string) => texts.shift() ?? ""),
     confirm: vi.fn(),
     wait: vi.fn(),
@@ -39,13 +41,21 @@ describe("askPrivatePreview", () => {
     const ui = fakeUI({ texts: ["preview.replica.coreai.design", "123"] })
 
     await expect(askPrivatePreview(ui, saved)).resolves.toEqual(saved)
-    expect(ui.text.mock.calls.map(([, initial]) => initial)).toEqual(["preview.replica.coreai.design", "123"])
+    expect(ui.text.mock.calls.map(([, initial]) => initial)).toEqual([
+      "preview.replica.coreai.design",
+      "123",
+    ])
   })
 
   it("asks again for an invalid hostname or repository list", async () => {
     const ui = fakeUI({
       selects: ["on", "off"],
-      texts: ["https://Preview.example.com", "preview.replica.coreai.design", "9223372036854775808", "123, 456"],
+      texts: [
+        "https://Preview.example.com",
+        "preview.replica.coreai.design",
+        "9223372036854775808",
+        "123, 456",
+      ],
     })
 
     await expect(askPrivatePreview(ui, undefined)).resolves.toEqual({
@@ -59,7 +69,11 @@ describe("askPrivatePreview", () => {
 
   it("removes the reader without asking for a hostname or writer repositories", async () => {
     const ui = fakeUI({ selects: ["removed"] })
-    const saved: PrivatePreviewChoice = { reader: "on", inline: false, writerRepositoryIds: ["123"] }
+    const saved: PrivatePreviewChoice = {
+      reader: "on",
+      inline: false,
+      writerRepositoryIds: ["123"],
+    }
 
     await expect(askPrivatePreview(ui, saved)).resolves.toEqual({
       reader: "removed",

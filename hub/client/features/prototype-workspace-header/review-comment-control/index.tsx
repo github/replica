@@ -1,4 +1,4 @@
-import { ChatIcon, CommentIcon, XIcon } from "@primer/octicons-react"
+import { ChatIcon, CommentIcon, EyeIcon, XIcon } from "@primer/octicons-react"
 import { ActionMenu } from "@primer/react-brand"
 import { useId } from "react"
 import { HubIconButton } from "@components/hub-icon-button"
@@ -29,15 +29,17 @@ function MenuLabel({ children, shortcut }: { children: string; shortcut?: string
 /** Starts or cancels selecting a target for a review comment. */
 export function ReviewCommentControl({
   bridgeReady,
+  canCreateComment = true,
   copy,
   selectionBlocked,
   selecting,
   shortcuts = true,
+  visibilityAction,
   onCancelSelection,
   onStartSelection,
 }: ReviewCommentControlProps) {
   const descriptionId = useId()
-  const unavailable = !bridgeReady || selectionBlocked
+  const unavailable = !bridgeReady || selectionBlocked || (!canCreateComment && !visibilityAction)
   const actionDescription = !bridgeReady
     ? copy.bridgeUnavailableLabel
     : selectionBlocked
@@ -94,9 +96,10 @@ export function ReviewCommentControl({
           value="comment"
           leadingVisual={<CommentIcon size={16} />}
           aria-keyshortcuts={shortcuts ? "C" : undefined}
+          disabled={!canCreateComment}
           onClick={onStartSelection}
           onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
+            if (canCreateComment && (event.key === "Enter" || event.key === " ")) {
               event.preventDefault()
               onStartSelection()
             }
@@ -104,6 +107,22 @@ export function ReviewCommentControl({
         >
           <MenuLabel shortcut={shortcuts ? ["C"] : undefined}>{copy.commentMenuLabel}</MenuLabel>
         </ActionMenu.Item>
+        {visibilityAction ? (
+          <ActionMenu.Item
+            className="review-comment-control__menu-item"
+            value="visibility"
+            leadingVisual={<EyeIcon size={16} />}
+            onClick={visibilityAction.onToggle}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault()
+                visibilityAction.onToggle()
+              }
+            }}
+          >
+            {visibilityAction.label}
+          </ActionMenu.Item>
+        ) : null}
       </ActionMenu.Overlay>
     </ActionMenu>
   )

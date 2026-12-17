@@ -3,9 +3,9 @@ name: react-components
 description: 'CoreAI Sandbox component usage: import boundaries, published CoreAI documentation, and local adapter inspection. USE WHEN: editing any `*.tsx` file, picking a component, or writing component imports.'
 ---
 
-# CoreAI Sandbox Component Usage
+# CoreAI Sandbox component usage
 
-## Import Boundary
+## Import boundary
 
 Import CoreAI components, styling APIs, and tokens directly from
 `@coreai-ds/react-components`.
@@ -29,7 +29,7 @@ cards, and `Image` for theme-aware and deployment-safe image sources. ESLint res
 `Link`, `Card`, and `Image` imports from `@coreai-ds/react-components`; only the local adapter
 implementations may import those underlying CoreAI components.
 
-## Skill Boundary
+## Skill boundary
 
 - This skill owns CoreAI Sandbox's repository boundary: decide whether the need is satisfied by
   CoreAI or by an existing app-owned adapter, composition, hook, theme utility, or asset.
@@ -39,7 +39,7 @@ implementations may import those underlying CoreAI components.
 - Local source under `app/components/common/**` is authoritative only for CoreAI-Sandbox-owned behavior;
   it is not a substitute for CoreAI documentation.
 
-## Choose and Verify Components
+## Choose and verify components
 
 1. Invoke the `coreai-ds-fluentui-react` skill and retrieve the relevant published documentation
    before selecting, changing, or reviewing a component or its props. Follow its discovery,
@@ -65,6 +65,6 @@ the app.
 
 ## Related skills
 
-- `css-styling` — required when writing styles for the component
-- `icons` — for icon selection and bundling
-- `coreai-ds-fluentui-react` — required for CoreAI component documentation and API decisions
+- `css-styling`: required when writing styles for the component
+- `icons`: for icon selection and bundling
+- `coreai-ds-fluentui-react`: required for CoreAI component documentation and API decisions

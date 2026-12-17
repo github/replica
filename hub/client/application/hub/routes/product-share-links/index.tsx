@@ -1,7 +1,11 @@
+import { useState } from "react"
 import { data, useFetcher, useLocation, useOutletContext } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 
 import { ShareLinksIndexPage } from "@pages/share-links-index-page"
+import { useControlQuery } from "@hooks/use-prototype-control-query"
+import { useShareControlSettings } from "@hooks/use-prototype-share-control-settings"
+import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import {
   productLinkCreatedResponseSchema,
@@ -16,8 +20,10 @@ import type {
   ProductSharingResponse,
 } from "@application/hub/product-contracts/types"
 import { readRecordIdentifier } from "@application/hub/read-record-identifier"
+import { ApiRequestError } from "@application/hub/requests/api-request-error"
+import { getPrototype } from "@application/hub/requests/get-prototype"
 import { readRouteQuery } from "@application/hub/read-route-query"
-import { ProductFormBoundary } from "@application/hub/screens/product-form-boundary"
+import { FormBoundary } from "@application/hub/form-boundary"
 import { useRevalidateWhile } from "@application/hub/use-revalidate-while"
 import { productShareLinksData } from "@application/hub/view-models/product-share-links-data"
 
@@ -30,15 +36,44 @@ export const handle = { workspaceSection: "prototypes" } satisfies WorkspaceRout
 
 const exportStatusRefreshInterval = 5_000
 
-export function clientLoader({ request, params }: Pick<LoaderFunctionArgs, "request" | "params">) {
+type ShareLinksLoaderData = ProductSharingResponse & {
+  publicLinksUnavailable?: "disabled" | "forbidden" | "unavailable"
+}
+
+export async function clientLoader({
+  request,
+  params,
+}: Pick<LoaderFunctionArgs, "request" | "params">): Promise<ShareLinksLoaderData> {
   const repositoryId = readRecordIdentifier(params.repositoryId, "repository")
   const prototypeId = readRecordIdentifier(params.prototypeId, "prototype")
   const build = readRouteQuery(request).build
-  return requestProductJson(
-    request,
-    `/api/repositories/${repositoryId}/prototypes/${prototypeId}/share-links${build ? `?build=${build}` : ""}`,
-    productSharingResponseSchema,
-  )
+  try {
+    return await requestProductJson(
+      request,
+      `/api/repositories/${repositoryId}/prototypes/${prototypeId}/share-links${build ? `?build=${build}` : ""}`,
+      productSharingResponseSchema,
+    )
+  } catch (error) {
+    if (!(error instanceof ApiRequestError) || ![403, 404].includes(error.status)) throw error
+    // Public links need write access and enabled sharing; the internal link only needs to view.
+    return {
+      resource: await getPrototype(request, repositoryId, prototypeId),
+      links: [],
+      enabled: false,
+      canManage: false,
+      expirationOptions: [],
+      // A 404 also covers Hubs that don't offer public links at all.
+      publicLinksUnavailable:
+        error.status === 404
+          ? "unavailable"
+          : typeof error.body === "object" &&
+              error.body !== null &&
+              "code" in error.body &&
+              error.body.code === "public_sharing_disabled"
+            ? "disabled"
+            : "forbidden",
+    }
+  }
 }
 
 export async function clientAction({
@@ -125,7 +160,7 @@ export async function clientAction({
   }
 }
 
-export function meta({ loaderData }: { loaderData?: ProductSharingResponse }) {
+export function meta({ loaderData }: { loaderData?: ShareLinksLoaderData }) {
   return [
     {
       title: loaderData
@@ -135,12 +170,29 @@ export function meta({ loaderData }: { loaderData?: ProductSharingResponse }) {
   ]
 }
 
-export default function ProductShareLinks({ loaderData }: { loaderData: ProductSharingResponse }) {
+export default function ProductShareLinks({ loaderData }: { loaderData: ShareLinksLoaderData }) {
   const workspace = useOutletContext<WorkspaceResponse>()
   const location = useLocation()
   const fetcher = useFetcher<ProductActionResult>()
+  const previewPreference = useShareFullScreenPreview()
+  const controls = useControlQuery()
+  const pageData = productShareLinksData(
+    workspace,
+    loaderData,
+    new URLSearchParams(location.search),
+    window.location.origin,
+  )
+  const controlSettings = useShareControlSettings(pageData.controlSettingsIdentity, controls.values)
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
+  // Each saved link or password gets a fresh generated password; failures keep the draft.
+  const [passwordDraft, setPasswordDraft] = useState({ result: fetcher.data, key: 0 })
+  if (passwordDraft.result !== fetcher.data) {
+    setPasswordDraft({
+      result: fetcher.data,
+      key: fetcher.data?.saved ? passwordDraft.key + 1 : passwordDraft.key,
+    })
+  }
   // Export links settle in a worker, so reload while any is still changing.
   useRevalidateWhile(
     !busy &&
@@ -150,7 +202,7 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
     exportStatusRefreshInterval,
   )
   return (
-    <ProductFormBoundary
+    <FormBoundary
       busy={busy}
       error={result?.saved === false ? result.error : null}
       notice={result?.saved ? result.notice : null}
@@ -160,13 +212,15 @@ export default function ProductShareLinks({ loaderData }: { loaderData: ProductS
     >
       <ShareLinksIndexPage
         busy={busy}
-        data={productShareLinksData(
-          workspace,
-          loaderData,
-          new URLSearchParams(location.search),
-          window.location.origin,
-        )}
+        passwordDraftKey={passwordDraft.key}
+        previewPreference={previewPreference}
+        sourceControlQuery={controls.query}
+        controlSettings={{
+          ...controlSettings,
+          error: controlSettings.error || controls.notice,
+        }}
+        data={pageData}
       />
-    </ProductFormBoundary>
+    </FormBoundary>
   )
 }

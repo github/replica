@@ -50,7 +50,7 @@ When combining histories reveals an earlier redaction, the Learnings page tells 
 
 SQLite overwrites removed event text in its database pages and checkpoints its write-ahead log when possible. JSON Lines rewrites its event file but cannot erase old bytes from free disk space. Offline provider migrations leave their original store untouched; operators must separately remove any retained copies, backups, or exports after verifying the migrated data. A provider that cannot safely resolve and redact its legacy data leaves the job pending.
 
-Review snapshot digests include the numeric scope, so a change of GitHub repository identity invalidates a new run or decision-model source pin. A queued learning run from before this change can still use its original snapshot digest. Previously pinned decision-model jobs must be prepared again if their source digest changes. The [local decision-model walkthrough](development.md#walk-through-the-local-decision-model) requires an explicitly selected GitHub repository and its verified ID for its isolated fixture.
+Review snapshot digests include the numeric scope, so a change of GitHub repository identity invalidates a new run or decision-model source pin. A queued learning run from before this change can still use its original snapshot digest. Previously pinned decision-model jobs must be prepared again if their source digest changes; see the [decision-model control plane](decision-model-control-plane.md).
 
 ### Local learning mode in a local Hub
 
@@ -87,7 +87,7 @@ The repository header stays visible while you scroll. On an individual learning 
 
 The address holds the whole Learnings view state, for example `/repositories/2001/learnings?status=active&q=label&page=2&learning=mem_1`, so the back button and shared links reopen the same view. The page opens on Suggested while any suggestion waits and on Active otherwise. Only an open learning loads its history.
 
-An active learning shows how later Builds did with its wording. Earlier versions keep their own outcomes. Hub links scores only to Builds people can open. It hides score text and suggested wording derived from screenshots it can no longer show. When there is a suggested update, compare the highlighted title and guidance, then apply it (with edits if needed) or dismiss it with a reason. The decision timeline follows the evidence. In local learning mode, the detail counts the distinct agent sessions named in its supporting and conflicting evidence; it does not display session IDs or chat text.
+An active learning shows how later Builds did with its wording. Each outcome shows the agent's before and after screenshots next to its result when the repository still allows them. Images load as they scroll into view, and selecting one opens the full image. Earlier versions keep their own outcomes. Hub links scores only to Builds people can open. It hides score text and suggested wording derived from screenshots it can no longer show. When there is a suggested update, compare the highlighted title and guidance, then apply it (with edits if needed) or dismiss it with a reason. The decision timeline follows the evidence. In local learning mode, the detail counts the distinct agent sessions named in its supporting and conflicting evidence; it does not display session IDs or chat text.
 
 ## Sharing a learning
 
@@ -153,7 +153,22 @@ The agent gets the same tools and instructions as `replica-learning mcp` in the 
 
 Every request acts for the person who approved the connection. Hub rechecks their sign-in, membership, provider, and repository access before and after each command, so ending the person's sessions or removing their access stops the agent too. Agent commands take the same lock as other learning work, so they run one at a time and an agent that arrives while Hub is busy is asked to try again. A connection works for any repository the person can read, which is why the list is kept per person. People review and revoke their agents on the same page, and an agent can give up its own access through `/revoke`. Approving and revoking write security audits.
 
-Tokens use the same lifetimes as Canvas connections. An approval request expires after 10 minutes. Access tokens last seven days, refresh tokens rotate on use, and a connection unused for 30 days ends. Hub stores only digests of codes and tokens. Every agent is a public OAuth client that relies on PKCE, because agents run on people's machines and cannot keep a secret.
+Tokens use the same lifetimes as Canvas connections. An approval request expires after 10 minutes. Access tokens last seven days, refresh tokens rotate on use, and a connection unused for 30 days ends. Hub stores only digests of codes and tokens.
+
+Every agent is a public OAuth client that relies on PKCE, because agents run on people's machines and cannot keep a secret. Authorization follows these rules:
+
+- When the agent trades its code for tokens, it must send the same redirect address it used to start authorization.
+- The approving browser session must still be active when the agent trades its code.
+- A refresh token works only while the person's Hub access holds. A refused refresh leaves the connection unchanged.
+- Hub checks stored redirect addresses again before using them, so a client registered under an older policy cannot authorize with a disallowed address.
+
+An agent can register these redirect addresses, none with a fragment:
+
+- HTTPS addresses.
+- Loopback HTTP addresses on `127.0.0.1`, `[::1]`, or `localhost`.
+- Addresses using the GitHub Copilot app's `github-app:` scheme or Cursor's `cursor:` scheme.
+
+VS Code and the Copilot CLI register loopback addresses, and VS Code also registers its `vscode.dev` HTTPS redirects.
 
 An unapproved agent has 10 minutes after registration to start authorization. An approval already in progress keeps its own deadline; opening another approval page does not renew the registration. Hub allows at most 100 pending registrations within its 10,000-client total. A pending registration counts until a person approves it or Hub reclaims it. A new registration clears expired unused clients and, after 30 days, old clients with no live authorization or connection. An active connection is not evicted to make room.
 
@@ -168,9 +183,9 @@ The MCP endpoint accepts `POST` only and needs `HUB_APPLICATION_ORIGIN` and the 
 
 ## Applied learnings on a Build
 
-For example, an agent reports applying “Label every form field” in a checkout prototype. Open the successful Build for that commit and choose **More actions → Applied learnings** to see the reported version and any permitted screenshots. This is the agent’s report, not independent verification. A slow or unavailable report never blocks the Build.
+For example, an agent reports applying “Label every form field” in a checkout prototype. Open the successful Build for that commit and choose **More actions → Applied learnings** to see the reported version and any permitted before and after screenshots. Each image loads as it scrolls into view, and selecting one opens the full image. This is the agent’s report, not independent verification. A slow or unavailable report never blocks the Build.
 
-Hub matches the full commit SHA. A report that names a prototype appears only there; a report without a prototype can appear on other Builds of the same commit in the repository. Hub serves screenshot links only to current repository readers while the original screenshot grant remains active.
+Hub matches the full commit SHA. A report that names a prototype appears only there; a report without a prototype can appear on other Builds of the same commit in the repository. Hub serves screenshots only to current repository readers while the original screenshot grant remains active. An image that Hub stops serving while the dialog is open shows that it is no longer available.
 
 The browser reads `GET /api/repositories/:repositoryId/learnings/applied?prototype=<id>&commit=<sha>` and, for authorized images, `GET /api/repositories/:repositoryId/learnings/screenshots/:sha256`.
 

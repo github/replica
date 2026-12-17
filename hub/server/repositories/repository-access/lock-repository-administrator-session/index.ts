@@ -147,5 +147,13 @@ export async function lockRepositoryAdministratorSession(
       AND "repository_id" = ${input.repositoryId}::uuid
     FOR SHARE
   `
-  return grant?.accessLevel === "ADMIN"
+  if (grant?.accessLevel !== "ADMIN") return false
+
+  // The repository and grant lock waits above can outlast the session.
+  const [live] = await database.$queryRaw<Array<{ live: boolean }>>`
+    SELECT "expires_at" > clock_timestamp() AS "live"
+    FROM "hub_sessions"
+    WHERE "digest" = ${input.sessionDigest}
+  `
+  return live?.live === true
 }

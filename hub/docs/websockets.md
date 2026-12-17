@@ -22,7 +22,7 @@ server.on("request", createApp({ broadcast: realtime.broadcast }))
 server.listen(port)
 ```
 
-`createApp({ logger?, broadcast? })` and route registration accept an optional broadcast function. Features that receive it can call `broadcast?.(channel, event)` after a successful database commit. Without it, HTTP features work without live updates. Pass the broadcaster explicitly rather than using a global server. If a supplied broadcaster fails, report that failure rather than pretending it sent the update.
+`createApp({ logger?, broadcast? })` and route registration accept an optional broadcast function. Features that receive it can call `broadcast?.(channel, event)` after a successful database commit. Without it, HTTP features work without live updates. Pass the broadcaster explicitly rather than using a global server. If a supplied broadcaster fails, report the failure instead of treating the update as sent.
 
 Keep comment storage and channel selection in the feature's domain. A feature must not report a saved comment as unsaved merely because a later notification failed.
 
@@ -49,7 +49,7 @@ Broadcasts use this shape:
 
 Event types contain 1 to 100 characters; payloads must be JSON values. Feature code owns the payload contract.
 
-Rejected client messages receive `{"type":"error","code":"INVALID_MESSAGE"}` or the same shape with code `FORBIDDEN` or `SUBSCRIPTION_LIMIT`. Invalid JSON, binary messages, unknown operations, extra fields, and invalid channel names are rejected. Logs contain static reasons and connection IDs, not payloads, channel names, credentials, or raw request URLs. The first rejected upgrade per status is logged immediately; repeats are summarized at each heartbeat and shutdown instead of producing an unrestricted stream of rejection logs.
+Rejected client messages receive `{"type":"error","code":"INVALID_MESSAGE"}` or the same shape with code `FORBIDDEN` or `SUBSCRIPTION_LIMIT`. Invalid JSON, binary messages, unknown operations, extra fields, and invalid channel names are rejected. Logs contain static reasons and connection IDs, not payloads, channel names, credentials, or raw request URLs. The first rejected upgrade per status is logged immediately; repeats are summarized at each heartbeat and at shutdown, so rejection logs stay bounded.
 
 The server installs membership before confirming a subscription. Clients should subscribe, wait for confirmation, then fetch current state. Events received during that fetch must trigger another refresh rather than being overwritten by an older response. Clients must resubscribe and refetch after reconnecting; this integration does not implement client recovery.
 
@@ -99,6 +99,16 @@ Overlapping GitHub permission checks for the same user and repository share a si
 A PostgreSQL trigger signals the repository and prototype when a thread is created or its collaboration version changes. PostgreSQL sends the signal only after the transaction commits. Each API process holds one `LISTEN` connection to that same database and sends `changed` with a `null` payload to its own authorized subscribers. No message bodies, anchors, reactions, receipt state, or identities travel on the socket. Rollbacks, thread read receipts, and Inbox reads do not send a signal.
 
 API and combined roles need a direct PostgreSQL connection or session pooling for `LISTEN`. Transaction pooling is not supported for that connection. A listener that loses its connection retries with backoff; when it resumes, review sockets reconnect and re-fetch. Clients also re-fetch after a socket reconnect or when the review page regains focus.
+
+### Canvas connections
+
+The canvas extension has no Hub cookie, so it admits a socket with a ticket instead. `POST /api/canvas/repositories/:repositoryId/prototypes/:prototypeId/realtime_ticket` returns the socket URL, a ticket and the prototype's review channel. The extension offers the subprotocols `replica-canvas.v1` and then the ticket; Hub selects `replica-canvas.v1`. The ticket expires after 30 seconds. Hub signs it with the connection's current access-token digest, so a token renewal also invalidates unused tickets, and no ticket is stored.
+
+Hub ignores the `Origin` header for ticket sockets, because the ticket is a credential the extension must hold rather than ambient browser authority. The socket can subscribe only to its ticket's prototype channel. Before each delivery and at every heartbeat, Hub checks that the connection is still active, that its user can still read the repository, and that the prototype is still reviewable. If any check fails, Hub closes the socket with code 4403.
+
+The extension keeps the ticket and socket outside the Canvas panel. Its token-protected local `/api/hub/events` route streams newline-delimited `ready`, `changed`, `unavailable`, and `denied` messages without credentials or comment text. `ready` follows Hub's subscription confirmation, not the socket opening. The panel then fetches current comments through the existing authenticated local route. A change during a read or save queues another refresh.
+
+The extension retries temporary socket failures with backoff and a fresh ticket. The panel reconnects a dropped local stream separately. Remote comment polling runs every 30 seconds until a subscription is ready and resumes during outages. Local-only comment refresh continues independently. An explicit ticket denial, forbidden subscription, or 4403 close stops retries and comment polling for that scope. Closing Canvas or changing its connection releases the stream and socket.
 
 ## Delivery limits
 

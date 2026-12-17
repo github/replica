@@ -1,27 +1,27 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ComponentPropsWithoutRef, JSX, ReactNode } from 'react';
+import type { ComponentPropsWithoutRef, JSX, ReactNode } from "react"
 
-import { Tab } from '@coreai-ds/react-components';
-import { clsx } from 'clsx';
-import { forwardRef, useMemo, useRef } from 'react';
+import { Tab } from "@coreai-ds/react-components"
+import { clsx } from "clsx"
+import { forwardRef, useMemo, useRef } from "react"
 
-import styles from './TabRadio.module.css';
+import styles from "./TabRadio.module.css"
 
 export interface TabRadioProps {
-  value: string;
-  name: string;
-  checked: boolean;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  children?: ReactNode;
+  value: string
+  name: string
+  checked: boolean
+  onChange: (value: string) => void
+  disabled?: boolean
+  children?: ReactNode
 }
 
-type RadioTabSlotProps = ComponentPropsWithoutRef<'button'> & {
-  as?: unknown;
-  appearance?: unknown;
-};
+type RadioTabSlotProps = ComponentPropsWithoutRef<"button"> & {
+  as?: unknown
+  appearance?: unknown
+}
 
 /**
  * Renders Fluent's real `Tab` with a native radio `input` slotted in as its root, via
@@ -47,8 +47,8 @@ export function TabRadio({
   disabled,
   children,
 }: TabRadioProps): JSX.Element {
-  const inputState = useRef({ checked, disabled, name, onChange, value });
-  inputState.current = { checked, disabled, name, onChange, value };
+  const inputState = useRef({ checked, disabled, name, onChange, value })
+  inputState.current = { checked, disabled, name, onChange, value }
 
   const RadioTabSlot = useMemo(() => {
     return forwardRef<HTMLLabelElement, RadioTabSlotProps>(
@@ -64,10 +64,10 @@ export function TabRadio({
         },
         forwardedRef,
       ) => (
-        <label ref={forwardedRef} {...(labelProps as ComponentPropsWithoutRef<'label'>)}>
+        <label ref={forwardedRef} {...(labelProps as ComponentPropsWithoutRef<"label">)}>
           <input
             checked={inputState.current.checked}
-            className={clsx('fui-TabRadio__input', styles.input)}
+            className={clsx("fui-TabRadio__input", styles.input)}
             disabled={inputState.current.disabled}
             name={inputState.current.name}
             onChange={() => inputState.current.onChange(inputState.current.value)}
@@ -77,17 +77,17 @@ export function TabRadio({
           {content}
         </label>
       ),
-    );
-  }, []);
+    )
+  }, [])
 
   return (
     <Tab
       // Fluent's `as` is typed as "button" only, but the runtime slot resolver accepts
       // any component - cast past the type restriction rather than patching Fluent.
-      as={RadioTabSlot as unknown as 'button'}
+      as={RadioTabSlot as unknown as "button"}
       // The native input owns radio semantics; clear Tab semantics from the wrapping label.
       aria-selected={undefined}
-      className={clsx('fui-TabRadio', styles.tab)}
+      className={clsx("fui-TabRadio", styles.tab)}
       data-tabster={undefined}
       disabled={disabled}
       role={undefined}
@@ -95,5 +95,5 @@ export function TabRadio({
     >
       {children}
     </Tab>
-  );
+  )
 }

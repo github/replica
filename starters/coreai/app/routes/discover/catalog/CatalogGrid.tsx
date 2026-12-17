@@ -1,49 +1,49 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ICatalogItem } from './Catalog.types';
-import type { JSX } from 'react';
+import type { ICatalogItem } from "./Catalog.types"
+import type { JSX } from "react"
 
-import { clsx } from 'clsx';
-import { isValidElement } from 'react';
+import { clsx } from "clsx"
+import { isValidElement } from "react"
 
-import { CardHeader, CardPreview, Spinner, Text } from '@coreai-ds/react-components';
-import { Card } from '~/components/common';
+import { CardHeader, CardPreview, Spinner, Text } from "@coreai-ds/react-components"
+import { Card } from "~/components/common"
 
-import styles from './CatalogGrid.module.css';
+import styles from "./CatalogGrid.module.css"
 
 export interface ICatalogGridProps {
   /**
    * Type of items in the catalog (e.g., "models", "tools", "agents")
    * Used for accessibility labels to provide context for screen readers
    */
-  catalogType?: string;
+  catalogType?: string
 
   /**
    * CSS class name for the component
    */
-  className?: string;
+  className?: string
 
   /**
    * Array of items to display in the grid
    */
-  items: ICatalogItem[];
+  items: ICatalogItem[]
 
   /**
    * Returns the detail-page URL for an item
    */
-  getItemHref: (item: ICatalogItem) => string;
+  getItemHref: (item: ICatalogItem) => string
 
   /**
    * Whether the catalog is currently loading data
    */
-  isLoading: boolean;
+  isLoading: boolean
 
   /**
    * Custom render function for each item
    * If not provided, items will be rendered as linked cards
    */
-  renderItem?: (item: ICatalogItem) => JSX.Element;
+  renderItem?: (item: ICatalogItem) => JSX.Element
 }
 
 export function CatalogGrid({
@@ -59,14 +59,14 @@ export function CatalogGrid({
       <div className={clsx(styles.loadingContainer, className)}>
         <Spinner label="Loading" size="medium" />
       </div>
-    );
+    )
   }
 
   if (renderItem) {
     return (
       <div className={clsx(styles.container, className)}>
         <div
-          aria-label={`${catalogType ?? 'items'} catalog`}
+          aria-label={`${catalogType ?? "items"} catalog`}
           className={styles.customGrid}
           role="list"
         >
@@ -77,13 +77,13 @@ export function CatalogGrid({
           ))}
         </div>
       </div>
-    );
+    )
   }
 
   return (
     <div className={clsx(styles.container, className)}>
       <div
-        aria-label={`${catalogType ?? ''} catalog`}
+        aria-label={`${catalogType ?? ""} catalog`}
         className={clsx(styles.cardGroup, className)}
         role="list"
       >
@@ -91,7 +91,7 @@ export function CatalogGrid({
           return (
             <div key={item.id} role="listitem">
               <Card
-                aria-label={`${item.name}${item.description ? `: ${item.description}` : ''}`}
+                aria-label={`${item.name}${item.description ? `: ${item.description}` : ""}`}
                 className={styles.card}
                 disabled={item.disabled}
                 appearance="filled"
@@ -117,9 +117,9 @@ export function CatalogGrid({
                 />
               </Card>
             </div>
-          );
+          )
         })}
       </div>
     </div>
-  );
+  )
 }

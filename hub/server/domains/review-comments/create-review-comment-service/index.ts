@@ -1,4 +1,7 @@
+import type { Logger } from "pino"
+
 import type { Prisma, PrismaClient } from "../../../generated/prisma/client.ts"
+import { LearningExecutionBusyError } from "../../../integrations/postgres/with-learning-execution-lock/errors.ts"
 import { recordReviewAnalyticsActivity } from "../../analytics/record-event/index.ts"
 import { classifyPrismaTransactionError } from "../../../integrations/prisma/classify-transaction-error/index.ts"
 import { createReviewCommentRepository } from "../../../repositories/review-comments/create-review-comment-repository/index.ts"
@@ -17,19 +20,39 @@ import type { ReviewCommentService, ReviewMentionRecipient, ReviewMutationScope 
 
 function persistenceError(reason: ReviewPersistenceFailure): ReviewCommentError {
   switch (reason) {
+    case "activity_full":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This prototype has reached the review activity limit of 20,000 resolution changes and reactions.",
+      )
+    case "activity_too_large":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This prototype exceeds the review activity limit of 20,000 resolution changes and reactions.",
+      )
+    case "collection_full":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This prototype has reached the review collection limit of 5,000 comments.",
+      )
+    case "collection_too_large":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This prototype exceeds the review collection limit of 5,000 comments.",
+      )
     case "comment_forbidden":
       return new ReviewCommentError("forbidden", "Only the comment author may change it.")
     case "comment_deleted":
-      return new ReviewCommentError("unprocessable", "Deleted review comments cannot be edited")
+      return new ReviewCommentError("unprocessable", "Deleted review comments cannot be edited.")
     case "thread_closed":
       return new ReviewCommentError(
         "unprocessable",
-        "Resolved review threads must be reopened before replying",
+        "Resolved review threads must be reopened before replying.",
       )
     case "thread_deleted":
       return new ReviewCommentError(
         "unprocessable",
-        "Deleted review threads cannot receive replies",
+        "Deleted review threads cannot receive replies.",
       )
     case "conflict":
       return new ReviewCommentError("conflict", "The review thread changed. Try again.")
@@ -69,14 +92,18 @@ export function createReviewCommentService(
     sessionDigest: string,
     userId: string,
     repositoryId: string,
-  ) => Promise<boolean> = () => Promise.resolve(true),
+  ) => Promise<boolean>,
   options: {
+    redaction?: {
+      onDeleted: (input: {
+        repositoryId: string
+        commentId: number
+        actorLogin: string
+      }) => Promise<void>
+      // Redaction runs after the deletion commits, so its failure is logged rather than thrown.
+      logger: Pick<Logger, "error">
+    }
     deploymentReviewConsent?: boolean
-    onDeleted?: (input: {
-      repositoryId: string
-      commentId: number
-      actorLogin: string
-    }) => Promise<void>
     withDeleteLock?: <T>(operation: () => Promise<T>) => Promise<T>
     resolveMentions?: (
       input: ReviewMutationScope & { commentId?: number },
@@ -199,10 +226,7 @@ export function createReviewCommentService(
           ? await options.withDeleteLock(operation)
           : await operation()
       } catch (error) {
-        if (
-          error instanceof Error &&
-          error.message === "Another learning operation is still running."
-        ) {
+        if (error instanceof LearningExecutionBusyError) {
           throw new ReviewCommentError(
             "conflict",
             "A learning operation is using review comments. Try again.",
@@ -212,11 +236,26 @@ export function createReviewCommentService(
       }
       if (!result.ok) throw persistenceError(result.reason)
       const thread = serializeReviewCollaboration(result.value, input.actor.userId)
-      await options.onDeleted?.({
-        repositoryId: input.repositoryId,
-        commentId: input.commentId,
-        actorLogin: input.actor.login,
-      })
+      const { redaction } = options
+      if (redaction) {
+        try {
+          await redaction.onDeleted({
+            repositoryId: input.repositoryId,
+            commentId: input.commentId,
+            actorLogin: input.actor.login,
+          })
+        } catch (error) {
+          // Scheduled recovery requeues redaction for deleted review comments.
+          redaction.logger.error(
+            {
+              repositoryId: input.repositoryId,
+              commentId: input.commentId,
+              errorType: error instanceof Error ? error.name : "UnknownError",
+            },
+            "Learning redaction failed after the review comment was deleted.",
+          )
+        }
+      }
       return thread
     },
     async setResolution(input) {

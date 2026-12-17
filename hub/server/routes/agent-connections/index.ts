@@ -23,6 +23,7 @@ import { handleMcpRequest } from "../../integrations/mcp/handle-mcp-request/inde
 import { requireAgentToken } from "../../integrations/mcp/require-agent-token/index.ts"
 import { withLearningExecutionLock } from "../../integrations/postgres/with-learning-execution-lock/index.ts"
 import type { PrismaClient } from "../../generated/prisma/client.ts"
+import { summarizeError } from "../../utils/logging/summarize-error/index.ts"
 import { findAgentRepository } from "../../repositories/agent-connections/find-agent-repository/index.ts"
 import { getRepositoryLearningSetting } from "../../repositories/learning-settings/get-repository-learning-setting/index.ts"
 import { recordPickAndPolishNotesReceived } from "../../repositories/learning-settings/record-pick-and-polish-notes-received/index.ts"
@@ -254,7 +255,8 @@ export function agentConnectionRoutes(
           grant_inactive: `An active repository grant is required. For Pick & polish notes, ask a repository administrator to enable them in Learning settings at ${learningsUrl}.`,
           unsupported: "Hub does not support this operation. For usage reports, omit screenshots.",
         },
-        onError: () => logger?.error("Agent learning tool failed"),
+        onError: (error) =>
+          logger?.error({ error: summarizeError(error) }, "Agent learning tool failed"),
       })
       await handleMcpRequest(server, request, response)
     }),

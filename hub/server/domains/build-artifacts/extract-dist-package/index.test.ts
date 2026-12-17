@@ -73,12 +73,24 @@ describe("extractDistPackage", () => {
     expect(() => extractDistPackage(createZipArchive(entries))).toThrow(BuildPackageError)
   })
 
+  it("checks every file's content before returning it for storage", () => {
+    const archive = createZipArchive([
+      { name: "dist/index.html", bytes: "<!doctype html>", method: 0 },
+      { name: "dist/app.js", bytes: "abc", method: 0 },
+    ])
+    archive[archive.indexOf("abc")] = "z".charCodeAt(0)
+
+    expect(() => extractDistPackage(archive)).toThrow(
+      new BuildPackageError("dist/app.js does not match its recorded size or checksum."),
+    )
+  })
+
   describe("size limits shared with the build action", () => {
     const mebibyte = 1024 * 1024
     function dist() {
-      return [0, 1, 2, 3].map((index) => ({
-        name: index === 0 ? "dist/index.html" : `dist/chunk-${index}.js`,
-        bytes: Buffer.alloc(25 * mebibyte),
+      return ["dist/index.html", "dist/data.bin"].map((name) => ({
+        name,
+        bytes: Buffer.alloc(100 * mebibyte),
       }))
     }
     function screenshot(name: string, bytes: number) {
@@ -103,7 +115,7 @@ describe("extractDistPackage", () => {
         screenshot("narrow", 25 * mebibyte),
       ])
 
-      expect(extractDistPackage(archive).files).toHaveLength(6)
+      expect(extractDistPackage(archive).files).toHaveLength(4)
     })
 
     it("rejects dist output larger than the build action allows", () => {

@@ -1,8 +1,9 @@
-import { HistoryIcon, LinkExternalIcon } from "@primer/octicons-react"
-import { Link, Stack } from "@primer/react-brand"
-import { useEffect, useRef, useState } from "react"
+import { HistoryIcon, LinkExternalIcon, ScreenFullIcon } from "@primer/octicons-react"
+import { Stack } from "@primer/react-brand"
+import { useEffect, useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
+import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
@@ -56,12 +57,12 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   const canEditDetails = Boolean(data.detailsEditPath || onSaveDetails)
   const [localMinimized, setLocalMinimized] = useState(initialMinimized)
   const [agentReportedUseOpen, setAgentReportedUseOpen] = useState(false)
+  const appliedLearningsCaptionId = useId()
   const [controlsToolbar, setControlsToolbar] = useState<HTMLSpanElement | null>(null)
   const [workspaceControlsToolbar, setWorkspaceControlsToolbar] = useState<HTMLSpanElement | null>(
     null,
   )
-  // Inline private playback has no minimized view, so it always stays expanded.
-  const minimized = !data.inlinePreviewUrl && (controlledMinimized ?? localMinimized)
+  const minimized = Boolean(data.selectedBuild) && (controlledMinimized ?? localMinimized)
   const [infoMode, setInfoMode] = useState<"view" | "edit" | null>(
     data.alert ? (canEditDetails ? "edit" : "view") : null,
   )
@@ -154,6 +155,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       externalAddress = address
     }
   }
+  const openAddress = externalAddress
   if (!isolatedPreview) {
     address = viewerUrl ?? address
     externalAddress = viewerUrl ?? externalAddress
@@ -186,6 +188,16 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
             size="small"
           />
         </form>
+        {data.inlinePreviewUrl ? (
+          <HubIconButton
+            icon={ScreenFullIcon}
+            aria-label={data.minimizeHubLabel}
+            description={data.minimizeHubLabel}
+            onClick={() => changeMinimized(true)}
+            variant="invisible"
+            size="small"
+          />
+        ) : null}
       </div>
     ) : null
 
@@ -369,7 +381,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
 
               {data.inlinePreviewUrl ? (
                 <>
-                  {privatePreviewActions}
+                  {minimized ? null : privatePreviewActions}
                   <div className="review-shell__inline-preview">
                     <iframe
                       key={data.inlinePreviewUrl}
@@ -391,6 +403,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                 <PrototypePreview
                   address={address}
                   externalAddress={externalAddress}
+                  openAddress={openAddress}
                   copy={data}
                   iframeRef={iframeRef}
                   previewUrl={data.selectedBuild.previewUrl}
@@ -520,43 +533,28 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         <CanvasDialog
           title={matchingAgentReport.copy.heading}
           closeLabel={data.closeLabel}
+          descriptionId={appliedLearningsCaptionId}
           onClose={() => setAgentReportedUseOpen(false)}
         >
-          <table className="review-page__applied-learnings">
-            <caption>{matchingAgentReport.copy.caption}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{matchingAgentReport.copy.learningLabel}</th>
-                <th scope="col">{matchingAgentReport.copy.beforeLabel}</th>
-                <th scope="col">{matchingAgentReport.copy.afterLabel}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {matchingAgentReport.learnings.map((learning) => (
-                <tr key={learning.id}>
-                  <th scope="row">{learning.label}</th>
-                  {[learning.beforeScreenshot, learning.afterScreenshot].map(
-                    (screenshot, index) => (
-                      <td key={index}>
-                        {screenshot ? (
-                          <Link
-                            href={screenshot.url}
-                            aria-label={screenshot.label}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {matchingAgentReport.copy.viewLabel}
-                          </Link>
-                        ) : (
-                          matchingAgentReport.copy.notAttachedLabel
-                        )}
-                      </td>
-                    ),
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <p className="review-page__applied-learnings-caption" id={appliedLearningsCaptionId}>
+            {matchingAgentReport.copy.caption}
+          </p>
+          <ul className="review-page__applied-learnings">
+            {matchingAgentReport.learnings.map((learning) => (
+              <li key={learning.id}>
+                <h3>{learning.label}</h3>
+                {learning.beforeScreenshotUrl || learning.afterScreenshotUrl ? (
+                  <AgentScreenshotPair
+                    before={learning.beforeScreenshotUrl ?? null}
+                    after={learning.afterScreenshotUrl ?? null}
+                    label={learning.label}
+                  />
+                ) : (
+                  <p>{matchingAgentReport.copy.noScreenshotsLabel}</p>
+                )}
+              </li>
+            ))}
+          </ul>
         </CanvasDialog>
       ) : null}
       {submission && canBranch ? (

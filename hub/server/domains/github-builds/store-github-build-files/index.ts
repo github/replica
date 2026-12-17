@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import type { ArtifactStorage } from "../../artifacts/create-artifact-storage/types.ts"
-import type { BuildPackageFile } from "../../build-artifacts/types.ts"
+import type { ExtractedBuildPackageFile } from "../../build-artifacts/types.ts"
 import type { StoredGitHubBuildArtifact } from "../../../repositories/github-builds/types.ts"
 
 function digest(value: string | Buffer) {
@@ -16,15 +16,17 @@ function digest(value: string | Buffer) {
 export async function storeGitHubBuildFiles(
   storage: ArtifactStorage,
   buildId: string,
-  files: BuildPackageFile[],
+  files: ExtractedBuildPackageFile[],
 ): Promise<StoredGitHubBuildArtifact[]> {
   const artifacts: StoredGitHubBuildArtifact[] = []
   for (const file of files) {
-    const storageKey = `gha-${buildId.replaceAll("-", "")}-${digest(file.path)}-${digest(file.bytes)}`
-    const write = await storage.write(storageKey, file.bytes)
+    // Read each file only while storing it, so the package is never held in memory twice.
+    const bytes = file.read()
+    const storageKey = `gha-${buildId.replaceAll("-", "")}-${digest(file.path)}-${digest(bytes)}`
+    const write = await storage.write(storageKey, bytes)
     if (write.status === "already-exists") {
       const existing = await storage.read(storageKey)
-      if (existing.status !== "ok" || !file.bytes.equals(existing.bytes)) {
+      if (existing.status !== "ok" || !bytes.equals(existing.bytes)) {
         throw new Error(`Artifact storage contains different bytes for ${file.path}.`)
       }
     } else if (write.status !== "ok") {
@@ -34,7 +36,7 @@ export async function storeGitHubBuildFiles(
       path: file.path,
       kind: file.kind,
       storageKey,
-      byteLength: file.bytes.byteLength,
+      byteLength: bytes.byteLength,
     })
   }
   return artifacts

@@ -89,7 +89,7 @@ describe("useCommentingRecovery()", () => {
       result.current.onFix()
       await vi.advanceTimersByTimeAsync(0)
     })
-    expect(result.current.error).toBe("Could not reach Copilot.")
+    expect(result.current.error).toMatch(/repair preview commenting.*extension/i)
     expect(result.current.requested).toBe(false)
     expect(result.current.busy).toBe(false)
     await act(async () => {

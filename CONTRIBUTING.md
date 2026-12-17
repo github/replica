@@ -50,12 +50,28 @@ bash scripts/check-starter.sh minimal "$(mktemp -d)/prototype"
 
 While iterating, run `npm ci` and the app's `check:starter` script inside its directory, such as `starters/minimal`.
 
+Starter CI also serves the copied app's `dist` and scans its top-level routes in Chromium at desktop and narrow widths. The scanner uses axe-core's automated WCAG 2.2 A/AA rules, including earlier WCAG A/AA rules, target size and the experimental visible-label/name check. This does not establish full WCAG conformance or replace keyboard and screen reader review.
+
+To run the same scan after `check-starter.sh`, install the repository-only tooling and pass the copied app directory and the original starter's inventory:
+
+```sh
+npm ci --prefix actions/build --ignore-scripts --engine-strict
+npm ci --prefix scripts --ignore-scripts --engine-strict
+npx --prefix actions/build playwright install --with-deps chromium
+npm run test:starter-accessibility --prefix scripts
+node scripts/check-starter-accessibility/index.mjs /path/to/prototype starters/minimal/accessibility.json
+```
+
+Each starter owns its `accessibility.json`: add routes when its top-level navigation changes. A route's `heading` identifies the visible level-1 heading before scanning; it may include counts or badges after that text. An exception must name a rule, an exact-node CSS selector and a reason. Exceptions suppress only that rule on matching violating nodes, never a subtree or an entire rule. Verify findings in the current build and fix real violations before adding an exception. The scanner reports excepted-node counts so changes remain visible.
+
+To use an existing Chromium instead of installing one, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. Scan tooling and its dependencies stay in Replica, not in copied apps or teams' prototype workflows. The inventory is copied as documentation, without adding prototype commands or checks.
+
 Update shared skills, context templates and Replica instructions directly under `starters/shared/`. Keep app-specific code and guidance in that app's directory, and authored team context in consuming repositories.
 
 Run the setup checks from the repository root:
 
 - On Linux, run `node --test scripts/create-prototype-repo.test.mjs scripts/setup-replica-plugin.test.mjs` to check starter creation, the context library, and plugin setup.
-- On native Windows, install the full Git for Windows with Git Bash and run `node --test scripts/create-prototype-repo.test.mjs` for the starter setup checks. The Windows suite does not include plugin setup.
+- On native Windows, install the full Git for Windows with Git Bash and run `node --test scripts/create-prototype-repo.test.mjs scripts/setup-replica-plugin.windows.test.mjs` for starter creation and the native npm launch in Startup. These tests do not install the Copilot CLI or plugin.
 
 These checks do not verify agent authoring, semantic preservation or activation behavior; use the setup skill's real-host evaluation protocol for that evidence.
 
@@ -99,7 +115,16 @@ Read the [shared coding conventions](docs/coding-conventions.md) and existing do
 
 ## Verify the change
 
-Follow the [shared testing and review guide](docs/testing-and-review.md). For Hub code changes, run a focused test while developing, then run the complete Hub suite when the change is stable. Run this command from `hub/`:
+Follow the [shared testing and review guide](docs/testing-and-review.md).
+
+All authored code uses the same Prettier style: double quotes, no semicolons, trailing commas and a 100-character line width. Hub, the build action and each starter check their own files. Run this command from the repository root to check everything else, including infrastructure and scripts:
+
+```sh
+npm ci
+npm run format:check
+```
+
+Use `npm run format` to fix differences. Markdown, lockfiles and generated files are not formatted. For Hub code changes, run a focused test while developing, then run the complete Hub suite when the change is stable. Run this command from `hub/`:
 
 ```sh
 npm ci

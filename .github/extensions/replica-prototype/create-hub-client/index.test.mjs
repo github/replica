@@ -117,7 +117,11 @@ describe("createHubClient()", () => {
       })
       let status = 200
       let result = {}
-      if (request.url === "/api/canvas/connection/renewal") {
+      if (request.url === "/api/canvas/connection/renewal" && mode === "renewal-limited") {
+        status = 429
+        response.setHeader("Retry-After", "3600")
+        result = { error: "Too many Canvas renewals." }
+      } else if (request.url === "/api/canvas/connection/renewal") {
         result = {
           repository: "github/replica",
           accessToken: "rotated",
@@ -224,6 +228,19 @@ esac
         statusCode: 503,
         deliveryPhase: "before_dispatch",
       })
+      mode = "renewal-limited"
+      await save({ retryAfter: 0 })
+      await assert.rejects(hub.request("/api/canvas/comments", options), { statusCode: 429 })
+      const limited = JSON.parse(await readFile(credentialPath, "utf8"))
+      assert.equal(limited.retryStatus, 429)
+      assert.ok(limited.retryAfter > Date.now() + 3_500_000)
+      credential = limited
+      const beforeLimitedRetry = calls.length
+      await assert.rejects(hub.request("/api/canvas/comments", options), {
+        statusCode: 429,
+        deliveryPhase: "before_dispatch",
+      })
+      assert.equal(calls.length, beforeLimitedRetry)
       await save({
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
         retryAfter: 0,

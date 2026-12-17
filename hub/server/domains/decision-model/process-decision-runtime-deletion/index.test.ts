@@ -142,6 +142,40 @@ describe("processDecisionRuntimeDeletion()", () => {
     expect(requestDeletion).toHaveBeenCalledWith(expect.objectContaining({ selectors }))
   })
 
+  it("leaves the runtime untouched while a Build evaluation defers cleanup", async () => {
+    const listRuntimeCopies = vi.fn()
+    const requestDeletion = vi.fn()
+    const dependencies = {
+      authorization: { requireRepositoryAdministrator: vi.fn() },
+      store: {
+        createOrGetDeletion: vi.fn().mockResolvedValue({
+          id: "deletion-1",
+          runtimeDeletionId: null,
+          state: "PENDING",
+          cleanupDeferred: true,
+        }),
+      },
+      runtime: { listRuntimeCopies, requestDeletion },
+    } as unknown as DecisionModelDependencies
+
+    await expect(
+      processDecisionRuntimeDeletion(
+        {
+          repositoryId: "22222222-2222-4222-8222-222222222222",
+          actorMembershipId: null,
+          actorLogin: "system",
+          selectors: { grantId: "withdrawn-grant" },
+          reason: "Training consent was withdrawn.",
+          idempotencyKey: "withdrawal-busy",
+        },
+        dependencies,
+        "recorded_training_withdrawal",
+      ),
+    ).rejects.toMatchObject({ code: "control_busy" })
+    expect(listRuntimeCopies).not.toHaveBeenCalled()
+    expect(requestDeletion).not.toHaveBeenCalled()
+  })
+
   it("does not record an ordinary deletion when repository-admin authorization fails", async () => {
     const requireRepositoryAdministrator = vi
       .fn()

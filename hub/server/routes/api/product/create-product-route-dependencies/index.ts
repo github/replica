@@ -6,10 +6,13 @@ import type { AnalyticsSettings } from "../../../../domains/analytics/types.ts"
 import type { ArtifactStorage } from "../../../../domains/artifacts/create-artifact-storage/types.ts"
 import { restoreHubSession } from "../../../../domains/admission/restore-hub-session/index.ts"
 import { runSessionRestoreTransaction } from "../../../../domains/admission/run-session-restore-transaction/index.ts"
+import { createCanvasAuthorization } from "../../../../domains/canvas/authorization/index.ts"
+import { authorizeCanvasReviewMutation } from "../../../../domains/canvas/authorize-canvas-review-mutation/index.ts"
 import { createBuildPreviewOrigin } from "../../../../domains/build-preview/create-build-preview-origin/index.ts"
 import { editPrototypeMetadata } from "../../../../domains/prototypes/edit-prototype-metadata/index.ts"
 import { PrototypeMetadataError } from "../../../../domains/prototypes/errors.ts"
 import { readPrototypeWithIntroduction } from "../../../../domains/prototypes/read-prototype-with-introduction/index.ts"
+import { createReviewSharingDirectory } from "../../../../domains/public-sharing/create-review-sharing-directory/index.ts"
 import { authorizeRepositoryReview } from "../../../../domains/review-comments/authorize-repository-review/index.ts"
 import { createReviewCommentService } from "../../../../domains/review-comments/create-review-comment-service/index.ts"
 import { createReviewInbox } from "../../../../domains/review-comments/create-review-inbox/index.ts"
@@ -19,6 +22,7 @@ import {
 } from "../../../../domains/review-comments/create-review-mention-directory/index.ts"
 import { ReviewCommentError } from "../../../../domains/review-comments/errors.ts"
 import type { GitHubReviewDirectory } from "../../../../integrations/github/create-review-directory/types.ts"
+import { logger } from "../../../../integrations/pino/index.ts"
 import { prisma } from "../../../../integrations/prisma/index.ts"
 import { readRepositoryPermission } from "../../../../integrations/github/read-repository-permission/index.ts"
 import type {
@@ -64,6 +68,12 @@ import { resolvePersistedRepositoryScope } from "../resolve-persisted-repository
 import type { resolveRepositoryScope } from "../resolve-repository-scope/index.ts"
 import type { ProductViewer, WorkspaceProductRouteDependencies } from "../types.ts"
 import { canViewPrivatePreview } from "../../../../domains/private-preview/can-view-private-preview/index.ts"
+import { BranchExclusionsError } from "../../../../domains/repository-settings/errors.ts"
+import { readBranchExclusions } from "../../../../domains/repository-settings/read-branch-exclusions/index.ts"
+import { proposeBranchExclusions } from "../../../../domains/repository-settings/propose-branch-exclusions/index.ts"
+import { createRepositorySettingsClient } from "../../../../integrations/github/create-repository-settings-client/index.ts"
+import { RepositorySettingsGitHubError } from "../../../../integrations/github/create-repository-settings-client/errors.ts"
+import { reserveAuthenticationRateLimit } from "../../../../repositories/authentication-rate-limits/reserve-authentication-rate-limit/index.ts"
 
 interface CreateProductRouteDependenciesOptions {
   analyticsSettings?: AnalyticsSettings
@@ -248,6 +258,33 @@ export function createProductRouteDependencies({
     if (permissionOverride) return permissionOverride(viewer, repositoryId)
     return (await getRepositoryPermissionEvidence(viewer, repositoryId)).permission ?? "none"
   }
+  async function branchExclusionsClient(repositoryId: string) {
+    const repository = await prisma.repository.findFirst({
+      where: { id: repositoryId, removedAt: null },
+      select: { githubRepositoryId: true, localPath: true },
+    })
+    if (!repository)
+      throw new BranchExclusionsError(404, "repository_not_found", "Repository not found.")
+    if (repository.localPath !== null || !repository.githubRepositoryId)
+      throw new BranchExclusionsError(
+        422,
+        "unsupported_repository",
+        "Branch exclusion settings are available only for GitHub-connected repositories.",
+      )
+    if (!githubRepositoryCredentials)
+      throw new BranchExclusionsError(
+        503,
+        "github_unavailable",
+        "The GitHub App connection is unavailable.",
+      )
+    return createRepositorySettingsClient(
+      {
+        credentials: githubRepositoryCredentials,
+        githubRepositoryId: repository.githubRepositoryId,
+      },
+      requestGitHub,
+    )
+  }
   async function isLocalAnalyticsAdministrator(
     viewer: Pick<AnalyticsViewer, "sessionProvider" | "role" | "userId" | "externalIdentityId">,
     repositoryId: string,
@@ -322,8 +359,93 @@ export function createProductRouteDependencies({
           return url.toString()
         }
       : undefined
-  const mentions = createReviewMentionDirectory(prisma, githubReviewDirectory)
+  const reviewDirectory =
+    githubReviewDirectory && createReviewSharingDirectory(prisma, githubReviewDirectory)
+  const mentions = createReviewMentionDirectory(prisma, reviewDirectory)
+  const reviewOptions = {
+    deploymentReviewConsent,
+    redaction: onReviewCommentDeleted ? { onDeleted: onReviewCommentDeleted, logger } : undefined,
+    withDeleteLock: withReviewCommentDeleteLock,
+    resolveMentions: (...args: Parameters<typeof mentions.resolve>) => mentions.resolve(...args),
+  }
+  const canvasAuthority = createCanvasAuthorization(prisma)
+  function authorizeCanvasMutation(
+    transaction: Prisma.TransactionClient,
+    tokenDigest: string,
+    userId: string,
+    repositoryId: string,
+    expectedAccessRevision?: number | null,
+  ) {
+    return authorizeCanvasReviewMutation(
+      canvasAuthority,
+      transaction,
+      tokenDigest,
+      userId,
+      repositoryId,
+      (viewer) => repositoryIsVisible(transaction, repositoryId, viewer),
+      expectedAccessRevision,
+    )
+  }
   return {
+    branchExclusions: {
+      async authorizeAdministration(viewer, repositoryId) {
+        if (!(await repositoryIsVisible(prisma, repositoryId, viewer)))
+          throw new BranchExclusionsError(404, "repository_not_found", "Repository not found.")
+        if (viewer.sessionProvider !== "github") return false
+        return (await getRepositoryPermission(viewer, repositoryId)) === "admin"
+      },
+      async checkRateLimit(operation, subjectDigest) {
+        const { allowed } = await reserveAuthenticationRateLimit(prisma, {
+          operation,
+          subjectDigest,
+          auditFirstDenial: false,
+          limit: operation === "branch-exclusions-read" ? 30 : 5,
+          windowSeconds: 60,
+        })
+        return allowed
+      },
+      async read(repositoryId) {
+        const client = await branchExclusionsClient(repositoryId)
+        const [loaded, permissions] = await Promise.all([
+          readBranchExclusions(client, repositoryId),
+          client.probePermissions(),
+        ])
+        return { ...loaded.settings, permissions }
+      },
+      async propose(repositoryId, input, authorize, actorMembershipId) {
+        let client: Awaited<ReturnType<typeof branchExclusionsClient>>
+        try {
+          client = await branchExclusionsClient(repositoryId)
+        } catch (error) {
+          if (
+            error instanceof BranchExclusionsError ||
+            error instanceof RepositorySettingsGitHubError
+          )
+            throw error
+          throw new BranchExclusionsError(
+            503,
+            "proposal_not_started",
+            "Hub could not prepare the proposal. No GitHub changes were made. Try again.",
+          )
+        }
+        const result = await proposeBranchExclusions(client, repositoryId, input, authorize)
+        try {
+          await recordRepositoryAudit(prisma, {
+            repositoryId,
+            actorMembershipId,
+            action: `repository.branch_exclusions.${result.state}`,
+            targetId: repositoryId,
+          })
+        } catch {
+          return {
+            ...result,
+            state: result.state === "uncertain" ? "uncertain" : "partial",
+            message: `${result.message} Hub could not record the security audit. Check the linked proposal before trying again.`,
+          }
+        }
+        return result
+      },
+    },
     getRepositoryPermission,
     async getVerifiedRepositoryPermission(viewer, repositoryId, knownGitHubRepositoryId) {
       if (permissionOverride) return permissionOverride(viewer, repositoryId)
@@ -341,6 +463,7 @@ export function createProductRouteDependencies({
         readScoped(viewer, (repositoryScope) =>
           findDefaultTemplateBuild(prisma, repositoryId, repositoryScope, buildId),
         ),
+      ...(artifactStorage ? { storage: artifactStorage } : {}),
     },
     welcome: {
       isHidden: (userId) => isWelcomeHidden(prisma, userId),
@@ -392,12 +515,13 @@ export function createProductRouteDependencies({
               }),
           }
         : undefined,
-    reviewComments: createReviewCommentService(prisma, authorizeReview, {
-      deploymentReviewConsent,
-      onDeleted: onReviewCommentDeleted,
-      withDeleteLock: withReviewCommentDeleteLock,
-      resolveMentions: (input, logins) => mentions.resolve(input, logins),
-    }),
+    reviewComments: createReviewCommentService(prisma, authorizeReview, reviewOptions),
+    authorizeCanvasMutation,
+    canvasReviewComments: createReviewCommentService(
+      prisma,
+      authorizeCanvasMutation,
+      reviewOptions,
+    ),
     searchReviewMentions: (...args) => mentions.search(...args),
     isPrototypeReviewable: async (repositoryId, prototypeId) =>
       Boolean(await findReviewRepository(prisma, repositoryId, prototypeId)),
@@ -408,7 +532,7 @@ export function createProductRouteDependencies({
       },
       repositoryScope: async (database, viewer) =>
         visibleRepositoryWhere(await scope(viewer, database)),
-      github: githubReviewDirectory,
+      github: reviewDirectory,
     }),
     authorizeReviewAccess: async (repositoryId, actor, signal) => {
       const repository = await findRepositoryReviewAccess(prisma, repositoryId)
@@ -421,7 +545,7 @@ export function createProductRouteDependencies({
       ) {
         return denied
       }
-      if (!repository.localPath && actor.sessionProvider === "github" && githubReviewDirectory) {
+      if (!repository.localPath && actor.sessionProvider === "github" && reviewDirectory) {
         if (!actor.sessionDigest || !repository.githubRepositoryId) return denied
         const session = await findSessionGitHubSubject(prisma, actor.sessionDigest)
         const identity = session?.externalIdentity
@@ -432,7 +556,7 @@ export function createProductRouteDependencies({
         if (!githubId) return denied
         try {
           if (
-            !(await githubReviewDirectory.canRead(
+            !(await reviewDirectory.canRead(
               repository.githubRepositoryId,
               actor.login,
               githubId,

@@ -9,7 +9,7 @@ Publish only the checkout, branch, and commit identified by the canvas request. 
 
 ## Verify the target
 
-1. Check Git status, the exact current branch, commits to push, and `.github/workflows/replica.yml`.
+1. Check Git status, the exact current branch, commits to push, and the repository's Replica build workflow: each path in `builds.workflows` of `.github/replica.json`, or `.github/workflows/replica.yml` when none is set.
 2. Match the repository, branch, and HEAD to the request. Verify the origin repository and its actual default branch, then check this exact branch on origin rather than another branch's upstream. Stop if the target or push workflow cannot be verified.
 3. Compute `originFingerprint` and `pushFingerprint` as SHA-256 hashes of the exact UTF-8 stdout, including trailing newlines, from `git remote get-url --all origin` and `git remote get-url --push --all origin`, respectively. A missing origin has a null fingerprint. Match both fingerprints to the request. Never display or forward raw remote URLs.
 

@@ -56,15 +56,13 @@ export function get(
           : sharing.listLinks(prototypeId.data),
         sharing.getSettings(),
       ])
-      const selectedBuildNumber = resource?.selectedBuild?.number
-      const selectedBuildShareable =
-        selectedBuildNumber === undefined
-          ? false
-          : await sharing.isShareableBuild({
+      const shareableBuilds =
+        resource && settings.enabled
+          ? await sharing.listShareableBuilds({
               repositoryId: repositoryId.data,
               prototypeId: prototypeId.data,
-              buildNumber: selectedBuildNumber,
             })
+          : []
       const current = await readProductSession(cookie, session)
       if (
         !current ||
@@ -94,7 +92,11 @@ export function get(
         enabled: settings.enabled,
         canManage: true,
         backend: sharing.publicShareOrigin ? "export" : "legacy",
-        selectedBuildShareable,
+        ...(settings.passwordRequirement
+          ? { passwordRequired: settings.passwordRequirement === "required" }
+          : {}),
+        selectedBuildShareable: shareableBuilds.includes(resource.selectedBuild?.number ?? 0),
+        shareableBuilds,
         links: links.map((link) => ({
           id: link.id,
           shareId: link.publicId,

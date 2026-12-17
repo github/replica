@@ -18,7 +18,8 @@ it("rejects malformed stored credentials before using a repository connection", 
     repository,
     origin,
     token: "fixture-token",
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    // Keep every fixture active through the native Windows ACL checks.
+    expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
   }
   try {
     for (const value of [

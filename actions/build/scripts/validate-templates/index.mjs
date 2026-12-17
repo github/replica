@@ -3,6 +3,24 @@ import { MAX_TEMPLATES } from "../constants.mjs"
 const URI_PATH = /^(?:[a-z0-9._~!$&'()*+,;=:@/-]|%[0-9a-f]{2})*$/i
 const URI_FRAGMENT = /^(?:[a-z0-9._~!$&'()*+,;=:@/?-]|%[0-9a-f]{2})*$/i
 
+// Hub decodes query and fragment layers when it reads a start page, so reject what any layer hides.
+function unsafeQueryOrFragment(value) {
+  if (/%(?![\da-f]{2})/i.test(value)) return true
+  let decoded = value
+  for (let layer = 0; layer < 8; layer++) {
+    if (/[\p{Cc}\p{Cs}\\]/u.test(decoded)) return true
+    let next
+    try {
+      next = decodeURIComponent(decoded.replace(/%(?![\da-f]{2})/gi, "%25"))
+    } catch {
+      return true
+    }
+    if (next === decoded) return false
+    decoded = next
+  }
+  return true
+}
+
 /** Returns template definitions with safe IDs and local preview destinations. */
 export function validateTemplates(value) {
   function containsControls(text) {
@@ -124,8 +142,7 @@ export function validateTemplates(value) {
       pathname.startsWith("//") ||
       /[\s\\%]|\p{Cc}/u.test(pathname) ||
       pathname.split("/").some((segment) => [".", "..", ".replica-internal"].includes(segment)) ||
-      pathname === "/__replica" ||
-      pathname.startsWith("/__replica/")
+      /^\/__replica(?:\/|$)/i.test(pathname)
     ) {
       throw new Error(`Replica template ${id} path contains an unsupported route.`)
     }
@@ -135,7 +152,8 @@ export function validateTemplates(value) {
     if (
       Buffer.byteLength(serialized, "utf8") > 2048 ||
       !URI_PATH.test(url.pathname) ||
-      !URI_FRAGMENT.test(url.hash.slice(1))
+      !URI_FRAGMENT.test(url.hash.slice(1)) ||
+      unsafeQueryOrFragment(`${url.search}${url.hash}`)
     ) {
       throw new Error(
         `Replica template ${id} path must be a start-page compatible browser route of at most 2048 serialized bytes.`,

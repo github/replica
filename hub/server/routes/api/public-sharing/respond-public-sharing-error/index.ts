@@ -11,9 +11,16 @@ const statuses: Record<PublicSharingError["code"], number> = {
   invalid_password: 422,
   not_found: 404,
   not_signed_in: 401,
+  password_required: 422,
   policy_changed: 409,
   state_changed: 409,
   unavailable_build: 404,
+}
+
+/** Stable codes that let clients tell a missing password from one that doesn't qualify. */
+export const passwordErrorCodes: Partial<Record<PublicSharingError["code"], string>> = {
+  password_required: "share_link_password_required",
+  invalid_password: "share_link_password_invalid",
 }
 
 export function respondPublicSharingError(response: Response, error: unknown, hosted = false) {
@@ -30,6 +37,9 @@ export function respondPublicSharingError(response: Response, error: unknown, ho
     })
     return true
   }
-  response.status(statuses[error.code]).json({ error: error.message })
+  const code = passwordErrorCodes[error.code]
+  response
+    .status(statuses[error.code])
+    .json(code ? { code, error: error.message } : { error: error.message })
   return true
 }

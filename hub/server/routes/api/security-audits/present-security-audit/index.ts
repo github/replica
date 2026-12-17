@@ -70,6 +70,12 @@ function actorFor(record: SecurityAuditListRecord) {
       const parsed = actorContextSchema.safeParse(record.context)
       return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
     }
+    case "repository.branch_exclusions.created":
+    case "repository.branch_exclusions.partial":
+    case "repository.branch_exclusions.uncertain": {
+      const parsed = actorContextSchema.safeParse(record.context)
+      return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
+    }
     case "repository.administration.learning_settings.denied": {
       const parsed = actorContextSchema.safeParse(record.context)
       return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
@@ -90,7 +96,8 @@ function actorFor(record: SecurityAuditListRecord) {
     case "analytics_destination.resume":
     case "analytics_destination.delete":
     case "share_link.revoked":
-    case "share_link.password_changed": {
+    case "share_link.password_changed":
+    case "public_sharing.password_requirement.changed": {
       const parsed = actorContextSchema.safeParse(record.context)
       return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
     }
@@ -198,7 +205,7 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
     case "decision.runtime_deletion.failed": {
       const parsed = z
         .object({
-          actorMembershipId: z.uuid(),
+          actorMembershipId: z.uuid().nullable(),
           repositoryId: z.uuid(),
         })
         .strict()
@@ -333,6 +340,16 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
         .strict()
         .safeParse(record.context)
       return parsed.success ? parsed.data : {}
+    }
+    case "public_sharing.password_requirement.changed": {
+      const parsed = z
+        .object({
+          actorMembershipId: z.uuid(),
+          requirement: z.enum(["required", "optional"]),
+        })
+        .strict()
+        .safeParse(record.context)
+      return parsed.success ? { requirement: parsed.data.requirement } : {}
     }
     case "github_app.connection.tested": {
       const parsed = z
@@ -514,6 +531,13 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
             ...(record.targetId ? { candidateId: record.targetId } : {}),
           }
         : {}
+    }
+    case "canvas_connection.revoke": {
+      const parsed = z
+        .object({ reason: z.literal("refresh_token_reused") })
+        .loose()
+        .safeParse(record.context)
+      return parsed.success ? { reason: parsed.data.reason } : {}
     }
     default:
       return {}

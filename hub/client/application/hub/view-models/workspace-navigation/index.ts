@@ -20,7 +20,6 @@ export function workspaceNavigation(
         ? (workspace.viewer.name ?? workspace.viewer.login)
         : `@${workspace.viewer.login}`
     }`,
-    authenticityToken: "",
     collapseNavigationLabel: "Collapse sidebar",
     currentUser: workspace.viewer,
     darkThemeLabel: "Dark",
@@ -31,6 +30,17 @@ export function workspaceNavigation(
     navigationLabel: repositoryId === null ? "Hub navigation" : "Repository navigation",
     settingsNavigationLabel: "Security and settings",
     canvasConnectionsPath: resourcePath("/canvas/connections", context),
+    appearanceLabel: "Appearance",
+    appearancePath: resourcePath("/settings/appearance", context),
+    githubAppLabel: "GitHub App",
+    githubAppPath: admin ? "/settings/github/setup" : null,
+    hubSettingsLabel: "Settings",
+    hubSettingsPath: resourcePath("/settings", context),
+    branchExclusionsPath:
+      repositoryAdmin &&
+      !workspace.repositories.find(({ id }) => id === repositoryId)?.capabilities?.local
+        ? resourcePath("/settings/branches", context)
+        : null,
     emptyRepositoryLabel: repositoryId === null ? "No repository selected" : undefined,
     repositoriesLabel: "Prototypes",
     repositoriesPath: "/repositories",

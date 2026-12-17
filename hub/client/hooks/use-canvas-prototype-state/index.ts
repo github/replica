@@ -9,6 +9,7 @@ export function usePrototypeState(token: string) {
   const currentState = useRef<PrototypeState | null>(null)
   const latestRequest = useRef(0)
   const inFlight = useRef(0)
+  const periodicFailures = useRef(0)
 
   const refresh = useCallback(
     async (force: boolean, periodic = false) => {
@@ -22,11 +23,19 @@ export function usePrototypeState(token: string) {
           force ? { method: "POST", body: "{}" } : {},
         )
         if (requestId !== latestRequest.current) return
+        periodicFailures.current = 0
         currentState.current = nextState
         setState(nextState)
         setError("")
       } catch (requestError) {
         if (requestId !== latestRequest.current) return
+        const accessDenied =
+          requestError instanceof Error &&
+          "statusCode" in requestError &&
+          (requestError.statusCode === 401 || requestError.statusCode === 403)
+        if (periodic && !accessDenied && currentState.current && ++periodicFailures.current < 2)
+          return
+        if (!periodic) periodicFailures.current = 0
         setState((previous) =>
           previous
             ? {

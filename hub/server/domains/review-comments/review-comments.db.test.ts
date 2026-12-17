@@ -82,7 +82,7 @@ async function createRepository(nameWithOwner = "team/reviewable") {
 }
 
 function createTestReviewService() {
-  const service = createReviewCommentService(prisma)
+  const service = createReviewCommentService(prisma, () => Promise.resolve(true))
   return {
     createThread: (
       input: Omit<Parameters<ReviewCommentService["createThread"]>[0], "sessionDigest">,
@@ -103,6 +103,199 @@ function createTestReviewService() {
       service.listPrototypeThreads(repositoryId, prototypeId),
   }
 }
+
+async function seedReviewThread(
+  repositoryId: string,
+  prototype: { id: string },
+  build: { id: string },
+  actor: { userId: string; login: string },
+  replies: number,
+) {
+  const thread = await prisma.reviewThread.create({
+    data: { repositoryId, prototypeId: prototype.id, buildId: build.id, anchor },
+  })
+  const author = { authorId: actor.userId, authorLogin: actor.login, body: "Feedback." }
+  const root = await prisma.reviewComment.create({ data: { threadId: thread.id, ...author } })
+  await prisma.reviewComment.createMany({
+    data: Array.from({ length: replies }, () => ({
+      threadId: thread.id,
+      rootId: root.id,
+      ...author,
+    })),
+  })
+  return root
+}
+
+describe("bounded review collections", () => {
+  it("rejects new threads and replies once a prototype holds 5,000 comments", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "full-review")
+    const actor = await createUser("reviewer", null)
+    const first = await seedReviewThread(repository.id, prototype, build, actor, 4_997)
+    const second = await seedReviewThread(repository.id, prototype, build, actor, 0)
+    const service = createTestReviewService()
+    function reply(root: { publicId: number }) {
+      return service.createReply({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        threadId: root.publicId,
+        body: "Another reply.",
+        actor,
+      })
+    }
+
+    const concurrent = await Promise.allSettled([reply(first), reply(second)])
+
+    expect(concurrent.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
+    expect(concurrent.find(({ status }) => status === "rejected")).toMatchObject({
+      reason: { code: "unprocessable" },
+    })
+    await expect(reply(first)).rejects.toMatchObject({ code: "unprocessable" })
+    await expect(
+      service.createThread({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        buildNumber: 1,
+        body: "A new thread.",
+        anchor,
+        actor,
+      }),
+    ).rejects.toMatchObject({ code: "unprocessable" })
+    await expect(
+      prisma.reviewComment.count({ where: { thread: { prototypeId: prototype.id } } }),
+    ).resolves.toBe(5_000)
+    await expect(service.listPrototypeThreads(repository.id, prototype.id)).resolves.toHaveLength(2)
+  })
+
+  it("rejects an addition when the session ends while waiting for the prototype lock", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "expiring-review")
+    const actor = await createUser("expiring-reviewer", null)
+    const root = await seedReviewThread(repository.id, prototype, build, actor, 0)
+    const authorize = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false)
+    const service = createReviewCommentService(prisma, authorize)
+
+    await expect(
+      service.createReply({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        threadId: root.publicId,
+        body: "Written after sign-out.",
+        actor,
+        sessionDigest,
+      }),
+    ).rejects.toMatchObject({ code: "unauthorized" })
+    expect(authorize).toHaveBeenCalledTimes(2)
+    await expect(prisma.reviewComment.count({ where: { rootId: root.id } })).resolves.toBe(0)
+  })
+
+  it("lets Builds be added while a review addition holds the prototype lock", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "locked-review")
+    const actor = await createUser("locked-reviewer", null)
+    const root = await seedReviewThread(repository.id, prototype, build, actor, 0)
+    let authorizations = 0
+    const service = createReviewCommentService(prisma, async () => {
+      // The second authorization runs under the prototype lock.
+      if (++authorizations === 1) return true
+      // A foreign-key check that conflicts with the lock would wait here until the timeout.
+      await prisma.$transaction(async (transaction) => {
+        await transaction.$executeRaw`SET LOCAL lock_timeout = '2s'`
+        await transaction.build.create({
+          data: { prototypeId: prototype.id, number: 2, state: "successful" },
+        })
+      })
+      return true
+    })
+
+    // The serializable reply may then conflict with the new Build; only the insert matters here.
+    await service
+      .createReply({
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        threadId: root.publicId,
+        body: "Written while a Build arrives.",
+        actor,
+        sessionDigest,
+      })
+      .catch((error: unknown) => expect(error).toMatchObject({ code: "conflict" }))
+
+    await expect(prisma.build.count({ where: { prototypeId: prototype.id } })).resolves.toBe(2)
+  })
+
+  it("refuses an oversized collection before loading message bodies", async () => {
+    const repository = await createRepository()
+    const { prototype, build } = await createReviewablePrototype(repository.id, "large-review")
+    const actor = await createUser("reviewer", null)
+    await seedReviewThread(repository.id, prototype, build, actor, 5_000)
+    const queries: string[] = []
+    const observed = prisma.$extends({
+      query: {
+        $allOperations({ model, operation, args, query }) {
+          queries.push(`${model ?? "$"}.${operation}`)
+          return query(args)
+        },
+      },
+    })
+    // Query-only observation preserves delegates, but Prisma's extension types differ.
+    const database = observed as unknown as Parameters<typeof createReviewCommentService>[0]
+    const service = createReviewCommentService(database, () => Promise.resolve(true))
+
+    await expect(service.listPrototypeThreads(repository.id, prototype.id)).rejects.toMatchObject({
+      code: "unprocessable",
+    })
+    expect(queries).toContain("ReviewComment.count")
+    expect(queries).not.toContain("ReviewThread.findMany")
+  })
+
+  it(
+    "bounds resolution changes and reactions that every collection read loads",
+    { timeout: 60_000 },
+    async () => {
+      const repository = await createRepository()
+      const { prototype, build } = await createReviewablePrototype(repository.id, "busy-review")
+      const actor = await createUser("reviewer", null)
+      const root = await seedReviewThread(repository.id, prototype, build, actor, 0)
+      const event = { threadId: root.threadId, actorId: actor.userId, actorLogin: actor.login }
+      await prisma.reviewThreadResolutionEvent.createMany({
+        data: Array.from({ length: 20_000 }, (_, index) => ({
+          ...event,
+          sequence: index + 2,
+          state: index % 2 === 0 ? ("RESOLVED" as const) : ("REOPENED" as const),
+          occurredAt: new Date(),
+        })),
+      })
+      const service = createReviewCommentService(prisma, () => Promise.resolve(true))
+      const scope = { sessionDigest, repositoryId: repository.id, prototypeId: prototype.id, actor }
+
+      await expect(
+        service.setResolution({ ...scope, threadId: root.publicId, resolved: true }),
+      ).rejects.toMatchObject({ code: "unprocessable" })
+      await expect(
+        service.setReaction({
+          ...scope,
+          commentId: root.publicId,
+          content: "heart",
+          activityVersion: 0,
+          add: true,
+        }),
+      ).rejects.toMatchObject({ code: "unprocessable" })
+      await expect(service.listPrototypeThreads(repository.id, prototype.id)).resolves.toHaveLength(
+        1,
+      )
+
+      await prisma.reviewReaction.create({
+        data: { commentId: root.id, userId: actor.userId, content: "heart" },
+      })
+
+      await expect(service.listPrototypeThreads(repository.id, prototype.id)).rejects.toMatchObject(
+        {
+          code: "unprocessable",
+        },
+      )
+    },
+  )
+})
 
 describe("review comments", () => {
   it("stores stable root identity and flat replies without crossing prototype scope", async () => {

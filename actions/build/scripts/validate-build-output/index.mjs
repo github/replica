@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url"
 
 import { collectBuildFiles } from "../collect-build-files/index.mjs"
 import { MAX_ENTRIES, MAX_FILE_BYTES, MAX_PATH_DEPTH, MAX_TOTAL_BYTES } from "../constants.mjs"
+import { describeBuildOutputSize } from "../describe-build-output-size/index.mjs"
 import { requireIndexFile } from "../require-index-file/index.mjs"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
+import { runActionScript } from "../run-action-script/index.mjs"
 import { validateControlsDocument } from "../../../../hub/client/utils/prototype-controls/controls.mjs"
 
 const DEFAULT_LIMITS = {
@@ -43,10 +45,21 @@ export async function validateBuildOutput(root, limits = {}, outputDirectory = "
     entries: 0,
     files: [],
     limits: appliedLimits,
+    outputDirectory,
     seenPaths: new Map(),
     totalBytes: 0,
   }
   await collectBuildFiles(dist, state)
+  if (state.totalBytes > appliedLimits.maxTotalBytes) {
+    throw new Error(
+      describeBuildOutputSize({
+        files: state.files,
+        totalBytes: state.totalBytes,
+        maxTotalBytes: appliedLimits.maxTotalBytes,
+        outputDirectory,
+      }),
+    )
+  }
   const definitions = state.files.find((file) => file.path === "controls.replica.json")
   if (definitions) {
     const source = await readFile(path.join(dist, "controls.replica.json"), "utf8")
@@ -68,6 +81,8 @@ export async function validateBuildOutput(root, limits = {}, outputDirectory = "
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const output = await validateBuildOutput(requiredPathArgument("root"))
-  console.log(`Checked dist/: ${output.files.length} files, ${output.bytes} bytes.`)
+  await runActionScript(async () => {
+    const output = await validateBuildOutput(requiredPathArgument("root"))
+    console.log(`Checked dist/: ${output.files.length} files, ${output.bytes} bytes.`)
+  })
 }

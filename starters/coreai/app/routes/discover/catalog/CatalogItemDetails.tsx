@@ -1,26 +1,26 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX, ReactNode } from 'react';
+import type { JSX, ReactNode } from "react"
 
-import { Badge, Text } from '@coreai-ds/react-components';
+import { Badge, Text } from "@coreai-ds/react-components"
 
-import { PageBody, PageHeader, PageLayout } from '~/components/common';
+import { PageBody, PageHeader, PageLayout } from "~/components/common"
 
-import styles from './CatalogItemDetails.module.css';
+import styles from "./CatalogItemDetails.module.css"
 
 export interface CatalogItemDetail {
-  label: string;
-  value: ReactNode;
+  label: string
+  value: ReactNode
 }
 
 interface CatalogItemDetailsProps {
-  backButtonTarget: string;
-  description: string;
-  details: CatalogItemDetail[];
-  icon: JSX.Element;
-  isPublished: boolean;
-  title: string;
+  backButtonTarget: string
+  description: string
+  details: CatalogItemDetail[]
+  icon: JSX.Element
+  isPublished: boolean
+  title: string
 }
 
 export function CatalogItemDetails({
@@ -41,10 +41,10 @@ export function CatalogItemDetails({
           titleBadge={
             <Badge
               appearance="tint"
-              color={isPublished ? 'success' : 'informative'}
+              color={isPublished ? "success" : "informative"}
               shape="rounded"
             >
-              {isPublished ? 'Published' : 'Draft'}
+              {isPublished ? "Published" : "Draft"}
             </Badge>
           }
         />
@@ -75,5 +75,5 @@ export function CatalogItemDetails({
         </dl>
       </PageBody>
     </PageLayout>
-  );
+  )
 }

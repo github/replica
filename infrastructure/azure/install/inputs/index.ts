@@ -25,9 +25,12 @@ interface OperatorInputs {
 export async function readInstallationInputs(
   directory: string,
   config: DeploymentConfig,
-  { allowMissingAuthenticationOrigin = false }: { allowMissingAuthenticationOrigin?: boolean } = {},
+  {
+    allowMissingAuthenticationOrigin = false,
+    content: supplied,
+  }: { allowMissingAuthenticationOrigin?: boolean; content?: string } = {},
 ): Promise<OperatorInputs> {
-  const content = await readPrivateFile(join(directory, "installation.tfvars.json"))
+  const content = supplied ?? (await readPrivateFile(join(directory, "installation.tfvars.json")))
   if (content === undefined) return {}
   const invalid = () =>
     new Error(
@@ -54,6 +57,7 @@ export async function readInstallationInputs(
     "acr_id",
     "runtime_database_secret",
     "setup_database_secret",
+    "release_record",
   ]
   const optional = [
     "runtime_environment_variables",
@@ -155,10 +159,7 @@ export async function readInstallationInputs(
     result.postgres_sku = inputs.postgres_sku
   }
   if (inputs.postgres_version !== undefined) {
-    if (
-      typeof inputs.postgres_version !== "string" ||
-      !/^(?:17|18)$/.test(inputs.postgres_version)
-    )
+    if (typeof inputs.postgres_version !== "string" || !/^(?:17|18)$/.test(inputs.postgres_version))
       throw invalid()
     result.postgres_version = inputs.postgres_version
   }

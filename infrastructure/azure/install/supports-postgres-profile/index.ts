@@ -64,7 +64,10 @@ export function supportsPostgresProfile(value: unknown, profile: PostgresProfile
     )
       invalid()
     const enabled =
-      available(catalogue) && restriction !== true && restriction !== "true" && restriction !== "enabled"
+      available(catalogue) &&
+      restriction !== true &&
+      restriction !== "true" &&
+      restriction !== "enabled"
     if (!enabled) return { available: false, versions: [], editions: [] }
     return {
       available: true,

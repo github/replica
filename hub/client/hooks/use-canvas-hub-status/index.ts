@@ -13,13 +13,16 @@ type Props = {
 /** Applies only current Hub responses and keeps background polling from recording activity. */
 export function useHubStatus({ token, onStatus, onError }: Props) {
   const [status, setStatus] = useState<HubStatus | null>(null)
+  const currentStatus = useRef<HubStatus | null>(null)
   const latestRequest = useRef(0)
   const inFlight = useRef(0)
   const changingHub = useRef(false)
+  const periodicFailures = useRef(0)
 
   const refresh = useCallback(
-    async (reason?: "open" | "interaction", periodic = false) => {
-      if (changingHub.current || (periodic && inFlight.current > 0)) return
+    async (reason?: "open" | "interaction" | "selection", periodic = false) => {
+      const duringSelection = changingHub.current && reason !== "selection"
+      if (duringSelection || (periodic && inFlight.current > 0)) return
 
       inFlight.current += 1
       const requestId = ++latestRequest.current
@@ -34,23 +37,49 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
           token,
           interactive ? { method: "POST", body: "{}" } : {},
         )
-        if (requestId !== latestRequest.current || changingHub.current) return
+        if (requestId !== latestRequest.current) return
 
+        const previous = currentStatus.current
+        const targetChanged =
+          previous &&
+          ((next.repository && next.repository !== previous.repository) ||
+            (next.branch && next.branch !== previous.branch) ||
+            (next.hubOrigin && next.hubOrigin !== previous.hubOrigin))
+        if (
+          periodic &&
+          next.state === "unavailable" &&
+          previous &&
+          !targetChanged &&
+          ++periodicFailures.current < 2
+        )
+          return
+        if (next.state !== "unavailable" || !periodic || targetChanged) periodicFailures.current = 0
+        currentStatus.current = next
         setStatus(next)
         const startPageError = next.prototype?.startPageImportError || next.localStartPageError
         if (startPageError) onError(startPageError)
         onStatus(next)
       } catch (cause) {
-        if (requestId !== latestRequest.current || changingHub.current) return
+        if (requestId !== latestRequest.current) return
 
+        const accessDenied =
+          cause instanceof Error &&
+          "statusCode" in cause &&
+          (cause.statusCode === 401 || cause.statusCode === 403)
+        if (periodic && !accessDenied && currentStatus.current && ++periodicFailures.current < 2)
+          return
+        if (!periodic) periodicFailures.current = 0
         const message = cause instanceof Error ? cause.message : String(cause)
-        setStatus((previous) => ({
+        const previous = currentStatus.current
+        const unavailable: HubStatus = {
           state: "unavailable",
           repository: previous?.repository,
           branch: previous?.branch,
           hubOrigin: previous?.hubOrigin,
           message: copy.hubStatusUnavailable(message),
-        }))
+        }
+        currentStatus.current = unavailable
+        setStatus(unavailable)
         onError(message)
       } finally {
         inFlight.current -= 1
@@ -60,9 +89,10 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
   )
 
   const select = useCallback(
-    async (origin: string) => {
+    async (origin: string): Promise<HubStatus | null> => {
       changingHub.current = true
       latestRequest.current += 1
+      currentStatus.current = null
       setStatus(null)
       try {
         await request("/api/hub/origin", token, {
@@ -70,9 +100,13 @@ export function useHubStatus({ token, onStatus, onError }: Props) {
           body: JSON.stringify({ origin }),
         })
       } finally {
-        changingHub.current = false
-        await refresh()
+        try {
+          await refresh("selection")
+        } finally {
+          changingHub.current = false
+        }
       }
+      return currentStatus.current
     },
     [token, refresh],
   )

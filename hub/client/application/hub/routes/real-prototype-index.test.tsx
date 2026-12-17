@@ -218,7 +218,7 @@ describe("real prototype index", () => {
               name: viewer.name,
               role: "MEMBER",
             })
-          : new Response(null, { status: 401 }),
+          : Response.json({ authenticated: false }, { status: 401 }),
       ),
       http.get(`${window.location.origin}/api/workspace`, () =>
         signedIn
@@ -234,7 +234,7 @@ describe("real prototype index", () => {
                 },
               ],
             })
-          : new Response(null, { status: 401 }),
+          : Response.json({ error: "Sign in to continue." }, { status: 401 }),
       ),
       http.get(`${window.location.origin}/api/repositories/${repositoryId}`, () =>
         signedIn
@@ -296,7 +296,7 @@ describe("real prototype index", () => {
                 },
               ],
             })
-          : new Response(null, { status: 401 }),
+          : Response.json({ error: "Sign in to continue." }, { status: 401 }),
       ),
       http.get(
         `${window.location.origin}/api/repositories/${repositoryId}/prototypes/${prototypeId}`,

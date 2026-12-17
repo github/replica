@@ -81,10 +81,13 @@ export type HubPrototype = {
   startPageSet?: boolean
   startPageImportError?: string | null
   viewerLogin: string
+  viewerId?: number
   registered: boolean
   canEdit: boolean
   canManageShareLinks?: boolean
   publicSharingEnabled?: boolean
+  publicShareOrigin?: string | null
+  shareLinkPasswordRequirement?: "required" | "optional" | null
   shareLinkExpirationOptions?: string[]
   canRegister: boolean
   registrationReason?: string | null
@@ -103,7 +106,9 @@ export type HubPrototype = {
 
 export type HubStatus = {
   repositoryAuthorized?: boolean
+  reviewConnectionId?: string
   viewerLogin?: string
+  viewerId?: number
   canPublish?: boolean
   localStartPage?: string | null
   localStartPageError?: string
@@ -156,7 +161,12 @@ export type CanvasConfig = {
   token: string
   improvementThreadsSample?: boolean
   pickAndPolish?: boolean
+  slowIdleNotesPolling?: boolean
 }
+
+export type CanvasBootstrap = (
+  CanvasConfig | (Pick<CanvasConfig, "name" | "token"> & { prototypeUrl: null })
+) & { monitorPrototype?: boolean }
 
 export type PublishPreparation = {
   target: {

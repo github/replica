@@ -2,7 +2,6 @@ import { octocat } from "./users"
 
 export const authenticatedHeaderData = {
   accountMenuLabel: "Account menu for @octocat",
-  authenticityToken: "storybook-token",
   currentUser: octocat,
   darkThemeLabel: "Dark",
   feedbackLabel: "Feedback",

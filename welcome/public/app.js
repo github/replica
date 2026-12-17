@@ -769,12 +769,7 @@ function wireSetup() {
   })
   handoff
     .querySelector("[data-copy-kickoff]")
-    .addEventListener("click", () =>
-      copyText(
-        setupJob.kickoff,
-        message,
-      ),
-    )
+    .addEventListener("click", () => copyText(setupJob.kickoff, message))
 }
 
 export async function startWelcome(browser = browserEffects) {

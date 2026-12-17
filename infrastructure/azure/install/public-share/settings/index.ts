@@ -53,10 +53,14 @@ export function expandShareVariables(
     )
   const reader: ReaderMode =
     choice.reader === "on"
-      ? hubShares ? "enabled" : "disabled"
+      ? hubShares
+        ? "enabled"
+        : "disabled"
       : current.reader === "enabled" && hubShares
         ? "enabled"
-        : current.reader === "absent" ? "absent" : "disabled"
+        : current.reader === "absent"
+          ? "absent"
+          : "disabled"
   const hostname = choice.reader === "on" ? choice.hostname : current.boundHostname
   return withHostname(reader, hostname, current, dnsReady)
 }
@@ -71,8 +75,15 @@ export function targetShareVariables(
   const reader: ReaderMode =
     choice.reader === "removed" || expand.reader === "absent"
       ? "absent"
-      : choice.reader === "on" && sharing ? "enabled" : "disabled"
-  return withHostname(reader, choice.reader === "on" ? choice.hostname : undefined, current, dnsReady)
+      : choice.reader === "on" && sharing
+        ? "enabled"
+        : "disabled"
+  return withHostname(
+    reader,
+    choice.reader === "on" ? choice.hostname : undefined,
+    current,
+    dnsReady,
+  )
 }
 
 export function sameShareVariables(left: ShareVariables, right: ShareVariables) {
@@ -87,13 +98,23 @@ export function needsShareRoot(choice: PublicShareChoice, stateExists: boolean) 
 type StateResource = { address?: unknown; values?: { name?: unknown; ingress?: unknown[] } }
 
 function stateResources(snapshot: unknown): StateResource[] {
-  const invalid = () => new Error("Public sharing blocked: saved state has an unexpected shape. No changes were made.")
+  const invalid = () =>
+    new Error("Public sharing blocked: saved state has an unexpected shape. No changes were made.")
   if (typeof snapshot !== "object" || snapshot === null) throw invalid()
-  const { format_version: format, values } = snapshot as { format_version?: unknown; values?: unknown }
+  const { format_version: format, values } = snapshot as {
+    format_version?: unknown
+    values?: unknown
+  }
   if (format !== "1.0") throw invalid()
   if (values === undefined) return []
-  const root = (values as { root_module?: { resources?: unknown; child_modules?: unknown[] } } | null)?.root_module
-  if (!root || root.child_modules?.length || (root.resources !== undefined && !Array.isArray(root.resources)))
+  const root = (
+    values as { root_module?: { resources?: unknown; child_modules?: unknown[] } } | null
+  )?.root_module
+  if (
+    !root ||
+    root.child_modules?.length ||
+    (root.resources !== undefined && !Array.isArray(root.resources))
+  )
     throw invalid()
   return (root.resources ?? []) as StateResource[]
 }
@@ -113,7 +134,8 @@ export function readShareState(snapshot: unknown): ShareState {
     reader: !app ? "absent" : app.values?.ingress?.length ? "enabled" : "disabled",
     writer: Boolean(find("azurerm_role_assignment.writer[0]")),
     readerGrants: Boolean(
-      find("azurerm_role_assignment.image_pull[0]") || find("azurerm_role_assignment.reader_exports[0]"),
+      find("azurerm_role_assignment.image_pull[0]") ||
+      find("azurerm_role_assignment.reader_exports[0]"),
     ),
     ...(typeof domain === "string" ? { boundHostname: domain } : {}),
   }

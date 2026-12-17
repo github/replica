@@ -6,6 +6,7 @@ export interface ReviewThreadReplyFormProps {
   replyDraft: string
   replyBodyTooLong: boolean
   replyFailed: boolean
+  replyFailureDetail?: string
   replyDisabled: boolean
   replying: boolean
   submitDisabled?: boolean

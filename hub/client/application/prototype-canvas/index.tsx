@@ -1,8 +1,18 @@
 import { ThemeProvider } from "@primer/react-brand"
-import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from "react"
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { AppDialogs } from "@features/prototype-canvas-dialogs"
 import { BrowserBar } from "@components/prototype-browser-bar"
+import { CanvasReviewFeedback } from "@components/canvas-review-feedback"
 import { ControlsPanel } from "@components/prototype-controls-panel"
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
 import { PrototypeCanvasHubPanel } from "@features/prototype-canvas-hub-panel"
@@ -10,8 +20,10 @@ import { copy } from "@utils/prototype-canvas/en"
 import { request } from "@utils/prototype-canvas-request"
 import { resolveShareReadiness } from "@utils/resolve-prototype-share-readiness"
 import { Toolbar } from "@components/prototype-canvas-toolbar"
-import type { CanvasConfig } from "@utils/prototype-canvas/types"
+import type { CanvasBootstrap, CanvasConfig } from "@utils/prototype-canvas/types"
+import { useBrowserPreviewLaunch } from "@hooks/use-browser-preview-launch"
 import { useCanvasAgent } from "@hooks/use-canvas-agent"
+import { useCanvasOptionsShortcut } from "@hooks/use-canvas-options-shortcut"
 import { useCanvasPublication } from "@hooks/use-canvas-publication"
 import { useControlsConnection } from "@hooks/use-prototype-controls-connection"
 import { useHubConnection } from "@hooks/use-canvas-hub-connection"
@@ -20,13 +32,16 @@ import { usePreviewNavigation } from "@hooks/use-canvas-preview-navigation"
 import { usePrototypeState } from "@hooks/use-canvas-prototype-state"
 import { usePublishPreference } from "@hooks/use-canvas-publish-preference"
 import { useShareControlSettings } from "@hooks/use-prototype-share-control-settings"
+import { useShareFullScreenPreview } from "@hooks/use-share-full-screen-preview"
 import { useShareIntent } from "@hooks/use-canvas-share-intent"
 import { useShareLinks } from "@hooks/use-canvas-share-links"
 import { controlsStatus } from "@utils/prototype-controls-status"
 
+import { CanvasPreviewFrame } from "./preview-frame"
+import { ServerConnectionShell } from "./server-connection"
+import { requestConnection } from "./server-connection/request-connection"
+import { Creation } from "./creation"
 import "./styles.css"
-
-type Props = { config: CanvasConfig }
 
 const ImprovementNotesPrototype = lazy(() =>
   import("@features/prototype-canvas-improvement-notes").then((module) => ({
@@ -40,8 +55,63 @@ const PrototypeCanvasThreadSample = lazy(() =>
   })),
 )
 
+export function App({ config }: { config: CanvasBootstrap }) {
+  const { monitorPrototype, prototypeUrl, token } = config
+  const [healthError, setHealthError] = useState("")
+  const connection = useMemo(() => requestConnection(token), [token])
+
+  useLayoutEffect(() => {
+    document.body.classList.remove("renderer-loading")
+  }, [])
+
+  useEffect(() => {
+    if (!monitorPrototype) return
+    const controller = new AbortController()
+    let timer: number | undefined
+    async function check() {
+      try {
+        const status = await request<{ available: boolean }>("/api/prototype/status", token, {
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        if (status.available !== (prototypeUrl !== null)) {
+          reloadCanvas()
+          return
+        }
+        setHealthError("")
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setHealthError(error instanceof Error ? error.message : String(error))
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(() => void check(), 5_000)
+    }
+
+    void check()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [monitorPrototype, prototypeUrl, token])
+
+  return config.prototypeUrl === null ? (
+    <ServerConnectionShell
+      connection={connection}
+      onConnected={reloadCanvas}
+      healthError={healthError}
+    >
+      <Creation token={token} />
+    </ServerConnectionShell>
+  ) : (
+    <ConnectedCanvas config={config} healthError={healthError} />
+  )
+}
+
+function reloadCanvas() {
+  window.location.reload()
+}
+
 /** Composes canvas workflows while preserving the preview across panels and dialogs. */
-export function App({ config }: Props) {
+function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; healthError: string }) {
   const shellRef = useRef<HTMLElement>(null)
   const toolbarRef = useRef<HTMLElement>(null)
   const addressRef = useRef<HTMLInputElement>(null)
@@ -59,12 +129,23 @@ export function App({ config }: Props) {
     collapsedGroups: {},
   })
   const [hubOpen, setHubOpen] = useState(false)
+  const [reviewSurface, setReviewSurface] = useState<"comments" | "improvements">("comments")
+  const [commentInteraction, setCommentInteraction] = useState(false)
+  const [improvementInteraction, setImprovementInteraction] = useState(false)
+  const activateComments = useCallback(() => setReviewSurface("comments"), [])
   const [improvementControls, setImprovementControls] = useState<HTMLDivElement | null>(null)
   const [buildDetailsOpen, setBuildDetailsOpen] = useState(false)
+  const feedbackInFlight = useRef(false)
+  const [improvingContext, setImprovingContext] = useState(false)
+  const [feedbackMessage, setFeedbackMessage] = useState<{
+    target: string
+    message: string
+  } | null>(null)
   const closeHub = useCallback(() => {
+    if (!hubOpen) return
     setHubOpen(false)
     hubButtonRef.current?.focus()
-  }, [])
+  }, [hubOpen])
   const {
     frameRef,
     frameKey,
@@ -105,16 +186,42 @@ export function App({ config }: Props) {
     onStatus: initialize,
     onError: setError,
   })
+  const browserPreview = useBrowserPreviewLaunch({ ...config, address, status: hub.status })
   const connection = useHubConnection({
     token: config.token,
     status: hub.status,
     onStatusChange: hub.refresh,
     onSelectHub: hub.select,
   })
+  const feedbackTarget = JSON.stringify({
+    hubOrigin: hub.status?.hubOrigin,
+    repository: hub.status?.repository,
+    branch: hub.status?.branch,
+    reviewConnectionId: hub.status?.reviewConnectionId,
+  })
+  const canReviewFeedback =
+    hub.status?.repositoryAuthorized === true &&
+    (hub.status.state === "connected" || hub.status.state === "undiscovered") &&
+    Boolean(
+      hub.status.repository &&
+      hub.status.branch &&
+      hub.status.hubOrigin &&
+      hub.status.reviewConnectionId,
+    )
   const sharing = useShareLinks({
     token: config.token,
     hubStatus: hub.status,
     prototypeState: state,
+  })
+  useCanvasOptionsShortcut({
+    frameRef,
+    prototypeUrl: config.prototypeUrl,
+    previewUrl: config.previewUrl,
+    enabled: Boolean(config.prototypeUrl) && !hubOpen && !sharing.state.open,
+    onToggle: () => {
+      setControlsOpen((open) => !open)
+      if (controlsOpen) controlsButtonRef.current?.focus()
+    },
   })
   const shareIntent = useShareIntent({ token: config.token, state, hubStatus: hub.status })
   const publishPreference = usePublishPreference({
@@ -154,10 +261,16 @@ export function App({ config }: Props) {
       revision: shareContext?.target,
       onChange: sharing.setControlPreference,
     },
+    controls.connection?.getControlValuesError(),
   )
+  const sharePreviewPreference = useShareFullScreenPreview({
+    fullScreenPreview: shareContext?.fullScreenPreview,
+    error: shareContext?.fullScreenPreviewError,
+    revision: shareContext?.target,
+    onChange: sharing.setPreviewPreference,
+  })
 
   useLayoutEffect(() => {
-    document.body.classList.remove("renderer-loading")
     const shell = shellRef.current
     const toolbar = toolbarRef.current
     if (!shell || !toolbar) return
@@ -182,170 +295,228 @@ export function App({ config }: Props) {
     shareIntent.begin()
   }
 
+  async function handleImproveContext() {
+    if (!canReviewFeedback || feedbackInFlight.current) return
+
+    feedbackInFlight.current = true
+    setImprovingContext(true)
+    setFeedbackMessage(null)
+    try {
+      const result = await request<{ requested?: unknown } | null>(
+        "/api/hub/feedback-review",
+        config.token,
+        {
+          method: "POST",
+          body: feedbackTarget,
+        },
+      )
+      if (result?.requested !== true) throw new Error(copy.invalidResponse)
+    } catch (cause) {
+      setFeedbackMessage({
+        target: feedbackTarget,
+        message: copy.feedbackReviewFailed(
+          cause instanceof Error && "statusCode" in cause
+            ? cause.message
+            : copy.feedbackReviewDeliveryUnknown,
+        ),
+      })
+    } finally {
+      feedbackInFlight.current = false
+      setImprovingContext(false)
+    }
+  }
+
   return (
     <ThemeProvider colorMode={appearance} className="canvas-base">
-      <main
-        ref={shellRef}
-        className={`canvas-shell${sharing.state.open ? " canvas-shell--inactive" : ""}`}
-        inert={sharing.state.open}
-        aria-hidden={sharing.state.open ? true : undefined}
-      >
-        <BrowserBar
-          address={address}
-          addressRef={addressRef}
-          canGoBack={navigation.index > 0}
-          canGoForward={navigation.index < navigation.entries.length - 1}
-          appearance={appearance}
-          onAppearanceChange={setAppearance}
-          onBack={() => travel(navigation.index - 1)}
-          onForward={() => travel(navigation.index + 1)}
-          onNavigate={navigate}
-          onOpenTab={async () => {
-            await request("/api/prototype/open", config.token, {
-              method: "POST",
-              body: JSON.stringify({ url: address }),
-            })
-          }}
-          onReload={reload}
-        />
+      <CanvasReviewFeedback>
+        <main
+          ref={shellRef}
+          className={`canvas-shell${sharing.state.open ? " canvas-shell--inactive" : ""}`}
+          inert={sharing.state.open}
+          aria-hidden={sharing.state.open ? true : undefined}
+        >
+          <BrowserBar
+            address={address}
+            addressRef={addressRef}
+            canGoBack={navigation.index > 0}
+            canGoForward={navigation.index < navigation.entries.length - 1}
+            appearance={appearance}
+            onAppearanceChange={setAppearance}
+            onBack={() => travel(navigation.index - 1)}
+            onForward={() => travel(navigation.index + 1)}
+            onNavigate={navigate}
+            onOpenTab={browserPreview.open}
+            onReload={reload}
+          />
 
-        <Toolbar
-          toolbarRef={toolbarRef}
-          improvementControlsRef={setImprovementControls}
-          config={config}
-          state={publication.presentedState}
-          prototypeName={
-            hub.status?.state === "connected" ? hub.status.prototype?.name || undefined : undefined
-          }
-          publishing={publication.busy}
-          publication={publication.publication}
-          publishButtonRef={publishButtonRef}
-          hubButtonRef={hubButtonRef}
-          titleButtonRef={titleButtonRef}
-          onBuildDetails={() => setBuildDetailsOpen(true)}
-          controlsButtonRef={controlsButtonRef}
-          controlsOpen={controlsOpen}
-          onControls={() => setControlsOpen(!controlsOpen)}
-          onPublish={() => void publication.publish()}
-          onShare={handleShare}
-          shareButtonRef={shareButtonRef}
-          hubOpen={hubOpen}
-          onHub={() => {
-            setHubOpen(!hubOpen)
-            void hub.refresh("interaction")
-          }}
-        />
-
-        <iframe
-          key={frameKey}
-          ref={frameRef}
-          className="prototype-frame"
-          title={copy.prototypeFrameTitle(config.name)}
-          src={source}
-          style={{
-            colorScheme: appearance,
-            backgroundColor: "var(--hub-canvas-default)",
-          }}
-        />
-
-        <PrototypeCanvasHubPanel
-          config={config}
-          frameRef={frameRef}
-          onRouteChange={reportRoute}
-          status={hub.status}
-          onStatusChange={hub.refresh}
-          onSelectHub={hub.select}
-          onConnect={connection.showAndConnect}
-          onDisconnected={connection.show}
-          connectionButtonRef={connectionButtonRef}
-          connecting={connection.connecting}
-          publication={publication.publication}
-          publicationBusy={publication.busy}
-          dirty={state?.stats.workingTree === "changed"}
-          onPublish={() => void publication.publish()}
-          onRetryPublication={() => void publication.retry()}
-          publishPreference={publishPreference}
-          open={hubOpen}
-          onClose={closeHub}
-        />
-
-        {config.improvementThreadsSample ? (
-          <Suspense fallback={<p role="status">{copy.improvementNotesLoading}</p>}>
-            <PrototypeCanvasThreadSample />
-          </Suspense>
-        ) : config.pickAndPolish ? (
-          <Suspense
-            fallback={
-              <p className="visually-hidden" role="status">
-                {copy.improvementNotesLoading}
-              </p>
+          <Toolbar
+            toolbarRef={toolbarRef}
+            improvementControlsRef={setImprovementControls}
+            config={config}
+            state={publication.presentedState}
+            prototypeName={
+              hub.status?.state === "connected"
+                ? hub.status.prototype?.name || undefined
+                : undefined
             }
-          >
-            <ImprovementNotesPrototype
-              canvas={{
-                token: config.token,
-                frameRef,
-                toolbarTarget: improvementControls,
-                prototypeUrl: config.prototypeUrl,
-                previewUrl: config.previewUrl,
-                hubOpen,
-                onOpenNotes: () => setHubOpen(false),
-                onNavigate: navigate,
-              }}
-            />
-          </Suspense>
-        ) : null}
+            publishing={publication.busy}
+            publication={publication.publication}
+            publishButtonRef={publishButtonRef}
+            hubButtonRef={hubButtonRef}
+            titleButtonRef={titleButtonRef}
+            onBuildDetails={() => setBuildDetailsOpen(true)}
+            controlsButtonRef={controlsButtonRef}
+            controlsOpen={controlsOpen}
+            onControls={() => setControlsOpen(!controlsOpen)}
+            onPublish={() => void publication.publish()}
+            onShare={handleShare}
+            onImproveContext={canReviewFeedback ? () => void handleImproveContext() : undefined}
+            improvingContext={improvingContext}
+            feedbackMessage={
+              feedbackMessage?.target === feedbackTarget ? feedbackMessage : undefined
+            }
+            shareButtonRef={shareButtonRef}
+            hubOpen={hubOpen}
+            // Until the first status arrives, don't suggest that a Hub is connected.
+            hubDisconnected={
+              !hub.status || ["disconnected", "pairing", "unconfigured"].includes(hub.status.state)
+            }
+            onHub={() => {
+              setHubOpen(!hubOpen)
+              void hub.refresh("interaction")
+            }}
+          />
 
-        {controlsOpen && controls.connection && controlsState ? (
-          <ControlsPanel
-            state={controlsState}
-            connection={controls.connection}
-            layout={controlsLayout}
-            onLayoutChange={setControlsLayout}
-            diagnosisTarget={address}
-            onDiagnose={() =>
-              request("/api/controls/diagnose", config.token, {
-                method: "POST",
-                body: JSON.stringify({
-                  status: controlsState.status,
-                  runtimeAvailable: controlsState.runtimeAvailable,
-                  reconnectRequired: controlsState.reconnectRequired === true,
-                  hasError:
-                    Boolean(controlsState.error) ||
-                    controlsStatus(controlsState, controlsState.loading, address).controls.some(
-                      (control) => control.visible && Boolean(control.error),
-                    ),
-                  hasStorageError: Boolean(controlsState.storageError),
-                  previewUrl: address,
-                }),
-              })
+          <CanvasPreviewFrame
+            frameKey={frameKey}
+            frameRef={frameRef}
+            title={copy.prototypeFrameTitle(config.name)}
+            source={source}
+            appearance={appearance}
+            healthError={healthError}
+            startPageError={
+              hub.status?.prototype?.startPageImportError ||
+              hub.status?.localStartPageError ||
+              undefined
             }
           />
-        ) : null}
-      </main>
 
-      <div role="status" aria-live="polite" className="visually-hidden">
-        {error || publication.notice}
-      </div>
+          <PrototypeCanvasHubPanel
+            config={config}
+            frameRef={frameRef}
+            onRouteChange={reportRoute}
+            status={hub.status}
+            onStatusChange={hub.refresh}
+            onSelectHub={hub.select}
+            onConnect={connection.showAndConnect}
+            onDisconnected={connection.show}
+            connectionButtonRef={connectionButtonRef}
+            connecting={connection.connecting}
+            publication={publication.publication}
+            publicationBusy={publication.busy}
+            dirty={state?.stats.workingTree === "changed"}
+            onPublish={() => void publication.publish()}
+            onRetryPublication={() => void publication.retry()}
+            publishPreference={publishPreference}
+            open={hubOpen}
+            onClose={closeHub}
+            active={reviewSurface === "comments"}
+            onActivate={activateComments}
+            selectionDisabled={improvementInteraction}
+            onInteractionChange={setCommentInteraction}
+          />
 
-      <AppDialogs
-        hub={hub}
-        connection={connection}
-        publication={publication}
-        sharing={sharing}
-        shareIntent={shareIntent}
-        controlSettings={shareControlSettings}
-        readiness={readiness}
-        state={state}
-        hubOpen={hubOpen}
-        buildDetailsOpen={buildDetailsOpen}
-        onCloseBuildDetails={() => setBuildDetailsOpen(false)}
-        shareButtonRef={shareButtonRef}
-        hubButtonRef={hubButtonRef}
-        connectionButtonRef={connectionButtonRef}
-        publishButtonRef={publishButtonRef}
-        titleButtonRef={titleButtonRef}
-      />
+          {config.improvementThreadsSample ? (
+            <Suspense fallback={<p role="status">{copy.improvementNotesLoading}</p>}>
+              <PrototypeCanvasThreadSample />
+            </Suspense>
+          ) : config.pickAndPolish ? (
+            <Suspense
+              fallback={
+                <p className="visually-hidden" role="status">
+                  {copy.improvementNotesLoading}
+                </p>
+              }
+            >
+              <ImprovementNotesPrototype
+                canvas={{
+                  token: config.token,
+                  frameRef,
+                  toolbarTarget: improvementControls,
+                  prototypeUrl: config.prototypeUrl,
+                  previewUrl: config.previewUrl,
+                  slowIdleNotesPolling: config.slowIdleNotesPolling,
+                  hubOrigin: hub.status?.hubOrigin,
+                  hubOpen,
+                  active: reviewSurface === "improvements",
+                  selectionDisabled: commentInteraction,
+                  onInteractionChange: setImprovementInteraction,
+                  onOpenNotes: () => {
+                    setHubOpen(false)
+                    setReviewSurface("improvements")
+                  },
+                  onNavigate: navigate,
+                }}
+              />
+            </Suspense>
+          ) : null}
+
+          {controlsOpen && controls.connection && controlsState ? (
+            <ControlsPanel
+              autoFocus={false}
+              state={controlsState}
+              connection={controls.connection}
+              layout={controlsLayout}
+              onLayoutChange={setControlsLayout}
+              diagnosisTarget={address}
+              onDiagnose={() =>
+                request("/api/controls/diagnose", config.token, {
+                  method: "POST",
+                  body: JSON.stringify({
+                    status: controlsState.status,
+                    runtimeAvailable: controlsState.runtimeAvailable,
+                    reconnectRequired: controlsState.reconnectRequired === true,
+                    hasError:
+                      Boolean(controlsState.error) ||
+                      controlsStatus(controlsState, controlsState.loading, address).controls.some(
+                        (control) => control.visible && Boolean(control.error),
+                      ),
+                    hasStorageError: Boolean(controlsState.storageError),
+                    previewUrl: address,
+                  }),
+                })
+              }
+            />
+          ) : null}
+        </main>
+
+        <div role="status" aria-live="polite" className="visually-hidden">
+          {error || publication.notice}
+        </div>
+        <div role="status" aria-live="polite" className="visually-hidden">
+          {browserPreview.notice}
+        </div>
+
+        <AppDialogs
+          hub={hub}
+          connection={connection}
+          publication={publication}
+          sharing={sharing}
+          shareIntent={shareIntent}
+          controlSettings={shareControlSettings}
+          previewPreference={sharePreviewPreference}
+          readiness={readiness}
+          state={state}
+          hubOpen={hubOpen}
+          buildDetailsOpen={buildDetailsOpen}
+          onCloseBuildDetails={() => setBuildDetailsOpen(false)}
+          shareButtonRef={shareButtonRef}
+          hubButtonRef={hubButtonRef}
+          connectionButtonRef={connectionButtonRef}
+          publishButtonRef={publishButtonRef}
+          titleButtonRef={titleButtonRef}
+        />
+      </CanvasReviewFeedback>
     </ThemeProvider>
   )
 }

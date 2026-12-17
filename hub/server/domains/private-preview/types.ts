@@ -12,6 +12,7 @@ export const resumeTokenPattern = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/
 export const maximumResumeTokenLength = 12_000
 export const readerExchangePath = "/api/private-preview/reader/exchange"
 export const readerAuthorizePath = "/api/private-preview/reader/file"
+export const readerReusePath = "/api/private-preview/reader/reuse"
 
 export const previewTokenPattern = /^[A-Za-z0-9_-]{43}$/
 export const previewDigestPattern = /^[0-9a-f]{64}$/
@@ -37,6 +38,12 @@ export interface PrivatePreviewIntent {
 
 export interface PrivatePreviewAuthority {
   launchDeadline(): Promise<Date>
+  // Checks the session, exact Build and scope without GitHub, so a reader session can be reused.
+  locateInline(
+    session: string,
+    address: PrivatePreviewAddress,
+    buildId: string,
+  ): Promise<{ startPage: string } | null>
   launch(
     session: string,
     address: PrivatePreviewAddress,
@@ -53,6 +60,8 @@ export interface PrivatePreviewAuthority {
     address: PrivatePreviewAddress,
     challengeDigest: string,
   ): Promise<{ access: string; startPage: string; buildId: string } | null>
+  // Reads which Hub session and Build a reader session belongs to, without checking access.
+  readerSession(access: string): Promise<{ sessionDigest: string; buildId: string } | null>
   authorizeFile(
     access: string,
     address: PrivatePreviewAddress,

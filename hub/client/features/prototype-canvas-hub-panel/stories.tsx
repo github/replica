@@ -1,51 +1,16 @@
 import { createRef, useEffect, useRef, useState, type ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, within } from "storybook/test"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
 import { importedPrototype, publicationHub } from "@utils/resolve-prototype-publication/fixtures"
+import { CanvasReviewFeedback } from "@components/canvas-review-feedback"
 
 import { PrototypeCanvasHubPanel } from "."
-
-const canvasPreview = `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><style>
-body { margin: 0; font: 16px system-ui; background: #fff; color: #1f2328; }
-main { padding: 80px clamp(24px, 8vw, 120px); }
-button { padding: 12px 24px; border: 1px solid #d1d9e0; border-radius: 6px; background: #f6f8fa; color: #1f2328; }
-</style></head>
-<body><main><h1>Welcome prototype</h1><p>A place to try the new experience.</p><button id="save">Save</button></main>
-<script>
-let selection = null;
-const parentOrigin = parent.location.origin;
-const route = { pathname: "/", search: "", hash: "" };
-window.addEventListener("message", ({ data }) => {
-  if (!data || !data.nonce) return;
-  const send = (message) => parent.postMessage({ nonce: data.nonce, ...message }, parentOrigin);
-  if (data.type === "replica:canvas:request-ready")
-    send({ type: "replica:canvas:ready", protocolVersion: 1, route });
-  if (data.type === "replica:canvas:resolve") {
-    const bounds = document.getElementById("save").getBoundingClientRect();
-    const rect = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
-    send({ type: "replica:canvas:resolved", protocolVersion: 1, route,
-      results: data.anchors.map(({ id }) => ({ id, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, rect })) });
-  }
-  if (data.type === "replica:canvas:select") selection = data.nonce;
-  if (data.type === "replica:canvas:cancel-selection") selection = null;
-});
-document.getElementById("save").addEventListener("click", () => {
-  if (!selection) return;
-  const bounds = document.getElementById("save").getBoundingClientRect();
-  parent.postMessage({ type: "replica:canvas:selected", nonce: selection, anchor: {
-    schemaVersion: 1, kind: "element", route, selector: "#save", accessibleName: "Save", tagName: "button", selectedText: "",
-    rect: { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height },
-    viewport: { width: innerWidth, height: innerHeight, scrollX: 0, scrollY: 0 }, elementOffset: { x: .5, y: .5 }
-  } }, parentOrigin);
-  selection = null;
-});
-</script></body></html>`
 
 function ConnectedDemo({
   preview = false,
@@ -56,7 +21,7 @@ function ConnectedDemo({
 }: ComponentProps<typeof PrototypeCanvasHubPanel> & {
   preview?: boolean
   rateLimited?: boolean
-  commentsState?: "single" | "empty" | "loading" | "failed" | "live-failed"
+  commentsState?: "single" | "empty" | "loading" | "failed" | "connection-failed"
   failure?: "metadata" | "disconnect"
 }) {
   const [ready, setReady] = useState(false)
@@ -99,23 +64,10 @@ function ConnectedDemo({
             { status: 429 },
           ),
         )
-      if (path === "/api/hub/events") {
-        if (commentsState === "live-failed")
-          return Promise.resolve(
-            Response.json({ error: "Live updates are unavailable." }, { status: 503 }),
-          )
-        return Promise.resolve(
-          new Response(
-            new ReadableStream({
-              start(controller) {
-                init?.signal?.addEventListener("abort", () => controller.close(), { once: true })
-              },
-            }),
-          ),
-        )
-      }
       if (path === "/api/hub/comments" || path.startsWith("/api/hub/comments?")) {
         if (commentsState === "loading") return new Promise(() => {})
+        if (commentsState === "connection-failed")
+          return Promise.reject(new TypeError("Load failed"))
         if (commentsState === "failed")
           return Promise.resolve(
             Response.json(
@@ -184,7 +136,7 @@ function ConnectedDemo({
         <iframe
           ref={frameRef}
           title="Welcome prototype"
-          srcDoc={canvasPreview}
+          src="./prototype-preview/canvas-comments.html"
           style={{ width: "100%", height: "calc(100% - 2.75rem)", border: 0 }}
         />
       ) : null}
@@ -208,6 +160,13 @@ function ConnectedDemo({
 const meta = {
   title: "Prototype canvas/Hub panel",
   component: PrototypeCanvasHubPanel,
+  decorators: [
+    (Story) => (
+      <CanvasReviewFeedback>
+        <Story />
+      </CanvasReviewFeedback>
+    ),
+  ],
   args: {
     config: {
       prototypeUrl: "http://localhost:4321/",
@@ -262,11 +221,6 @@ export const ConfiguredHub: Story = {
       discovery: { state: "valid", origin: "https://team.example.com", defaultBranch: "trunk" },
     },
   },
-}
-
-export const EditHub: Story = {
-  args: { status: { ...meta.args.status, state: "unavailable" } },
-  render: (args) => <ConnectedDemo {...args} />,
 }
 
 export const StatusUnavailable: Story = {
@@ -476,14 +430,11 @@ export const Connected: Story = {
     )
       throw new Error("Metadata spacing must use the 16px spacing token.")
     const hubSection = await canvas.findByRole("region", { name: "Hub" })
-    const disconnect = await canvas.findByRole("button", { name: "Disconnect Hub" })
-    if (
-      hubSection !== hubSection.parentElement?.lastElementChild ||
-      !hubSection.contains(disconnect)
-    )
-      throw new Error("Hub must be the last section and contain Disconnect Hub.")
-    if (button.className !== disconnect.className)
-      throw new Error("Edit details and Disconnect Hub must use the same button style.")
+    const editHub = await within(hubSection).findByRole("button", { name: copy.editHub })
+    if (hubSection !== hubSection.parentElement?.lastElementChild)
+      throw new Error("Hub must be the last section.")
+    if (button.className !== editHub.className)
+      throw new Error("Edit details and Edit Hub must use the same button style.")
     const build = canvasElement.querySelector(".canvas-hub-build")
     if (!build) throw new Error("Latest Build is missing.")
     const style = getComputedStyle(build)
@@ -524,6 +475,7 @@ export const Connected: Story = {
     status: {
       state: "connected",
       repository: "local/example",
+      discovery: { state: "local" },
       branch: "prototype/welcome",
       commitSha: "a".repeat(40),
       reviewRevision: publicationHub.reviewRevision,
@@ -551,6 +503,20 @@ export const Connected: Story = {
         },
       },
     } satisfies HubStatus,
+  },
+}
+
+export const EditHub: Story = {
+  ...Connected,
+  play: async ({ canvas, userEvent }) => {
+    const hub = within(await canvas.findByRole("region", { name: "Hub" }))
+    await userEvent.click(await hub.findByRole("button", { name: copy.editHub }))
+    const input = hub.getByRole("textbox", { name: copy.hubUrl })
+    const form = within(input.closest("form")!)
+    await expect(input).toHaveValue("http://replica.localhost:19500")
+    await expect(form.getByRole("button", { name: copy.saveHubEdit })).toBeDisabled()
+    await expect(form.getByRole("button", { name: copy.disconnectHub })).toBeEnabled()
+    await expect(form.getByRole("button", { name: copy.cancelHubEdit })).toBeEnabled()
   },
 }
 
@@ -622,6 +588,28 @@ export const PinWithCommentsClosed: Story = {
   },
 }
 
+export const PinDuringCommentSelection: Story = {
+  ...PinWithCommentsClosed,
+  parameters: {
+    ...PinWithCommentsClosed.parameters,
+    docs: {
+      description: {
+        story:
+          "Comment selection is active. Click the pin to cancel selection and open the conversation.",
+      },
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("button", { name: "Unread thread started by @octocat" })
+    await userEvent.click(canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
+    await userEvent.click(
+      await canvas.findByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel }),
+    )
+    await canvas.findByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel })
+    await canvas.findByRole("button", { name: "Unread thread started by @octocat" })
+  },
+}
+
 export const RateLimited: Story = {
   ...PinWithCommentsClosed,
   render: (args) => <ConnectedDemo {...args} preview rateLimited />,
@@ -671,6 +659,20 @@ export const LocalCommentsBeforeFirstPublish: Story = {
         prototypeId: null,
       },
     },
+    publication: {
+      kind: "unpublished",
+      detail: publicationCopy.absent,
+      label: publicationCopy.publishBranch,
+      action: "publish",
+    },
+    onPublish: () => {},
+    onRetryPublication: () => {},
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
+    await canvas.findByText(copy.localCommentsBranchTitle)
+    await userEvent.click(canvas.getByRole("button", { name: "Thread started by @octocat" }))
+    await canvas.findByText(reviewCommentsCopy.localOnlyLabel)
   },
 }
 
@@ -680,8 +682,7 @@ export const LocalCommentUploadFailed: Story = {
     ...LocalDraftComments.args,
     status: {
       ...LocalDraftComments.args!.status!,
-      localCommentsError:
-        "Local comments not synced: Hub is unavailable. Your drafts are kept on this device.",
+      localCommentsError: "Local comments not synced: Hub is unavailable.",
     },
   },
 }
@@ -783,6 +784,8 @@ export const EditingMetadata: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Edit details" }))
     await canvas.findByRole("textbox", { name: "Name" })
+    await canvas.findByRole("textbox", { name: "Description" })
+    await canvas.findByRole("textbox", { name: copy.startPage, description: copy.startPageHint })
   },
 }
 export const MetadataSaveFailed: Story = {
@@ -797,9 +800,10 @@ export const MetadataSaveFailed: Story = {
 export const DisconnectFailed: Story = {
   ...Connected,
   render: (args) => <ConnectedDemo {...args} failure="disconnect" />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Disconnect Hub" }))
-    await canvas.findByRole("alert")
+  play: async (context) => {
+    await EditHub.play?.(context)
+    await context.userEvent.click(context.canvas.getByRole("button", { name: copy.disconnectHub }))
+    await context.canvas.findByRole("alert")
   },
 }
 export const CommentsEmpty: Story = {
@@ -817,13 +821,22 @@ export const CommentsLoading: Story = {
 export const CommentsFailed: Story = {
   ...CommentsEmpty,
   render: (args) => <ConnectedDemo {...args} commentsState="failed" />,
-}
-export const LiveUpdatesFailed: Story = {
-  ...CanvasComments,
-  render: (args) => <ConnectedDemo {...args} commentsState="live-failed" />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
-    await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
+    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 0/ }))
+    const sidebar = await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
+    await within(sidebar).findByRole("alert")
+    within(sidebar).getByRole("button", { name: reviewCommentsCopy.retryLabel })
+    if (canvas.queryByRole("region", { name: copy.commentNotifications }))
+      throw new Error("A comment-loading failure must appear only in the Comments sidebar.")
+  },
+}
+export const CommentsConnectionFailed: Story = {
+  ...CommentsEmpty,
+  render: (args) => <ConnectedDemo {...args} commentsState="connection-failed" />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      /Could not load comments.*extension.*Reopen/,
+    )
   },
 }
 export const ReviewRevisionFailed: Story = {
@@ -834,5 +847,8 @@ export const ReviewRevisionFailed: Story = {
       reviewError: "Could not prepare this checkout for commenting. Retry after reconnecting.",
     },
   },
-  play: LiveUpdatesFailed.play,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Comments, 1/ }))
+    await canvas.findByRole("complementary", { name: reviewCommentsCopy.heading })
+  },
 }

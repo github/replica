@@ -19,6 +19,8 @@ type Page =
   | { kind: "unavailable" }
   /** A copied mount address opened without its share cookie. `linkPrefix` is the share origin's /s/ path. */
   | { kind: "share-link-only"; linkPrefix: string }
+  /** An active share whose owner has not set the password every public share now requires. */
+  | { kind: "password-not-set" }
   | { kind: "password"; action: string; error?: "incorrect" | "throttled" | "busy" }
 
 /** Sends one of the public reader's own pages. None of them include share or Hub details. */
@@ -28,6 +30,10 @@ export function sendPublicSharePage(response: Response, status: number, page: Pa
     content =
       "<h1>This shared prototype isn't available</h1>" +
       "<p>The link may have expired or been turned off. Ask the person who shared it for a new link.</p>"
+  } else if (page.kind === "password-not-set") {
+    content =
+      "<h1>This link needs a password</h1>" +
+      "<p>This link needs a password set by its owner before it can open. Ask the person who shared it to add a password and send it to you.</p>"
   } else if (page.kind === "share-link-only") {
     content =
       "<h1>Open this prototype from its share link</h1>" +

@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { fn } from "storybook/test"
 
 import { prototypeWorkspaceData } from "@/storybook/fixtures/prototype-workspace"
+import { shareLinkPasswordLabels } from "@/storybook/fixtures/share-link-password-labels"
+import { sharePasswordFormData } from "@/storybook/fixtures/share-password-form-data"
 
 import { ShareLinksIndexPage } from "."
 import type { ShareLinksIndexPageData } from "./types"
@@ -25,17 +28,33 @@ const data: ShareLinksIndexPageData = {
     ...build,
     path: `/repositories/2001/prototypes/1/share-links?build=${build.number}`,
   })),
-  closePath: "/repositories/2001/prototypes/1",
+  closePath: "/repositories/2001/prototypes/1?build=1",
   copyErrorLabel: "Copy failed",
   copiedLabel: "Copied",
   copyLabel: "Copy link",
   deleteLabel: "Delete link",
-  description:
-    "Anyone with a link can view this Build without signing in. The prototype may expose sensitive or customer information. Check its content before creating a public link.",
+  cancelLabel: "Cancel",
+  description: "Share a published Build.",
+  internalHeading: "Internal link",
+  internalDescription:
+    "Viewers need access to the Hub and the prototyping repository to view and comment.",
+  internalCopyLabel: "Copy internal prototype link",
+  internalOpenLabel: "Open internal prototype link",
+  internalUnavailableLabel: "Internal prototype link unavailable.",
+  internalPath: "/repositories/2001/prototypes/1",
+  controlSettingsCopy: {
+    label: "Include current option settings",
+    description:
+      "Adds your current Options panel values to new links. Existing links stay unchanged.",
+  },
+  fullScreenPreviewLabel: "Full screen preview",
+  externalHeading: "External links",
+  externalDescription:
+    "Anyone with a link can view the build without signing in. Local and uncommitted changes are not included.",
   emptyHeading: "No active share links",
   emptyLabel: "Create a link when someone needs signed-out access.",
   form: {
-    buildLabel: "Build 1",
+    buildNumbers: [2, 1],
     createPath: "/repositories/2001/prototypes/1/share_links",
     expirationLabel: "Expires after",
     expirationOptions: [
@@ -47,7 +66,7 @@ const data: ShareLinksIndexPageData = {
     labelPlaceholder: "Usability review",
     submitLabel: "Create share link",
   },
-  heading: "Share links",
+  heading: "Share prototype",
   noBuildHeading: "No successful Build",
   noBuildLabel: "A successful Build is required before creating a share link.",
   notice: null,
@@ -64,7 +83,11 @@ const data: ShareLinksIndexPageData = {
 const meta = {
   title: "Hub/Pages/Share Links",
   component: ShareLinksIndexPage,
-  args: { data },
+  args: {
+    data,
+    previewPreference: { fullScreenPreview: true, error: "", onChange: fn() },
+    controlSettings: { included: false, query: "", error: "", blocked: false, onChange: fn() },
+  },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof ShareLinksIndexPage>
 
@@ -75,9 +98,11 @@ export const NoBuild: Story = {
   args: {
     data: {
       ...data,
+      form: { ...data.form, buildNumbers: [] },
       buildOptions: [],
       closePath: "/repositories/2001/prototypes/1",
       selectedBuild: undefined,
+      internalPath: undefined,
       shareLinksLabel: undefined,
       shareLinksPath: undefined,
     },
@@ -114,6 +139,44 @@ export const SharingDisabled: Story = {
 export const Single: Story = {
   args: {
     data: { ...data, shareLinks: [shareLink] },
+  },
+}
+
+export const WithHubInterface: Story = {
+  name: "Internal link with Hub interface",
+  args: {
+    data: { ...data, shareLinks: [shareLink] },
+    previewPreference: {
+      fullScreenPreview: false,
+      error: "This setting could not be saved. It will only apply to this link.",
+      onChange: fn(),
+    },
+  },
+}
+
+export const WithoutPublicLinks: Story = {
+  name: "Internal link for a Build without public links",
+  args: {
+    data: {
+      ...data,
+      form: { ...data.form, buildNumbers: [] },
+      buildOptions: [],
+      selectedBuild: undefined,
+      internalPath: "/repositories/2001/prototypes/1",
+    },
+  },
+}
+
+export const ViewerWithoutWriteAccess: Story = {
+  name: "Internal link for a viewer without write access",
+  args: {
+    data: {
+      ...data,
+      publicSharingEnabled: false,
+      canManage: false,
+      disabledLabel:
+        "Public share links can be viewed and created only by people with write access to this repository who signed in with GitHub.",
+    },
   },
 }
 
@@ -215,17 +278,13 @@ export const Creating: Story = {
 
 const exportData: ShareLinksIndexPageData = {
   ...data,
-  form: {
-    ...data.form,
-    passwordLabel: "Password (optional)",
-    passwordHint: "At least 8 characters. Leave blank for a link without a password.",
-  },
-  passwordLabels: {
-    summary: "Password",
-    field: "New password",
-    hint: "At least 8 characters. Changing it signs out viewers who used the old password.",
-    save: "Save password",
-    remove: "Remove password",
+  form: { ...data.form, password: sharePasswordFormData() },
+  passwordLabels: shareLinkPasswordLabels(),
+  publicLinkWarning: {
+    title:
+      "Public sharing makes this prototype accessible to anyone with the link and password, including people outside your company.",
+    description:
+      "Make sure it complies with your company's guidance and data policies before sharing it externally.",
   },
 }
 const exportPath =
@@ -234,7 +293,9 @@ const exportLink = {
   ...shareLink,
   url: "https://reader.example.net/s/12345678-1234-4234-8234-123456789abc",
   copyHint: "Share this link, not the address shown after opening it.",
-  password: { hasPassword: false, path: exportPath },
+  protectedLabel: "Password protected",
+  password: { hasPassword: true, path: exportPath },
+  publicExport: true,
 }
 
 export const PublicExports: Story = {
@@ -258,16 +319,27 @@ export const PublicExports: Story = {
         },
         {
           ...exportLink,
+          id: 6,
+          label: "Older partner review",
+          statusLabel: "Needs a password. This link doesn't open until you add one.",
+          unavailable: true,
+          protectedLabel: undefined,
+          password: { hasPassword: false, path: exportPath },
+        },
+        {
+          ...exportLink,
           id: 3,
           label: "Leadership demo",
+          protectedLabel: undefined,
           statusLabel:
-            "Updating the public link. Until Hub finishes, the link keeps its previous password setting, which may be no password.",
+            "Updating the public link. Until Hub finishes, the link keeps its previous password setting.",
           password: undefined,
         },
         {
           ...exportLink,
           id: 4,
           label: "Earlier review",
+          protectedLabel: undefined,
           statusLabel: "This link couldn't be prepared. Delete it and create a new one.",
           unavailable: true,
           password: undefined,
@@ -276,6 +348,7 @@ export const PublicExports: Story = {
           ...exportLink,
           id: 5,
           label: "Retired review",
+          protectedLabel: undefined,
           statusLabel: "Revoked. Hub is still turning off the public copy and will keep retrying.",
           unavailable: true,
           canDelete: false,
@@ -286,13 +359,76 @@ export const PublicExports: Story = {
   },
 }
 
+export const PublicExportsWithOptionalPasswords: Story = {
+  args: {
+    data: {
+      ...exportData,
+      form: { ...data.form, password: sharePasswordFormData(false) },
+      passwordLabels: shareLinkPasswordLabels(false),
+      shareLinks: [
+        {
+          ...exportLink,
+          id: 1,
+          label: "Open review",
+          protectedLabel: "No password",
+          password: { hasPassword: false, path: exportPath },
+        },
+        {
+          ...exportLink,
+          id: 2,
+          label: "Partner review",
+          protectedLabel: "Password protected",
+          password: { hasPassword: true, path: exportPath },
+        },
+      ],
+    },
+  },
+}
+
 export const BuildCannotBeShared: Story = {
   args: {
     data: {
       ...exportData,
+      form: { ...exportData.form, buildNumbers: [] },
+      unshareableHeading: "This Build can't be shared publicly",
+      unshareableLabel: "Publish a Build that Hub can open in its private preview before sharing.",
+    },
+  },
+}
+
+export const LegacyBuildCannotBeShared: Story = {
+  args: {
+    data: {
+      ...data,
+      buildOptions: [],
+      closePath: "/repositories/2001/prototypes/1",
+      selectedBuild: undefined,
+      form: { ...data.form, buildNumbers: [] },
       unshareableHeading: "This Build can't be shared publicly",
       unshareableLabel:
-        "Public links open Builds that Hub's private prototype service can already play. Choose another Build, or push a new Build from a proto/ branch.",
+        "Publish a successful Build with a preview before creating an external link.",
+    },
+  },
+}
+
+export const PublicExportsWithOptionSettings: Story = {
+  args: {
+    data: {
+      ...exportData,
+      shareLinks: [{ ...exportLink, id: 1, label: "Customer interview" }],
+    },
+    controlSettings: { included: true, query: "", error: "", blocked: false, onChange: fn() },
+  },
+}
+
+export const OptionSettingsError: Story = {
+  args: {
+    controlSettings: {
+      included: true,
+      query: "",
+      error: "This preference could not be saved. It will only apply while this page is open.",
+      blocked: false,
+      onChange: fn(),
     },
   },
 }

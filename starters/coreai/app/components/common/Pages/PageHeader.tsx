@@ -1,31 +1,31 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ReactNode } from 'react';
-import type { To } from 'react-router';
+import type { ReactNode } from "react"
+import type { To } from "react-router"
 
-import { Text } from '@coreai-ds/react-components';
-import { clsx } from 'clsx';
+import { Text } from "@coreai-ds/react-components"
+import { clsx } from "clsx"
 
-import { PageBackLink } from './PageBackLink';
-import styles from './PageHeader.module.css';
+import { PageBackLink } from "./PageBackLink"
+import styles from "./PageHeader.module.css"
 
 /** Named header regions; callers own actions, banners, and navigation state. */
 export interface PageHeaderProps {
   /** Page heading rendered as an h1. */
-  title: string;
+  title: string
   /** Caller-rendered status; supply Badge shape explicitly. */
-  titleBadge?: ReactNode;
+  titleBadge?: ReactNode
   /** Explicit collection count, including zero; never inferred from content. */
-  count?: number;
-  description?: ReactNode;
-  headerActions?: ReactNode;
-  toolbar?: ReactNode;
-  navigation?: ReactNode;
+  count?: number
+  description?: ReactNode
+  headerActions?: ReactNode
+  toolbar?: ReactNode
+  navigation?: ReactNode
   /** Optional router destination for the title-row back link. */
-  backTo?: To;
+  backTo?: To
   /** Accessible name for the icon-only back link; defaults to Back. */
-  backLabel?: string;
+  backLabel?: string
 }
 
 /** Renders the page heading, actions, optional content slots, and navigation inset. */
@@ -38,7 +38,7 @@ export function PageHeader({
   toolbar,
   navigation,
   backTo,
-  backLabel = 'Back',
+  backLabel = "Back",
 }: PageHeaderProps) {
   return (
     <header className={clsx(styles.header, navigation != null && styles.withNavigation)}>
@@ -49,7 +49,7 @@ export function PageHeader({
             {title}
             {count === undefined ? null : (
               <Text foreground={3} weight="regular">
-                {' '}
+                {" "}
                 ({count})
               </Text>
             )}
@@ -62,5 +62,5 @@ export function PageHeader({
       {toolbar == null ? null : <div className={styles.slot}>{toolbar}</div>}
       {navigation == null ? null : <div className={styles.navigation}>{navigation}</div>}
     </header>
-  );
+  )
 }

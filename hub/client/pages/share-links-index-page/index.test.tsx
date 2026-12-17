@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
@@ -15,9 +15,10 @@ const PAGE_DATA: ShareLinksIndexPageData = {
   branchPath: "/repositories/2001/prototypes/1?build=2",
   form: {
     ...story.args.data.form,
-    buildLabel: "Build 2",
+    buildNumbers: [2, 1],
   },
   managementBuildNumber: 2,
+  internalPath: "/repositories/2001/prototypes/1?build=2",
   buildOptions: [
     {
       number: 2,
@@ -46,12 +47,100 @@ const PAGE_DATA: ShareLinksIndexPageData = {
 }
 
 describe("ShareLinksIndexPage()", () => {
-  it("warns that public links can expose sensitive or customer information before creation", () => {
+  it("warns in the external group that public links can't comment and may expose information", () => {
     render(<ShareLinksIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
+    const external = screen.getByRole("region", { name: "External links" })
     expect(
-      screen.getByText(/Anyone with a link can view this Build without signing in/),
-    ).toHaveTextContent("sensitive or customer information")
-    expect(screen.getByRole("button", { name: "Create share link" })).toBeInTheDocument()
+      within(external).getByText(/Anyone with a link can view the build without signing in/),
+    ).toHaveTextContent("Local and uncommitted changes are not included.")
+    expect(within(external).getByRole("button", { name: "Create share link" })).toBeInTheDocument()
+    expect(within(external).getByRole("link", { name: "Open" })).toBeInTheDocument()
+  })
+
+  it("offers the internal link to the selected Build in full screen by default", () => {
+    const onChange = vi.fn()
+    render(
+      <ShareLinksIndexPage
+        data={PAGE_DATA}
+        previewPreference={{ fullScreenPreview: true, error: "", onChange }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    const internal = screen.getByRole("region", { name: "Internal link" })
+    const expected = new URL(
+      "/repositories/2001/prototypes/1?build=2&view=minimized",
+      window.location.href,
+    ).href
+
+    expect(
+      within(internal).getByText(/access to the Hub and the prototyping repository/),
+    ).toBeVisible()
+    expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(expected)
+    expect(
+      within(internal).getByRole("link", { name: "Open internal prototype link" }),
+    ).toHaveAttribute("href", expected)
+    fireEvent.click(within(internal).getByRole("checkbox", { name: "Full screen preview" }))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it("opens the internal link with Hub's interface when full screen is off", () => {
+    render(
+      <ShareLinksIndexPage
+        data={PAGE_DATA}
+        previewPreference={{
+          fullScreenPreview: false,
+          error: "This setting could not be saved. It will only apply to this link.",
+          onChange: vi.fn(),
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    const internal = screen.getByRole("region", { name: "Internal link" })
+
+    expect(within(internal).getByRole("textbox", { name: "Internal link" })).toHaveValue(
+      new URL("/repositories/2001/prototypes/1?build=2", window.location.href).href,
+    )
+    expect(
+      within(internal).getByRole("checkbox", { name: "Full screen preview" }),
+    ).not.toBeChecked()
+    expect(within(internal).getByRole("alert")).toHaveTextContent("could not be saved")
+  })
+
+  it("nests the unshareable Build explanation inside the external group", () => {
+    render(
+      <ShareLinksIndexPage
+        data={{
+          ...PAGE_DATA,
+          unshareableHeading: "This Build can't be shared publicly",
+          unshareableLabel: "Choose another Build.",
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+
+    expect(
+      within(screen.getByRole("region", { name: "External links" })).getByRole("heading", {
+        name: "This Build can't be shared publicly",
+        level: 3,
+      }),
+    ).toBeVisible()
+  })
+
+  it("keeps the internal link when public sharing is disabled and explains it without a Build", () => {
+    const { rerender } = render(
+      <ShareLinksIndexPage data={{ ...PAGE_DATA, publicSharingEnabled: false }} />,
+      { wrapper: HubThemeProvider },
+    )
+    expect(screen.getByRole("textbox", { name: "Internal link" })).toBeInTheDocument()
+
+    rerender(
+      <ShareLinksIndexPage
+        data={{ ...PAGE_DATA, selectedBuild: undefined, internalPath: undefined }}
+      />,
+    )
+    expect(
+      within(screen.getByRole("region", { name: "Internal link" })).getByRole("status"),
+    ).toHaveTextContent("Internal prototype link unavailable.")
   })
 
   it("explains disabled sharing without a create form or remembered public links", () => {
@@ -109,6 +198,30 @@ describe("ShareLinksIndexPage()", () => {
     expect(screen.getByRole("button", { name: "Copy link" })).toBeInTheDocument()
   })
 
+  it("keeps public export links unchanged and says they don't include option settings", () => {
+    const query = "rc.page.title=%22Configured%22"
+    render(
+      <ShareLinksIndexPage
+        data={{
+          ...PAGE_DATA,
+          shareLinks: [{ ...PAGE_DATA.shareLinks[0]!, publicExport: true }],
+        }}
+        controlSettings={{ included: true, query, error: "", blocked: false, onChange: vi.fn() }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute(
+      "href",
+      PAGE_DATA.shareLinks[0]!.url,
+    )
+    expect(
+      screen.getByText("Public export links do not include your current option settings."),
+    ).toBeVisible()
+    expect(screen.getByRole("textbox", { name: "Internal link" })).toHaveValue(
+      new URL(`${PAGE_DATA.internalPath}&${query}&view=minimized`, window.location.href).href,
+    )
+  })
+
   beforeEach(() => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -130,7 +243,7 @@ describe("ShareLinksIndexPage()", () => {
       "/repositories/2001/prototypes/1?build=2",
     )
     expect(
-      screen.getByRole("heading", { name: "Share links", level: 2 }).closest("header"),
+      screen.getByRole("heading", { name: "Share prototype", level: 2 }).closest("header"),
     ).toHaveClass("hub-content-page-header")
     expect(screen.getByRole("button", { name: "Choose build, v2" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
@@ -146,20 +259,18 @@ describe("ShareLinksIndexPage()", () => {
   })
 
   it("creates a seven-day share link for the selected Build", () => {
-    const { container } = render(<ShareLinksIndexPage data={PAGE_DATA} />, {
+    render(<ShareLinksIndexPage data={PAGE_DATA} />, {
       wrapper: HubThemeProvider,
     })
 
-    expect(screen.getByRole("heading", { name: "Share links" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Share prototype" })).toBeInTheDocument()
     expect(screen.getByLabelText("Label")).toHaveAttribute("maxlength", "100")
     expect(screen.getByLabelText("Expires after")).toHaveValue("seven_days")
-    expect(container.querySelector('input[name="share_link[build_number]"]')).toHaveValue("2")
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveValue("2")
     const form = screen.getByLabelText("Label").closest("form")
     expect(form).toHaveAttribute("action", PAGE_DATA.form.createPath)
     expect(form).toHaveAttribute("method", "post")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      PAGE_DATA.authenticityToken,
-    )
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
     expect(screen.getByRole("button", { name: "Create share link" })).toBeInTheDocument()
   })
@@ -171,6 +282,29 @@ describe("ShareLinksIndexPage()", () => {
     )
 
     expect(container.querySelectorAll('input[name="management_build"]')).toHaveLength(0)
+  })
+
+  it("defaults to the new prototype's latest Build when switching prototypes", () => {
+    const { rerender } = render(<ShareLinksIndexPage data={PAGE_DATA} />, {
+      wrapper: HubThemeProvider,
+    })
+    fireEvent.change(screen.getByRole("combobox", { name: "Version" }), {
+      target: { value: "1" },
+    })
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveValue("1")
+
+    rerender(
+      <ShareLinksIndexPage
+        data={{
+          ...PAGE_DATA,
+          form: {
+            ...PAGE_DATA.form,
+            createPath: "/repositories/2001/prototypes/2/share-links",
+          },
+        }}
+      />,
+    )
+    expect(screen.getByRole("combobox", { name: "Version" })).toHaveDisplayValue("Build 2 (latest)")
   })
 
   it("shows verification success and leaves creation to the user", () => {
@@ -210,6 +344,7 @@ describe("ShareLinksIndexPage()", () => {
         data={{
           ...PAGE_DATA,
           buildOptions: [],
+          form: { ...PAGE_DATA.form, buildNumbers: [] },
           closePath: "/repositories/2001/prototypes/1",
           selectedBuild: undefined,
           shareLinks: [],
@@ -222,21 +357,42 @@ describe("ShareLinksIndexPage()", () => {
     expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
   })
 
-  it("keeps browser deletion scoped and requires confirmation", () => {
+  it("keeps browser deletion scoped and confirms it in Hub's themed dialog", () => {
     const link = PAGE_DATA.shareLinks[0]
     if (!link) throw new Error("Missing share-link fixture.")
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true)
-    render(<ShareLinksIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
-    const form = screen.getByRole("button", { name: "Delete link" }).closest("form")
+    const confirm = vi.spyOn(window, "confirm")
+    // Counts submissions that reach Hub's form handling, as FormBoundary does.
+    const submitted = vi.fn()
+    render(
+      <div
+        onSubmit={(event) => {
+          if (!event.defaultPrevented) submitted()
+          event.preventDefault()
+        }}
+      >
+        <ShareLinksIndexPage data={PAGE_DATA} />
+      </div>,
+      { wrapper: HubThemeProvider },
+    )
+    const deleteButton = screen.getByRole("button", { name: "Delete link" })
+    const form = deleteButton.closest("form")
     expect(form).toHaveAttribute("action", link.deletePath)
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      PAGE_DATA.authenticityToken,
-    )
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
-    expect(fireEvent.submit(form!)).toBe(false)
-    expect(fireEvent.submit(form!)).toBe(true)
-    expect(confirm).toHaveBeenCalledWith(link.deletePrompt)
+    // The browser's confirm() keeps the browser theme, so Hub asks inside its own theme instead.
+    fireEvent.click(deleteButton)
+    const dialog = screen.getByRole("dialog", { name: link.deletePrompt })
+    expect(dialog.closest(".hub-theme")).not.toBeNull()
+    expect(submitted).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(submitted).not.toHaveBeenCalled()
+
+    fireEvent.click(deleteButton)
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete link" }))
+    expect(submitted).toHaveBeenCalledOnce()
+    expect(confirm).not.toHaveBeenCalled()
     confirm.mockRestore()
   })
 })

@@ -87,17 +87,13 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
     copy: {
       heading: string
       caption: string
-      learningLabel: string
-      beforeLabel: string
-      afterLabel: string
-      viewLabel: string
-      notAttachedLabel: string
+      noScreenshotsLabel: string
     }
     learnings: Array<{
       id: string
       label: string
-      beforeScreenshot?: { url: string; label: string }
-      afterScreenshot?: { url: string; label: string }
+      beforeScreenshotUrl?: string
+      afterScreenshotUrl?: string
     }>
   }
 }
@@ -105,7 +101,8 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
 export interface PrototypeDetailsInput {
   name: string
   description: string | null
-  startPage: string
+  /** Omitted when unchanged, so saving other details does not claim the start page. */
+  startPage?: string
 }
 
 export interface PrototypeDetailsControls {

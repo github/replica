@@ -1,3 +1,4 @@
+import { normalizeStartPage } from "../../../utils/normalize-start-page/index.ts"
 import { BuildPackageError } from "../errors.ts"
 
 const maximumTemplates = 12
@@ -10,6 +11,7 @@ function isWellFormed(value: string) {
 }
 
 function containsControls(text: string) {
+  // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Inspect individual control code points, not displayed graphemes.
   return [...text].some((character) => {
     const code = character.charCodeAt(0)
     return code < 32 || code === 127
@@ -43,10 +45,14 @@ function validatePath(id: string, path: unknown) {
     throw new BuildPackageError(`Template ${id} path contains an unsupported route.`)
   }
   const url = new URL(path, "http://preview.invalid")
+  const serialized = `${url.pathname}${url.search}${url.hash}`
   if (
-    Buffer.byteLength(`${url.pathname}${url.search}${url.hash}`) > 2_048 ||
+    Buffer.byteLength(serialized) > 2_048 ||
     !uriPath.test(url.pathname) ||
-    !uriFragment.test(url.hash.slice(1))
+    !uriFragment.test(url.hash.slice(1)) ||
+    // Hub reads saved templates as start pages, so accept only routes that rule keeps.
+    normalizeStartPage(path) === null ||
+    normalizeStartPage(serialized) === null
   ) {
     throw new BuildPackageError(`Template ${id} path must be a start-page compatible route.`)
   }
@@ -104,6 +110,7 @@ export function validateBuildTemplates(value: unknown): void {
         typeof text !== "string" ||
         !isWellFormed(text) ||
         !text.trim() ||
+        // eslint-disable-next-line @typescript-eslint/no-misused-spread -- The template contract bounds Unicode code points.
         [...text].length > maximum ||
         containsControls(text)
       ) {

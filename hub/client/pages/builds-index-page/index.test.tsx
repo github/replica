@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react"
-import { describe, it } from "vitest"
+import { fireEvent, render, screen, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
 
@@ -47,6 +47,55 @@ const PAGE_DATA: BuildsIndexPageData = {
 }
 
 describe("BuildsIndexPage()", () => {
+  it("links to the exact Build when its link can't be copied", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("Clipboard unavailable"))
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    render(<BuildsIndexPage data={PAGE_DATA} />, { wrapper: HubThemeProvider })
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Build 2" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("Could not copy the link")
+    expect(within(alert).getByRole("link", { name: "Build 2" })).toHaveAttribute(
+      "href",
+      new URL("/repositories/2001/prototypes/1?build=2&view=minimized", window.location.href).href,
+    )
+  })
+
+  it.each([
+    [true, "/repositories/2001/prototypes/1?build=2&view=minimized"],
+    [false, "/repositories/2001/prototypes/1?build=2"],
+  ])("copies each successful Build's exact link (full screen %s)", async (fullScreen, path) => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    render(
+      <BuildsIndexPage
+        fullScreenPreview={fullScreen}
+        data={{
+          ...PAGE_DATA,
+          builds: [
+            PAGE_DATA.builds[0]!,
+            {
+              ...PAGE_DATA.builds[0]!,
+              number: 3,
+              path: null,
+              state: "failed",
+              stateLabel: "Failed",
+            },
+          ],
+        }}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Build 2" }))
+
+    expect(await screen.findByRole("button", { name: "Link to Build 2 copied" })).toBeVisible()
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(new URL(path, window.location.href).href)
+    expect(screen.queryByRole("button", { name: "Copy link to Build 3" })).not.toBeInTheDocument()
+  })
+
   it("shows build history in the repository review workspace", () => {
     const { container } = render(<BuildsIndexPage data={PAGE_DATA} />, {
       wrapper: HubThemeProvider,
@@ -93,6 +142,36 @@ describe("BuildsIndexPage()", () => {
     expect(screen.getByRole("link", { name: "Older builds" })).toHaveAttribute(
       "href",
       PAGE_DATA.nextPagePath,
+    )
+  })
+
+  it("keeps the current option settings on Build, copy and pagination links", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
+    render(
+      <BuildsIndexPage
+        data={PAGE_DATA}
+        controlQuery="rc.page.title=%22Configured%22"
+        fullScreenPreview={false}
+        preferenceError="Could not save."
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    const settings = "rc.page.title=%22Configured%22"
+
+    expect(screen.getByRole("link", { name: /build 2/ })).toHaveAttribute(
+      "href",
+      `/repositories/2001/prototypes/1?build=2&${settings}`,
+    )
+    expect(screen.getByRole("link", { name: "Older builds" })).toHaveAttribute(
+      "href",
+      `${PAGE_DATA.nextPagePath}&${settings}`,
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save.")
+    fireEvent.click(screen.getByRole("button", { name: "Copy link to Build 2" }))
+    await screen.findByRole("button", { name: "Link to Build 2 copied" })
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(
+      new URL(`/repositories/2001/prototypes/1?build=2&${settings}`, window.location.href).href,
     )
   })
 

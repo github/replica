@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX } from 'react';
+import type { JSX } from "react"
 import {
   Avatar,
   Button,
@@ -10,18 +10,18 @@ import {
   PopoverSurface,
   PopoverTrigger,
   Text,
-} from '@coreai-ds/react-components';
+} from "@coreai-ds/react-components"
 
-import styles from './ProfileButton.module.css';
-import { ThemePicker } from './ThemePicker';
+import styles from "./ProfileButton.module.css"
+import { ThemePicker } from "./ThemePicker"
 
 export function ProfileButton(): JSX.Element {
   return (
     <Popover
       positioning={{
-        position: 'below',
-        align: 'end',
-        strategy: 'fixed',
+        position: "below",
+        align: "end",
+        strategy: "fixed",
         offset: { mainAxis: 8, crossAxis: 0 },
       }}
       trapFocus={true}
@@ -30,12 +30,7 @@ export function ProfileButton(): JSX.Element {
         <Button
           aria-label="Profile"
           appearance="subtle"
-          icon={
-            <Avatar
-              role="presentation"
-              size={24}
-            />
-          }
+          icon={<Avatar role="presentation" size={24} />}
         />
       </PopoverTrigger>
 
@@ -65,5 +60,5 @@ export function ProfileButton(): JSX.Element {
         </div>
       </PopoverSurface>
     </Popover>
-  );
+  )
 }

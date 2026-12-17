@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { JSX } from 'react';
+import type { JSX } from "react"
 
 import {
   Menu,
@@ -13,12 +13,12 @@ import {
   MenuList,
   MenuPopover,
   MenuTrigger,
-} from '@coreai-ds/react-components';
-import { ChevronUpDownRegular, Open12Regular } from '@fluentui/react-icons';
-import styles from './ProjectSwitcher.module.css';
+} from "@coreai-ds/react-components"
+import { ChevronUpDownRegular, Open12Regular } from "@fluentui/react-icons"
+import styles from "./ProjectSwitcher.module.css"
 
 export function ProjectSwitcher(): JSX.Element {
-  const currentWorkspaceName = 'My Project';
+  const currentWorkspaceName = "My Project"
 
   return (
     <>
@@ -36,10 +36,10 @@ export function ProjectSwitcher(): JSX.Element {
         <MenuPopover className={styles.menuPopover}>
           <MenuList>
             <MenuGroupHeader>Recent Projects</MenuGroupHeader>
-            <MenuItemRadio name={''} value={''} secondaryContent={'westus'}>
+            <MenuItemRadio name={""} value={""} secondaryContent={"westus"}>
               Project Alpha
             </MenuItemRadio>
-            <MenuItemRadio name={''} value={''} secondaryContent={'eastus'}>
+            <MenuItemRadio name={""} value={""} secondaryContent={"eastus"}>
               Project Beta
             </MenuItemRadio>
             <MenuDivider />
@@ -53,5 +53,5 @@ export function ProjectSwitcher(): JSX.Element {
         </MenuPopover>
       </Menu>
     </>
-  );
+  )
 }

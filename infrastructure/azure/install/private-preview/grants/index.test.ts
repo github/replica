@@ -21,13 +21,28 @@ const expected: ExpectedGrants = {
 }
 
 let next = 0
-function grant(principalId: string, roleDefinitionName: string, scope: string, condition: string | null = null, conditionVersion: string | null = null) {
+function grant(
+  principalId: string,
+  roleDefinitionName: string,
+  scope: string,
+  condition: string | null = null,
+  conditionVersion: string | null = null,
+) {
   next += 1
-  return { id: `${scope}/providers/Microsoft.Authorization/roleAssignments/${next}`, scope, principalId, roleDefinitionName, condition, conditionVersion }
+  return {
+    id: `${scope}/providers/Microsoft.Authorization/roleAssignments/${next}`,
+    scope,
+    principalId,
+    roleDefinitionName,
+    condition,
+    conditionVersion,
+  }
 }
 const acrPull = () => grant(readerPrincipalId, "AcrPull", acrId)
-const readerArtifacts = (condition: string | null = listingDeniedCondition, version: string | null = "2.0") =>
-  grant(readerPrincipalId, "Storage Blob Data Reader", containerId, condition, version)
+const readerArtifacts = (
+  condition: string | null = listingDeniedCondition,
+  version: string | null = "2.0",
+) => grant(readerPrincipalId, "Storage Blob Data Reader", containerId, condition, version)
 
 // Azure returns each identity's effective grants, including those made to its groups.
 function azure(reader: ReturnType<typeof grant>[], hub: ReturnType<typeof grant>[] = []) {
@@ -41,11 +56,17 @@ function azure(reader: ReturnType<typeof grant>[], hub: ReturnType<typeof grant>
 const groupId = "33333333-3333-4333-8333-333333333333"
 const accountId = containerId.replace(/\/blobServices\/.*$/, "")
 const hubArtifacts = () =>
-  grant(hubPrincipalId, "Storage Blob Data Contributor", containerId.replace(/private-preview-artifacts$/, "artifacts"))
+  grant(
+    hubPrincipalId,
+    "Storage Blob Data Contributor",
+    containerId.replace(/private-preview-artifacts$/, "artifacts"),
+  )
 
 describe("verifyPreviewGrants", () => {
   it("accepts a disabled reader with image pull and a listing-denied artifact grant", async () => {
-    await expect(verifyPreviewGrants(azure([acrPull(), readerArtifacts()]), expected)).resolves.toEqual([])
+    await expect(
+      verifyPreviewGrants(azure([acrPull(), readerArtifacts()]), expected),
+    ).resolves.toEqual([])
   })
 
   it.each([
@@ -65,15 +86,25 @@ describe("verifyPreviewGrants", () => {
   })
 
   it("flags an unexpected reader grant", async () => {
-    const extra = grant(readerPrincipalId, "Storage Blob Data Reader", `/subscriptions/${subscriptionId}`)
+    const extra = grant(
+      readerPrincipalId,
+      "Storage Blob Data Reader",
+      `/subscriptions/${subscriptionId}`,
+    )
 
-    const problems = await verifyPreviewGrants(azure([acrPull(), readerArtifacts(), extra]), expected)
+    const problems = await verifyPreviewGrants(
+      azure([acrPull(), readerArtifacts(), extra]),
+      expected,
+    )
 
     expect(problems).toEqual([expect.stringContaining(`unexpected grant: ${extra.id}`)])
   })
 
   it("flags remaining reader grants after the reader is removed", async () => {
-    const problems = await verifyPreviewGrants(azure([acrPull()]), { ...expected, reader: "absent" })
+    const problems = await verifyPreviewGrants(azure([acrPull()]), {
+      ...expected,
+      reader: "absent",
+    })
 
     expect(problems).toEqual([expect.stringContaining("unexpected grant")])
   })
@@ -85,13 +116,18 @@ describe("verifyPreviewGrants", () => {
       verifyPreviewGrants(azure(grants), { ...expected, writer: true }, { unexpectedOnly: true })
 
     await expect(check([legacy])).resolves.toEqual([])
-    await expect(check([legacy, extra])).resolves.toEqual([expect.stringContaining(`unexpected grant: ${extra.id}`)])
+    await expect(check([legacy, extra])).resolves.toEqual([
+      expect.stringContaining(`unexpected grant: ${extra.id}`),
+    ])
   })
 
   it("flags Hub access to the container when the writer is off", async () => {
     const writer = grant(hubPrincipalId, writerRole, containerId, listingDeniedCondition, "2.0")
 
-    const problems = await verifyPreviewGrants(azure([acrPull(), readerArtifacts()], [writer]), expected)
+    const problems = await verifyPreviewGrants(
+      azure([acrPull(), readerArtifacts()], [writer]),
+      expected,
+    )
 
     expect(problems).toEqual([expect.stringContaining(`Hub identity has access`)])
   })
@@ -101,13 +137,19 @@ describe("verifyPreviewGrants", () => {
 
     // Hub's grant on its own artifacts container does not reach the private preview container.
     await expect(
-      verifyPreviewGrants(azure([acrPull(), readerArtifacts()], [writer, hubArtifacts()]), { ...expected, writer: true }),
+      verifyPreviewGrants(azure([acrPull(), readerArtifacts()], [writer, hubArtifacts()]), {
+        ...expected,
+        writer: true,
+      }),
     ).resolves.toEqual([])
   })
 
   it.each([
     ["no condition", grant(hubPrincipalId, writerRole, containerId)],
-    ["an inherited broader role", grant(hubPrincipalId, "Storage Blob Data Contributor", `/subscriptions/${subscriptionId}`)],
+    [
+      "an inherited broader role",
+      grant(hubPrincipalId, "Storage Blob Data Contributor", `/subscriptions/${subscriptionId}`),
+    ],
   ])("flags a writer setup with %s", async (_, hubGrant) => {
     const problems = await verifyPreviewGrants(azure([acrPull(), readerArtifacts()], [hubGrant]), {
       ...expected,
@@ -119,18 +161,38 @@ describe("verifyPreviewGrants", () => {
 
   it.each([
     ["a grant to one of its groups", grant(groupId, "Storage Blob Data Reader", containerId)],
-    ["a grant on the storage account", grant(hubPrincipalId, "Storage Blob Data Reader", accountId)],
-    ["a grant on a management group", grant(hubPrincipalId, "Storage Blob Data Reader", "/providers/Microsoft.Management/managementGroups/sample")],
+    [
+      "a grant on the storage account",
+      grant(hubPrincipalId, "Storage Blob Data Reader", accountId),
+    ],
+    [
+      "a grant on a management group",
+      grant(
+        hubPrincipalId,
+        "Storage Blob Data Reader",
+        "/providers/Microsoft.Management/managementGroups/sample",
+      ),
+    ],
   ])("flags Hub reaching the container through %s", async (_, hubGrant) => {
-    const problems = await verifyPreviewGrants(azure([acrPull(), readerArtifacts()], [hubGrant]), expected)
+    const problems = await verifyPreviewGrants(
+      azure([acrPull(), readerArtifacts()], [hubGrant]),
+      expected,
+    )
 
-    expect(problems).toEqual([expect.stringContaining(`Hub identity has access to the private preview container that the wizard does not manage: ${hubGrant.id}`)])
+    expect(problems).toEqual([
+      expect.stringContaining(
+        `Hub identity has access to the private preview container that the wizard does not manage: ${hubGrant.id}`,
+      ),
+    ])
   })
 
   it("does not accept a writer grant that Hub receives through a group", async () => {
     const indirect = grant(groupId, writerRole, containerId, listingDeniedCondition, "2.0")
 
-    const problems = await verifyPreviewGrants(azure([acrPull(), readerArtifacts()], [indirect]), { ...expected, writer: true })
+    const problems = await verifyPreviewGrants(azure([acrPull(), readerArtifacts()], [indirect]), {
+      ...expected,
+      writer: true,
+    })
 
     expect(problems).toEqual([
       expect.stringContaining(`does not manage: ${indirect.id}`),
@@ -142,9 +204,11 @@ describe("verifyPreviewGrants", () => {
     const { readerPrincipalId: _, ...withoutReader } = expected
     const writer = grant(hubPrincipalId, writerRole, containerId, listingDeniedCondition, "2.0")
 
-    await expect(verifyPreviewGrants(azure([], []), { ...withoutReader, reader: "enabled" })).resolves.toEqual([])
-    await expect(verifyPreviewGrants(azure([], [writer]), { ...withoutReader, reader: "enabled" })).resolves.toEqual([
-      expect.stringContaining("Hub identity has access"),
-    ])
+    await expect(
+      verifyPreviewGrants(azure([], []), { ...withoutReader, reader: "enabled" }),
+    ).resolves.toEqual([])
+    await expect(
+      verifyPreviewGrants(azure([], [writer]), { ...withoutReader, reader: "enabled" }),
+    ).resolves.toEqual([expect.stringContaining("Hub identity has access")])
   })
 })

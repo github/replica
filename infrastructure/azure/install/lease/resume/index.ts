@@ -15,7 +15,7 @@ export async function confirmLeaseResume(
   const notice = (message: string) =>
     ui.notice ? ui.notice("warning", message) : ui.status(message)
   while (true) {
-    const inspection = await inspectRecovery(context, releaseAccount)
+    const inspection = await inspectRecovery(context, releaseAccount, { holders: false })
     // Inspection returns a verified Hub only when its activity is the sole blocker; a running Hub is expected while resuming.
     const blockers = inspection.hub ? [] : inspection.blockers
     if (!blockers.length) {

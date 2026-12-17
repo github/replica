@@ -3,7 +3,7 @@ name: start-app
 description: 'Start the CoreAI Sandbox dev server and open it using available browser tools. USE WHEN: the user asks you to "start the app", "run the dev server", "open the app", or "launch CoreAI Sandbox".'
 ---
 
-# Start the App
+# Start the app
 
 Run the app startup and then open the app using the available browser tools. Use terminal commands and process-management tools appropriate to the current operating system.
 

@@ -17,4 +17,9 @@ resource "azurerm_role_assignment" "deployment_storage" {
     ? data.azurerm_client_config.deployment[0].object_id
     : var.deployment_storage_principal_id
   )
+
+  # Keep the original grant when another authorized operator runs Terraform.
+  lifecycle {
+    ignore_changes = [principal_id]
+  }
 }

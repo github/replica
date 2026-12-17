@@ -10,6 +10,7 @@ export const templateIdSchema = z
 const maximumManifestBytes = 16 * 1024
 function text(length: number) {
   return z.string().refine((value) => {
+    // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match template limits and inspect controls by Unicode code point.
     const characters = [...value]
     return (
       Boolean(value.trim()) &&

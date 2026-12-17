@@ -1,14 +1,14 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { useMemo } from 'react';
-import { Text } from '@coreai-ds/react-components';
+import { useMemo } from "react"
+import { Text } from "@coreai-ds/react-components"
 
-import { CatalogView } from './catalog/CatalogView';
-import type { ICatalogItem } from './catalog/Catalog.types';
-import { models } from '~/data';
+import { CatalogView } from "./catalog/CatalogView"
+import type { ICatalogItem } from "./catalog/Catalog.types"
+import { models } from "~/data"
 
-import styles from './tools.module.css';
+import styles from "./tools.module.css"
 
 export default function DiscoverModels() {
   // Transform models into catalog items
@@ -36,11 +36,11 @@ export default function DiscoverModels() {
         filterProperties: {
           provider: model.provider,
           category: model.category,
-          status: model.isPublished ? 'Published' : 'Draft',
+          status: model.isPublished ? "Published" : "Draft",
         },
       })),
     [],
-  );
+  )
 
   return (
     <CatalogView
@@ -50,5 +50,5 @@ export default function DiscoverModels() {
       items={catalogItems}
       isLoading={false}
     />
-  );
+  )
 }

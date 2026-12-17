@@ -63,9 +63,6 @@ export function CanvasPairingsPage({
               </Text>
 
               <form action={data.approvePath} method="post" className="canvas-pairings__actions">
-                {data.authenticityToken !== undefined ? (
-                  <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
-                ) : null}
                 {data.learningsConsentVersion !== undefined ? (
                   <input
                     type="hidden"
@@ -105,13 +102,6 @@ export function CanvasPairingsPage({
                       </div>
                       <form action={grant.revokePath} method="post">
                         <input type="hidden" name="_method" value="delete" />
-                        {data.authenticityToken !== undefined ? (
-                          <input
-                            type="hidden"
-                            name="authenticity_token"
-                            value={data.authenticityToken}
-                          />
-                        ) : null}
                         <Button type="submit" variant="secondary" size="small" disabled={busy}>
                           {data.revokeLabel}
                         </Button>

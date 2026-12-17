@@ -5,6 +5,7 @@ import { z } from "zod"
 import {
   AdmissionDeniedError,
   AdmissionUnavailableError,
+  SessionTerminationConflictError,
 } from "../../../../../domains/admission/errors.ts"
 import { AuthenticationProofError } from "../../../../../domains/authentication/errors.ts"
 import { createOpaqueValue } from "../../../../../domains/authentication/create-opaque-value/index.ts"
@@ -21,6 +22,8 @@ import { readCookie } from "../../../../../integrations/express/read-cookie/inde
 import { readHubSessionCookie } from "../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import { readSignInReturn } from "../../../../../integrations/express/read-sign-in-return/index.ts"
 import { signInReturnCookieName } from "../../../../../integrations/express/sign-in-return-cookie-name/index.ts"
+import { githubLoginPattern } from "../../../../../utils/github/constants.ts"
+import { summarizeError } from "../../../../../utils/logging/summarize-error/index.ts"
 import type { AuthenticationCallbackDependencies } from "../../types.ts"
 
 const querySchema = z
@@ -113,13 +116,45 @@ export function get(
         return
       }
       const sessionValue = createOpaqueValue()
+      const sessionId = randomUUID()
       const admitted = await dependencies.admit({
         proof: completed.proof,
         providerAssignment: completed.providerAssignment,
         repositoryAccess: completed.repositoryAccess,
         sessionDigest: hashAuthenticationValue(sessionValue),
-        sessionId: randomUUID(),
+        sessionId,
       })
+      // On HTTPS a sibling host can set the legacy cookie, so only the host-only cookie is trusted.
+      const legacySessionValue = readCookie(request, hubSessionCookieName)
+      const previousSessionValue = dependencies.secureCookie
+        ? readCookie(request, secureHubSessionCookieName)
+        : legacySessionValue
+      const unchainedSessionValue =
+        dependencies.secureCookie && legacySessionValue !== previousSessionValue
+          ? legacySessionValue
+          : null
+      try {
+        await dependencies.replaceSessions({
+          previousDigest: previousSessionValue
+            ? hashAuthenticationValue(previousSessionValue)
+            : null,
+          sessionId,
+          unchainedDigests: unchainedSessionValue
+            ? [hashAuthenticationValue(unchainedSessionValue)]
+            : [],
+        })
+      } catch (error) {
+        // The browser never receives the new session's cookie, so it must not stay active.
+        await dependencies
+          .endSession(hashAuthenticationValue(sessionValue))
+          .catch((cleanupError: unknown) =>
+            request.log.warn(
+              { error: summarizeError(cleanupError) },
+              "Undelivered Hub session could not be ended",
+            ),
+          )
+        throw error
+      }
       const returnTo =
         completed.purpose === "SIGN_IN" ? readSignInReturn(request, browserBinding.data) : null
       response.setHeader("Set-Cookie", [
@@ -155,6 +190,20 @@ export function get(
           )
         return
       }
+      if (error instanceof SessionTerminationConflictError) {
+        response.setHeader(
+          "Set-Cookie",
+          clearAuthenticationCookie(browserCookie, dependencies.secureCookie),
+        )
+        response.setHeader("Retry-After", "1")
+        response
+          .status(503)
+          .type("text/plain")
+          .send(
+            "Sign-in is temporarily unavailable. Return to Replica Hub and start sign-in again.",
+          )
+        return
+      }
       if (error instanceof AdmissionDeniedError || error instanceof AuthenticationProofError) {
         const noAccess =
           error instanceof AdmissionDeniedError && error.reason === "no_repository_access"
@@ -162,7 +211,7 @@ export function get(
         if (
           noAccess &&
           githubLogin &&
-          /^[a-z0-9-]{1,39}$/i.test(githubLogin) &&
+          githubLoginPattern.test(githubLogin) &&
           dependencies.createGitHubRepositoryDenialNotice
         ) {
           const notice = dependencies.createGitHubRepositoryDenialNotice(githubLogin)

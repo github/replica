@@ -1382,6 +1382,41 @@ describe("installReplicaPreviewBridge()", () => {
     ])
   })
 
+  it("matches Canvas routes saved without the Build mount on the same page", () => {
+    const mount = "/previews/github/2001/4001/"
+    const { parent, postMessage, preview } = bridgeWindow({
+      mount,
+      url: `http://b1.preview.replica.localhost:19500${mount}#/models`,
+    })
+    function route(pathname: string, hash = "#/models") {
+      return { pathname, search: "", hash }
+    }
+    dispatchMessage(
+      preview,
+      parent,
+      message("replica:bridge:resolve-anchors", {
+        replace: true,
+        anchors: [
+          { commentId: 1, originBuild: true, anchor: anchor({ route: route("/") }) },
+          { commentId: 2, originBuild: true, anchor: anchor({ route: route(mount) }) },
+          { commentId: 3, originBuild: true, anchor: anchor({ route: route("/", "#/agents") }) },
+          {
+            commentId: 4,
+            originBuild: false,
+            anchor: anchor({ route: route("/previews/github/2001/4002/") }),
+          },
+        ],
+      }),
+    )
+
+    const results = (
+      postedMessages(postMessage).at(-1) as { payload: { results: { status: string }[] } }
+    ).payload.results.map((result) => result.status)
+    expect(results[0]).not.toBe("route-mismatch")
+    expect(results[1]).not.toBe("route-mismatch")
+    expect(results.slice(2)).toEqual(["route-mismatch", "route-mismatch"])
+  })
+
   it("returns resolved, route-mismatched, and missing anchors and refreshes geometry", async () => {
     const { parent, postMessage, preview } = bridgeWindow()
     const button = preview.document.createElement("button")

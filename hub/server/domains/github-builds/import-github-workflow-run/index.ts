@@ -16,10 +16,12 @@ import type {
 import { GitHubCommitLookupError } from "../../../integrations/github/errors.ts"
 import {
   distArtifactName,
-  maximumArtifactDownloadBytes,
+  maximumDistArtifactDownloadBytes,
+  maximumScreenshotArtifactDownloadBytes,
   screenshotArtifactName,
 } from "../constants.ts"
 import type { GitHubWorkflowRunJob } from "../get-github-workflow-run-job-definition/index.ts"
+import { importGitHubBuildStartPage } from "../import-github-build-start-page/index.ts"
 import { importGitHubDistPackage } from "../import-github-dist-package/index.ts"
 import { importGitHubScreenshotPackage } from "../import-github-screenshot-package/index.ts"
 import { isGitHubWorkflowBranchPush } from "../is-github-workflow-branch-push/index.ts"
@@ -118,10 +120,10 @@ export async function importGitHubWorkflowRun(
   }
 
   const downloads = new Map<number, ReturnType<typeof client.downloadArtifact>>()
-  function download(artifact: GitHubWorkflowArtifact) {
+  function download(artifact: GitHubWorkflowArtifact, maximumBytes: number) {
     let pending = downloads.get(artifact.id)
     if (!pending) {
-      pending = client.downloadArtifact(artifact.id, maximumArtifactDownloadBytes)
+      pending = client.downloadArtifact(artifact.id, maximumBytes)
       downloads.set(artifact.id, pending)
     }
     return pending
@@ -135,7 +137,9 @@ export async function importGitHubWorkflowRun(
   async function currentScreenshotDistDigest() {
     const artifact = (await screenshotArtifacts()).current
     if (!artifact) return null
-    const downloaded = await download(artifact)
+    const downloaded = await download(artifact, maximumScreenshotArtifactDownloadBytes)
+    // Release it before the dist import; screenshot import downloads it again if needed.
+    downloads.delete(artifact.id)
     if (downloaded.status !== "ok") return null
     try {
       return extractScreenshotPackage(downloaded.bytes).distDigest
@@ -173,7 +177,8 @@ export async function importGitHubWorkflowRun(
     if (!artifact) {
       return missingDist(`GitHub Actions did not provide the ${distArtifactName} artifact.`)
     }
-    const downloaded = await download(artifact)
+    const downloaded = await download(artifact, maximumDistArtifactDownloadBytes)
+    downloads.delete(artifact.id)
     if (downloaded.status === "gone") {
       return fail(`The ${distArtifactName} artifact expired before Hub imported it.`)
     }
@@ -203,19 +208,50 @@ export async function importGitHubWorkflowRun(
     const artifacts = await screenshotArtifacts()
     const artifact = artifacts.current ?? artifacts.earlier
     if (!artifact) return "absent"
-    const downloaded = await download(artifact)
+    const downloaded = await download(artifact, maximumScreenshotArtifactDownloadBytes)
     if (downloaded.status !== "ok") return "invalid"
     return (await importGitHubScreenshotPackage(dependencies, buildId, downloaded.bytes)).status
+  }
+
+  /**
+   * `.prototype` is optional configuration, so its failures never block or fail the Build.
+   * Returns false when the read should be retried by a later pass.
+   */
+  async function importStartPage() {
+    try {
+      const result = await importGitHubBuildStartPage(dependencies, {
+        buildId,
+        commitSha: run.headSha,
+      })
+      if (result === "invalid") {
+        logger.warn({ buildId, runId: run.id }, "Recorded an invalid .prototype start page")
+      }
+      if (result === "unlistable") {
+        logger.warn({ buildId, runId: run.id }, "Skipped .prototype beyond root listing limits")
+      }
+      return true
+    } catch (error) {
+      logger.warn(
+        { buildId, runId: run.id, errorType: error instanceof Error ? error.name : typeof error },
+        "Could not read .prototype; recovery will retry this run",
+      )
+      return false
+    }
   }
 
   const dist = await importDist()
   if (dist === "imported" || dist === "unchanged") {
     await registerImportedPrototype(database, buildId)
   }
+  // Only a successful Build's preview can open the imported start page.
+  const startPageRead = dist === "imported" || dist === "unchanged" ? await importStartPage() : true
   const screenshots = await importScreenshots()
+  // Release downloaded packages before preview publication reads the stored files.
+  downloads.clear()
   if (prepared.authorError) throw prepared.authorError
-  // Author and screenshot errors throw before this, so recovery retries the pass.
-  if (completedAt) {
+  // Author and screenshot errors throw before this, so recovery retries the pass. A failed
+  // `.prototype` read leaves the run pending for recovery without failing the import job.
+  if (completedAt && startPageRead) {
     await recordGitHubBuildRunCompletion(database, { buildId, run: buildRun, completedAt })
   }
   if (previewAddress && (dist === "imported" || dist === "unchanged")) {

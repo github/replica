@@ -1,4 +1,8 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 import { reviewThreadInclude } from "../types.ts"
 
 export function collaborationInclude(userId: string) {
@@ -29,7 +33,10 @@ export function eligibleReviewPrototype(
     registeredAt: { not: null },
     branchDeletedAt: null,
     replica: false,
-    branchName: { notIn: [repository.defaultBranch, "replica/install-workflow"] },
+    branchName: {
+      notIn: [repository.defaultBranch, workflowInstallBranch],
+      not: { startsWith: branchExclusionProposalBranchPrefix },
+    },
   }
 }
 

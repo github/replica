@@ -30,9 +30,11 @@ export function RouteErrorFeedback({
     description = error.message
     if (error.status >= 400) status = error.status
   }
+  // An unrecognized response is not a Hub sign-in or access decision.
+  const decision = !(error instanceof ApiContractError)
   if (status === 404) heading = "Page or record not found"
-  else if (status === 403) heading = "Access denied"
-  else if (status === 401) heading = "Sign-in needed"
+  else if (status === 403 && decision) heading = "Access denied"
+  else if (status === 401 && decision) heading = "Sign-in needed"
   else if (status === 400) heading = "Invalid address"
 
   useEffect(() => {

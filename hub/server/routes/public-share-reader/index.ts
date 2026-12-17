@@ -19,6 +19,10 @@ import { verifyPublicSharePassword } from "../../domains/public-share-export/ver
 import { sendPublicSharePage } from "../../integrations/express/send-public-share-page/index.ts"
 import { matchesIfNoneMatch } from "../../utils/matches-if-none-match/index.ts"
 import { privatePreviewAddress } from "../../utils/private-preview-address/index.ts"
+import {
+  prototypeContentPolicy,
+  readerContentPolicy,
+} from "../../utils/prototype-content-policy/index.ts"
 
 type ActiveShare = Extract<PublicShareState, { status: "active" }>
 
@@ -33,19 +37,6 @@ const passwordFailureWindow = 10 * 60 * 1000
 const maximumConcurrentPasswordChecks = 4
 const fileReadTimeout = 15_000
 const passwordForm = z.strictObject({ password: z.string().max(256) })
-const contentPolicy = [
-  "default-src 'none'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "worker-src 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'none'",
-  "base-uri 'none'",
-].join("; ")
 const contentTypes: Record<string, string> = {
   ".avif": "image/avif",
   ".css": "text/css; charset=utf-8",
@@ -95,6 +86,7 @@ type DenialReason =
   | "not-in-manifest"
   | "file-missing"
   | "password-required"
+  | "password-not-set"
   | "password-incorrect"
   | "throttled"
   | "busy"
@@ -196,8 +188,16 @@ export function createPublicShareReader({
     return null
   }
 
+  // A share without a password opens only while Hub allows that. Otherwise it stays closed until
+  // its owner adds a password, and the page never reveals its prototype.
+  function passwordNotSet(response: Response) {
+    return sendPublicSharePage(deny(response, "password-not-set"), 403, {
+      kind: "password-not-set",
+    })
+  }
+
   // Sets the share cookie for its mount and for its entry link, then opens the start page. A
-  // reopened password link keeps its original issue time, so revisiting it does not extend access.
+  // reopened link keeps its original issue time, so revisiting it does not extend access.
   function openShare(response: Response, { manifest, policy }: ActiveShare, issuedAt = now()) {
     const name = `${publicShareCookiePrefix}${manifest.shareId}`
     const proof = createPublicShareProof(manifest, policy, issuedAt)
@@ -245,7 +245,7 @@ export function createPublicShareReader({
     response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.setHeader("Content-Security-Policy", contentPolicy)
+    response.setHeader("Content-Security-Policy", readerContentPolicy)
     if (!request.secure || !hosts.has(request.get("host") ?? "")) {
       return deny(response, "host").sendStatus(404)
     }
@@ -275,8 +275,10 @@ export function createPublicShareReader({
     if (state.status === "inactive") {
       return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
     }
-    const proof = state.policy.password ? readProof(request, state) : null
-    if (state.policy.password && !proof) {
+    const { password, passwordOptional } = state.policy
+    if (!password && !passwordOptional) return passwordNotSet(response)
+    const proof = password ? readProof(request, state) : null
+    if (password && !proof) {
       return sendPublicSharePage(deny(response, "password-required"), 200, {
         kind: "password",
         action: `/s/${shareId}`,
@@ -309,7 +311,9 @@ export function createPublicShareReader({
         return sendPublicSharePage(deny(response, "inactive"), 404, { kind: "unavailable" })
       }
       const password = state.policy.password
-      if (!password) return openShare(response, state)
+      if (!password) {
+        return state.policy.passwordOptional ? openShare(response, state) : passwordNotSet(response)
+      }
       // Attempts count per caller, so one caller's guesses cannot lock out other viewers. Each
       // attempt is counted before its check, so concurrent guesses cannot exceed the limit.
       // Each replica keeps its own count.
@@ -439,6 +443,7 @@ export function createPublicShareReader({
     function sendFileHeaders(status: number) {
       response.setHeader("Cache-Control", "private, no-cache")
       response.setHeader("ETag", entityTag)
+      response.setHeader("Content-Security-Policy", prototypeContentPolicy())
       response.type(contentType)
       if (status === 200) response.setHeader("Content-Length", size)
       return response.status(status)

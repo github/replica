@@ -456,5 +456,20 @@ describe("resolvePublication()", () => {
         publicationHub,
       ).kind,
     ).toBe("workflow_missing")
+    const detail =
+      ".github/replica.json must contain correctly formatted JSON. .github/workflows/replica.yml is not present."
+    const missing = resolvePublication(
+      {
+        ...publicationState,
+        stats: {
+          ...publicationState.stats,
+          replicaWorkflowExists: false,
+          workflow: { state: "not_published", detail },
+        },
+      },
+      publicationHub,
+    )
+    expect(missing.kind).toBe("workflow_missing")
+    expect(missing.detail).toContain(detail)
   })
 })

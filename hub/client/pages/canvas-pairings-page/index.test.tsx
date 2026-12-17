@@ -28,7 +28,6 @@ describe("CanvasPairingsPage()", () => {
       approvePath: "/canvas/pair/ABCDEF1234",
       cancelLabel: "Cancel",
       cancelPath: "/repositories",
-      authenticityToken: "csrf-token",
     }
 
     render(
@@ -44,7 +43,7 @@ describe("CanvasPairingsPage()", () => {
     const form = screen.getByRole("button", { name: "Approve connection" }).closest("form")
     expect(form).toHaveAttribute("action", "/canvas/pair/ABCDEF1234")
     expect(form).toHaveAttribute("method", "post")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue("csrf-token")
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('input[name="learnings_consent_version"]')).toHaveValue("1")
     expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/repositories")
   })
@@ -56,7 +55,6 @@ describe("CanvasPairingsPage()", () => {
       productName: "Replica Hub",
       heading: "Canvas connections",
       description: "Review the repositories connected to your Copilot canvases.",
-      authenticityToken: "csrf-token",
       emptyLabel: "No active connections.",
       backLabel: "Back to repositories",
       backPath: "/repositories",
@@ -83,7 +81,7 @@ describe("CanvasPairingsPage()", () => {
     const form = screen.getByRole("button", { name: "Revoke" }).closest("form")
     expect(form).toHaveAttribute("action", "/canvas/connections/1")
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue("csrf-token")
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Back to repositories" })).toHaveAttribute(
       "href",
       "/repositories",

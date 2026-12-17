@@ -9,12 +9,16 @@ const keyPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
 export async function createArtifactStorage(
   input: ArtifactStorageSettings,
+  { allowUnpinnedDirectory = false }: { allowUnpinnedDirectory?: boolean } = {},
 ): Promise<ArtifactStorage> {
   const settings = parseArtifactStorageSettings(input)
   const adapter =
     settings.provider === "filesystem"
-      ? await createFilesystemArtifactStorage(settings.directory, artifactMaxBytes, () =>
-          log("warn", "Artifact staging cleanup failed"),
+      ? await createFilesystemArtifactStorage(
+          settings.directory,
+          artifactMaxBytes,
+          () => log("warn", "Artifact staging cleanup failed"),
+          { allowUnpinnedDirectory },
         )
       : createAzureBlobArtifactStorage(settings, artifactMaxBytes)
 

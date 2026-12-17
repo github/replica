@@ -9,6 +9,7 @@ import { promptForRecovery } from "../../installer/prompt-for-recovery/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
 import type { PostSetupAction, RunCommand, WizardUI } from "../../installer/types.ts"
 import { terraformModule } from "../../terraform/index.ts"
+import { snapshotFromState } from "../../terraform/state-snapshot/index.ts"
 import { existingRoleAssignment } from "../install/existing-role-assignment/index.ts"
 import { acquireLease } from "../install/lease/index.ts"
 import { readInstallationInputs } from "../install/inputs/index.ts"
@@ -34,12 +35,19 @@ export async function postSetupAzure(
     ui,
     signal,
     request,
+    verifyShared,
+    share,
   }: {
     action: PostSetupAction
     run: RunCommand
     ui: WizardUI
     signal?: AbortSignal
     request?: typeof fetch
+    // Rechecked under the leases, so a deployment by someone else since the inputs were loaded stops post-setup.
+    verifyShared?: () => Promise<void>
+    // Publishes the applied inputs while the leases are still held, so no other run can deploy in between.
+    // Returns a line for the summary; the caller reports its own failures.
+    share?: () => Promise<string>
   },
 ): Promise<string> {
   signal?.throwIfAborted()
@@ -272,7 +280,7 @@ export async function postSetupAzure(
             ]
           : action === "learning"
             ? ["REPLICA_LEARNING_REVIEW_COMMENT_CONSENT"]
-          : []
+            : []
     const deploymentSettings = [
       "NODE_ENV",
       "RUNTIME_MODE",
@@ -317,7 +325,16 @@ export async function postSetupAzure(
     await checkConfig()
     const strict = { ...context, ui: { ...ui, select: undefined } }
     locks.push(
-      await acquireLease(strict, names.stateAccount, "terraform", `${config.name}/installer.lock`),
+      await acquireLease(
+        strict,
+        names.stateAccount,
+        "terraform",
+        `${config.name}/installer.lock`,
+        false,
+        {
+          activity: "post-setup",
+        },
+      ),
     )
     locks.push(
       await acquireLease(
@@ -325,6 +342,8 @@ export async function postSetupAzure(
         `${config.name.replaceAll("-", "")}hub`,
         "releases",
         "deployment.lock",
+        false,
+        { activity: "post-setup" },
       ),
     )
     let expectedInputs = original
@@ -335,6 +354,7 @@ export async function postSetupAzure(
           "Saved desired inputs changed during post-setup. No further changes were started.",
         )
       for (const lock of locks) await lock.verify()
+      await verifyShared?.()
     }
     await verify()
     const fresh = await readPostDeployment(context, { allowStopped: action !== "restart" })
@@ -497,6 +517,7 @@ export async function postSetupAzure(
               "Hub is stopped and this plan would not create a new configured revision. Review the failed rollout; no old revision was activated.",
             )
         },
+        verifyLeases: verify,
         beforeApply: async () => {
           await verify()
           changesStarted = true
@@ -531,15 +552,13 @@ export async function postSetupAzure(
         throw new Error(
           "Terraform backend does not describe this deployed Hub. No configuration apply was started.",
         )
-      const state = JSON.parse(
-        await execute("terraform", [`-chdir=${moduleDirectory}`, "show", "-json"], {
-          env: { ...env, TF_DATA_DIR: dataDirectory },
-        }),
-      ) as {
-        values?: {
-          root_module?: { resources?: { address?: string; values?: Record<string, unknown> }[] }
-        }
-      }
+      const state = snapshotFromState(
+        JSON.parse(
+          await execute("terraform", [`-chdir=${moduleDirectory}`, "state", "pull"], {
+            env: { ...env, TF_DATA_DIR: dataDirectory },
+          }),
+        ),
+      )
       const resources = state.values?.root_module?.resources
       const database = resources?.find(
         (resource) => resource.address === "azurerm_postgresql_flexible_server.database",
@@ -624,6 +643,7 @@ export async function postSetupAzure(
           action,
         }),
       )
+    const shared = await share?.()
     for (const lock of [...locks].reverse()) await lock.release()
     success = true
     ui.complete?.()
@@ -635,10 +655,13 @@ export async function postSetupAzure(
           : action === "sign-in"
             ? "Setup access is available. GitHub sign-in remains dependent on the configured App credentials."
             : "Learning consent was saved. Connect or reconnect Copilot to record the administrator's consent; reconnect while the setting is off to clear it."
-    const setupUrl = action === "restart" ? publicOrigin
-      : action === "learning" ? `${publicOrigin}/settings/copilot`
-      : `${publicOrigin}/settings/github/setup`
-    return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}`
+    const setupUrl =
+      action === "restart"
+        ? publicOrigin
+        : action === "learning"
+          ? `${publicOrigin}/settings/copilot`
+          : `${publicOrigin}/settings/github/setup`
+    return `${config.name}: ${action === "restart" ? "active Hub revision restarted" : "post-setup configuration applied"} using the unchanged deployed image.\n${setupUrl}\n${result}${bootstrapFile ? `\nBootstrap secret saved privately: ${bootstrapFile}. Escrow it before removing this local copy.` : ""}${shared ? `\n${shared}` : ""}`
   } catch (error) {
     if (changesStarted) {
       const summary = `Post-setup stopped; secrets or runtime changes may be partial, and Hub may remain stopped. ${desiredSaved ? "Desired inputs and their private backup were saved; rerun the same post-setup action to replan." : "Previous inputs were retained; rerun after reviewing the failed step. Named shared secrets already created will be reused."} No rollback, database setup, image rebuild, or lock breaking was attempted. If Azure created a grant not recorded in state, reconcile that exact resource before retrying.${bootstrapFile ? ` Bootstrap secret retained privately at ${bootstrapFile}.` : ""}`

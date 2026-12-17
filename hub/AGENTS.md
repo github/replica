@@ -25,7 +25,7 @@ Open <http://127.0.0.1:6006> for [Storybook](docs/storybook.md); it needs no API
 
 After installing Hub dependencies, use the [devcontainer](docs/development.md#devcontainer) for the real API or prepare local PostgreSQL and configuration. Copy `.env.example` only for first-time setup; preserve an existing `.env` and never commit credentials.
 
-On native Windows, [local example seeding](docs/development.md#start-with-the-real-api) requires Git for Windows with Git Bash. This is separate from the Linux-only Local Build workflow.
+On native Windows, [local example seeding](docs/development.md#start-with-the-real-api) requires Git for Windows with Git Bash. This is separate from the Local Build workflow, which needs a Linux or macOS host with Docker.
 
 ```sh
 docker compose -f .devcontainer/compose.yaml up -d db

@@ -22,7 +22,6 @@ export function FreshAuthorizationPage({
   const actions = (
     <Stack direction="vertical" gap="normal">
       <form action={data.submitPath} method="post" ref={continuationFormRef}>
-        <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
         {data.continuation && (
           <>
             <input
@@ -40,7 +39,6 @@ export function FreshAuthorizationPage({
 
       {data.cancelPath && (
         <form action={data.cancelPath} method="post">
-          <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
           <input type="hidden" name="_method" value="delete" />
           {data.continuation ? (
             <input

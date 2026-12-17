@@ -28,6 +28,7 @@ const resume = intent.omit({ session: true }).extend({
   challenge: z.string().regex(previewDigestPattern),
   page: z.string(),
 })
+const reuse = intent.extend({ page: z.string() })
 const buildMarker = intent
   .pick({ buildId: true, repositoryId: true, runId: true, deadline: true })
   .extend({ browser: z.string().regex(previewTokenPattern) })
@@ -162,6 +163,43 @@ export function createLaunchProof({
         challenge: data.challenge,
         page: data.page,
       }
+    },
+    /** Lets the inline shell reuse a reader session only for the Hub session that asked. */
+    startReuse(
+      address: PrivatePreviewAddress,
+      buildId: string,
+      sessionDigest: string,
+      page: string,
+    ) {
+      if (normalizeStartPage(page) !== page) return null
+      const id = randomUUID()
+      const token = seal("reuse", {
+        id,
+        buildId,
+        repositoryId: address.repositoryId,
+        runId: address.runId,
+        deadline: Date.now() + grantLifetime,
+        session: bindSession(id, sessionDigest),
+        page,
+      })
+      return token.length <= maximumResumeTokenLength ? token : null
+    },
+    // Hub signs and reads this state with its own clock, so expiry is checked here.
+    readReuse(value: string, address: PrivatePreviewAddress, sessionDigest: string) {
+      if (value.length > maximumResumeTokenLength || !resumeTokenPattern.test(value)) return null
+      const data = open("reuse", value, reuse)
+      if (
+        !data ||
+        !matches(data, address) ||
+        data.deadline <= Date.now() ||
+        normalizeStartPage(data.page) !== data.page ||
+        !timingSafeEqual(
+          Buffer.from(bindSession(data.id, sessionDigest)),
+          Buffer.from(data.session),
+        )
+      )
+        return null
+      return { buildId: data.buildId, page: data.page }
     },
     /** Signs a reader session for one mount and browser so another cookie cannot shadow it. */
     sealAccess(address: PrivatePreviewAddress, browser: string, access: string) {

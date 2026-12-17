@@ -14,7 +14,10 @@ export interface Installation {
 
 export interface DeploymentPlan {
   variables: Record<string, { value: unknown }>
-  resource_changes?: { change: { actions: string[] } }[]
+  resource_changes?: {
+    type?: string
+    change: { actions: string[]; before?: unknown; after?: unknown }
+  }[]
 }
 
 export interface Revision {

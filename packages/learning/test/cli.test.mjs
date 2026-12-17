@@ -5718,7 +5718,10 @@ describe("replica-learning CLI: local learning setup", () => {
     const server = JSON.parse(readFileSync(file, "utf8")).mcpServers["replica-learning"]
     assert.deepEqual(server.args.slice(1), ["mcp", "--actor", "agent:claude"])
     assert.equal(server.cwd, realpathSync(repo))
-    assert.match(stdout, /copilot --additional-mcp-config @\.replica\/learning-mcp\.json/)
+    assert.match(
+      stdout,
+      /copilot --additional-mcp-config @\.replica\/learning-mcp\.json --allow-all-mcp-server-instructions\n.*every MCP server in that session/,
+    )
   })
 
   it("refuses to set up where chats could reach Git or a file outside the checkout", async () => {
@@ -6206,8 +6209,9 @@ describe("startAnalysis()", () => {
     const root = path.join(work, "private-worker-failure")
     mkdirSync(root)
     const originalSpawn = childProcess.spawn
-    const spawn = t.mock.method(childProcess, "spawn", (command, args, options) =>
-      originalSpawn(
+    let closed
+    const spawn = t.mock.method(childProcess, "spawn", (command, args, options) => {
+      const child = originalSpawn(
         command,
         args.map((value) =>
           value.endsWith("/src/local-learning.mjs")
@@ -6215,8 +6219,14 @@ describe("startAnalysis()", () => {
             : value,
         ),
         options,
-      ),
-    )
+      )
+      // The worker can fail before startAnalysis() returns, so listen from the start.
+      closed = new Promise((resolve, reject) => {
+        child.once("error", reject)
+        child.once("close", resolve)
+      })
+      return child
+    })
     syncBuiltinESMExports()
     t.after(() => {
       spawn.mock.restore()
@@ -6229,10 +6239,7 @@ describe("startAnalysis()", () => {
       args: [],
     })
     worker.ref()
-    const code = await new Promise((resolve, reject) => {
-      worker.once("error", reject)
-      worker.once("close", resolve)
-    })
+    const code = await closed
     assert.equal(code, 1)
     assert.equal(
       readFileSync(path.join(root, "analysis.log"), "utf8").trim(),

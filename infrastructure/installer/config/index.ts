@@ -41,7 +41,16 @@ export function parseConfig(value: unknown): DeploymentConfig {
     }
   }
   const config = record(value)
-  keys(config, ["version", "cloud", "name", "owner", "npmRegistry", "azure", "privatePreview", "publicShare"])
+  keys(config, [
+    "version",
+    "cloud",
+    "name",
+    "owner",
+    "npmRegistry",
+    "azure",
+    "privatePreview",
+    "publicShare",
+  ])
   if (config.version !== 1 || config.cloud !== "azure") {
     throw new Error("This installer supports configuration version 1 and cloud azure.")
   }
@@ -54,7 +63,9 @@ export function parseConfig(value: unknown): DeploymentConfig {
       ? undefined
       : configurationFields.npmRegistry.parse(config.npmRegistry)
   const privatePreview =
-    config.privatePreview === undefined ? undefined : parsePrivatePreview(record(config.privatePreview))
+    config.privatePreview === undefined
+      ? undefined
+      : parsePrivatePreview(record(config.privatePreview))
   const publicShare =
     config.publicShare === undefined ? undefined : parsePublicShare(record(config.publicShare))
   return {
@@ -74,15 +85,24 @@ export function parseConfig(value: unknown): DeploymentConfig {
   }
 }
 
-export const readerHostname = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
+export const readerHostname =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/
 // Hub's private preview addresses accept positive IDs up to the largest signed 64-bit integer.
 export function isRepositoryId(value: unknown): value is string {
-  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n
+  return (
+    typeof value === "string" &&
+    /^[1-9][0-9]{0,18}$/.test(value) &&
+    BigInt(value) <= 9223372036854775807n
+  )
 }
 
 function parsePrivatePreview(value: Record<string, unknown>): PrivatePreviewChoice {
   const invalid = () => new Error("Invalid private preview settings in installation configuration.")
-  if (Object.keys(value).some((key) => !["reader", "inline", "hostname", "writerRepositoryIds"].includes(key)))
+  if (
+    Object.keys(value).some(
+      (key) => !["reader", "inline", "hostname", "writerRepositoryIds"].includes(key),
+    )
+  )
     throw invalid()
   const { reader, inline, hostname, writerRepositoryIds } = value
   if (

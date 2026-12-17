@@ -1,4 +1,5 @@
 import { Prisma } from "../../../generated/prisma/client.ts"
+import { effectiveAdministratorExists } from "../../../utils/effective-administrator-exists/index.ts"
 
 export async function verifySensitiveAuthorization(
   database: Pick<Prisma.TransactionClient, "$queryRaw">,
@@ -44,25 +45,7 @@ export async function verifySensitiveAuthorization(
       AND sensitive_authorization."verified_at" IS NULL
       AND sensitive_authorization."continued_at" IS NULL
       AND sensitive_authorization."cancelled_at" IS NULL
-      AND EXISTS (
-        SELECT 1
-        FROM "membership_assignments" assignment
-        LEFT JOIN "authentication_provider_revisions" assignment_revision
-          ON assignment_revision."id" = assignment."provider_revision_id"
-        LEFT JOIN "authentication_providers" assignment_provider
-          ON assignment_provider."id" = assignment_revision."provider_id"
-        WHERE assignment."membership_id" = membership."id"
-          AND assignment."lifecycle" = 'ACTIVE'
-          AND assignment."role" = 'ADMINISTRATOR'
-          AND (
-            assignment."source" IN ('BOOTSTRAP', 'HUB_ADMINISTRATOR')
-            OR (
-              assignment."source" = 'AUTHENTICATION_PROVIDER'
-              AND assignment_provider."enabled" = true
-              AND assignment_provider."selected_revision_id" = assignment."provider_revision_id"
-            )
-          )
-      )
+      AND ${effectiveAdministratorExists(Prisma.raw('membership."id"'))}
   `
   const fields = Prisma.sql`
     sensitive_authorization."id",

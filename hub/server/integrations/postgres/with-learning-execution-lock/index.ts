@@ -5,6 +5,7 @@ export async function withLearningExecutionLock<T>({
   databaseUrl,
   publication = false,
   protectSessionAuthority = false,
+  failFast = false,
   run,
   signal,
 }: {
@@ -12,6 +13,8 @@ export async function withLearningExecutionLock<T>({
   /** Publication reads may overlap one another, but not a learning-store writer. */
   publication?: boolean
   protectSessionAuthority?: boolean
+  /** Report a held repository or session authority lock as busy instead of waiting for it. */
+  failFast?: boolean
   run: (
     signal: AbortSignal,
     controls: {
@@ -50,15 +53,18 @@ export async function withLearningExecutionLock<T>({
         : "SELECT pg_try_advisory_lock(1919242348, 2) AS locked",
     )
     if (!result.rows[0]?.locked) throw new LearningExecutionBusyError()
-    if (publication) {
-      const authority = await client.query<{ locked: boolean }>(
-        "SELECT pg_try_advisory_lock_shared(1919242348, 3) AS locked",
+    async function share(key: number, wait: boolean) {
+      if (wait) {
+        await client.query(`SELECT pg_advisory_lock_shared(1919242348, ${key})`)
+        return
+      }
+      const locked = await client.query<{ locked: boolean }>(
+        `SELECT pg_try_advisory_lock_shared(1919242348, ${key}) AS locked`,
       )
-      if (!authority.rows[0]?.locked) throw new LearningExecutionBusyError()
-    } else await client.query("SELECT pg_advisory_lock_shared(1919242348, 3)")
-    if (protectSessionAuthority) {
-      await client.query("SELECT pg_advisory_lock_shared(1919242348, 4)")
+      if (!locked.rows[0]?.locked) throw new LearningExecutionBusyError()
     }
+    await share(3, !publication && !failFast)
+    if (protectSessionAuthority) await share(4, !failFast)
     controller.signal.throwIfAborted()
     running = run(controller.signal, {
       client,

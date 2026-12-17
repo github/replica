@@ -18,6 +18,7 @@ import type {
 import { previewLogicalPathname } from "@utils/preview-logical-pathname"
 import { readPreviewReturnPath } from "@utils/read-preview-return-path"
 import type { AnchorResolution, ReviewAnchor, ReviewRoute } from "@utils/review-anchor/types"
+import { PRIVATE_PREVIEW_MOUNT } from "@utils/review-routes-match/constants"
 
 import type { PreviewBridgeOptions, PreviewBridgeState, ReviewSelectionFailure } from "./types"
 
@@ -240,10 +241,23 @@ export function usePreviewBridge({
     (target: ReviewRoute) => {
       // An inline frame stays in its Build mount; a legacy preview stays in its reported mount.
       const mount = inlineMount ?? previewMount
-      if (!currentReady || !isPreviewNavigationRoute(target, mount)) return false
+      // Canvas comments save the prototype's own route, so place it inside this Build's mount.
+      const mounted =
+        mount &&
+        !target.pathname.startsWith(mount) &&
+        target.pathname !== mount.slice(0, -1) &&
+        !PRIVATE_PREVIEW_MOUNT.test(target.pathname)
+          ? { ...target, pathname: `${mount}${target.pathname.slice(1)}` }
+          : target
+      if (
+        !currentReady ||
+        !isPreviewNavigationRoute(target) ||
+        !isPreviewNavigationRoute(mounted, mount)
+      )
+        return false
       // The reader serves the mount root, and its path-scoped cookies apply, only with its slash.
       const route =
-        mount && target.pathname === mount.slice(0, -1) ? { ...target, pathname: mount } : target
+        mount && mounted.pathname === mount.slice(0, -1) ? { ...mounted, pathname: mount } : mounted
       if (post("replica:bridge:navigate", { route }) === null) return false
       // A fragment-only change stays in this document, so only a page load needs restoring.
       const loadsPage =

@@ -90,7 +90,6 @@ export function securityAuditPageData(
     repositoriesPath: "/",
     signOutLabel: "Sign out",
     signOutPath: "/api/auth/session/sign-out",
-    authenticityToken: "",
     columns: {
       time: "Time (UTC)",
       action: "Action",

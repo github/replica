@@ -6,7 +6,6 @@ const meta = {
   title: "Hub/Features/GitHub/Workflow Installation",
   component: WorkflowInstallation,
   args: {
-    authenticityToken: "storybook-token",
     data: {
       actionLabel: "Open installation pull request",
       createPath: "/repositories/2001/workflow_installation",

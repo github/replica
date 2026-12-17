@@ -1,17 +1,17 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { Tool, ToolCategory } from '~/data';
+import type { Tool, ToolCategory } from "~/data"
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery } from "@tanstack/react-query"
 
-import { filterToolsByCategory, filterToolsByPublished, tools } from '~/data';
+import { filterToolsByCategory, filterToolsByPublished, tools } from "~/data"
 
 /**
  * Simulates async delay for realistic loading states.
  */
 async function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 /**
@@ -19,9 +19,9 @@ async function delay(ms: number): Promise<void> {
  */
 export interface UseToolsOptions {
   /** Filter tools by category */
-  category?: ToolCategory;
+  category?: ToolCategory
   /** Filter tools by published status */
-  isPublished?: boolean;
+  isPublished?: boolean
 }
 
 /**
@@ -43,24 +43,24 @@ export interface UseToolsOptions {
  */
 export function useTools(options?: UseToolsOptions) {
   return useQuery({
-    queryKey: ['tools', options?.category, options?.isPublished],
+    queryKey: ["tools", options?.category, options?.isPublished],
     queryFn: async (): Promise<Tool[]> => {
       // Simulate network delay
-      await delay(400);
+      await delay(400)
 
-      let result = tools;
+      let result = tools
 
       // Apply category filter if provided
       if (options?.category) {
-        result = filterToolsByCategory(result, options.category);
+        result = filterToolsByCategory(result, options.category)
       }
 
       // Apply published filter if provided
       if (options?.isPublished !== undefined) {
-        result = filterToolsByPublished(result, options.isPublished);
+        result = filterToolsByPublished(result, options.isPublished)
       }
 
-      return result;
+      return result
     },
-  });
+  })
 }

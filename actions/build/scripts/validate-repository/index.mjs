@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 
 import { requireFile } from "../require-file/index.mjs"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
+import { runActionScript } from "../run-action-script/index.mjs"
 
 /** Checks package.json, package-lock.json, and the required npm build command. */
 export async function validateRepository(root) {
@@ -30,8 +31,10 @@ export async function validateRepository(root) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  await validateRepository(requiredPathArgument("root"))
-  console.log(
-    "Repository contains package.json, package-lock.json, and a non-empty scripts.build command.",
-  )
+  await runActionScript(async () => {
+    await validateRepository(requiredPathArgument("root"))
+    console.log(
+      "Repository contains package.json, package-lock.json, and a non-empty scripts.build command.",
+    )
+  })
 }

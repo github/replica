@@ -4,7 +4,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "= 4.55.0"
+      version = "5.16.0"
     }
   }
 }
@@ -71,12 +71,22 @@ resource "azurerm_role_assignment" "secrets" {
   scope                = azurerm_key_vault.hub.id
   role_definition_name = "Key Vault Secrets Officer"
   principal_id         = data.azurerm_client_config.deployment.object_id
+
+  # Keep the original grant when another authorized operator runs Terraform.
+  lifecycle {
+    ignore_changes = [principal_id]
+  }
 }
 
 resource "azurerm_role_assignment" "image_push" {
   scope                = azurerm_container_registry.hub.id
   role_definition_name = "AcrPush"
   principal_id         = data.azurerm_client_config.deployment.object_id
+
+  # Keep the original grant when another authorized operator runs Terraform.
+  lifecycle {
+    ignore_changes = [principal_id]
+  }
 }
 
 output "installation" {

@@ -16,7 +16,7 @@ Create a single-tenant application registration with this exact behavior:
 
 Hub accepts only the issuer `https://login.microsoftonline.com/<tenant-uuid>/v2.0`. It uses the signed `sub` claim as the immutable external identity. The signed tenant `oid` claim records provider-assignment provenance; Hub does not use email, username, or `oid` to link accounts.
 
-This change does not include Microsoft Graph setup automation. The team will choose PowerShell, TypeScript, azd, or another operator workflow in a follow-up. Until then, operators configure the application through their approved Entra process and verify the contract above.
+Hub does not include Microsoft Graph setup automation. The team will choose PowerShell, TypeScript, azd, or another operator workflow in a follow-up. Until then, operators configure the application through their approved Entra process and verify the contract above.
 
 ## App roles and membership
 

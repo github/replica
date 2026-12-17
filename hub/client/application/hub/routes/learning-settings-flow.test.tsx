@@ -29,6 +29,30 @@ function response(notes: boolean, reviewComments: boolean, reading = false) {
 }
 
 describe("Learning settings", () => {
+  it("opens settings for a repository whose identifier is written in uppercase", async () => {
+    const uuid = { ...repository, id: "0f8fad5b-d9cb-469f-a165-70867728950e" }
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([uuid]),
+      http.get(`/api/repositories/${uuid.id}/learnings/evaluations`, async () =>
+        Response.json({ ...(await response(true, false, true).json()), repository: uuid }),
+      ),
+    )
+    await renderHubFlow(api, `/repositories/${uuid.id.toUpperCase()}/learnings/settings`)
+
+    expect(screen.getByRole("switch", { name: "Learn from Pick & polish notes" })).toBeChecked()
+  })
+
+  it("shows the agent connection command for a repository whose identifier is written in uppercase", async () => {
+    const uuid = { ...repository, id: "0f8fad5b-d9cb-469f-a165-70867728950e" }
+    const api = stubHubFetch(
+      ...authenticatedWorkspace([uuid]),
+      http.get("/api/agent-connections", () => Response.json({ connections: [] })),
+    )
+    await renderHubFlow(api, `/repositories/${uuid.id.toUpperCase()}/learnings/agents`)
+
+    expect(await screen.findByText(new RegExp(`/mcp/repositories/${uuid.id}"`))).toBeVisible()
+  })
+
   it("saves each consent choice separately and shows the refreshed settings", async () => {
     let notesAllowed = false
     let commentsAllowed = true

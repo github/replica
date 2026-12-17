@@ -8,18 +8,29 @@ import { renderInlineLaunch } from "./index.ts"
 const hubOrigin = "https://hub.example.com"
 const readerOrigin = "https://preview.hub.example.com"
 const address = privatePreviewAddress("901", "1201")!
+const intentPath = "/intent"
+const grantPath = "/grant"
+const newTabFailure = "This prototype did not open. Open it in a new tab."
+const reuse = "signed.reuse-state"
 
 type Listener = (event: { origin: string; source: unknown; data: unknown }) => unknown
+type Field = { value?: string; disabled?: boolean }
 
 // Runs the shell's own script with stand-in windows, so the test exercises the real relay.
-function startShell() {
+function startShell({ page, intentStatus = 200 }: { page?: string; intentStatus?: number } = {}) {
+  vi.useFakeTimers()
   let html = ""
   const response = {
     removeHeader: vi.fn(),
     setHeader: vi.fn(),
     type: () => ({ send: (body: string) => (html = body) }),
   } as unknown as Response
-  renderInlineLaunch(response, { hubOrigin, readerOrigin }, address, "/grant", "intent")
+  renderInlineLaunch(response, { hubOrigin, readerOrigin }, address, {
+    intentPath,
+    grantPath,
+    reuse,
+    page,
+  })
   const script = html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)![1]!
 
   const hubPage = { postMessage: vi.fn() }
@@ -27,23 +38,44 @@ function startShell() {
   const frameListeners: Record<string, () => void> = {}
   const frame = {
     hidden: false,
+    src: "",
     contentWindow: reader,
     addEventListener: (type: string, listener: () => void) => (frameListeners[type] = listener),
   }
-  const submitted: Record<string, { value?: string; disabled?: boolean }>[] = []
-  const elements: Record<string, { value?: string; disabled?: boolean }> = {
-    grant: {},
-    page: {},
-    resume: {},
+  const status = { hidden: true, textContent: "" }
+  function form(name: string, fields: string[]) {
+    const elements: Record<string, Field> = Object.fromEntries(fields.map((field) => [field, {}]))
+    const submitted: Record<string, Field>[] = []
+    return {
+      submitted,
+      form: {
+        name,
+        elements,
+        submit: vi.fn(() => submitted.push(structuredClone(elements))),
+      },
+    }
   }
-  const form = { submit: vi.fn(() => submitted.push(structuredClone(elements))), elements }
-  const fetch = vi.fn(() =>
-    Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ grant: "ticket" }) }),
+  const begin = form("begin", ["intent"])
+  const exchange = form("exchange", ["grant", "page", "resume"])
+  type Fetch = (
+    path: string,
+    init: { method: string; body: URLSearchParams },
+  ) => Promise<{ status: number; ok: boolean; json(): Promise<unknown> }>
+  const fetch = vi.fn<Fetch>((path) =>
+    Promise.resolve(
+      path === intentPath
+        ? {
+            status: intentStatus,
+            ok: intentStatus === 200,
+            json: () => Promise.resolve({ intent: "signed.intent" }),
+          }
+        : { status: 200, ok: true, json: () => Promise.resolve({ grant: "ticket" }) },
+    ),
   )
   const document = {
     querySelector: () => frame,
-    getElementById: () => ({ hidden: true, textContent: "" }),
-    forms: [form, form],
+    getElementById: () => status,
+    forms: [begin.form, exchange.form],
   }
   const listeners: Listener[] = []
   runInNewContext(script, {
@@ -51,8 +83,8 @@ function startShell() {
     addEventListener: (_type: string, listener: Listener) => listeners.push(listener),
     parent: hubPage,
     window: {},
-    setTimeout: () => 0,
-    clearTimeout: () => undefined,
+    setTimeout,
+    clearTimeout,
     fetch,
     URLSearchParams,
   })
@@ -60,11 +92,14 @@ function startShell() {
     return listeners[0]!(event)
   }
   return {
+    frame,
+    status,
     hubPage,
     reader,
     receive,
     fetch,
-    submitted,
+    begun: begin.submitted,
+    exchanged: exchange.submitted,
     loadReaderDocument: () => frameListeners.load!(),
   }
 }
@@ -77,6 +112,145 @@ const bridgeMessage = {
 }
 
 describe("renderInlineLaunch()", () => {
+  it("first reuses the reader session and keeps a page that answers through the review bridge", async () => {
+    const { frame, status, hubPage, reader, receive, fetch, begun, loadReaderDocument } =
+      startShell()
+
+    expect(frame.src).toBe(`${readerOrigin}${address.reuse}?state=${reuse}`)
+
+    loadReaderDocument()
+    await receive({ origin: hubOrigin, source: hubPage, data: bridgeMessage })
+    await receive({
+      origin: readerOrigin,
+      source: reader,
+      data: { ...bridgeMessage, type: "replica:bridge:ready" },
+    })
+    vi.advanceTimersByTime(60_000)
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(begun).toEqual([])
+    expect(frame.hidden).toBe(false)
+    expect(status.hidden).toBe(true)
+  })
+
+  it("shows the new-tab message when the reused page loads without answering from the reader", async () => {
+    const { frame, status, hubPage, receive, fetch, loadReaderDocument } = startShell()
+
+    loadReaderDocument()
+    // Only the reader frame's bridge proves the page opened.
+    await receive({ origin: hubOrigin, source: hubPage, data: bridgeMessage })
+    vi.advanceTimersByTime(2_999)
+    expect(status.hidden).toBe(true)
+    vi.advanceTimersByTime(1)
+
+    expect(frame.hidden).toBe(true)
+    expect(status).toEqual({ hidden: false, textContent: newTabFailure })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("keeps watching a reused page through a renewal until the reader answers", async () => {
+    const { status, reader, receive, exchanged, loadReaderDocument } = startShell()
+
+    // The reused page renewed its ended session before its review bridge answered.
+    await receive({ origin: readerOrigin, source: reader, data: { resume: "renewal.state" } })
+    expect(exchanged).toHaveLength(1)
+    loadReaderDocument()
+    vi.advanceTimersByTime(3_000)
+
+    expect(status).toEqual({ hidden: false, textContent: newTabFailure })
+  })
+
+  it("shows the new-tab message when the reused page never loads", () => {
+    const { frame, status } = startShell()
+
+    vi.advanceTimersByTime(19_999)
+    expect(status.hidden).toBe(true)
+    vi.advanceTimersByTime(1)
+
+    expect(frame.hidden).toBe(true)
+    expect(status).toEqual({ hidden: false, textContent: newTabFailure })
+  })
+
+  it("runs one full launch when the reader asks for it and never retries", async () => {
+    const { frame, status, reader, receive, fetch, begun, exchanged } = startShell()
+
+    await receive({ origin: readerOrigin, source: reader, data: { launch: "required" } })
+
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      intentPath,
+      expect.objectContaining({ method: "POST" }),
+    )
+    expect(Object.fromEntries(fetch.mock.calls[0]![1].body)).toEqual({ start: "inline" })
+    expect(begun).toEqual([{ intent: { value: "signed.intent" } }])
+
+    // The launch's own page still could not be served, so the shell stops instead of looping.
+    await receive({ origin: readerOrigin, source: reader, data: { launch: "required" } })
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(begun).toHaveLength(1)
+    expect(exchanged).toEqual([])
+    expect(frame.hidden).toBe(true)
+    expect(status).toEqual({ hidden: false, textContent: newTabFailure })
+  })
+
+  it("shows the new-tab message when a launch's reader frame loads without a signed state", async () => {
+    const { status, reader, receive, loadReaderDocument } = startShell()
+    await receive({ origin: readerOrigin, source: reader, data: { launch: "required" } })
+
+    loadReaderDocument()
+    vi.advanceTimersByTime(2_999)
+    expect(status.hidden).toBe(true)
+    vi.advanceTimersByTime(1)
+
+    expect(status).toEqual({ hidden: false, textContent: newTabFailure })
+  })
+
+  it("stops watching for a reused page once the reader asks for a launch", async () => {
+    const { frame, status, reader, receive, exchanged, loadReaderDocument } = startShell()
+
+    await receive({ origin: readerOrigin, source: reader, data: { launch: "required" } })
+    await receive({ origin: readerOrigin, source: reader, data: { continuation: "launch.state" } })
+    expect(exchanged).toHaveLength(1)
+    loadReaderDocument()
+    vi.advanceTimersByTime(60_000)
+
+    expect(frame.hidden).toBe(false)
+    expect(status.hidden).toBe(true)
+  })
+
+  it("ignores a launch request from outside its reader frame", async () => {
+    const { status, hubPage, reader, receive, fetch, begun } = startShell()
+
+    for (const event of [
+      { origin: "https://other.example.com", source: reader, data: { launch: "required" } },
+      { origin: readerOrigin, source: { postMessage: vi.fn() }, data: { launch: "required" } },
+      { origin: hubOrigin, source: hubPage, data: { launch: "required" } },
+    ])
+      await receive(event)
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(begun).toEqual([])
+    expect(status.hidden).toBe(true)
+  })
+
+  it.each([
+    { intentStatus: 401, message: /sign in to hub/i },
+    { intentStatus: 404, message: /cannot open here/i },
+    { intentStatus: 409, message: /does not support private previews/i },
+  ])(
+    "explains a launch Hub refuses with $intentStatus instead of starting it",
+    async ({ intentStatus, message }) => {
+      const { frame, status, reader, receive, begun } = startShell({ intentStatus })
+
+      await receive({ origin: readerOrigin, source: reader, data: { launch: "required" } })
+
+      expect(begun).toEqual([])
+      expect(frame.hidden).toBe(true)
+      expect(status.hidden).toBe(false)
+      expect(status.textContent).toMatch(message)
+    },
+  )
+
   it("relays bridge messages only between the Build page and its reader frame at exact origins", () => {
     const { hubPage, reader, receive } = startShell()
 
@@ -109,14 +283,13 @@ describe("renderInlineLaunch()", () => {
   })
 
   it("returns a renewal's signed state to the reader with its grant, but never a launch's", async () => {
-    const { reader, receive, fetch, submitted } = startShell()
+    const { reader, receive, fetch, exchanged } = startShell()
 
     await receive({ origin: readerOrigin, source: reader, data: { continuation: "launch.state" } })
     await receive({ origin: readerOrigin, source: reader, data: { resume: "renewal.state" } })
 
     expect(fetch).toHaveBeenCalledTimes(2)
-    // The first submission is the shell's own begin form.
-    expect(submitted.slice(1).map(({ grant, resume }) => ({ grant, resume }))).toEqual([
+    expect(exchanged.map(({ grant, resume }) => ({ grant, resume }))).toEqual([
       { grant: { value: "ticket" }, resume: { value: "", disabled: true } },
       { grant: { value: "ticket" }, resume: { value: "renewal.state", disabled: false } },
     ])

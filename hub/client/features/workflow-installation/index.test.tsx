@@ -7,7 +7,6 @@ describe("WorkflowInstallation()", () => {
   it("submits the installation request when a writer can install the workflow", () => {
     render(
       <WorkflowInstallation
-        authenticityToken="csrf-token"
         data={{
           actionLabel: "Open installation pull request",
           createPath: "/repositories/2001/workflow_installation",
@@ -33,7 +32,6 @@ describe("WorkflowInstallation()", () => {
   it("explains when a repository writer is required", () => {
     render(
       <WorkflowInstallation
-        authenticityToken="csrf-token"
         data={{
           description: "A repository writer must install the Replica workflow.",
           documentationLabel: "Learn about the workflow",
@@ -57,7 +55,6 @@ describe("WorkflowInstallation()", () => {
   it("does not offer the installation guide when a writer must update an existing workflow", () => {
     render(
       <WorkflowInstallation
-        authenticityToken="csrf-token"
         data={{
           description: "A repository writer must review the build Action update.",
           heading: "Build Action update available",
@@ -72,7 +69,6 @@ describe("WorkflowInstallation()", () => {
   it("submits an update request when the repository workflow differs", () => {
     render(
       <WorkflowInstallation
-        authenticityToken="csrf-token"
         data={{
           actionLabel: "Open workflow update pull request",
           createPath: "/repositories/2001/workflow_installation",
@@ -95,7 +91,6 @@ describe("WorkflowInstallation()", () => {
   it("explains when the Hub is not configured for installation", () => {
     render(
       <WorkflowInstallation
-        authenticityToken="csrf-token"
         data={{
           description: "The Hub operator must configure the pinned Replica build action.",
           heading: "Prototype workflow",

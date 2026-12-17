@@ -18,7 +18,7 @@ export async function findCanvasPairingRepository(
         { githubRepositoryId: null, localPath: { not: null } },
       ],
     },
-    select: { id: true },
+    select: canvasRepositoryFields,
     take: 2,
   })
   return matches.length === 1 ? matches[0]! : null
@@ -34,7 +34,6 @@ export function createCanvasPairing(
 export function findPendingCanvasPairing(database: Prisma.TransactionClient, userCode: string) {
   return database.canvasPairing.findFirst({
     where: { userCode, ...pendingCanvasPairing(new Date()) },
-    include: { repository: { select: canvasRepositoryFields } },
   })
 }
 
@@ -51,16 +50,16 @@ export function findCanvasPairingByDevice(
 export async function confirmPendingCanvasPairing(
   database: Prisma.TransactionClient,
   id: string,
-  approvingSessionId: string | null,
+  approval: { sessionId: string; repositoryId: string } | null,
 ) {
   const now = new Date()
   const where = { id, ...pendingCanvasPairing(now) }
-  if (!approvingSessionId) {
+  if (!approval) {
     return Boolean(await database.canvasPairing.findFirst({ where, select: { id: true } }))
   }
   const updated = await database.canvasPairing.updateMany({
     where,
-    data: { sessionId: approvingSessionId, approvedAt: now },
+    data: { ...approval, approvedAt: now },
   })
   return updated.count === 1
 }

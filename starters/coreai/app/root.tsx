@@ -2,25 +2,18 @@
 // Licensed under the MIT license.
 
 /* eslint-disable no-restricted-syntax */
-import {
-  isRouteErrorResponse,
-  Links,
-  Meta,
-  Outlet,
-  Scripts,
-  ScrollRestoration,
-} from 'react-router';
+import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router"
 
-import type { Route } from './+types/root';
-import './styles/globals.css';
-import './styles/fonts.css';
-import { AppContent } from './components/shell/AppContent';
-import { QueryProvider } from './core/datafetching/QueryProvider';
+import type { Route } from "./+types/root"
+import "./styles/globals.css"
+import "./styles/fonts.css"
+import { AppContent } from "./components/shell/AppContent"
+import { QueryProvider } from "./core/datafetching/QueryProvider"
 
-if (import.meta.env.DEV && typeof window !== 'undefined') {
-  import('./dev/reactGrab').catch((error: unknown) => {
-    console.error('Failed to configure React Grab:', error);
-  });
+if (import.meta.env.DEV && typeof window !== "undefined") {
+  import("./dev/reactGrab").catch((error: unknown) => {
+    console.error("Failed to configure React Grab:", error)
+  })
 }
 
 /**
@@ -29,18 +22,18 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
  * Falls back to "CoreAI Sandbox" for local dev (base = "/").
  */
 function getProtoTitle(): string {
-  const base = import.meta.env.BASE_URL;
-  const folder = base.replace(/^\/|\/$/g, '');
-  if (!folder) return 'CoreAI Sandbox';
+  const base = import.meta.env.BASE_URL
+  const folder = base.replace(/^\/|\/$/g, "")
+  if (!folder) return "CoreAI Sandbox"
   // folder is like "arniebradfo-variants-router-examples"
   // First segment before hyphen is username, rest is branch name
-  const parts = folder.split('-');
-  const readable = parts.join(' ');
-  return `CoreAI Sandbox Prototype | ${readable}`;
+  const parts = folder.split("-")
+  const readable = parts.join(" ")
+  return `CoreAI Sandbox Prototype | ${readable}`
 }
 
 export function meta(): Route.MetaDescriptors {
-  return [{ title: getProtoTitle() }];
+  return [{ title: getProtoTitle() }]
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -58,7 +51,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Scripts />
       </body>
     </html>
-  );
+  )
 }
 
 export default function App() {
@@ -68,21 +61,21 @@ export default function App() {
         <Outlet />
       </AppContent>
     </QueryProvider>
-  );
+  )
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let message = 'Oops!';
-  let details = 'An unexpected error occurred.';
-  let stack: string | undefined;
+  let message = "Oops!"
+  let details = "An unexpected error occurred."
+  let stack: string | undefined
 
   if (isRouteErrorResponse(error)) {
-    message = error.status === 404 ? '404' : 'Error';
+    message = error.status === 404 ? "404" : "Error"
     details =
-      error.status === 404 ? 'The requested page could not be found.' : error.statusText || details;
+      error.status === 404 ? "The requested page could not be found." : error.statusText || details
   } else if (import.meta.env.DEV && error && error instanceof Error) {
-    details = error.message;
-    stack = error.stack;
+    details = error.message
+    stack = error.stack
   }
 
   return (
@@ -95,5 +88,5 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         </pre>
       )}
     </main>
-  );
+  )
 }

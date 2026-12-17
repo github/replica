@@ -24,7 +24,6 @@ const meta = {
       submitPath: administratorConfirmationPath,
       cancelLabel: "Cancel",
       cancelPath: administratorConfirmationPath,
-      authenticityToken: "storybook-token",
     },
   },
 } satisfies Meta<typeof FreshAuthorizationPage>
@@ -123,7 +122,6 @@ export const CopilotConnectionConfirmation: Story = {
       submitLabel: "Connect Copilot",
       submitPath: copilotConfirmationPath,
       cancelPath: copilotConfirmationPath,
-      authenticityToken: "",
       continuation: { id: copilotAuthorizationId, method: "post" },
     },
   },

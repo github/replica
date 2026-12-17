@@ -12,7 +12,7 @@ import type {
   ProductActionResult,
   ProductSharingSettings,
 } from "@application/hub/product-contracts/types"
-import { ProductFormBoundary } from "@application/hub/screens/product-form-boundary"
+import { FormBoundary } from "@application/hub/form-boundary"
 import { productSharingSettingsData } from "@application/hub/view-models/product-sharing-settings-data"
 
 import { productActionError } from "../product-action-error"
@@ -60,7 +60,7 @@ export async function clientAction({ request }: Pick<ActionFunctionArgs, "reques
           .map((issue) =>
             issue.path[0] === "confirmed"
               ? "Confirm the sharing change before submitting."
-              : "Choose whether to enable or disable public sharing.",
+              : "Choose a public sharing change.",
           )
           .join(" "),
       },
@@ -95,7 +95,7 @@ export default function ProductSharingSettings({
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
   return (
-    <ProductFormBoundary
+    <FormBoundary
       busy={busy}
       error={result?.saved === false ? result.error : null}
       notice={result?.saved ? result.notice : null}
@@ -111,6 +111,6 @@ export default function ProductSharingSettings({
         )}
         busy={busy}
       />
-    </ProductFormBoundary>
+    </FormBoundary>
   )
 }

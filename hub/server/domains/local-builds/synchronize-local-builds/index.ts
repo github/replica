@@ -177,7 +177,7 @@ export async function synchronizeLocalBuilds({
             prepared.buildId,
             leaseId,
             message || "The local Build failed.",
-          ).catch((persistenceError) => {
+          ).catch((persistenceError: unknown) => {
             logger.error(
               {
                 buildId: prepared.buildId,

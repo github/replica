@@ -40,7 +40,7 @@ From `hub/`, after installing dependencies and starting PostgreSQL:
 npm run setup
 ```
 
-This runs `prisma migrate deploy`, then BullMQ migrations, then schedule registration. A failed step stops setup. For local work that only needs the job schema, use `npm run jobs:setup`.
+This renames reordered migration history, runs `prisma migrate deploy`, then BullMQ migrations, then schedule registration. A failed step stops setup. For local work that only needs the job schema, use `npm run jobs:setup`.
 
 Run setup once as a coordinated release step before starting the new application version. Do not run it in every API or worker startup. Setup also moves automatic learning jobs created before priority support behind scheduled maintenance before consumers start. Migrations are not one transaction across Prisma and BullMQ. The repository-access upgrade requires a maintenance window with old API and worker processes stopped; older binaries do not enforce its access fence. The webhook recovery upgrade also requires old API and scheduled worker processes to stop before the new version starts; an old worker cannot distinguish incomplete receipts or unsent reservations. BullMQ schema downgrades are not supported.
 

@@ -6,7 +6,11 @@ export async function sumDecisionTrainingUsage(
   since: Date,
 ) {
   const result = await database.decisionTrainingJob.aggregate({
-    where: { repositoryId, createdAt: { gte: since }, usageUnit: "credits" },
+    where: {
+      repositoryId,
+      OR: [{ createdAt: { gte: since } }, { finishedAt: { gte: since } }],
+      usageUnit: "credits",
+    },
     _sum: { usageQuantity: true },
   })
   return result._sum.usageQuantity?.toString() ?? "0"

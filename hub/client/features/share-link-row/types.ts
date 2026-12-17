@@ -17,7 +17,7 @@ export interface ShareLinkDisplayData {
 }
 
 export interface ShareLinkRowProps {
-  shareLink: ShareLinkDisplayData
+  shareLink: Omit<ShareLinkDisplayData, "url"> & { url: string | null }
   className?: string
   copiedLabel: string
   copyErrorLabel: string

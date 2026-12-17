@@ -14,7 +14,10 @@ export const copy = {
   add: "Add improvement note",
   label: "What should change?",
   placeholder: "Describe the improvement you want Copilot to make…",
-  save: "Save note",
+  save: "Save",
+  fixNow: "Fix now",
+  createdNoteUnavailable:
+    "Your note was saved, but could not be identified for fixing. Open Notes to fix it.",
   cancel: "Cancel",
   discard: "Discard draft",
   keep: "Keep writing",
@@ -22,10 +25,13 @@ export const copy = {
   discardBody: "Your saved notes will stay unchanged.",
   editAction: "Edit",
   previewUnavailable: "The preview selection is unavailable. Try selecting the target again.",
+  routeUnavailable: "This note's saved route cannot be opened in this preview.",
   saved: "Note added.",
   storageLoading: "Loading your notes…",
   branchChanged: "The prototype branch changed. Close this draft and select the target again.",
-  workChanged: "The open improvements changed while syncing. Review them and select Fix all again.",
+  branchUnconfirmed:
+    "The prototype branch couldn't be confirmed. Close this draft and select the target again.",
+  workChanged: "The selected improvements changed. Review them and try fixing again.",
   closeComposer: "Close note composer",
   closeDiscard: "Close discard confirmation",
 }

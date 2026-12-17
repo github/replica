@@ -1,5 +1,14 @@
-import { CheckCircleIcon, LinkIcon, PencilIcon, SyncIcon, UploadIcon } from "@primer/octicons-react"
-import { Button, Tooltip } from "@primer/react-brand"
+import {
+  CheckCircleIcon,
+  KebabHorizontalIcon,
+  LinkIcon,
+  PlugIcon,
+  ServerIcon,
+  SparkleIcon,
+  SyncIcon,
+  UploadIcon,
+} from "@primer/octicons-react"
+import { ActionMenu, Button, Tooltip } from "@primer/react-brand"
 import type { Ref, RefObject } from "react"
 
 import { ControlsToggle } from "../prototype-controls-toggle"
@@ -25,6 +34,8 @@ type Props = {
   state: PrototypeState | null
   prototypeName?: string
   hubOpen?: boolean
+  /** Labels the Hub button as a connection prompt until a Hub is connected. */
+  hubDisconnected?: boolean
   onHub?: () => void
   publication?: Publication
   onControls?: () => void
@@ -32,6 +43,9 @@ type Props = {
   controlsButtonRef?: RefObject<HTMLButtonElement | null>
   onShare?: () => void
   shareButtonRef?: RefObject<HTMLButtonElement | null>
+  onImproveContext?: () => void
+  improvingContext?: boolean
+  feedbackMessage?: { message: string }
 }
 
 export function Toolbar({
@@ -47,6 +61,7 @@ export function Toolbar({
   state,
   prototypeName,
   hubOpen,
+  hubDisconnected,
   onHub,
   publication,
   onControls,
@@ -54,6 +69,9 @@ export function Toolbar({
   controlsButtonRef,
   onShare,
   shareButtonRef,
+  onImproveContext,
+  improvingContext = false,
+  feedbackMessage,
 }: Props) {
   const status = state?.publishStatus ?? {
     state: "unavailable" as const,
@@ -127,7 +145,12 @@ export function Toolbar({
         <div ref={improvementControlsRef} id="canvas-improvement-controls" />
       ) : null}
       {onControls ? (
-        <ControlsToggle buttonRef={controlsButtonRef} open={controlsOpen} onToggle={onControls} />
+        <ControlsToggle
+          buttonRef={controlsButtonRef}
+          open={controlsOpen}
+          onToggle={onControls}
+          shortcut
+        />
       ) : null}
 
       {onHub ? (
@@ -137,13 +160,15 @@ export function Toolbar({
           size="small"
           variant="secondary"
           className="canvas-toolbar-compact-button"
-          leadingVisual={<PencilIcon size={16} />}
-          aria-label={copy.editDetails}
-          title={copy.editDetails}
+          leadingVisual={hubDisconnected ? <PlugIcon size={16} /> : <ServerIcon size={16} />}
+          aria-label={hubDisconnected ? copy.hubConnect : copy.hubButton}
+          title={hubDisconnected ? copy.hubConnect : copy.hubButton}
           aria-expanded={hubOpen}
           onClick={onHub}
         >
-          <span className="canvas-toolbar-button-label">{copy.editDetails}</span>
+          <span className="canvas-toolbar-button-label">
+            {hubDisconnected ? copy.hubConnect : copy.hubButton}
+          </span>
         </Button>
       ) : null}
       <div className="canvas-publish-share" role="group" aria-label={shareCopy.group}>
@@ -169,6 +194,45 @@ export function Toolbar({
           />
         ) : null}
       </div>
+      {onImproveContext ? (
+        <ActionMenu
+          size="small"
+          selectionVariant="none"
+          menuAlignment="end"
+          disabled={improvingContext}
+        >
+          <ActionMenu.IconButton
+            icon={KebabHorizontalIcon}
+            variant="secondary"
+            aria-label={copy.moreActions}
+            aria-busy={improvingContext}
+          />
+          <ActionMenu.Overlay aria-label={copy.moreActions}>
+            <ActionMenu.Item
+              leadingVisual={<SparkleIcon size={16} />}
+              onClick={onImproveContext}
+              onKeyDown={(event) => {
+                if (event.key === " " || event.key === "Enter") {
+                  event.preventDefault()
+                  event.currentTarget.click()
+                }
+              }}
+            >
+              {copy.improveContext}
+            </ActionMenu.Item>
+          </ActionMenu.Overlay>
+        </ActionMenu>
+      ) : null}
+      {improvingContext ? (
+        <span className="visually-hidden" role="status">
+          {copy.feedbackReviewRequesting}
+        </span>
+      ) : null}
+      {feedbackMessage ? (
+        <p className="canvas-feedback-message" role="alert">
+          {feedbackMessage.message}
+        </p>
+      ) : null}
     </header>
   )
 }

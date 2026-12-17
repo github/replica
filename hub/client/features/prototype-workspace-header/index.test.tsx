@@ -30,6 +30,24 @@ describe("PrototypeWorkspaceHeader()", () => {
     )
   })
 
+  it("keeps the current option settings on the History link", () => {
+    window.history.replaceState(null, "", "/?rc.page.title=%22Configured%22")
+    try {
+      render(
+        <HubThemeProvider>
+          <PrototypeWorkspaceHeader {...story.args} />
+        </HubThemeProvider>,
+      )
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+      expect(screen.getByRole("menuitem", { name: "History" }).querySelector("a")).toHaveAttribute(
+        "href",
+        "/repositories/2001/prototypes/1/builds?rc.page.title=%22Configured%22",
+      )
+    } finally {
+      window.history.replaceState(null, "", "/")
+    }
+  })
+
   it("names each Build option with its status while showing only progress or failure icons", () => {
     render(
       <HubThemeProvider>

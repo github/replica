@@ -5,6 +5,7 @@ import { createShareLink } from "../../../repositories/public-sharing/create-sha
 import { countActiveShareLinks } from "../../../repositories/public-sharing/count-active-share-links/index.ts"
 import { findShareLink } from "../../../repositories/public-sharing/find-share-link/index.ts"
 import { findShareableBuild } from "../../../repositories/public-sharing/find-shareable-build/index.ts"
+import { listShareableBuilds } from "../../../repositories/public-sharing/list-shareable-builds/index.ts"
 import { getSharingSetting } from "../../../repositories/public-sharing/get-sharing-setting/index.ts"
 import { initializeSharingSetting } from "../../../repositories/public-sharing/initialize-sharing-setting/index.ts"
 import { listShareLinkExpirations } from "../../../repositories/public-sharing/list-share-link-expirations/index.ts"
@@ -16,12 +17,23 @@ import { startRevokingShareLinks } from "../../../repositories/public-sharing/st
 import { updateShareLinkPassword } from "../../../repositories/public-sharing/update-share-link-password/index.ts"
 import { updateShareLinkExpirations } from "../../../repositories/public-sharing/update-share-link-expirations/index.ts"
 import { updateSharingSetting } from "../../../repositories/public-sharing/update-sharing-setting/index.ts"
+import { lockAdministratorHubSession } from "../../../repositories/hub-sessions/lock-administrator-hub-session/index.ts"
+import { lockSharingSetting } from "../../../repositories/public-sharing/lock-sharing-setting/index.ts"
+import { updateSharePasswordRequirement } from "../../../repositories/public-sharing/update-share-password-requirement/index.ts"
+import { advancePasswordlessShareLinkPolicies } from "../../../repositories/public-sharing/advance-passwordless-share-link-policies/index.ts"
+import { createSecurityAudit } from "../../../repositories/security-audits/create-security-audit/index.ts"
 import { recordRepositoryAudit } from "../../../repositories/security-audits/record-repository-audit/index.ts"
 import {
   hostedPublicSharingSettingKey,
   publicSharingSettingKey,
 } from "../../../utils/public-sharing-setting-key/index.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 import { hashPublicSharePassword } from "../../public-share-export/hash-public-share-password/index.ts"
+import { isPublicSharePasswordLengthValid } from "../../public-share-export/is-public-share-password-length-valid/index.ts"
+import {
+  maximumPublicSharePasswordBytes,
+  minimumPublicSharePasswordCharacters,
+} from "../../public-share-export/types.ts"
 import { authorizeHostedSharing } from "../authorize-hosted-sharing/index.ts"
 import { configureHostedSharingPolicy } from "../configure-hosted-sharing-policy/index.ts"
 import { PublicSharingConfigurationError, PublicSharingError } from "../errors.ts"
@@ -47,6 +59,8 @@ const durationDays: Record<ShareLinkExpiration, 1 | 7 | 30> = {
 }
 
 const ineligibleBuildMessage = "This Build can't be shared publicly."
+// Policies rewritten at once when the password requirement changes.
+const policyWriteConcurrency = 8
 
 function presentLink({
   build,
@@ -75,21 +89,34 @@ function presentLink({
   }
 }
 
-async function readPassword(password: string | null | undefined, exports: boolean) {
-  if (password === undefined || password === null) return null
-  if (!exports) {
+/**
+ * Hashes an export link's password, which Hub never stores in plaintext. Without one, the link has
+ * no password only while optional passwords are allowed.
+ */
+async function hashExportPassword(password: string | null | undefined, optional: boolean) {
+  if (!password) {
+    if (optional) return null
+    throw new PublicSharingError(
+      "password_required",
+      `Public links need a password of at least ${minimumPublicSharePasswordCharacters} characters.`,
+    )
+  }
+  if (!isPublicSharePasswordLengthValid(password)) {
+    throw new PublicSharingError(
+      "invalid_password",
+      `Use a password with at least ${minimumPublicSharePasswordCharacters} characters and at most ${maximumPublicSharePasswordBytes} bytes.`,
+    )
+  }
+  return hashPublicSharePassword(password)
+}
+
+function refusePassword(password: string | undefined) {
+  if (password) {
     throw new PublicSharingError(
       "invalid_password",
       "This Hub cannot protect links with a password.",
     )
   }
-  if ([...password.normalize("NFC")].length < 8 || Buffer.byteLength(password) > 256) {
-    throw new PublicSharingError(
-      "invalid_password",
-      "Use a password with at least 8 characters and at most 256 bytes.",
-    )
-  }
-  return hashPublicSharePassword(password)
 }
 
 function isAvailableLink(
@@ -118,7 +145,7 @@ function isAvailableLink(
         link.build.artifacts.some(({ kind }) => kind === "dist")
       : !link.createdByExternalIdentityId && prototype.repository.localPath) &&
     prototype.branchName !== prototype.repository.defaultBranch &&
-    prototype.branchName !== "replica/install-workflow",
+    !isHubGeneratedBranch(prototype.branchName),
   )
 }
 
@@ -218,6 +245,60 @@ export async function createPublicSharingService(
         enabled: allowedByDeployment && current.publicSharingEnabled,
         revision: current.revision,
         activeLinkCount: await countActiveShareLinks(database, new Date(), hosted),
+        passwordRequirement: exports
+          ? current.optionalSharePasswords
+            ? "optional"
+            : "required"
+          : null,
+      }
+    },
+    async getPasswordRequirement() {
+      if (!exports) return null
+      const current = await getSharingSetting(database, key)
+      return current?.optionalSharePasswords ? "optional" : "required"
+    },
+    async changePasswordRequirement({ requirement, sessionDigest }) {
+      if (!exports) {
+        throw new PublicSharingError(
+          "invalid_password",
+          "This Hub cannot protect links with a password.",
+        )
+      }
+      const optional = requirement === "optional"
+      const advanced = await database.$transaction(
+        async (transaction) => {
+          // Rechecked under lock, so a session or role revoked during the request can't apply it.
+          const administrator = await lockAdministratorHubSession(transaction, sessionDigest)
+          if (!administrator) {
+            throw new PublicSharingError("forbidden", "Hub administrator access is required.")
+          }
+          // Serializes concurrent changes, so a repeated request reports that nothing changed.
+          await lockSharingSetting(transaction, key)
+          const current = await getSharingSetting(transaction, key)
+          if (!current) throw new Error("Public sharing settings are missing.")
+          if (current.optionalSharePasswords === optional) {
+            throw new PublicSharingError(
+              "state_changed",
+              "Public link passwords already have that requirement.",
+            )
+          }
+          await updateSharePasswordRequirement(transaction, { id: current.id, optional })
+          const links = await advancePasswordlessShareLinkPolicies(transaction, new Date())
+          await createSecurityAudit(transaction, {
+            id: randomUUID(),
+            type: "share_password_requirement_changed",
+            actorMembershipId: administrator.membershipId,
+            requirement,
+          })
+          return links.map(({ id }) => id)
+        },
+        { isolationLevel },
+      )
+      // Publish directly: a worker already running for a link may finish without seeing the change.
+      for (let start = 0; start < advanced.length; start += policyWriteConcurrency) {
+        await Promise.all(
+          advanced.slice(start, start + policyWriteConcurrency).map(publishOrEnqueue),
+        )
       }
     },
     async changeSettings(operation) {
@@ -241,16 +322,20 @@ export async function createPublicSharingService(
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       )
     },
-    async listLinks(prototypeId, approval) {
+    async isEnabled() {
+      if (!allowedByDeployment) return false
+      return Boolean((await getSharingSetting(database, key))?.publicSharingEnabled)
+    },
+    async listLinks(prototypeId, approval, page) {
       const records = hosted
         ? await database.$transaction(async (transaction) => {
             if (!allowedByDeployment) {
               throw new PublicSharingError("disabled", "Public sharing is disabled.")
             }
             await lockHostedSharingApproval(transaction, approval, { prototypeId })
-            return listShareLinks(transaction, prototypeId, true)
+            return listShareLinks(transaction, prototypeId, true, page)
           })
-        : await listShareLinks(database, prototypeId)
+        : await listShareLinks(database, prototypeId, false, page)
       return records.map(presentLink)
     },
     async createLink(input) {
@@ -293,7 +378,10 @@ export async function createPublicSharingService(
       ) {
         throw new PublicSharingError("unavailable_build", buildError)
       }
-      const passwordHash = await readPassword(input.password || undefined, Boolean(exports))
+      if (!exports) refusePassword(input.password)
+      const passwordHash = exports
+        ? await hashExportPassword(input.password, initialSetting.optionalSharePasswords)
+        : null
       const created = await database.$transaction(
         async (transaction) => {
           const approval = hosted
@@ -344,6 +432,9 @@ export async function createPublicSharingService(
       )
       if (created.backend === "export") await enqueueExports([created.id])
       return created
+    },
+    listShareableBuilds(input) {
+      return listShareableBuilds(database, input, hosted, Boolean(exports))
     },
     async isShareableBuild(input) {
       const build = await findShareableBuild(database, input, hosted)
@@ -426,7 +517,17 @@ export async function createPublicSharingService(
       if (!initialSetting?.publicSharingEnabled) {
         throw new PublicSharingError("disabled", "Public sharing is disabled.")
       }
-      const passwordHash = await readPassword(input.password, true)
+      // Null removes a password; an empty replacement is a mistake, not a removal.
+      if (input.password === "") {
+        throw new PublicSharingError(
+          "invalid_password",
+          `Use a password with at least ${minimumPublicSharePasswordCharacters} characters and at most ${maximumPublicSharePasswordBytes} bytes.`,
+        )
+      }
+      const passwordHash = await hashExportPassword(
+        input.password,
+        initialSetting.optionalSharePasswords,
+      )
       const changed = await database.$transaction(
         async (transaction) => {
           await lockHostedSharingApproval(transaction, input.approval, input)

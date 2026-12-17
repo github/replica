@@ -123,7 +123,9 @@ export async function publishGitHubBuildPreview(
         ) {
           throw new PublicationError("source-mismatch")
         }
-        return { kind, path, storageKey, bytes: Buffer.from(source.bytes) }
+        // Storage returns a fresh array, so wrapping it avoids holding the dist twice.
+        const bytes = Buffer.from(source.bytes.buffer, source.bytes.byteOffset, byteLength)
+        return { kind, path, storageKey, bytes }
       },
     )
     if (

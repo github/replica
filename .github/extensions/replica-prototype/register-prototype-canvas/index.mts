@@ -2,6 +2,7 @@ import {
   createCanvasContext,
   currentCanvasContext,
   resolveRepository,
+  verifiedLocalRepositoryHint,
 } from "../create-canvas-context/index.mjs"
 import { checkPrototypeServer } from "../check-prototype-server/index.mjs"
 import { discoverPrototypeServers } from "../discover-prototype-servers/index.mjs"
@@ -24,8 +25,8 @@ import { reviewAction } from "../review-action/index.mjs"
 import { projectValidation, validateControls } from "../validate-controls/index.mjs"
 import { projectControlsStatus } from "../controls-status/index.mjs"
 import { improvementBatchResult } from "../improvement-batch-result/index.mjs"
-import { createLearningsHook } from "../create-learnings-hook/index.mjs"
-import { gitShaPattern as COMMIT_PATTERN } from "../identity-patterns/index.mjs"
+import { createLearningsHook, hasLearningsHubOrigin } from "../create-learnings-hook/index.mjs"
+import { gitShaPattern as COMMIT_PATTERN, uuidPattern } from "../identity-patterns/index.mjs"
 import type { CanvasContext } from "../create-canvas-context/index.mjs"
 import type { CanvasServer } from "../start-canvas-server/index.mjs"
 import type { MissingPrototypeServer } from "../start-missing-prototype-server/index.mjs"
@@ -65,17 +66,14 @@ type Entry = MissingPrototypeServer & {
   contextOptions: ContextOptions
   connection: PrototypeConnection
   devServer?: DevServer
-  context?: CanvasContext
-  prototype?: CanvasServer
-  agentCommands?: AgentCommands
-  connecting?: boolean
-  closed?: boolean
-}
-type ConnectedEntry = Entry & {
   context: CanvasContext
   prototype: CanvasServer
   agentCommands: AgentCommands
+  connectionIntent?: symbol
+  connecting?: boolean
+  closed?: boolean
 }
+type ConnectedEntry = Entry & { context: CanvasContext & { normalizedUrl: string } }
 type ProjectedHubStatus = {
   state: string
   repository?: string
@@ -138,27 +136,38 @@ const RUN_CONCLUSIONS = new Set([
 ])
 const PUBLISH_STATES = new Set([...WORKFLOW_STATES, "requested"])
 const WORKING_TREE_STATES = new Set(["clean", "changed", "unavailable"])
-const REPOSITORY_PATTERN = /^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/
+const REPOSITORY_PATTERN = /^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/
 const BRANCH_PATTERN = /^[\p{L}\p{N}_][\p{L}\p{N}._/+=@-]{0,254}$/u
 
 class WorkflowStatusError extends Error {}
+// Messages are fixed text and never include Hub-supplied values.
+class HubStatusError extends Error {}
 
-export function projectHubStatus(status: unknown) {
+// Hub status carries no public UUIDs, so callers can pass a map that binds each numeric
+// repository and prototype ID, per Hub origin, to the first public ID accepted for it,
+// and each prototype to its repository's public ID.
+export function projectHubStatus(status: unknown, publicIdBindings?: Map<string, string>) {
   if (!isRecord(status) || typeof status.state !== "string" || !HUB_STATES.has(status.state))
-    throw new Error("Hub returned an invalid status.")
+    throw new HubStatusError("Hub returned an invalid status.")
 
   const result: ProjectedHubStatus = { state: status.state }
   for (const field of ["repository", "branch", "commitSha"] as const) {
     if (status[field] != null) result[field] = statusText(status[field], field)
   }
   if (result.repository && !REPOSITORY_PATTERN.test(result.repository))
-    throw new Error("Hub returned an invalid repository.")
+    throw new HubStatusError("Hub returned an invalid repository.")
   if (result.branch && !/^\S+$/u.test(result.branch))
-    throw new Error("Hub returned an invalid branch.")
+    throw new HubStatusError("Hub returned an invalid branch.")
   if (result.commitSha && !COMMIT_PATTERN.test(result.commitSha))
-    throw new Error("Hub returned an invalid checkout commit.")
-  if (status.hubOrigin != null)
-    result.hubOrigin = normalizeHubOrigin(statusText(status.hubOrigin, "Hub origin", 2048))
+    throw new HubStatusError("Hub returned an invalid checkout commit.")
+  if (status.hubOrigin != null) {
+    const hubOrigin = statusText(status.hubOrigin, "Hub origin", 2048)
+    try {
+      result.hubOrigin = normalizeHubOrigin(hubOrigin)
+    } catch {
+      throw new HubStatusError("Hub returned an invalid Hub origin.")
+    }
+  }
   if (status.registrationReason != null)
     result.registrationReason = registrationReason(status.registrationReason)
   if (status.state !== "connected") {
@@ -176,41 +185,55 @@ export function projectHubStatus(status: unknown) {
 
   const prototype = status.prototype
   if (!isRecord(prototype) || !result.hubOrigin)
-    throw new Error("Hub returned an invalid prototype status.")
+    throw new HubStatusError("Hub returned an invalid prototype status.")
   const id = positiveInteger(prototype.id, "prototype ID")
   const repositoryId = positiveInteger(prototype.repositoryId, "repository ID")
   const branch = statusText(prototype.branch, "prototype branch")
-  if (!/^\S+$/u.test(branch)) throw new Error("Hub returned an invalid prototype branch.")
+  if (!/^\S+$/u.test(branch)) throw new HubStatusError("Hub returned an invalid prototype branch.")
   const { registered, canRegister, published } = prototype
   if (
     typeof registered !== "boolean" ||
     typeof canRegister !== "boolean" ||
     typeof published !== "boolean"
   )
-    throw new Error("Hub returned invalid prototype permissions or publication status.")
+    throw new HubStatusError("Hub returned invalid prototype permissions or publication status.")
   if (
     prototype.buildState !== null &&
     (typeof prototype.buildState !== "string" || !BUILD_STATES.has(prototype.buildState))
   )
-    throw new Error("Hub returned an invalid Build state.")
+    throw new HubStatusError("Hub returned an invalid Build state.")
   const versionCount = nonnegativeInteger(prototype.versionCount, "Build count")
-  if (!Object.hasOwn(prototype, "build")) throw new Error("Hub returned an invalid Build.")
+  if (!Object.hasOwn(prototype, "build")) throw new HubStatusError("Hub returned an invalid Build.")
   let build = null
+  let bindings: [string, string][] = []
   if (prototype.build != null) {
-    if (!isRecord(prototype.build)) throw new Error("Hub returned an invalid Build.")
+    if (!isRecord(prototype.build)) throw new HubStatusError("Hub returned an invalid Build.")
     const number = positiveInteger(prototype.build.number, "Build number")
     const commitSha = statusText(prototype.build.commitSha, "Build commit")
-    if (!COMMIT_PATTERN.test(commitSha)) throw new Error("Hub returned an invalid Build commit.")
-    const url = new URL(statusText(prototype.build.url, "Build URL", 2048))
-    if (
-      url.origin !== result.hubOrigin ||
-      url.pathname !== `/repositories/${repositoryId}/prototypes/${id}` ||
-      url.search !== `?build=${number}` ||
-      url.hash ||
-      url.username ||
-      url.password
-    )
-      throw new Error("Hub returned an invalid Build URL.")
+    if (!COMMIT_PATTERN.test(commitSha))
+      throw new HubStatusError("Hub returned an invalid Build commit.")
+    const { url, publicIds } = hubBuildUrl(prototype.build.url, result.hubOrigin, {
+      repositoryId,
+      id,
+      number,
+    })
+    if (publicIds && publicIdBindings) {
+      const origin = result.hubOrigin
+      const checks = [
+        ["repository", `${origin} repository id ${repositoryId}`, publicIds.repositoryId],
+        ["repository", `${origin} repository uuid ${publicIds.repositoryId}`, String(repositoryId)],
+        ["prototype", `${origin} prototype id ${id}`, publicIds.prototypeId],
+        ["prototype", `${origin} prototype uuid ${publicIds.prototypeId}`, String(id)],
+        ["repository", `${origin} prototype id ${id} repository`, publicIds.repositoryId],
+      ] as const
+      for (const [subject, key, value] of checks) {
+        if ((publicIdBindings.get(key) ?? value) !== value)
+          throw new HubStatusError(
+            `Hub returned an invalid Build URL for a different ${subject} than an earlier status. If Hub data was reset, restart the extension.`,
+          )
+      }
+      bindings = checks.map(([, key, value]) => [key, value])
+    }
     build = { number, commitSha, url: url.href }
   }
   result.prototype = {
@@ -229,13 +252,49 @@ export function projectHubStatus(status: unknown) {
         }
       : {}),
   }
+  for (const [key, value] of bindings) publicIdBindings?.set(key, value)
   return result
+}
+
+// Hub links Builds by public repository and prototype UUIDs while status fields carry
+// numeric canvas IDs. Older Hubs linked the numeric IDs directly.
+function hubBuildUrl(
+  value: unknown,
+  hubOrigin: string,
+  expected: { repositoryId: number; id: number; number: number },
+) {
+  const text = statusText(value, "Build URL", 2048)
+  if (!URL.canParse(text)) throw new HubStatusError("Hub returned an invalid Build URL.")
+  const url = new URL(text)
+  if (url.origin !== hubOrigin)
+    throw new HubStatusError("Hub returned an invalid Build URL that is not on the connected Hub.")
+  if (url.username || url.password || url.hash)
+    throw new HubStatusError(
+      "Hub returned an invalid Build URL that includes credentials or a fragment.",
+    )
+  const [, repositorySegment = "", prototypeSegment = ""] =
+    /^\/repositories\/([^/]+)\/prototypes\/([^/]+)$/.exec(url.pathname) ?? []
+  const publicRoute = uuidPattern.test(repositorySegment) && uuidPattern.test(prototypeSegment)
+  const legacyRoute =
+    repositorySegment === String(expected.repositoryId) && prototypeSegment === String(expected.id)
+  if (!publicRoute && !legacyRoute)
+    throw new HubStatusError("Hub returned an invalid Build URL that is not a Hub prototype page.")
+  if (url.search !== `?build=${expected.number}`)
+    throw new HubStatusError(
+      "Hub returned an invalid Build URL that does not open the latest Build.",
+    )
+  return {
+    url,
+    publicIds: publicRoute
+      ? { repositoryId: repositorySegment, prototypeId: prototypeSegment }
+      : null,
+  }
 }
 
 function registrationReason(value: unknown) {
   const reason = statusText(value, "registration reason", 128)
   if (!/^[a-z][a-z0-9_]{0,127}$/.test(reason))
-    throw new Error("Hub returned an invalid registration reason.")
+    throw new HubStatusError("Hub returned an invalid registration reason.")
   return reason
 }
 
@@ -406,31 +465,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function statusText(value: unknown, field: string, maxLength = 255) {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > maxLength ||
-    [...value].some(
-      (character) =>
-        character.charCodeAt(0) < 32 ||
-        character.charCodeAt(0) === 127 ||
-        character === "\u2028" ||
-        character === "\u2029",
+  if (typeof value !== "string" || value.length === 0 || value.length > maxLength)
+    throw new HubStatusError(`Hub returned an invalid ${field}.`)
+  for (const character of value) {
+    if (
+      character.charCodeAt(0) < 32 ||
+      character.charCodeAt(0) === 127 ||
+      character === "\u2028" ||
+      character === "\u2029"
     )
-  )
-    throw new Error(`Hub returned an invalid ${field}.`)
+      throw new HubStatusError(`Hub returned an invalid ${field}.`)
+  }
   return value
 }
 
 function nonnegativeInteger(value: unknown, field: string) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
-    throw new Error(`Hub returned an invalid ${field}.`)
+    throw new HubStatusError(`Hub returned an invalid ${field}.`)
   return value
 }
 
 function positiveInteger(value: unknown, field: string) {
   const number = nonnegativeInteger(value, field)
-  if (number === 0) throw new Error(`Hub returned an invalid ${field}.`)
+  if (number === 0) throw new HubStatusError(`Hub returned an invalid ${field}.`)
   return number
 }
 
@@ -558,12 +615,14 @@ export async function registerPrototypeCanvas(
   const { createCanvas, CanvasError, joinSession } =
     sdk || (await import("@github/copilot-sdk/extension"))
   const servers = new Map<string, Entry>()
+  const hubPublicIds = new Map<string, string>()
   const devServers = createDevServerManager({ discover })
 
+  const hooks = (await hasLearningsHubOrigin(process.cwd(), canvasOptions.hubOptions))
+    ? { onUserPromptSubmitted: createLearningsHook(canvasOptions.hubOptions) }
+    : undefined
   const session = await joinSession({
-    hooks: {
-      onUserPromptSubmitted: createLearningsHook(canvasOptions.hubOptions),
-    },
+    ...(hooks ? { hooks } : {}),
     canvases: [
       createCanvas({
         id: canvasOptions.id ?? "replica-prototype",
@@ -957,18 +1016,21 @@ export async function registerPrototypeCanvas(
               const entry = requireOpenPrototypeEntry(ctx.instanceId)
 
               try {
-                const [state, hubStatus] = await Promise.all([
+                // Settle both reads so a failed refresh never leaves Git running in the checkout.
+                const [state, hubStatus] = await Promise.allSettled([
                   refreshPrototypeStatus(await currentCanvasContext(entry.context)),
                   entry.prototype.getHubStatus(),
                 ])
+                if (state.status === "rejected") throw state.reason
+                if (hubStatus.status === "rejected") throw hubStatus.reason
                 return {
-                  ...projectPrototypeStatus(state),
-                  hubStatus: projectHubStatus(hubStatus),
+                  ...projectPrototypeStatus(state.value),
+                  hubStatus: projectHubStatus(hubStatus.value, hubPublicIds),
                 }
               } catch (error) {
                 throw new CanvasError(
                   "refresh_failed",
-                  error instanceof WorkflowStatusError
+                  error instanceof WorkflowStatusError || error instanceof HubStatusError
                     ? error.message
                     : "Could not refresh prototype status. Check the canvas for details.",
                 )
@@ -1129,10 +1191,16 @@ export async function registerPrototypeCanvas(
             contextOptions.repositoryPath,
           )
           let input = suppliedInput
+          let shellInput = suppliedInput
+          const restoringConnection = !suppliedInput.prototypeUrl && existing?.kind !== "prototype"
+          const previousContext = existing?.context
+          const previousIntent = existing?.connectionIntent
           if (!suppliedInput.prototypeUrl) {
             try {
               input = {
-                ...(existing?.input ?? prototypeInput(await connection.read())),
+                ...(existing?.kind === "prototype"
+                  ? existing.input
+                  : prototypeInput(await connection.read())),
                 ...suppliedInput,
               }
             } catch (error) {
@@ -1144,7 +1212,43 @@ export async function registerPrototypeCanvas(
               throw failure
             }
           }
+          let rejectedSavedConnection: { origin: string; scanFailed: boolean } | null = null
+          if (restoringConnection && input.prototypeUrl) {
+            const repository =
+              suppliedInput.repository ??
+              verifiedLocalRepositoryHint(input.repository, repositoryPath)
+            if (repository !== undefined) shellInput = { ...suppliedInput, repository }
+            const origin = new URL(input.prototypeUrl).origin
+            let matches = false
+            let scanFailed = false
+            try {
+              const result = await discover(contextOptions.repositoryPath)
+              matches = result.servers.some(({ url }) => URL.parse(url)?.origin === origin)
+            } catch {
+              scanFailed = true
+              console.error("Could not verify the saved prototype server.")
+            }
+            if (!matches) {
+              input = shellInput
+              rejectedSavedConnection = { origin, scanFailed }
+            }
+          }
+          if (restoringConnection) {
+            const current = servers.get(ctx.instanceId)
+            // A delayed restore must not replace a connection selected during discovery.
+            if (
+              current &&
+              (current !== existing ||
+                current.context !== previousContext ||
+                current.connectionIntent !== previousIntent ||
+                current.connecting)
+            )
+              return openResult(current)
+            if (existing?.closed)
+              throw new CanvasError("canvas_not_open", "The setup panel was closed.")
+          }
           let entry = existing
+          let created = false
           if (!entry) {
             let devServer
             try {
@@ -1166,22 +1270,59 @@ export async function registerPrototypeCanvas(
               await devServer?.release()
               throw error
             }
-            entry = {
-              ...missing,
-              devServer,
-              kind: "missing",
-              input,
-              contextOptions,
-              connection,
-              instanceId: ctx.instanceId,
+            const commands = agentCommands()
+            try {
+              const context = await createCanvasContext(contextOptions)
+              const prototype = await startCanvasServer(context, session, {
+                serverConnection: missing,
+                hubOptions: canvasOptions.hubOptions,
+                prototypeStatus: async () =>
+                  entry
+                    ? prototypeStatus(entry)
+                    : { available: false, message: "Prototype server unavailable." },
+                instanceId: ctx.instanceId,
+                agentCommands: commands,
+              })
+              entry = {
+                ...missing,
+                devServer,
+                kind: "missing",
+                input: suppliedInput,
+                contextOptions,
+                connection,
+                context,
+                prototype,
+                agentCommands: commands,
+                instanceId: ctx.instanceId,
+              }
+            } catch (error) {
+              commands.close()
+              await Promise.all([missing.close(), devServer?.release()])
+              throw error
             }
-            servers.set(ctx.instanceId, entry)
+            if (servers.has(ctx.instanceId)) {
+              await closeEntry(entry)
+              entry = requireOpenEntry(ctx.instanceId)
+              if (restoringConnection) return openResult(entry)
+            } else {
+              servers.set(ctx.instanceId, entry)
+              created = true
+            }
           }
           try {
-            if (input.prototypeUrl) await activatePrototype(entry, input, false)
+            if (restoringConnection && entry.kind === "missing")
+              entry.input = input.prototypeUrl ? shellInput : input
+            if (rejectedSavedConnection)
+              entry.rejectSavedConnection(
+                rejectedSavedConnection.origin,
+                rejectedSavedConnection.scanFailed,
+              )
+            if (input.prototypeUrl) {
+              await activatePrototype(entry, input, false, restoringConnection)
+            }
             return openResult(entry)
           } catch (error) {
-            if (!existing) {
+            if (created && servers.get(ctx.instanceId) === entry) {
               servers.delete(ctx.instanceId)
               await closeEntry(entry)
             }
@@ -1237,6 +1378,7 @@ export async function registerPrototypeCanvas(
     if (typeof prototypeUrl !== "string")
       throw new CanvasError("connect_failed", "prototypeUrl must be a valid HTTP or HTTPS URL.")
     const result = await activatePrototype(entry, { ...entry.input, prototypeUrl }, true)
+    if (!result) throw new CanvasError("prototype_connecting", "A newer connection was selected.")
     if (!result.connected) {
       throw new CanvasError("prototype_unavailable", result.message)
     }
@@ -1247,78 +1389,92 @@ export async function registerPrototypeCanvas(
     entry: Entry,
     input: PrototypeInput,
     persist: boolean,
-  ): Promise<{ connected: false; message: string } | { connected: true; prototypeUrl: string }> {
+    restoring = false,
+  ): Promise<
+    { connected: false; message: string } | { connected: true; prototypeUrl: string } | undefined
+  > {
     if (entry.connecting) {
+      if (restoring) return
       throw new CanvasError("prototype_connecting", "This panel is already connecting.")
     }
-    entry.connecting = true
+    const intent = Symbol()
+    entry.connectionIntent = intent
+    if (!restoring) entry.connecting = true
+
+    function isCurrent() {
+      if (entry.closed) throw new CanvasError("canvas_not_open", "The setup panel was closed.")
+      return entry.connectionIntent === intent
+    }
+
     try {
-      const prototypeUrl = input.prototypeUrl
-      if (!prototypeUrl) throw new Error("prototypeUrl must be a valid HTTP or HTTPS URL.")
       const context = await createCanvasContext({
         ...input,
-        prototypeUrl,
         ...entry.contextOptions,
       })
-      const status = await checkServer(context.normalizedUrl)
-      if (entry.closed) throw new CanvasError("canvas_not_open", "The setup panel was closed.")
+      const { normalizedUrl } = context
+      if (!normalizedUrl) throw new Error("prototypeUrl must be a valid HTTP or HTTPS URL.")
+      if (!isCurrent()) return
+      const status = await checkServer(normalizedUrl)
+      if (!isCurrent()) return
       if (!status.available) {
+        if (!persist && entry.kind === "missing") entry.disconnect()
         return { connected: false, message: status.message }
       }
-      const prototype =
-        entry.prototype ||
-        (await startCanvasServer(context, session, {
-          setupUrl: entry.url,
-          hubOptions: canvasOptions.hubOptions,
-          prototypeStatus: () => prototypeStatus(entry),
-          instanceId: entry.instanceId,
-          agentCommands: (entry.agentCommands ||= agentCommands()),
-        }))
-      try {
-        if (entry.closed) {
-          throw new CanvasError("canvas_not_open", "The setup panel was closed.")
-        }
-        if (persist) await entry.connection.save(input)
-        if (entry.closed) {
-          throw new CanvasError("canvas_not_open", "The setup panel was closed.")
-        }
-      } catch (error) {
-        if (prototype !== entry.prototype) await prototype.close()
-        throw error
+      const save = persist
+        ? async () => {
+            if (isCurrent()) await entry.connection.save(input)
+          }
+        : undefined
+      function commit() {
+        if (!isCurrent()) return false
+        entry.input = input
+        entry.context = context
+        entry.kind = "prototype"
+        entry.connect(entry.prototype.url)
+        return true
       }
       if (
-        entry.prototype &&
-        (!entry.context ||
-          entry.context.stateId !== context.stateId ||
-          entry.context.normalizedUrl !== context.normalizedUrl ||
-          entry.context.name !== context.name ||
-          entry.context.improvementThreadsSample !== context.improvementThreadsSample)
+        entry.context.stateId !== context.stateId ||
+        entry.context.normalizedUrl !== normalizedUrl ||
+        entry.context.name !== context.name ||
+        entry.context.explicitName !== context.explicitName ||
+        entry.context.improvementThreadsSample !== context.improvementThreadsSample
       ) {
-        await prototype.setContext(context)
+        // Check the intent at the renderer swap, after the replacement proxy is ready.
+        if (!(await entry.prototype.setContext(context, { save, commit }))) return
+      } else {
+        await save?.()
+        if (!commit()) return
       }
-      entry.prototype = prototype
-      entry.input = input
-      entry.context = context
-      entry.kind = "prototype"
-      entry.connect(prototype.url)
-      return { prototypeUrl: context.normalizedUrl, connected: true }
+      if (entry.closed) throw new CanvasError("canvas_not_open", "The setup panel was closed.")
+      return { prototypeUrl: normalizedUrl, connected: true }
     } catch (error) {
+      if (restoring && !entry.closed && entry.connectionIntent !== intent) return
       throw toCanvasError("connect_failed", error)
     } finally {
-      entry.connecting = false
+      if (!restoring) entry.connecting = false
     }
   }
 
   async function prototypeStatus(entry: Entry): Promise<PrototypeServerStatus> {
-    if (entry.kind !== "prototype")
-      return { available: false, message: "Prototype server unavailable." }
-    if (!entry.context) throw new Error("The connected prototype has no canvas context.")
     const context = entry.context
+    if (entry.kind !== "prototype" || !context.normalizedUrl)
+      return { available: false, message: "Prototype server unavailable." }
     const status = await checkServer(context.normalizedUrl)
     if (entry.context !== context || entry.connecting || entry.closed) return { available: true }
-    if (!status.available) {
+    if (status.available) return status
+    // A reconnect must not finish halfway through switching back to the shell.
+    entry.connecting = true
+    try {
+      const disconnected = { ...context, normalizedUrl: null, urlHost: null }
+      await entry.prototype.setContext(disconnected)
+      if (entry.closed) return status
+      entry.input = { ...entry.input, prototypeUrl: undefined }
+      entry.context = disconnected
       entry.kind = "missing"
       entry.disconnect()
+    } finally {
+      entry.connecting = false
     }
     return status
   }
@@ -1327,14 +1483,14 @@ export async function registerPrototypeCanvas(
     return {
       title: "Preview",
       status: entry.kind === "prototype" ? "Prototype connected" : "Ready to connect",
-      url: entry.url,
+      url: entry.prototype.url,
     }
   }
 
   async function closeEntry(entry: Entry) {
     entry.closed = true
-    entry.agentCommands?.close()
-    await Promise.all([entry.close(), entry.prototype?.close(), entry.devServer?.release()])
+    entry.agentCommands.close()
+    await Promise.all([entry.close(), entry.prototype.close(), entry.devServer?.release()])
   }
 
   function requireOpenPrototypeEntry(instanceId: string): ConnectedEntry {
@@ -1369,12 +1525,7 @@ export async function registerPrototypeCanvas(
 }
 
 function isConnectedEntry(entry: Entry): entry is ConnectedEntry {
-  return (
-    entry.kind === "prototype" &&
-    entry.context !== undefined &&
-    entry.prototype !== undefined &&
-    entry.agentCommands !== undefined
-  )
+  return entry.kind === "prototype" && entry.context.normalizedUrl !== null
 }
 
 function prototypeInput(value: unknown): PrototypeInput {

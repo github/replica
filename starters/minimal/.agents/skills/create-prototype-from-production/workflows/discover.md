@@ -56,9 +56,7 @@ times a section repeats, its content, and page-specific classes. Pages with
 the same fingerprint form a family. Pick one representative per family
 (prefer the page linked from the header).
 
-If there are more families than half the `build` pages, the fingerprint is
-too fine: merge families whose section types differ only by one optional
-section, then re-check.
+If there is more than one family and the family count exceeds half the `build` pages, merge pairs whose section types differ only by one optional section and re-check; leave families unchanged when no such pair exists.
 
 Decide per page:
 

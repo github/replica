@@ -95,7 +95,7 @@ it.each([
     vi.stubGlobal(
       "fetch",
       vi.fn((path: string) => {
-        if (path === "/api/hub/events")
+        if (path.startsWith("/api/hub/events?"))
           return Promise.reject(new Error("Live connection unavailable"))
         if (path === "/api/hub/status")
           return Promise.resolve(
@@ -192,7 +192,7 @@ it.each(["area", "element"] as const)(
     vi.stubGlobal(
       "fetch",
       vi.fn((path: string) => {
-        if (path === "/api/hub/events")
+        if (path.startsWith("/api/hub/events?"))
           return Promise.reject(new Error("Live connection unavailable"))
         if (path === "/api/hub/status")
           return Promise.resolve(

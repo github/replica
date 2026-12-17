@@ -9,14 +9,18 @@ function catalogue() {
     reason: null,
     restricted: null as boolean | null,
     supportedServerVersions: [{ name: "17", status: null as string | null, reason: null }],
-    supportedServerEditions: [{
-      name: "Burstable",
-      status: null as string | null,
-      reason: null,
-      defaultSkuName: "Standard_B1ms",
-      supportedStorageEditions: [],
-      supportedServerSkus: [{ name: "Standard_B1ms", status: null as string | null, reason: null }],
-    }],
+    supportedServerEditions: [
+      {
+        name: "Burstable",
+        status: null as string | null,
+        reason: null,
+        defaultSkuName: "Standard_B1ms",
+        supportedStorageEditions: [],
+        supportedServerSkus: [
+          { name: "Standard_B1ms", status: null as string | null, reason: null },
+        ],
+      },
+    ],
   }
 }
 
@@ -30,10 +34,12 @@ it("accepts advertised membership in the operator's null-status catalogue for ea
     data.supportedServerEditions[0]!.name = edition!
     data.supportedServerEditions[0]!.supportedServerSkus[0]!.name = sku!
 
-    expect(supportsPostgresProfile([data], {
-      postgres_sku: `${prefix}_${sku}`,
-      postgres_version: "17",
-    })).toBe(true)
+    expect(
+      supportsPostgresProfile([data], {
+        postgres_sku: `${prefix}_${sku}`,
+        postgres_version: "17",
+      }),
+    ).toBe(true)
   }
 })
 
@@ -66,28 +72,44 @@ it("accepts Azure visible and default capabilities in an unrestricted location",
     restricted: "Disabled",
     status: "Visible",
     supportedServerVersions: [{ name: "17", status: "Default" }],
-    supportedServerEditions: [{
-      name: "Burstable",
-      status: "Available",
-      supportedServerSkus: [{ name: "Standard_B1ms", status: "Visible" }],
-    }],
+    supportedServerEditions: [
+      {
+        name: "Burstable",
+        status: "Available",
+        supportedServerSkus: [{ name: "Standard_B1ms", status: "Visible" }],
+      },
+    ],
   }
 
   expect(supportsPostgresProfile([data], guidedPostgresProfile)).toBe(true)
 })
 
 it("excludes Azure restricted locations even when their capabilities are available", () => {
-  expect(supportsPostgresProfile([{
-    restricted: "Enabled",
-    status: "Available",
-  }], guidedPostgresProfile)).toBe(false)
+  expect(
+    supportsPostgresProfile(
+      [
+        {
+          restricted: "Enabled",
+          status: "Available",
+        },
+      ],
+      guidedPostgresProfile,
+    ),
+  ).toBe(false)
 })
 
 it("refuses structured restriction values instead of coercing them to a boolean string", () => {
-  expect(() => supportsPostgresProfile([{
-    ...catalogue(),
-    restricted: ["false"],
-  }], guidedPostgresProfile)).toThrow(/invalid|unrecognized/i)
+  expect(() =>
+    supportsPostgresProfile(
+      [
+        {
+          ...catalogue(),
+          restricted: ["false"],
+        },
+      ],
+      guidedPostgresProfile,
+    ),
+  ).toThrow(/invalid|unrecognized/i)
 })
 
 it("returns unsupported for empty valid catalogue lists and supported-member arrays", () => {
@@ -106,7 +128,8 @@ it("does not count explicit unavailability or restriction at any advertised leve
     if (level === "catalogue") data.status = "Unavailable"
     if (level === "restriction") data.restricted = true
     if (level === "edition") data.supportedServerEditions[0]!.status = "Disabled"
-    if (level === "SKU") data.supportedServerEditions[0]!.supportedServerSkus[0]!.status = "Restricted"
+    if (level === "SKU")
+      data.supportedServerEditions[0]!.supportedServerSkus[0]!.status = "Restricted"
     if (level === "version") data.supportedServerVersions[0]!.status = "NotSupported"
 
     expect(supportsPostgresProfile([data], guidedPostgresProfile), level).toBe(false)
@@ -117,10 +140,12 @@ it("recognizes explicitly unavailable catalogue or edition records without optio
   for (const value of [
     [{ status: "Unavailable", reason: "Synthetic policy restriction" }],
     [{ restricted: true, status: null, reason: "Synthetic policy restriction" }],
-    [{
-      ...catalogue(),
-      supportedServerEditions: [{ name: "Burstable", status: "Disabled", reason: null }],
-    }],
+    [
+      {
+        ...catalogue(),
+        supportedServerEditions: [{ name: "Burstable", status: "Disabled", reason: null }],
+      },
+    ],
   ])
     expect(supportsPostgresProfile(value, guidedPostgresProfile)).toBe(false)
 })
@@ -131,11 +156,15 @@ it("validates the whole response before accepting an earlier compatible catalogu
     { ...catalogue(), supportedServerVersions: undefined },
     { ...catalogue(), supportedServerVersions: ["17"] },
     { ...catalogue(), supportedServerEditions: [{ name: "Burstable", status: null }] },
-    { ...catalogue(), supportedServerVersions: [{ name: "17", status: "synthetic-unknown-status" }] },
+    {
+      ...catalogue(),
+      supportedServerVersions: [{ name: "17", status: "synthetic-unknown-status" }],
+    },
     { ...catalogue(), restricted: "synthetic-unknown-restriction" },
   ]) {
-    expect(() => supportsPostgresProfile([catalogue(), malformed], guidedPostgresProfile))
-      .toThrow(/invalid|unrecognized/i)
+    expect(() => supportsPostgresProfile([catalogue(), malformed], guidedPostgresProfile)).toThrow(
+      /invalid|unrecognized/i,
+    )
   }
   for (const value of [null, {}, { value: [catalogue()] }])
     expect(() => supportsPostgresProfile(value, guidedPostgresProfile)).toThrow()

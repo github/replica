@@ -10,7 +10,6 @@ export function RealInboxScreen({ workspace }: { workspace: WorkspaceResponse })
   const [search, setSearch] = useSearchParams()
   const inbox = useNotificationInbox({
     path: notificationInboxConfiguration.path,
-    authenticityToken: "",
     unreadOnly: search.get("unread") === "true",
     viewerId: workspace.viewer.id,
   })

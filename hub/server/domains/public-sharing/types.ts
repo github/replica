@@ -1,5 +1,6 @@
 import type { Logger } from "pino"
 
+import type { ShareLinkPage } from "../../repositories/public-sharing/list-share-links/index.ts"
 import type { PublicShareExportStorage } from "../../integrations/azure-blob/create-public-share-export-storage/types.ts"
 
 export type ShareLinkExpiration = "one_day" | "seven_days" | "thirty_days"
@@ -53,6 +54,8 @@ export interface HostedSharingApproval extends HostedSharingTarget {
   repositoryAccessRevision: number
 }
 
+export type SharePasswordRequirement = "required" | "optional"
+
 export interface PublicSharingService {
   applicationOrigin: string
   /** Legacy links need the Build preview origin; without it they are not served. */
@@ -77,12 +80,32 @@ export interface PublicSharingService {
     enabled: boolean
     revision: number
     activeLinkCount: number
+    /** Whether public links need a password; null when this Hub can't protect links with one. */
+    passwordRequirement: SharePasswordRequirement | null
   }>
+  /** Whether public links need a password; null when this Hub can't protect links with one. */
+  getPasswordRequirement(): Promise<SharePasswordRequirement | null>
+  /**
+   * Requires public links to have a password, or allows links without one. Live links without a
+   * password are rewritten, so the reader stops or resumes serving them.
+   */
+  changePasswordRequirement(input: {
+    requirement: SharePasswordRequirement
+    /** The administrator's Hub session, rechecked under lock before the change. */
+    sessionDigest: string
+  }): Promise<void>
   changeSettings(operation: "enable" | "disable"): Promise<{
     enabled: boolean
     revision: number
   }>
-  listLinks(prototypeId: string, approval?: HostedSharingApproval): Promise<ShareLinkSummary[]>
+  /** Whether new links may be created, without counting existing links. */
+  isEnabled(): Promise<boolean>
+  /** With a page, lists only active links after its cursor, newest first. */
+  listLinks(
+    prototypeId: string,
+    approval?: HostedSharingApproval,
+    page?: ShareLinkPage,
+  ): Promise<ShareLinkSummary[]>
   createLink(input: {
     repositoryId: string
     prototypeId: string
@@ -91,7 +114,10 @@ export interface PublicSharingService {
     createdByLogin: string
     label: string
     expiration: ShareLinkExpiration
-    /** Optional export link password; requires public share exports. */
+    /**
+     * Export links need a password of at least 16 characters unless optional passwords are
+     * allowed. Legacy links refuse one.
+     */
     password?: string
     actorMembershipId?: string
     approval?: HostedSharingApproval
@@ -103,7 +129,10 @@ export interface PublicSharingService {
     actorMembershipId?: string
     approval?: HostedSharingApproval
   }): Promise<false | "revoked" | "revoking">
-  /** Replaces or removes an export link's password; "pending" means a worker finishes it. */
+  /**
+   * Replaces, adds or, when passwords are optional, removes an export link's password. "pending"
+   * means a worker finishes it.
+   */
   changePassword(input: {
     repositoryId: string
     prototypeId: string
@@ -112,6 +141,8 @@ export interface PublicSharingService {
     actorMembershipId?: string
     approval?: HostedSharingApproval
   }): Promise<"written" | "pending">
+  /** Build numbers available for new links, newest first. */
+  listShareableBuilds(input: { repositoryId: string; prototypeId: string }): Promise<number[]>
   /** Whether new links can share this Build; exports accept only private-preview Builds. */
   isShareableBuild(input: {
     repositoryId: string

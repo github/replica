@@ -8,6 +8,7 @@ import { REACTION_CONTENT_SCHEMA } from "@utils/review-comment/schemas"
 import { reviewReactionEmoji } from "@utils/review-reaction-emoji"
 import { HubCounter } from "@components/hub-counter"
 import { HubVisuallyHidden } from "@components/hub-visually-hidden"
+import { useReviewError } from "@hooks/use-review-error"
 
 import type { ReviewCommentReactionsProps } from "./types"
 
@@ -31,6 +32,7 @@ export function ReviewCommentReactions({
   actionsDisabled,
   controlsHidden = false,
   copy,
+  failureDetail,
   onAdd,
   onRemove,
   onBurst,
@@ -141,6 +143,9 @@ export function ReviewCommentReactions({
     </ActionMenu>
   )
 
+  const errorLabel = [copy.reactionErrorLabel, failureDetail].filter(Boolean).join(" ")
+  const showError = useReviewError(failed && errorLabel)
+
   if (controlsHidden && !failed) return null
 
   return (
@@ -213,9 +218,9 @@ export function ReviewCommentReactions({
         </div>
       )}
 
-      {failed ? (
+      {showError ? (
         <span role="alert" className="review-comment-reactions__error">
-          {copy.reactionErrorLabel}
+          {errorLabel}
         </span>
       ) : null}
     </div>

@@ -41,17 +41,26 @@ export interface WorkspaceNavData extends WorkspaceAccountData {
     | "admins"
     | "sharing"
     | "sessions"
-    | "github"
     | "copilot"
+    | "appearance"
+    | "settings"
+    | "branches"
   repository?: RepositoryNavigationContext | null
   repositoriesLabel?: string
   repositoriesPath?: string
   administrationLinks?: Array<{
-    section: "admins" | "sharing" | "sessions" | "github" | "copilot"
+    section: "admins" | "sharing" | "sessions" | "copilot"
     label: string
     path: string
   }>
   securityAuditLabel?: string
   securityAuditPath?: string | null
   canvasConnectionsPath?: string
+  appearanceLabel?: string
+  appearancePath?: string
+  githubAppLabel?: string
+  githubAppPath?: string | null
+  hubSettingsLabel?: string
+  hubSettingsPath?: string
+  branchExclusionsPath?: string | null
 }

@@ -288,7 +288,9 @@ describe("real workspace navigation", () => {
         }),
       ).toBeEnabled()
       expect(within(current).getByRole("link", { current: "page" })).toHaveAttribute("href", path)
-      expect(window.location.pathname + window.location.search).toBe(path)
+      expect(window.location.pathname + window.location.search).toBe(
+        destination === "Prototypes" ? `${path}?author=` : path,
+      )
     }
 
     inboxHasUnread = true
@@ -319,7 +321,8 @@ describe("real workspace navigation", () => {
     fireEvent.change(searchBox, { target: { value: "landing" } })
     fireEvent.keyDown(searchBox, { key: "Enter" })
     expect(await screen.findByRole("heading", { name: "No prototypes found" })).toBeVisible()
-    expect(window.location.search).toBe("?q=landing")
+    expect(new URLSearchParams(window.location.search).get("q")).toBe("landing")
+    expect(new URLSearchParams(window.location.search).get("author")).toBe("")
     expect(galleryReads).toContain("landing")
     expect(navLink("Inbox")).toBeVisible()
 
@@ -327,7 +330,7 @@ describe("real workspace navigation", () => {
     await waitFor(() =>
       expect(screen.getByRole("searchbox", { name: "Search prototypes" })).toHaveValue(""),
     )
-    expect(window.location.pathname + window.location.search).toBe(galleryPath)
+    expect(window.location.pathname + window.location.search).toBe(`${galleryPath}?author=`)
     await act(() => router.navigate(`${galleryPath}#prototypes`))
     expect(window.location.hash).toBe("#prototypes")
     expect(inboxReads).toEqual(["50"])
@@ -590,11 +593,14 @@ describe("real workspace navigation", () => {
     expect(navigationReads).toHaveBeenCalledTimes(3)
     expect(permissionReads).toHaveBeenCalledExactlyOnceWith(repository.id)
 
-    fireEvent.click(screen.getByRole("link", { name: "Hub administrators" }))
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }))
+    const settings = await screen.findByRole("navigation", { name: "Settings sections" })
+    expect(router.state.location.pathname).toBe("/settings")
+    fireEvent.click(within(settings).getByRole("link", { name: "Hub administrators" }))
     await vi.waitFor(() => expect(rosterRead).toHaveBeenCalledOnce())
     expect(await screen.findByRole("heading", { name: "Hub administrators" })).toBeVisible()
     expect(router.state.location.pathname).toBe("/settings/administrators")
-    expect(navigationReads).toHaveBeenCalledTimes(4)
+    expect(navigationReads).toHaveBeenCalledTimes(5)
     expect(permissionReads).toHaveBeenCalledExactlyOnceWith(repository.id)
   })
 
@@ -654,10 +660,9 @@ describe("real workspace navigation", () => {
     fireEvent.click(await screen.findByRole("link", { name: next.nameWithOwner }))
     expect(await selectedRepository(next.nameWithOwner)).toBeVisible()
     await waitFor(() => expect([...permissionReads.keys()]).toEqual([first.id, next.id]))
-    expect(navigationReads).toHaveBeenCalledTimes(2)
+    expect(navigationReads).toHaveBeenCalledTimes(4)
     expect(permissionReads.get(first.id)?.aborted).toBe(true)
     expect(screen.queryByRole("link", { name: "Edit prototype listings" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: "Security audit" })).not.toBeInTheDocument()
 
     nextPermission.release()
     const editListings = await screen.findByRole("link", { name: "Edit prototype listings" })
@@ -668,10 +673,13 @@ describe("real workspace navigation", () => {
       return firstPermission.pending
     })
     expect(screen.getByRole("link", { name: "Edit prototype listings" })).toBeVisible()
-    expect(screen.queryByRole("link", { name: "Security audit" })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }))
+    const settings = await screen.findByRole("navigation", { name: "Settings sections" })
+    expect(within(settings).getByRole("link", { name: "Appearance" })).toBeVisible()
+    expect(within(settings).queryByRole("link", { name: /^Security audit/ })).toBeNull()
   })
 
-  it("refreshes repository choices on a search change but skips idle clicks on the current URL", async () => {
+  it("refreshes repository choices on a search change but skips idle clicks on the current default view", async () => {
     const repository = {
       id: "11111111-1111-4111-8111-111111111111",
       nameWithOwner: "team/alpha",
@@ -705,26 +713,26 @@ describe("real workspace navigation", () => {
 
     repositories = [repository]
     fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))
-    await waitFor(() => expect(router.state.location.search).toBe(""))
-    expect(galleryReads.mock.calls).toEqual([["prototype"], [null]])
+    await waitFor(() => expect(router.state.location.search).toBe("?author="))
+    expect(galleryReads.mock.calls).toEqual([["prototype"], ["prototype"], [null], [null]])
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
     expect(screen.getByRole("link", { name: repository.nameWithOwner })).toBeVisible()
     expect(
       screen.queryByRole("link", { name: removedRepository.nameWithOwner }),
     ).not.toBeInTheDocument()
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
-    expect(workspaceReads).toHaveBeenCalledTimes(2)
+    expect(workspaceReads).toHaveBeenCalledTimes(4)
 
     const locationKey = router.state.location.key
     expect(fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))).toBe(false)
     expect(router.state.location.key).toBe(locationKey)
     expect(router.state.navigation.state).toBe("idle")
-    expect(galleryReads).toHaveBeenCalledTimes(2)
-    expect(workspaceReads).toHaveBeenCalledTimes(2)
+    expect(galleryReads).toHaveBeenCalledTimes(4)
+    expect(workspaceReads).toHaveBeenCalledTimes(4)
 
     await act(() => router.revalidate())
-    expect(galleryReads).toHaveBeenCalledTimes(3)
-    expect(workspaceReads).toHaveBeenCalledTimes(3)
+    expect(galleryReads).toHaveBeenCalledTimes(5)
+    expect(workspaceReads).toHaveBeenCalledTimes(5)
   })
 
   it("stays on Prototypes when its active link is clicked while Create is loading", async () => {
@@ -759,7 +767,7 @@ describe("real workspace navigation", () => {
     })
 
     expect(router.state.location.pathname).toBe(path)
-    expect(screen.getByRole("heading", { name: "Prototypes" })).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "Prototypes" })).toBeVisible()
   })
 
   it("drops Hub administrator links on a same-repository transition after a role change", async () => {
@@ -780,14 +788,24 @@ describe("real workspace navigation", () => {
       }),
       galleryApi(repository),
     ])
-    expect(screen.getByRole("link", { name: "Hub administrators" })).toBeVisible()
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }))
+    const adminSettings = await screen.findByRole("navigation", { name: "Settings sections" })
+    expect(within(adminSettings).getByRole("link", { name: "Hub administrators" })).toBeVisible()
 
     administerHub = false
     fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))
 
     expect(await screen.findByRole("heading", { name: "Prototypes" })).toBeVisible()
     expect(screen.getByRole("button", { name: "Account menu for @octocat" })).toBeVisible()
-    expect(screen.queryByRole("link", { name: "Hub administrators" })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }))
+    const memberSettings = await screen.findByRole("navigation", { name: "Settings sections" })
+    expect(within(memberSettings).getByRole("link", { name: "Appearance" })).toBeVisible()
+    expect(
+      within(memberSettings).queryByRole("link", { name: "Hub administrators" }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(memberSettings).queryByRole("list", { name: "Administration" }),
+    ).not.toBeInTheDocument()
   })
 
   it.each(["an unavailable result", "a failed request"] as const)(
@@ -828,21 +846,30 @@ describe("real workspace navigation", () => {
         galleryApi(repository),
       ])
 
-      const retry = await screen.findByRole("button", { name: "Retry permission check" })
-      expect(screen.getByRole("heading", { name: "Prototypes" })).toBeVisible()
-      expect(screen.queryByRole("link", { name: "Security audit" })).not.toBeInTheDocument()
+      await screen.findByRole("button", { name: "Retry permission check" })
+      fireEvent.click(screen.getByRole("link", { name: "Settings" }))
+      const unchecked = await screen.findByRole("navigation", { name: "Settings sections" })
+      expect(within(unchecked).getByRole("link", { name: "Appearance" })).toBeVisible()
+      expect(within(unchecked).queryByRole("link", { name: /^Security audit/ })).toBeNull()
+      fireEvent.click(screen.getByRole("link", { name: "Prototypes" }))
+
+      expect(await screen.findByRole("heading", { name: "Prototypes" })).toBeVisible()
+      const retry = screen.getByRole("button", { name: "Retry permission check" })
       expect(permissionReads).toHaveBeenCalledOnce()
 
       fireEvent.click(retry)
 
-      expect(await screen.findByRole("link", { name: "Security audit" })).toHaveAttribute(
-        "href",
-        `/settings/audit?scope=repository&repositoryId=${repository.id}`,
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Retry permission check" }),
+        ).not.toBeInTheDocument(),
       )
-      expect(
-        screen.queryByRole("button", { name: "Retry permission check" }),
-      ).not.toBeInTheDocument()
       expect(permissionReads).toHaveBeenCalledTimes(2)
+      fireEvent.click(screen.getByRole("link", { name: "Settings" }))
+      const settings = await screen.findByRole("navigation", { name: "Settings sections" })
+      expect(
+        within(settings).getByRole("link", { name: "Security audit, opens a full page" }),
+      ).toHaveAttribute("href", `/settings/audit?scope=repository&repositoryId=${repository.id}`)
     },
   )
 
@@ -1116,15 +1143,27 @@ describe("real workspace navigation", () => {
         })
     }
 
-    for (const [label, pathname, heading] of [
-      [/^Inbox\b/, "/notifications", "Inbox"],
-      ["Welcome", "/welcome", "Getting started with Replica"],
-      ["End all Hub sessions", "/settings/sessions", "End all Hub sessions"],
-      ["Hub administrators", "/settings/administrators", "Hub administrators"],
-      ["Copilot connection", "/settings/copilot", "Copilot"],
-      ["Security audit", "/settings/audit", "Security audit"],
+    // Settings sections open from the section list, which the narrow test viewport shows alone.
+    async function settingsSection(name: string | RegExp) {
+      fireEvent.click(
+        screen.queryByRole("link", { name: "All settings" }) ??
+          screen.getByRole("link", { name: "Settings" }),
+      )
+      const sections = await screen.findByRole("navigation", { name: "Settings sections" })
+      return within(sections).getByRole<HTMLAnchorElement>("link", { name })
+    }
+
+    for (const [label, pathname, heading, inSettings] of [
+      [/^Inbox\b/, "/notifications", "Inbox", false],
+      ["Welcome", "/welcome", "Getting started with Replica", false],
+      ["End all Hub sessions", "/settings/sessions", "End all Hub sessions", true],
+      ["Hub administrators", "/settings/administrators", "Hub administrators", true],
+      ["Copilot connection", "/settings/copilot", "Copilot", true],
+      ["Security audit, opens a full page", "/settings/audit", "Security audit", true],
     ] as const) {
-      const link = screen.getByRole<HTMLAnchorElement>("link", { name: label })
+      const link = inSettings
+        ? await settingsSection(label)
+        : screen.getByRole<HTMLAnchorElement>("link", { name: label })
       const target = new URL(link.href)
       expect(target.pathname).toBe(pathname)
       expect(target.searchParams.get("repositoryId")).toBe(selected.id)
@@ -1138,6 +1177,7 @@ describe("real workspace navigation", () => {
       expectRetainedNavigation(pathname)
       expect(sidebarDestinations()).toEqual(galleryDestinations)
     }
+    expect(screen.queryByRole("link", { name: "All settings" })).not.toBeInTheDocument()
     expect(await screen.findByText("hub.setting.changed")).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "Audit scope" }))
     expect(screen.getByRole("menuitem", { name: "Hub" })).toHaveAttribute("aria-current", "page")
@@ -1148,16 +1188,16 @@ describe("real workspace navigation", () => {
       return permission.pending
     })
     expect(await screen.findByRole("link", { name: "Analytics" })).toBeVisible()
-    expect
-      .soft(screen.getByRole("link", { name: "Security audit" }))
-      .toHaveAttribute("href", `/settings/audit?scope=hub&repositoryId=${selected.id}`)
     const repositoryScope = await screen.findByRole("menuitem", { name: selected.nameWithOwner })
     fireEvent.click(within(repositoryScope).getByRole("link", { name: selected.nameWithOwner }))
     expect(await screen.findByText("repository.setting.changed")).toBeVisible()
     expect(auditScopes).toEqual(["hub", "repository"])
     expectRetainedNavigation("repository audit")
 
-    fireEvent.click(screen.getByRole("link", { name: "Canvas connections" }))
+    expect
+      .soft(await settingsSection("Security audit, opens a full page"))
+      .toHaveAttribute("href", `/settings/audit?scope=hub&repositoryId=${selected.id}`)
+    fireEvent.click(await settingsSection("Canvas connections"))
     expect(await screen.findByRole("heading", { name: "Canvas connections" })).toBeVisible()
     expect(router.state.location.pathname + router.state.location.search).toBe(
       `/canvas/connections?repositoryId=${selected.id}`,
@@ -1215,6 +1255,37 @@ describe("real workspace navigation", () => {
       expect(workspaceViews).toEqual(["navigation"])
     },
   )
+
+  it("renders branch settings when repository navigation is unavailable", async () => {
+    const repository = {
+      id: "11111111-1111-4111-8111-111111111111",
+      nameWithOwner: "team/alpha",
+      defaultBranch: "main",
+      capabilities: { reviewPrototypes: true, manageSharing: false, administerRepository: true },
+    }
+    await renderApplication(`/settings/branches?repositoryId=${repository.id}`, [
+      ...workspaceApi([repository], {
+        respondToWorkspace: () =>
+          Response.json({ error: "Repository navigation failed." }, { status: 503 }),
+      }),
+      json(`/api/repositories/${repository.id}/branch-exclusions`, {
+        repository: {
+          id: repository.id,
+          nameWithOwner: repository.nameWithOwner,
+          defaultBranch: repository.defaultBranch,
+        },
+        prefixes: ["fix/"],
+        revision: "a".repeat(64),
+        configText: '{"version":1,"hub":{"excludedBranches":["fix/"]}}',
+        permissions: { state: "available", detail: "Write access is available." },
+        workflow: { state: "unknown", detail: "Workflow support is not verified." },
+      }),
+    ])
+
+    expect(await screen.findByRole("heading", { name: "Branch exclusions" })).toBeVisible()
+    expect(screen.getByText("fix/")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Repository navigation unavailable" })).toBeDisabled()
+  })
 
   it("resets the collapsed navigation and Inbox dot when a new viewer has no snapshot", async () => {
     const repository = {
@@ -1379,6 +1450,30 @@ describe("real workspace navigation", () => {
     expect(templateReads).toHaveBeenCalledTimes(2)
   })
 
+  it.each([401, 403])(
+    "keeps a page's unrecognized HTTP %i visible as an API error instead of a Hub decision",
+    async (status) => {
+      const repository = {
+        id: "11111111-1111-4111-8111-111111111111",
+        nameWithOwner: "team/alpha",
+        defaultBranch: "main",
+        capabilities: { reviewPrototypes: true, manageSharing: false, browseTemplates: true },
+      }
+      await renderApplication(`/repositories/${repository.id}/new`, [
+        ...workspaceApi([repository]),
+        http.get(
+          `${window.location.origin}/api/repositories/${repository.id}/templates`,
+          () => new Response("<html>Proxy error</html>", { status }),
+        ),
+      ])
+
+      expect(await screen.findByRole("heading", { name: "Unexpected API response" })).toBeVisible()
+      expect(screen.queryByRole("heading", { name: "Sign-in needed" })).not.toBeInTheDocument()
+      expect(screen.queryByRole("heading", { name: "Access denied" })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).not.toBeInTheDocument()
+    },
+  )
+
   it("opens the requested page when another tab signed in before sign-in loaded", async () => {
     const path = "/repositories/2001/new?template=default"
     let signedIn = false
@@ -1434,6 +1529,7 @@ describe("real workspace navigation", () => {
     expect(new FormData(signIn.form ?? undefined).get("return_to")).toBe(path)
     expect(router.state.location.pathname + router.state.location.search).toBe(path)
     expect(screen.queryByRole("link", { name: "Prototypes" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "All settings" })).not.toBeInTheDocument()
   })
 
   it("signs in on a signed-out Create link and returns to it with its query", async () => {

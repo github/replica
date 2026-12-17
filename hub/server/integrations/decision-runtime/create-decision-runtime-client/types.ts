@@ -138,6 +138,7 @@ export interface DecisionRuntimeClient {
     id: string
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimeJob>
   getCandidate(id: string, signal?: AbortSignal): Promise<DecisionRuntimeCandidate>
   getPromotion(signal?: AbortSignal): Promise<DecisionRuntimePromotion>
@@ -161,12 +162,14 @@ export interface DecisionRuntimeClient {
     expectedGeneration: number
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimePromotion>
   rollback(input: {
     rolledBackBy: string
     expectedGeneration: number
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimePromotion>
   evaluate(input: {
     state: Record<string, unknown>
@@ -174,5 +177,6 @@ export interface DecisionRuntimeClient {
     questions: Record<string, unknown>
     idempotencyKey: string
     signal?: AbortSignal
+    dispatch?: <T>(send: () => T) => Promise<T>
   }): Promise<DecisionRuntimeEvaluation>
 }

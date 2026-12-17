@@ -28,7 +28,6 @@ export function administratorConfirmationPageData(
     repositoriesPath: "/",
     signOutLabel: "Sign out",
     signOutPath: "/api/auth/session/sign-out",
-    authenticityToken: "",
     notice: null,
     alert: null,
     pageTitle: designating ? "Designate Hub administrator?" : "Remove Hub administrator?",

@@ -1,10 +1,65 @@
 import { describe, expect, it } from "vitest"
 import { z } from "zod"
 
-import { createDecisionModelStore } from "../../domains/decision-model/create-decision-model-store/index.ts"
-import { prisma } from "../../integrations/prisma/index.ts"
+import { createDecisionModelStore } from "../../domains/decision-model/create-decision-model-store"
+import { prisma } from "../../integrations/prisma"
 
 describe("decision runtime deletions", () => {
+  it("does not save a browser deletion after session authority is lost", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/ended-session", defaultBranch: "main" },
+    })
+    const user = await prisma.user.create({ data: {} })
+    const membership = await prisma.membership.create({ data: { userId: user.id } })
+    const store = createDecisionModelStore(prisma, {
+      authorizeRepositoryAdministration: () => Promise.resolve(false),
+    })
+    await expect(
+      store.createOrGetDeletion!({
+        repositoryId: repository.id,
+        requestedByMembershipId: membership.id,
+        idempotencyKey: "denied-browser",
+        selectors: { grantId: "grant-1" },
+        reason: "Training consent was withdrawn.",
+      }),
+    ).rejects.toMatchObject({ code: "access_denied" })
+    expect(await prisma.decisionRuntimeDeletion.count()).toBe(0)
+  })
+
+  it("records a system withdrawal without attributing it to a repository member", async () => {
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "team/withdrawn-member", defaultBranch: "main" },
+    })
+    const store = createDecisionModelStore(prisma)
+    const deletion = await store.createOrGetDeletion!({
+      repositoryId: repository.id,
+      requestedByMembershipId: null,
+      idempotencyKey: "withdrawal:former-member:grant",
+      selectors: { grantId: "grant-1" },
+      reason: "Training consent was withdrawn.",
+    })
+    await expect(
+      prisma.decisionRuntimeDeletion.findUniqueOrThrow({
+        where: { id: deletion.id },
+      }),
+    ).resolves.toMatchObject({ requestedByMembershipId: null, grantId: "grant-1" })
+    await store.updateDeletionReceipt!(deletion.id, {
+      id: "system-deletion-1",
+      state: "completed",
+      selectors: { grantId: "grant-1" },
+      items: [],
+      pendingItems: [],
+      failures: [],
+      revokedAt: "2026-11-19T18:00:00.000Z",
+      updatedAt: "2026-11-19T18:01:00.000Z",
+      completedAt: "2026-11-19T18:01:00.000Z",
+    })
+    await expect(
+      prisma.securityAudit.findFirstOrThrow({
+        where: { action: "decision.runtime_deletion.completed" },
+      }),
+    ).resolves.toMatchObject({ context: { actorMembershipId: null, repositoryId: repository.id } })
+  })
   it("persists safe copy references and reconciles a receipt across store recreation", async () => {
     const user = await prisma.user.create({ data: {} })
     const membership = await prisma.membership.create({ data: { userId: user.id } })

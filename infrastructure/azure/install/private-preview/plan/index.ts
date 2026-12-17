@@ -34,9 +34,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const sameText = (left: unknown, right: unknown) =>
-  typeof left === "string" && typeof right === "string" && left.toLowerCase() === right.toLowerCase()
+  typeof left === "string" &&
+  typeof right === "string" &&
+  left.toLowerCase() === right.toLowerCase()
 
-// The one replacement allowed: an earlier unconditioned reader grant becomes listing-denied.
+// The one grant change allowed: an earlier unconditioned reader grant becomes listing-denied. azurerm 5 updates the
+// condition in place; earlier providers replaced the grant.
 function replacesUnconditionedGrant(address: string, change: Record<string, unknown>) {
   const { before, after } = change
   return (
@@ -58,13 +61,21 @@ export function validatePrivatePreviewPlan(plan: unknown): void {
   const reject = (reason: string): never => {
     throw new Error(`Private preview plan blocked: ${reason} No changes were applied.`)
   }
-  if (!isRecord(plan) || plan.complete === false || plan.errored === true ||
-      !Array.isArray(plan.resource_changes))
+  if (
+    !isRecord(plan) ||
+    plan.complete === false ||
+    plan.errored === true ||
+    !Array.isArray(plan.resource_changes)
+  )
     return reject("Terraform did not return a complete plan.")
   const seen = new Set<string>()
   for (const resource of plan.resource_changes) {
-    if (!isRecord(resource) || typeof resource.address !== "string" || !isRecord(resource.change) ||
-        !Array.isArray(resource.change.actions))
+    if (
+      !isRecord(resource) ||
+      typeof resource.address !== "string" ||
+      !isRecord(resource.change) ||
+      !Array.isArray(resource.change.actions)
+    )
       return reject("the plan has an unreadable resource change.")
     const { address, change } = resource
     const actions = (change.actions as unknown[]).join("/")
@@ -74,7 +85,8 @@ export function validatePrivatePreviewPlan(plan: unknown): void {
     if (change.importing !== undefined) return reject(`${address} would be imported.`)
     if (resource.previous_address !== undefined && resource.previous_address !== moved.get(address))
       return reject(`${address} would move from an unexpected address.`)
-    if (!allowedAction(address, actions, change)) return reject(`${actions} ${address} is not allowed.`)
+    if (!allowedAction(address, actions, change))
+      return reject(`${actions} ${address} is not allowed.`)
   }
 }
 
@@ -84,11 +96,12 @@ function allowedAction(address: string, actions: string, change: Record<string, 
     actions === "no-op" ||
     (actions === "update" && updatable.has(address)) ||
     (actions === "delete" && optional.has(address)) ||
-    (actions === "delete/create" && replacesUnconditionedGrant(address, change))
+    ((actions === "update" || actions === "delete/create") &&
+      replacesUnconditionedGrant(address, change))
   )
 }
 
-// Terraform's generic guard blocks every deletion; these are the reviewed exceptions.
+// Terraform's generic guard blocks every deletion and access-condition change; these are the reviewed exceptions.
 export function allowedPreviewDeletion({
   address,
   change,
@@ -97,6 +110,8 @@ export function allowedPreviewDeletion({
   change: { actions: string[] }
 }) {
   const actions = change.actions.join("/")
-  return (actions === "delete" || actions === "delete/create") &&
-    allowedAction(address, actions, change)
+  if (actions === "update") return replacesUnconditionedGrant(address, change)
+  return (
+    (actions === "delete" || actions === "delete/create") && allowedAction(address, actions, change)
+  )
 }

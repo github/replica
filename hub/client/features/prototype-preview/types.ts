@@ -11,6 +11,7 @@ export interface PrototypePreviewCopy {
 export type PrototypePreviewProps = PropsWithChildren<{
   address: string
   externalAddress?: string
+  openAddress?: string
   copy: Omit<PrototypePreviewCopy, "openInNewTabLabel"> & { openInNewTabLabel?: string }
   iframeRef: RefObject<HTMLIFrameElement | null>
   previewUrl: string

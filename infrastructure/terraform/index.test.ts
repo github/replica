@@ -85,6 +85,7 @@ async function scenario({
   planConfiguration = { root_module: { resources: [] } },
   retryApply,
   beforeApply,
+  verifyLeases,
   validatePlan,
   findUntracked,
   requireUntrackedCheck,
@@ -104,6 +105,7 @@ async function scenario({
   planConfiguration?: Record<string, unknown> | null
   retryApply?(error: CommandExecutionError): boolean
   beforeApply?(): Promise<void>
+  verifyLeases?(): Promise<void>
   validatePlan?(value: unknown): void
   findUntracked?: Parameters<typeof terraformModule>[0]["findUntracked"]
   requireUntrackedCheck?: boolean
@@ -181,6 +183,7 @@ async function scenario({
     preapproved,
     retryApply,
     beforeApply,
+    verifyLeases,
     validatePlan,
     findUntracked,
     requireUntrackedCheck,
@@ -191,6 +194,203 @@ async function scenario({
 }
 
 describe("Terraform module", () => {
+  // Resolves when the module reports each lock retry, so the fake clock advances only once the delay is waiting.
+  const lockRetries = (ui: InstallerUI) => {
+    let waiting = Promise.withResolvers<void>()
+    ui.status = vi.fn((message: string) => {
+      if (message.includes("could not take the state lock")) waiting.resolve()
+    })
+    return async (milliseconds: number) => {
+      await waiting.promise
+      waiting = Promise.withResolvers<void>()
+      await vi.advanceTimersByTimeAsync(milliseconds)
+    }
+  }
+  const lockFailure = (cause: string) =>
+    new CommandExecutionError(
+      "Apply Terraform changes failed (exit code 1).",
+      false,
+      1,
+      `\u2577\n\u2502 Error: Error acquiring the state lock\n\u2502 \n\u2502 Error message: 2 errors occurred:\n\u2502 \t* ${cause}\n\u2502 \t* blob metadata "terraformlockid" was empty\n\u2575`,
+    )
+
+  it.each(["plan", "apply"] as const)(
+    "runs %s again with the same saved plan when state storage reset the lock request",
+    async (operation) => {
+      fakeRetryTimers()
+      const test = await scenario({
+        preapproved: true,
+        failure: operation,
+        failureCount: 1,
+        error: lockFailure(
+          'Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": HTTP response was nil; connection may have been reset',
+        ),
+      })
+
+      const retried = lockRetries(test.ui)
+      const applying = test.module.apply(path.join(test.directory, "installation.tfvars"))
+      await retried(10_000)
+      await applying
+
+      expect(test.events).toEqual(
+        operation === "plan"
+          ? ["plan", "plan", "show", "apply"]
+          : ["plan", "show", "apply", "apply"],
+      )
+      const applies = test.calls.filter(({ args }) => args[1] === "apply").map(({ args }) => args)
+      expect(new Set(applies.map((args) => args.join(" "))).size).toBe(1)
+      expect(applies.flat()).not.toContain("-lock=false")
+      expect(test.ui.status).toHaveBeenCalledWith(
+        expect.stringMatching(/could not take the state lock.*retry 1 of 3/),
+      )
+    },
+  )
+
+  it.each([
+    [
+      "a lock held by another run",
+      "Error: Error acquiring the state lock\n\nLock Info:\n  ID: 1\n  Operation: OperationTypeApply",
+    ],
+    [
+      "a lease already present",
+      "Error: Error acquiring the state lock\n\nError message: LeaseAlreadyPresent: There is already a lease present.",
+    ],
+    ["a reset after resources changed", "Error: creating Container App: connection reset by peer"],
+  ])("does not rerun apply after %s", async (_case, details) => {
+    const test = await scenario({
+      preapproved: true,
+      failure: "apply",
+      error: new CommandExecutionError(
+        "Apply Terraform changes failed (exit code 1).",
+        false,
+        1,
+        details,
+      ),
+    })
+
+    await expect(
+      test.module.apply(path.join(test.directory, "installation.tfvars")),
+    ).rejects.toThrow("Apply Terraform changes failed")
+
+    expect(test.events.filter((event) => event === "apply")).toHaveLength(1)
+  })
+
+  it("rechecks the caller's guards before rerunning apply, and stops when they fail", async () => {
+    fakeRetryTimers()
+    const broken = new Error("The installation lease was cleared by another operator.")
+    const beforeApply = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(broken)
+    const test = await scenario({
+      preapproved: true,
+      failure: "apply",
+      error: lockFailure(
+        'Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": EOF',
+      ),
+      beforeApply,
+    })
+
+    const retried = lockRetries(test.ui)
+    const applying = test.module.apply(path.join(test.directory, "installation.tfvars"))
+    const rejected = expect(applying).rejects.toBe(broken)
+    await retried(10_000)
+    await rejected
+
+    expect(beforeApply).toHaveBeenCalledTimes(2)
+    expect(test.events.filter((event) => event === "apply")).toHaveLength(1)
+  })
+
+  const lockId = "6b2c1e4f-2a3b-4c5d-8e9f-0a1b2c3d4e5f"
+  const unlockReset = new CommandExecutionError(
+    "Plan Terraform changes failed (exit code 1).",
+    false,
+    1,
+    `Error: Error releasing the state lock\n\nError message: Delete "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": HTTP response was nil; connection may have been reset\nLock Info:\n  ID:        ${lockId}\n  Operation: OperationTypePlan`,
+  )
+  const initialized = async (test: Awaited<ReturnType<typeof scenario>>) => {
+    const backend = path.join(test.directory, "app-backend.hcl")
+    await writeFile(
+      backend,
+      'storage_account_name = "replicastate1a2b"\ncontainer_name = "terraform"\nkey = "hub/app.tfstate"\n',
+    )
+    await test.module.init(backend)
+    test.events.length = 0
+  }
+
+  it.each(["plan", "apply"] as const)(
+    "releases only its own state lock when the connection reset after %s finished",
+    async (operation) => {
+      const verifyLeases = vi.fn(async () => {})
+      const test = await scenario({
+        preapproved: true,
+        failure: operation,
+        failureCount: 1,
+        error: unlockReset,
+        verifyLeases,
+        extraEnv: { ARM_SUBSCRIPTION_ID: "00000000-0000-0000-0000-000000000001" },
+      })
+      await initialized(test)
+
+      await test.module.apply(path.join(test.directory, "installation.tfvars"))
+
+      const release = test.calls.find(({ executable }) => executable === "az")!.args
+      expect(release.slice(0, 4)).toEqual(["storage", "blob", "lease", "release"])
+      expect(release[release.indexOf("--lease-id") + 1]).toBe(lockId)
+      expect(release[release.indexOf("--blob-name") + 1]).toBe("hub/app.tfstate")
+      expect(release[release.indexOf("--subscription") + 1]).toBe(
+        "00000000-0000-0000-0000-000000000001",
+      )
+      // A recovered apply continues only while the caller still holds its leases.
+      expect(verifyLeases).toHaveBeenCalledTimes(operation === "apply" ? 1 : 0)
+      expect(test.events).toEqual(
+        operation === "plan"
+          ? ["plan", "blob", "plan", "show", "apply"]
+          : ["plan", "show", "apply", "blob"],
+      )
+    },
+  )
+
+  it("leaves a lease it can't prove is its own and reports the original failure", async () => {
+    const test = await scenario({
+      preapproved: true,
+      failure: "plan",
+      failureCount: 1,
+      error: unlockReset,
+    })
+    await initialized(test)
+    const run = test.run.getMockImplementation()!
+    test.run.mockImplementation(async (executable, args, options) => {
+      if (executable === "az")
+        throw new CommandExecutionError(
+          "Release the deployment lease failed.",
+          false,
+          1,
+          "ERROR: LeaseIdMismatchWithLeaseOperation",
+        )
+      return run(executable, args, options)
+    })
+
+    await expect(test.module.apply(path.join(test.directory, "installation.tfvars"))).rejects.toBe(
+      unlockReset,
+    )
+
+    expect(test.events.filter((event) => event === "plan")).toHaveLength(1)
+  })
+
+  it("stops after three lock retries", async () => {
+    fakeRetryTimers()
+    const error = lockFailure(
+      'Put "https://state.blob.core.windows.net/terraform/hub.tfstate?comp=lease": EOF',
+    )
+    const test = await scenario({ preapproved: true, failure: "apply", error })
+
+    const retried = lockRetries(test.ui)
+    const applying = test.module.apply(path.join(test.directory, "installation.tfvars"))
+    const rejected = expect(applying).rejects.toBe(error)
+    for (const wait of [10_000, 30_000, 60_000]) await retried(wait)
+    await rejected
+
+    expect(test.events.filter((event) => event === "apply")).toHaveLength(4)
+  })
+
   it("shows initialization details only on request and exits without repeating initialization", async () => {
     const diagnostic = "synthetic-private-backend-diagnostic"
     const error = new CommandExecutionError("Initialize Terraform failed.", false, 1, diagnostic)
@@ -819,9 +1019,54 @@ describe("Terraform module", () => {
   describe("reviewed deletions", () => {
     const reviewed = [
       { address: "azurerm_container_app.reader[0]", change: { actions: ["delete"] } },
-      { address: "azurerm_role_assignment.reader_artifacts[0]", change: { actions: ["delete", "create"] } },
+      {
+        address: "azurerm_role_assignment.reader_artifacts[0]",
+        change: { actions: ["delete", "create"] },
+      },
     ]
-    const allowDeletion = ({ address }: { address: string }) => reviewed.some((change) => change.address === address)
+    const allowDeletion = ({ address }: { address: string }) =>
+      reviewed.some((change) => change.address === address)
+    const removedCondition = {
+      address: "azurerm_role_assignment.artifacts",
+      type: "azurerm_role_assignment",
+      change: {
+        actions: ["update"],
+        before: {
+          scope: "scope",
+          principal_id: "principal",
+          condition: "administrator condition",
+          condition_version: "2.0",
+        },
+        after: {
+          scope: "scope",
+          principal_id: "principal",
+          condition: null,
+          condition_version: null,
+        },
+      },
+    }
+
+    it("blocks an in-place update that removes a role assignment's access condition unless the caller approved it", async () => {
+      const blocked = await scenario({ preapproved: true, resourceChanges: [removedCondition] })
+      blocked.ui.notice = vi.fn()
+
+      const error = (await blocked.module.apply("installation.tfvars").then(
+        () => undefined,
+        (error: unknown) => error,
+      )) as Error
+
+      expect(error.message).toContain("update azurerm_role_assignment.artifacts")
+      expect(blocked.ui.notice).toHaveBeenCalledWith("error", error.message)
+      expect(blocked.events).not.toContain("apply")
+
+      const approved = await scenario({
+        preapproved: true,
+        resourceChanges: [removedCondition],
+        allowDeletion: ({ address }) => address === removedCondition.address,
+      })
+      await approved.module.apply("installation.tfvars")
+      expect(approved.events).toContain("apply")
+    })
 
     it("applies deletions and replacements the caller approved", async () => {
       const test = await scenario({ preapproved: true, resourceChanges: reviewed, allowDeletion })
@@ -835,10 +1080,16 @@ describe("Terraform module", () => {
       const test = await scenario({
         preapproved: true,
         allowDeletion,
-        resourceChanges: [...reviewed, { address: "azurerm_storage_container.reader", change: { actions: ["delete"] } }],
+        resourceChanges: [
+          ...reviewed,
+          { address: "azurerm_storage_container.reader", change: { actions: ["delete"] } },
+        ],
       })
 
-      const error = (await test.module.apply("installation.tfvars").then(() => undefined, (error: unknown) => error)) as Error
+      const error = (await test.module.apply("installation.tfvars").then(
+        () => undefined,
+        (error: unknown) => error,
+      )) as Error
 
       expect(error.message).toContain("delete azurerm_storage_container.reader")
       expect(error.message).not.toContain("azurerm_container_app.reader[0]")
@@ -846,10 +1097,49 @@ describe("Terraform module", () => {
     })
   })
 
+  it("reads the state snapshot from saved state, keeping attributes the installed provider no longer defines", async () => {
+    const test = await scenario()
+    const registry = { name: "sampleregistry", trust_policy_enabled: false }
+    const run = test.run.getMockImplementation()!
+    test.run.mockImplementation(async (executable, args, options) =>
+      args[1] === "state" && args[2] === "pull"
+        ? JSON.stringify({
+            version: 4,
+            serial: 3,
+            lineage: "11111111-1111-4111-8111-111111111111",
+            outputs: {},
+            resources: [
+              {
+                mode: "managed",
+                type: "azurerm_container_registry",
+                name: "foundation",
+                instances: [{ schema_version: 2, attributes: registry }],
+              },
+            ],
+          })
+        : run(executable, args, options),
+    )
+
+    const snapshot = await test.module.stateSnapshot<{
+      values?: { root_module: { resources?: { address: string; values: unknown }[] } }
+    }>()
+
+    expect(snapshot.values?.root_module.resources).toEqual([
+      expect.objectContaining({
+        address: "azurerm_container_registry.foundation",
+        values: registry,
+      }),
+    ])
+    expect(test.run.mock.calls.map(([, args]) => args.slice(1))).toEqual([["state", "pull"]])
+  })
+
   it("blocks a create that conflicts with a differently conditioned grant even when the lookup is optional", async () => {
-    const conflict = Object.assign(new Error("Azure already has /existing/grant with a different condition."), {
-      name: "ConflictingRoleAssignment",
-    })
+    const conflict = Object.assign(
+      new Error("Azure already has /existing/grant with a different condition."),
+      {
+        name: "ConflictingRoleAssignment",
+      },
+    )
     const findUntracked = vi.fn(async (): Promise<string | undefined> => {
       throw conflict
     })
@@ -857,17 +1147,24 @@ describe("Terraform module", () => {
       preapproved: true,
       requireUntrackedCheck: false,
       findUntracked,
-      resourceChanges: [{
-        address: "azurerm_role_assignment.reader_artifacts[0]",
-        type: "azurerm_role_assignment",
-        change: { actions: ["create"], after: { scope: "scope", principal_id: "principal" } },
-      }],
+      resourceChanges: [
+        {
+          address: "azurerm_role_assignment.reader_artifacts[0]",
+          type: "azurerm_role_assignment",
+          change: { actions: ["create"], after: { scope: "scope", principal_id: "principal" } },
+        },
+      ],
     })
     test.ui.notice = vi.fn()
 
-    const error = (await test.module.apply("installation.tfvars").then(() => undefined, (error: unknown) => error)) as Error
+    const error = (await test.module.apply("installation.tfvars").then(
+      () => undefined,
+      (error: unknown) => error,
+    )) as Error
 
-    expect(error.message).toContain("azurerm_role_assignment.reader_artifacts[0]: Azure already has /existing/grant")
+    expect(error.message).toContain(
+      "azurerm_role_assignment.reader_artifacts[0]: Azure already has /existing/grant",
+    )
     expect(error.message).not.toMatch(/terraform .*import/)
     expect(test.events).not.toContain("apply")
   })
@@ -1320,7 +1617,7 @@ describe("Terraform module", () => {
           "Error: Failed to save state",
           "Error writing state file: request canceled",
           "Error: Failed to persist state to backend",
-          "The error shown above has prevented Terraform from writing the updated state to the configured backend. To allow for recovery, the state has been written to the file \"errored.tfstate\" in the current working directory.",
+          'The error shown above has prevented Terraform from writing the updated state to the configured backend. To allow for recovery, the state has been written to the file "errored.tfstate" in the current working directory.',
         ].join("\n"),
       )
       const test = await scenario({

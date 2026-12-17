@@ -78,29 +78,34 @@ describe("NoRepositoryAccess", () => {
     expect(screen.queryByText(/you signed in as @somebody-else/i)).not.toBeInTheDocument()
   })
 
-  it("displays the account verified by the server, not a URL fragment", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          Response.json(
-            { authenticated: false, reason: "no_repository_access", login: "octocat" },
-            { status: 401 },
+  it.each(["octocat", "mona_octo"])(
+    "displays the account %s verified by the server, not a URL fragment",
+    async (login) => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            Response.json(
+              { authenticated: false, reason: "no_repository_access", login },
+              { status: 401 },
+            ),
           ),
-        ),
-    )
-    render(
-      <ThemeProvider>
-        <MemoryRouter initialEntries={["/signed-in/no-access#login=somebody-else"]}>
-          <NoRepositoryAccess />
-        </MemoryRouter>
-      </ThemeProvider>,
-    )
+      )
+      render(
+        <ThemeProvider>
+          <MemoryRouter initialEntries={["/signed-in/no-access#login=somebody-else"]}>
+            <NoRepositoryAccess />
+          </MemoryRouter>
+        </ThemeProvider>,
+      )
 
-    expect(await screen.findByText(/you signed in as @octocat/i)).toBeInTheDocument()
-    expect(screen.queryByText(/you signed in as @somebody-else/i)).not.toBeInTheDocument()
-  })
+      expect(
+        await screen.findByText(new RegExp(`you signed in as @${login},`, "i")),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/you signed in as @somebody-else/i)).not.toBeInTheDocument()
+    },
+  )
 
   it("does not display malformed login fragments", () => {
     render(

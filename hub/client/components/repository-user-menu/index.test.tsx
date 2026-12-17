@@ -9,7 +9,6 @@ import { RepositoryUserMenu } from "."
 
 const data = {
   accountMenuLabel: "Account menu for @octocat",
-  authenticityToken: "test-token",
   currentUser: { avatarUrl: null, login: "octocat", name: "The Octocat" },
   darkThemeLabel: "Dark",
   lightThemeLabel: "Light",

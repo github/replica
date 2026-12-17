@@ -20,19 +20,15 @@ describe("FreshAuthorizationPage()", () => {
             submitPath: "/authorization/example",
             cancelLabel: "Cancel",
             cancelPath: "/authorization/example",
-            authenticityToken: "csrf-token",
             administrationWorkspace: hubAdministrationWorkspaceData,
           }}
         />
       </ThemeProvider>,
     )
     expect(screen.getByRole("navigation", { name: "Security and settings" })).toContainElement(
-      screen.getByRole("link", { name: "Hub administrators" }),
+      screen.getByRole("link", { name: "Settings" }),
     )
-    expect(screen.getByRole("link", { name: "Hub administrators" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    )
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page")
     expect(
       screen.getByRole("button", { name: "Verify with GitHub" }).closest("form"),
     ).toHaveAttribute("action", "/authorization/example")
@@ -55,7 +51,6 @@ describe("FreshAuthorizationPage()", () => {
             submitPath: "/authorization/example",
             cancelLabel: "Cancel",
             cancelPath: "/authorization/example",
-            authenticityToken: "csrf-token",
           }}
         />
       </ThemeProvider>,
@@ -64,7 +59,7 @@ describe("FreshAuthorizationPage()", () => {
     const cancel = screen.getByRole("button", { name: "Cancel" }).closest("form")
     expect(verify).toHaveAttribute("method", "post")
     expect(verify).toHaveAttribute("action", "/authorization/example")
-    expect(verify?.querySelector('input[name="authenticity_token"]')).toHaveValue("csrf-token")
+    expect(verify?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(cancel).toHaveAttribute("action", "/authorization/example")
     expect(cancel?.querySelector('input[name="_method"]')).toHaveValue("delete")
     expect(container.querySelector('input[name="user_id"]')).toBeNull()

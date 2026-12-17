@@ -7,6 +7,7 @@ import type {
   DecisionRuntimeDeletionSelectors,
   DecisionRuntimeUsage,
 } from "../../integrations/decision-runtime/create-decision-runtime-client/types.ts"
+import type { Prisma } from "../../generated/prisma/client.ts"
 
 export interface DecisionModelSettings {
   enabled: boolean
@@ -69,6 +70,14 @@ export interface PreparedBuildEvaluation {
     theme: string
   }[]
   questionDigest: string
+  /**
+   * Holds the learning publication lock for a send. The send must call `verify` before its final
+   * authority check and then call `assertEligible` synchronously immediately before the request
+   * starts, so a lost lock or an expiry after the last read is caught.
+   */
+  withCurrentQuestions<Result>(
+    send: (verify: () => Promise<void>, assertEligible: () => void) => Promise<Result>,
+  ): Promise<Result>
   screenshotSetDigest: string
 }
 
@@ -155,6 +164,7 @@ export interface DecisionModelStore {
     | null
   >
   getMonthlyUsageCredits(repositoryId: string, since: Date): Promise<string>
+  getMonthlyCommittedCredits(repositoryId: string, since: Date): Promise<string>
   createOrGetJob(input: {
     repositoryId: string
     requestedByMembershipId: string
@@ -193,9 +203,13 @@ export interface DecisionModelStore {
   updateJobState(input: {
     jobId: string
     state: DecisionTrainingJobRecord["state"]
+    // Applies the update only from these states; defaults to every active state.
+    expectedStates?: DecisionTrainingJobRecord["state"][]
     candidateRuntimeId?: string
     failureCode?: string
     usage?: DecisionRuntimeUsage[]
+    // Hub never submitted the job, so it used no runtime credits.
+    zeroUsage?: boolean
     audit?: {
       actorMembershipId: string
       outcome: "cancelled" | "failed"
@@ -241,6 +255,8 @@ export interface DecisionModelStore {
     promotedByMembershipId: string
     runtimeGeneration: number
     operation: "PROMOTE" | "ROLLBACK"
+    /** Set when this request sent nothing, so the save needs live authority after its row lock. */
+    requireLiveAuthority: boolean
   }): Promise<DecisionPromotionRecord>
   saveBuildEvaluation(input: {
     repositoryId: string
@@ -264,14 +280,25 @@ export interface DecisionModelStore {
     evidenceDigest: string
     tasksetDigest: string
   }): Promise<boolean>
-  isCandidateRevoked?(repositoryId: string, candidateId: string): Promise<boolean>
+  /** Pass a transaction to read revocations on its connection instead of another pooled one. */
+  isCandidateRevoked?(
+    repositoryId: string,
+    candidateId: string,
+    transaction?: Prisma.TransactionClient,
+  ): Promise<boolean>
   createOrGetDeletion?(input: {
     repositoryId: string
-    requestedByMembershipId: string
+    requestedByMembershipId: string | null
     idempotencyKey: string
     selectors: DecisionRuntimeDeletionSelectors
     reason: string
-  }): Promise<{ id: string; runtimeDeletionId: string | null; state: string }>
+  }): Promise<{
+    id: string
+    runtimeDeletionId: string | null
+    state: string
+    /** True when a Build evaluation holds the budget lock, so runtime cleanup must wait. */
+    cleanupDeferred?: boolean
+  }>
   saveRuntimeCopies?(repositoryId: string, copies: DecisionRuntimeCopy[]): Promise<void>
   updateDeletionReceipt?(deletionId: string, receipt: DecisionRuntimeDeletionReceipt): Promise<void>
   getDeletion?(id: string): Promise<{
@@ -288,7 +315,7 @@ export interface DecisionModelStore {
 export interface DecisionTrainingWithdrawalDiscovery {
   withdrawals: {
     repositoryId: string
-    actorMembershipId: string
+    actorMembershipId: string | null
     actorLogin: string
     authorization: "recorded_training_withdrawal"
     selectors: DecisionRuntimeDeletionSelectors
@@ -318,11 +345,27 @@ export interface DecisionModelDependencies {
     repositoryId: string
     buildId: string
     actorMembershipId: string
+    consentGrantId: string
   }): Promise<PreparedBuildEvaluation>
+  /**
+   * Sends a runtime request in a transaction that holds live administrator authority.
+   * With a guard, it also rechecks candidate revocation serialized with deletion records,
+   * runs the guard's `verify` step, and then rechecks authority on that same transaction
+   * immediately before `send` starts the request.
+   */
+  dispatchAuthorizedRuntimeRequest<T>(
+    authority: { membershipId: string; repositoryId: string },
+    send: () => T | Promise<T>,
+    guard?: { unrevokedCandidateId: string; verify?: () => Promise<void> },
+  ): Promise<T>
   runtime?: DecisionRuntimeClient
   runtimeForRepository?: (repositoryId: string) => DecisionRuntimeClient
   store: DecisionModelStore
   withControlLock<T>(operation: (signal: AbortSignal) => Promise<T>): Promise<T>
+  withRepositoryBudgetLock<T>(
+    repositoryId: string,
+    operation: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T>
   listTrainingWithdrawals?(): Promise<DecisionTrainingWithdrawalDiscovery>
 }
 

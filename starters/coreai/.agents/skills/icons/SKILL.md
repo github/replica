@@ -3,7 +3,7 @@ name: icons
 description: 'Conventions for picking, sizing, and bundling Fluent icons. USE WHEN: adding or changing an icon in a `*.tsx` file, or picking an icon name.'
 ---
 
-# Icon Usage
+# Icon usage
 
 When looking for icon names,
 

@@ -29,7 +29,6 @@ export function buildHistoryData(
 
   return {
     ...workspaceData,
-    shareLinksPath: data.prototype.canManageShareLinks ? workspaceData.shareLinksPath : undefined,
     builds: data.builds.map((build) => {
       const githubAuthor =
         build.commitAuthorProvider === undefined || build.commitAuthorProvider === "github"

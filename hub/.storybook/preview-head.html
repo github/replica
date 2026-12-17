@@ -1,0 +1,60 @@
+<script>
+  ;(() => {
+    const globals = new URLSearchParams(window.location.search).get("globals") ?? ""
+    const colorMode = globals
+      .split(";")
+      .map((global) => global.split(":"))
+      .find(([name]) => name === "colorMode")?.[1]
+    const systemPreference = window.matchMedia("(prefers-color-scheme: dark)")
+
+    function applyColorMode() {
+      const mode =
+        colorMode === "day" || colorMode === "light"
+          ? "light"
+          : colorMode === "night" || colorMode === "dark"
+            ? "dark"
+            : systemPreference.matches
+              ? "dark"
+              : "light"
+      document.documentElement.dataset.colorMode = mode
+    }
+
+    applyColorMode()
+  })()
+</script>
+
+<style>
+  :root[data-color-mode="dark"] {
+    color-scheme: dark;
+    background: #0d1117;
+    color: #f0f6fc;
+  }
+
+  :root[data-color-mode="dark"] .sb-preparing-story,
+  :root[data-color-mode="dark"] .sb-preparing-docs {
+    background-color: #0d1117;
+  }
+
+  :root[data-color-mode="dark"] .sb-nopreview_main,
+  :root[data-color-mode="dark"] .sb-nopreview_main * {
+    background: #161b22;
+    color: #f0f6fc;
+  }
+
+  :root[data-color-mode="dark"] .sb-errordisplay {
+    background: #0d1117;
+    color: #f0f6fc;
+  }
+
+  :root[data-color-mode="dark"] .sb-errordisplay_main,
+  :root[data-color-mode="dark"] .sb-errordisplay_main * {
+    background: #161b22;
+    color: #f0f6fc;
+  }
+
+  :root[data-color-mode="dark"] .sb-errordisplay_main .sb-errordisplay_code,
+  :root[data-color-mode="dark"] .sb-errordisplay_main .sb-errordisplay_code * {
+    background: #242424;
+    color: #c6c6c6;
+  }
+</style>

@@ -23,7 +23,11 @@ export interface PreviewVariables {
 
 export const noPreviewState: PreviewState = { reader: "absent", inline: false, writer: false }
 
-export const offChoice: PrivatePreviewChoice = { reader: "off", inline: false, writerRepositoryIds: [] }
+export const offChoice: PrivatePreviewChoice = {
+  reader: "off",
+  inline: false,
+  writerRepositoryIds: [],
+}
 
 const rank: Record<ReaderMode, number> = { absent: 0, disabled: 1, enabled: 2 }
 
@@ -65,7 +69,7 @@ export function expandVariables(
   const pinned = hubUsesReader && current.reader === "enabled"
   const hostname = pinned
     ? (current.boundHostname ?? null)
-    : target.custom_hostname ?? (enabled ? (current.boundHostname ?? null) : null)
+    : (target.custom_hostname ?? (enabled ? (current.boundHostname ?? null) : null))
   return {
     reader,
     inline_enabled: enabled && (target.inline_enabled || current.inline),
@@ -96,13 +100,22 @@ type StateResource = {
 
 // Reads `terraform show -json` of the private-preview root, including pre-count addresses.
 export function readPreviewState(snapshot: unknown): PreviewState {
-  const invalid = () => new Error("Private preview blocked: saved state has an unexpected shape. No changes were made.")
+  const invalid = () =>
+    new Error("Private preview blocked: saved state has an unexpected shape. No changes were made.")
   if (typeof snapshot !== "object" || snapshot === null) throw invalid()
-  const { format_version: format, values } = snapshot as { format_version?: unknown; values?: unknown }
+  const { format_version: format, values } = snapshot as {
+    format_version?: unknown
+    values?: unknown
+  }
   if (format !== "1.0") throw invalid()
   if (values === undefined) return noPreviewState
-  const root = (values as { root_module?: { resources?: unknown; child_modules?: unknown[] } }).root_module
-  if (!root || root.child_modules?.length || (root.resources !== undefined && !Array.isArray(root.resources)))
+  const root = (values as { root_module?: { resources?: unknown; child_modules?: unknown[] } })
+    .root_module
+  if (
+    !root ||
+    root.child_modules?.length ||
+    (root.resources !== undefined && !Array.isArray(root.resources))
+  )
     throw invalid()
   const resources = (root.resources ?? []) as StateResource[]
   const find = (...addresses: string[]) =>
@@ -117,7 +130,9 @@ export function readPreviewState(snapshot: unknown): PreviewState {
     ...(typeof hubOrigin === "string" ? { hubOrigin } : {}),
     ...(Number.isInteger(hops) && hops > 0 ? { hops } : {}),
     reader: !app ? "absent" : app.values?.ingress?.length ? "enabled" : "disabled",
-    inline: env.some(({ name, value }) => name === "HUB_PRIVATE_PREVIEW_INLINE_ENABLED" && value === "true"),
+    inline: env.some(
+      ({ name, value }) => name === "HUB_PRIVATE_PREVIEW_INLINE_ENABLED" && value === "true",
+    ),
     writer: Boolean(find("azurerm_role_assignment.writer[0]")),
     ...(typeof domain === "string" ? { boundHostname: domain } : {}),
   }

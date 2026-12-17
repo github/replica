@@ -44,6 +44,17 @@ describe("PrototypePreview()", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("opens the open address in a new tab beside minimize", () => {
+    const minimize = { label: replicaBrowseData.minimizeHubLabel, onClick: vi.fn() }
+    const openAddress = "http://b12.preview.replica.localhost:19500/settings"
+    render(<PrototypePreview {...props} openAddress={openAddress} minimize={minimize} />)
+    expect(screen.getByRole("link", { name: props.copy.openInNewTabLabel })).toHaveAttribute(
+      "href",
+      openAddress,
+    )
+    expect(screen.getByRole("button", { name: minimize.label })).toBeInTheDocument()
+  })
+
   it("uses minimize without external-tab copy and keeps the same frame through viewport changes", () => {
     const onClick = vi.fn()
     const minimize = { label: replicaBrowseData.minimizeHubLabel, onClick }

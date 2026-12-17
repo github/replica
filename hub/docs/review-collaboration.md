@@ -18,22 +18,28 @@ Every query also binds prototype, Build, thread, and comment identifiers back to
 
 The product review surface uses these authenticated JSON routes:
 
-| HTTP interface | Result |
-| --- | --- |
-| `GET /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments` | Complete threads for one prototype, newest first |
-| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments` | Starts a thread with `{ review_comment: { build_number, body, anchor } }` on a successful Build |
-| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/replies` | Adds `{ review_comment: { body } }` to an open thread |
-| `PATCH /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId` | Edits the author's message with `{ review_comment: { body } }` |
-| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId` | Soft-deletes the author's message |
-| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution` | Resolves a thread |
-| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution` | Reopens a thread |
-| `POST …/review-comments/:commentId/reactions` | Adds a reaction using `{ review_comment_reaction: { content, activity_version } }` |
-| `DELETE …/review-comments/:commentId/reactions/:content` | Removes a reaction using `{ review_comment_reaction: { activity_version } }` |
-| `POST …/review-comments/:threadId/read` | Marks the displayed activity read using `{ review_thread_read: { activity_version } }` |
-| `DELETE …/review-comments/:threadId/read` | Marks the conversation unread for the signed-in member |
-| `GET …/review-comments/mention-candidates` | Lists eligible collaborators; accepts an optional `q` login filter |
+| HTTP interface                                                                                        | Result                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments`                         | Complete threads for one prototype, newest first                                                |
+| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments`                        | Starts a thread with `{ review_comment: { build_number, body, anchor } }` on a successful Build |
+| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/replies`      | Adds `{ review_comment: { body } }` to an open thread                                           |
+| `PATCH /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId`            | Edits the author's message with `{ review_comment: { body } }`                                  |
+| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId`           | Soft-deletes the author's message                                                               |
+| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution`   | Resolves a thread                                                                               |
+| `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution` | Reopens a thread                                                                                |
+| `POST …/review-comments/:commentId/reactions`                                                         | Adds a reaction using `{ review_comment_reaction: { content, activity_version } }`              |
+| `DELETE …/review-comments/:commentId/reactions/:content?activity_version=N`                           | Removes a reaction at the displayed activity version without a request body                     |
+| `POST …/review-comments/:threadId/read`                                                               | Marks the displayed activity read using `{ review_thread_read: { activity_version } }`          |
+| `DELETE …/review-comments/:threadId/read`                                                             | Marks the conversation unread for the signed-in member                                          |
+| `GET …/review-comments/mention-candidates`                                                            | Lists eligible collaborators; accepts an optional `q` login filter                              |
 
 Reads and mutations retain the existing flat `comments` response contract used by the review client. Root records also carry ordered resolution history for backend consumers; the retained client ignores fields it does not present. Expected failures use `401` for no live session, `403` for another user's message, `404` for inaccessible or cross-scope records, `409` for concurrent changes, and `422` for invalid content or a thread state that rejects the requested change.
+
+The collection read refuses prototypes with more than 5,000 comments, including replies and deleted messages, with `422`. It never returns a truncated collection as complete. Deleted messages count because the read still returns them as placeholders.
+
+Starting a thread or adding a reply is rejected with `422` once the prototype already holds 5,000 comments, so a prototype cannot grow past the readable limit. Hub queues additions per prototype and recounts inside the saving transaction. Deleting a message does not free capacity. A prototype that exceeded the limit before this check existed stays unreadable through this API; there is no paginated read or recovery path yet.
+
+The read also loads every resolution change and reaction, so a prototype holds at most 20,000 of them combined. Resolving, reopening, or adding a reaction is rejected with `422` at that limit, and the collection read refuses a prototype above it. Removing a reaction does not need capacity.
 
 The retained prototype screen loads this API directly. A conversation starts from an element or area anchor supplied by the preview bridge and records the selected successful Build number. The bridge runs in legacy Build previews and in [inline private playback](build-previews.md#inline-review). Opening a thread saved on another page of the same Build navigates the preview to that page and focuses the anchor. Replies, edits, deletion, resolution, and reopening update the saved thread without changing Build artifacts. Ordinary failed writes keep the loaded conversation and draft available for retry. A refreshed `401`, `403`, `404`, or `503` clears comments that are no longer authorized.
 
@@ -45,19 +51,19 @@ Members can react to both roots and replies. Each member can add a given reactio
 
 Opening a conversation marks the displayed activity read. New activity remains unread while the conversation stays open. Marking unread leaves the conversation and draft open, and saving a review action marks the resulting activity read for its actor. These changes do not mark Inbox notices read.
 
-Members can type `@` to choose a collaborator while composing, replying, or editing. Hub searches eligible collaborators for the typed login instead of filtering the first page of suggestions. For GitHub repositories, Hub searches up to 2,000 collaborators and returns the matches it found within that limit. Each message accepts up to ten distinct case-insensitive logins. Hub checks GitHub identities and repository permissions at save time. Ineligible or unknown logins stay plain text; a provider failure stops the save. GitHub recipients do not need a Hub account. Local suggestions come only from saved identities with an active local membership assignment. The body remains exactly as entered; verified mentions are separate facts.
+Members can type `@` to choose a collaborator while composing, replying, or editing. Hub searches eligible collaborators for the typed login instead of filtering the first page of suggestions. For GitHub repositories, GitHub filters collaborator pages by the typed query. Hub checks up to 2,000 results and confirms each suggested account by its immutable GitHub identity. When the browser disconnects, Hub cancels the collaborator lookup and skips any remaining pages. Each message accepts up to ten distinct case-insensitive logins. Hub checks GitHub identities and repository permissions at save time. Ineligible or unknown logins stay plain text; a provider failure stops the save. GitHub recipients do not need a Hub account. Local suggestions come only from saved identities with an active local membership assignment. The body remains exactly as entered; verified mentions are separate facts.
 
 ## Inbox and live review
 
 New roots notify the recorded prototype owner. Replies notify the owner and participants. Participants include all authors and people still mentioned in a live message. Reactions notify only the message author; genuine resolution changes notify other participants. A direct mention takes precedence over a conversation notice, and members never receive notices for their own actions. Removing a reaction or mention withdraws its corresponding notice; deleting the source message removes notices attached to it. Earlier review activity is not backfilled.
 
-Inbox lists only the viewer's accessible activity and returns a total unread count independent of pagination. It rechecks repository access before listing, opening, or changing notice state. Inbox changes use a separate version check. Opening an activity loads the current successful Build and focuses the exact message. Hub acknowledges the notice only after that message opens. Missing messages or repositories are not acknowledged. These are in-app notices only; there is no external delivery or Canvas review endpoint.
+Inbox lists only the viewer's accessible activity and returns a total unread count independent of pagination. It rechecks repository access before listing, opening, or changing notice state. Inbox changes use a separate version check. Opening an activity loads the current successful Build and focuses the exact message. Hub acknowledges the notice only after that message opens. Missing messages or repositories are not acknowledged. These are in-app notices only; there is no external delivery. The [Canvas review endpoints](prototype-canvas.md#review-comments) use the same review service, so their changes notify people the same way.
 
 `GET /api/notifications/inbox` accepts `unread`, `limit`, and `before`. `GET /api/notifications/:notificationId` returns one authorized notice. `PATCH /api/notifications/:notificationId` accepts `{ notification: { read, version } }` and returns the saved read state and version. Single-notice requests verify only the notice's repository. After saving a read change, the browser checks for new activity before clearing the unread count or leaving the Unread view empty.
 
 The workspace navigation response includes only whether the viewer has eligible unread activity. For GitHub sessions, including Hub administrators, this dot uses stored repository grants. It can lag a GitHub access change until Hub updates those grants. Hub still checks access live when it returns Inbox details or changes notice state. If a preview read change finishes while the same viewer has the Inbox open, the Inbox refreshes its list and count.
 
-Opening a notice marks that notice as read once its target message is shown, even when another notice already focused the same message.
+Opening a notice marks that notice as read once its target message is shown, even when another notice already focused the same message. Closing the conversation right away does not cancel a read that has started. The Inbox indicator in the navigation refreshes in the background after the read is saved.
 
 When a saved conversation changes, PostgreSQL sends a scoped [WebSocket invalidation](websockets.md#review-delivery). The browser reloads authorized conversation data without closing its current draft, and reloads again after reconnecting. Thread receipts and Inbox read changes do not send review invalidations.
 

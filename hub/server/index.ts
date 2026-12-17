@@ -203,15 +203,16 @@ try {
         try {
           await registerLocalRepositoriesForHub?.()
           if (authenticationConfiguration.providerConfigured) {
-            authentication = await createAuthenticationRouteDependencies(authenticationEnvironment)
+            authentication = await createAuthenticationRouteDependencies(
+              authenticationEnvironment,
+              globalThis.fetch,
+              logger,
+            )
             const previewConfigured = storage && authenticationEnvironment.HUB_PREVIEW_ORIGIN
             if (previewConfigured) {
               const { createBuildPreviewRouteDependencies } =
                 await import("./routes/build-preview/create-build-preview-route-dependencies/index.ts")
               preview = createBuildPreviewRouteDependencies(authenticationEnvironment, storage)
-              preview.restoreSession = authentication.currentSession.restore.bind(
-                authentication.currentSession,
-              )
             }
             const { createCopilotConnectionRouteDependencies } =
               await import("./routes/api/copilot-connection/create-copilot-connection-route-dependencies/index.ts")

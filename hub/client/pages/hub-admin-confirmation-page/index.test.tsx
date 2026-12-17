@@ -27,7 +27,7 @@ const data: HubAdminConfirmationPageData = {
 }
 
 describe("HubAdminConfirmationPage()", () => {
-  it("requires deliberate confirmation and submits only the operation and CSRF proof", () => {
+  it("requires deliberate confirmation and submits only the operation without a legacy authenticity token", () => {
     render(
       <ThemeProvider>
         <HubAdminConfirmationPage data={data} />
@@ -42,7 +42,7 @@ describe("HubAdminConfirmationPage()", () => {
     expect(form).toHaveAttribute("action", "/hub_admins/2")
     expect(form?.querySelector('[name="operation"]')).toHaveValue("designate")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("storybook-token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('[name="user_id"]')).toBeNull()
     expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/hub_admins")
     expect(screen.getByText(data.verification)).toBeInTheDocument()

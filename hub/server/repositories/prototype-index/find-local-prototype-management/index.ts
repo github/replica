@@ -1,4 +1,8 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 
 export async function findLocalPrototypeManagement(
   database: Pick<PrismaClient, "repository">,
@@ -21,7 +25,10 @@ export async function findLocalPrototypeManagement(
         where: {
           branchDeletedAt: null,
           replica: false,
-          branchName: { not: "replica/install-workflow" },
+          branchName: {
+            notIn: [workflowInstallBranch],
+            not: { startsWith: branchExclusionProposalBranchPrefix },
+          },
         },
         orderBy: { branchName: "asc" },
         select: {
@@ -30,6 +37,8 @@ export async function findLocalPrototypeManagement(
           name: true,
           description: true,
           startPage: true,
+          startPageSetAt: true,
+          startPageImportError: true,
           registeredAt: true,
         },
       },
@@ -40,7 +49,13 @@ export async function findLocalPrototypeManagement(
   const { prototypes, ...repository } = record
   const branches = prototypes
     .filter(({ branchName }) => branchName !== repository.defaultBranch)
-    .map(({ registeredAt, ...prototype }) => ({ registeredAt, prototype }))
+    .map(({ registeredAt, startPageSetAt, ...prototype }) => ({
+      registeredAt,
+      prototype: {
+        ...prototype,
+        startPageImported: prototype.startPage !== null && startPageSetAt === null,
+      },
+    }))
   return {
     repository,
     canManage: true,

@@ -7,6 +7,8 @@ export function updatePrototypeMetadata(
     name?: string
     description?: string | null
     startPage?: string | null
+    startPageSetAt?: Date
+    startPageImportError?: null
     authorId?: string
     registeredAt?: Date
   },

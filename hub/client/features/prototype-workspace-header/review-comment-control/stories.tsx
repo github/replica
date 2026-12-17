@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
 
+import { copy as canvasCopy } from "@utils/prototype-canvas/en"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 
 import { ReviewCommentControl } from "."
@@ -59,5 +61,43 @@ export const MenuOpen: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
     await canvas.findByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel })
+  },
+}
+
+export const CanvasVisibilityMenu: Story = {
+  render: (args) => {
+    function CanvasControl() {
+      const [visible, setVisible] = useState(true)
+      return (
+        <ReviewCommentControl
+          {...args}
+          visibilityAction={{
+            label: visible ? canvasCopy.hideComments : canvasCopy.showComments,
+            onToggle: () => setVisible((previous) => !previous),
+          }}
+        />
+      )
+    }
+    return <CanvasControl />
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
+    await canvas.findByRole("menuitem", { name: canvasCopy.hideComments })
+  },
+}
+
+export const CanvasVisibilityWithoutCreation: Story = {
+  ...CanvasVisibilityMenu,
+  args: { canCreateComment: false },
+}
+
+export const CanvasCommentsHidden: Story = {
+  ...CanvasVisibilityMenu,
+  play: async ({ canvas, userEvent }) => {
+    const trigger = canvas.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel })
+    await userEvent.click(trigger)
+    await userEvent.click(await canvas.findByRole("menuitem", { name: canvasCopy.hideComments }))
+    await userEvent.click(trigger)
+    await canvas.findByRole("menuitem", { name: canvasCopy.showComments })
   },
 }

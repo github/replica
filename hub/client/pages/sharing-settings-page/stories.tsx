@@ -55,6 +55,43 @@ export const DisableConfirmation: Story = {
     },
   },
 }
+const passwordRequirement = {
+  heading: "Public link passwords",
+  statusLabel: "Public links need a password.",
+  description:
+    "Hub fills in a generated password for each new link. A password must have at least 16 characters.",
+  operation: "allow_optional_passwords" as const,
+  submitLabel: "Allow links without a password",
+  consequence:
+    "People can then create public links without a password and remove passwords from existing links. Existing links without a password open again. Anyone with such a link can open it.",
+  confirmLabel: "I understand and confirm this deployment-wide change.",
+}
+const deploymentControlled: SharingSettingsPageData = {
+  ...data,
+  statusLabel: "Public sharing is enabled",
+  operation: "disable",
+  submitLabel: "Disable public sharing",
+  deploymentLabel:
+    "This Hub's deployment turns public sharing on or off. Hub administrators choose whether public links need a password.",
+}
+export const PasswordsRequired: Story = {
+  args: { data: { ...deploymentControlled, passwordRequirement } },
+}
+export const PasswordsOptional: Story = {
+  args: {
+    data: {
+      ...deploymentControlled,
+      passwordRequirement: {
+        ...passwordRequirement,
+        statusLabel: "Public links can be created without a password.",
+        operation: "require_passwords",
+        submitLabel: "Require passwords",
+        consequence:
+          "Existing links without a password stop opening until their owners add one. Their data is kept, and allowing links without a password later reopens them.",
+      },
+    },
+  },
+}
 export const AccessRemoved: Story = {
   args: {
     data: {

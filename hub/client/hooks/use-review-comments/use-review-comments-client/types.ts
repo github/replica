@@ -26,7 +26,6 @@ export interface ReviewCommentsClient {
 }
 
 export interface ReviewCommentsClientOptions {
-  authenticityToken: string
   path: string
   onCommentsChanged: (comments: ReviewComment[]) => void
   onCommentsLoadFailed: () => void

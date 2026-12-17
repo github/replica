@@ -1,6 +1,7 @@
 import { z } from "zod"
 
-import type { Prisma } from "../../../generated/prisma/client.ts"
+import { Prisma } from "../../../generated/prisma/client.ts"
+import { effectiveAdministratorExists } from "../../../utils/effective-administrator-exists/index.ts"
 
 const inputSchema = z
   .object({
@@ -34,25 +35,7 @@ export async function searchAdministratorCandidates(
         strpos(lower(profile."login"), lower(${parsed.query})) > 0
         OR strpos(lower(profile."name"), lower(${parsed.query})) > 0
       )
-      AND NOT EXISTS (
-        SELECT 1
-        FROM "membership_assignments" assignment
-        LEFT JOIN "authentication_provider_revisions" revision
-          ON revision."id" = assignment."provider_revision_id"
-        LEFT JOIN "authentication_providers" provider
-          ON provider."id" = revision."provider_id"
-        WHERE assignment."membership_id" = membership."id"
-          AND assignment."lifecycle" = 'ACTIVE'
-          AND assignment."role" = 'ADMINISTRATOR'
-          AND (
-            assignment."source" IN ('BOOTSTRAP', 'HUB_ADMINISTRATOR')
-            OR (
-              assignment."source" = 'AUTHENTICATION_PROVIDER'
-              AND provider."enabled" = true
-              AND provider."selected_revision_id" = assignment."provider_revision_id"
-            )
-          )
-      )
+      AND NOT ${effectiveAdministratorExists(Prisma.raw('membership."id"'))}
     ORDER BY lower(profile."login"), membership."id"
     LIMIT ${parsed.limit}
   `

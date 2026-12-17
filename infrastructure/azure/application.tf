@@ -65,7 +65,11 @@ resource "azurerm_container_app" "hub" {
   container_app_environment_id = azurerm_container_app_environment.hub.id
   workload_profile_name        = "Consumption"
   revision_mode                = "Multiple"
-  tags                         = local.tags
+  tags = merge(local.tags, var.release_record == null ? {} : {
+    replica_source_commit = var.release_record.source_commit
+    replica_deployed_by   = var.release_record.deployed_by
+    replica_deployed_at   = var.release_record.deployed_at
+  })
 
   identity {
     type         = "UserAssigned"

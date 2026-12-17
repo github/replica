@@ -11,6 +11,7 @@ The [Hub overview](../README.md) distinguishes local development, configured hos
 - [Deployment](deployment.md): production image, runtime roles, setup, and health.
 - [Artifact storage](artifact-storage.md): provider selection and immutable byte storage.
 - [GitHub Actions Builds](github-actions-builds.md): workflow events, dist and screenshot artifact contracts, and idempotent import.
+- [Branch exclusions](branch-exclusions.md): configure excluded branch prefixes and make selected workflows honor them.
 - [Build previews](build-previews.md): authenticated access, isolated Build origins, file behavior, screenshots, and bridge injection.
 - [Build share links](share-links.md): local and hosted opt-in, Build-pinned public links, revocation, and the separate public preview session.
 - [Public share reader](public-share-reader.md): export contract, per-request checks, and runtime settings for the isolated read-only reader.

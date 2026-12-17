@@ -74,11 +74,11 @@
   );
   background-size: 100% auto;
 
-  [data-theme='Light'] & {
+  [data-theme="Light"] & {
     --homeBgGradientBrandIntensity: 15%;
   }
 
-  [data-theme='Dark'] & {
+  [data-theme="Dark"] & {
     --homeBgGradientBrandIntensity: 35%;
   }
 }

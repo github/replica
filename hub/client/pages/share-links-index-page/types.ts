@@ -10,7 +10,20 @@ export interface ShareLinksIndexPageData extends PrototypeWorkspaceData {
   copiedLabel: string
   copyLabel: string
   deleteLabel: string
+  cancelLabel: string
   description: string
+  externalHeading: string
+  externalDescription: string
+  /** Explains who can open a public link; shown while public links can be created or changed. */
+  publicLinkWarning?: { title: string; description: string }
+  internalHeading: string
+  internalDescription: string
+  internalCopyLabel: string
+  internalOpenLabel: string
+  internalUnavailableLabel: string
+  /** The Hub prototype page, which opens the latest successful Build. */
+  internalPath?: string
+  fullScreenPreviewLabel: string
   emptyHeading: string
   emptyLabel: string
   form: ShareLinksFormData & { createPath: string }

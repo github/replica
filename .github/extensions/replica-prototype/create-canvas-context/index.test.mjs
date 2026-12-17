@@ -6,7 +6,7 @@ import path from "node:path"
 import { describe, it } from "node:test"
 
 import { withContext } from "../test-support/with-context/index.mjs"
-import { createCanvasContext, currentCanvasContext } from "./index.mjs"
+import { createCanvasContext, currentCanvasContext, verifiedLocalRepositoryHint } from "./index.mjs"
 
 const base = {
   prototypeUrl: "HTTPS://EXAMPLE.COM:443/demo#section",
@@ -22,11 +22,16 @@ describe("createCanvasContext()", () => {
     await withContext(async (fixture) => {
       const input = { ...base, ...paths(fixture) }
       const ordinary = await createCanvasContext(input)
-      const sample = await createCanvasContext({ ...input, improvementThreadsSample: true })
+      const sample = await createCanvasContext({
+        ...input,
+        improvementThreadsSample: true,
+      })
       assert.equal(ordinary.improvementThreadsSample, undefined)
       assert.equal(sample.improvementThreadsSample, true)
       assert.equal(sample.stateId, ordinary.stateId)
-      execFileSync("git", ["checkout", "-qb", "thread-sample"], { cwd: fixture.repositoryPath })
+      execFileSync("git", ["checkout", "-qb", "thread-sample"], {
+        cwd: fixture.repositoryPath,
+      })
       assert.equal((await currentCanvasContext(sample)).improvementThreadsSample, true)
       await assert.rejects(
         createCanvasContext({ ...input, improvementThreadsSample: "true" }),
@@ -212,6 +217,32 @@ describe("createCanvasContext()", () => {
     }
   })
 
+  it("matches a local checkout whose folder name has capital letters", async () => {
+    const workspace = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
+    const repositoryPath = path.join(workspace, ".local/prototypes/MyProto")
+    await mkdir(repositoryPath, { recursive: true })
+    try {
+      execFileSync("git", ["init", "-q", "-b", "main"], {
+        cwd: repositoryPath,
+      })
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/github/replica.git"], {
+        cwd: repositoryPath,
+      })
+      const context = await createCanvasContext({
+        prototypeUrl: base.prototypeUrl,
+        repository: "local/MyProto",
+        branch: "main",
+        sessionWorkspacePath: workspace,
+        repositoryPath,
+      })
+      assert.equal(context.target.repository, "local/myproto")
+      assert.equal((await currentCanvasContext(context)).target.repository, "local/myproto")
+      assert.equal(verifiedLocalRepositoryHint("local/MyProto", repositoryPath), "local/myproto")
+    } finally {
+      await rm(workspace, { recursive: true, force: true })
+    }
+  })
+
   it("keeps valid hints without an origin but reports an unsupported origin", async () => {
     await withContext(async (fixture) => {
       const input = { ...base, ...paths(fixture) }
@@ -236,6 +267,24 @@ describe("createCanvasContext()", () => {
       await assert.rejects(
         createCanvasContext({ ...input, repository: undefined }),
         /owner\/name format/,
+      )
+    })
+  })
+
+  it("accepts a repository owned by a managed user account", async () => {
+    await withContext(async (fixture) => {
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/Mona_Octo/Example.git"], {
+        cwd: fixture.repositoryPath,
+      })
+      const input = {
+        ...base,
+        ...paths(fixture),
+        repository: "mona_octo/example",
+      }
+      assert.equal((await createCanvasContext(input)).target.repository, "mona_octo/example")
+      assert.equal(
+        (await createCanvasContext({ ...input, repository: undefined })).target.repository,
+        "mona_octo/example",
       )
     })
   })

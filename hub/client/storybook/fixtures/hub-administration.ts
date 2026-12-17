@@ -61,7 +61,6 @@ export const hubAdministrationData = {
   repositoriesPath: "/repositories",
   signOutLabel: signedInWorkspace.signOutLabel,
   signOutPath: signedInWorkspace.signOutPath,
-  authenticityToken: "storybook-token",
   notice: null,
   alert: null,
 }

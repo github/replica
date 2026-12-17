@@ -56,19 +56,37 @@ Project commands define the check. GitHub Actions should prepare the required en
 
 When a command gains a dependency or build prerequisite, update its local setup and affected workflow in the same change. A green local suite does not prove that CI installed the same dependencies, so inspect both paths.
 
+### Test platform differences natively
+
+When you add or change a supported Windows path that behaves differently from Unix, add or update a focused test and run it in native Windows CI. Reuse an existing test when it can exercise the real Windows behavior, and use a separate case when the expected result differs. For example, run the same save-and-reopen test with real Windows permissions instead of duplicating the full suite. Mocked platform selection can verify a decision, but it does not verify OS behavior such as filesystem permissions or process cleanup.
+
 ### Run independent CI checks
 
-All CI workflows run on every pull request and push to `main`. Do not skip checks based on changed paths or add jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
+CI workflows start on every pull request and push to `main`. Only Hub CI uses changed paths to skip check steps on pull requests. Do not add workflow-level path filters, which can leave required checks pending, or jobs that only combine other jobs' results. Configure branch protection to require the individual checks.
 
-Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Only the database test command starts PostgreSQL. Image smoke testing remains independent CI; the protected Azure release workflow is manual and is not a required pull request or push check.
+Hub CI's unconditional `changes` job compares the PR head with its merge base against the PR base using `git diff`. Its `hub` and `canvas` outputs set each job's `RUN_CHECKS` variable, which gates every step and PostgreSQL startup; future Canvas jobs should reuse `needs: changes` and the `canvas` output the same way. Jobs stay instantiated, because a skipped matrix job reports one check with an unexpanded name and leaves required checks such as `Hub lint` pending. Unrelated checks therefore pass without running their commands. Detection failures run both job sets rather than silently skipping checks. Pushes run everything.
+
+The path rules live in [the change detector](../scripts/detect-hub-ci-changes/index.ts):
+
+| Job set | Inputs |
+| --- | --- |
+| Both | `.github/workflows/hub-ci.yml`, `.github/extensions/replica-prototype/**`, `packages/learning/**`, `starters/shared/scripts/register-preview-server.mts`, `scripts/detect-hub-ci-changes/**`, `.gitattributes` |
+| Hub | `hub/**`, `eslint.config.mjs`, `actions/build/**`, `starters/**`, `scripts/create-prototype-repo.sh`, `scripts/starter-catalog.sh` |
+| Canvas | `.github/plugin/**`, `actions/build/package*.json`, `starters/shared/.agents/skills/prototype-controls/references/sets.md`, `starters/shared/.agents/skills/review-hub-feedback/**`, `hub/client/**`, `hub/script/**`, `hub/public/**`, `hub/.storybook/preview-fixtures/build-controls/**`, `hub/server/assets/hosted-preview-bridge.ts`, `hub/server/assets/hosted-review-bridge.ts`, `hub/package*.json`, `hub/vite-aliases.ts`, `hub/vite.prototype-canvas.config.mjs`, `hub/vitest.config.ts`, `hub/test/setup.ts`, `hub/tsconfig.json`, `hub/.npmrc`, `hub/.gitattributes`, `hub/.prettierrc.json` |
+
+Hub lint and type checks read the plugin, and Canvas tests import Learning, so those paths intentionally trigger both job sets. Hub tests, the build, and Storybook also use the build action, starters, and the starter creator scripts. Canvas includes all shared client sources because its renderer, Controls, and preview bridges import across client features and utilities. The Canvas asset checks also compare generated Storybook and server bridge files. Keep these inputs aligned when builds or tests gain dependencies.
+
+Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Database tests start PostgreSQL. [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows) run on request and are not CI checks. Image smoke testing remains independent CI and runs on native amd64 and arm64 runners, the two architectures release images ship; the protected Azure release workflow is manual and is not a required pull request or push check. The Hub release workflow runs only when a `hub-v*` GitHub Release is published.
 
 Maintainers must update branch rules when required checks change. Editing a workflow does not update those rules.
 
-[Scripts CI](../.github/workflows/scripts-ci.yml) runs type checks, tests, and workflow checks for the maintenance scripts under `scripts/`. Use the [contributor commands](../CONTRIBUTING.md#verify-the-change) to run them locally. The workflow checker rejects jobs that combine results, conditional jobs, path filters, and missing required commands. Keep TypeScript checks in function directories with colocated Vitest tests. Check changed workflows with `actionlint` when available, then inspect their check results on GitHub after publishing.
+[Scripts CI](../.github/workflows/scripts-ci.yml) runs type checks, tests, and workflow checks for the maintenance scripts under `scripts/`. Use the [contributor commands](../CONTRIBUTING.md#verify-the-change) to run them locally. The workflow checker rejects jobs that combine results, workflow-level path filters, and missing required commands. It permits conditional steps only for the Hub/Canvas change detector described above. Keep TypeScript checks in function directories with colocated Vitest tests. Check changed workflows with `actionlint` when available, then inspect their check results on GitHub after publishing.
 
 Hub, Starter, build-action, and Learning CI test both Node.js majors supported by each project's `engines.node`. The workflow matrices define the versions and distinguish their check names. A failure on one version does not cancel checks on the other. npm installation enforces dependency engines. The workflow checker verifies that the manifests, lockfiles, and matrices agree.
 
-Starter CI creates a repository from each app in the [starter catalog](../starters/catalog.tsv) with `scripts/check-starter.sh`, then installs and checks it there. The workflow checker requires the matrix to match the catalog. Starter CI also runs the creator and installer tests on native Windows with Git for Windows and one supported Node.js version. This job does not duplicate the Linux Starter build or test Copilot Startup or canvas availability.
+Starter CI creates a repository from each app in the [starter catalog](../starters/catalog.tsv) with `scripts/check-starter.sh`, then installs and checks it there. The workflow checker requires the matrix to match the catalog. Starter CI also tests the creator, installer, and Windows npm launch on native Windows with Git for Windows and one supported Node.js version. This job does not duplicate the Linux Starter build or verify Startup or canvas availability in the Copilot app.
+
+After building each copied app, the Linux Starter matrix runs the repository-owned accessibility scanner against `dist`. Each starter's `accessibility.json` owns its top-level routes, readiness headings and narrowly scoped, explained exceptions. Chromium scans desktop and narrow layouts with axe-core's automated WCAG 2.2 A/AA rules. Navigation and rendering failures also fail the check. See [the contributor commands](../CONTRIBUTING.md#replica-starter) for local setup and exception policy. This adds no scan dependencies or checks to teams' prototype workflows.
 
 Scripts CI and dependency-age checks use the Node.js version specified in their workflows. The build-action suite tests JavaScript and browser capture on both supported majors. Its composite-action smoke test uses separate dist and screenshot jobs on the action's pinned runtime, outside the Node matrix to avoid duplicate artifact uploads. The screenshot job depends on the dist job because it consumes that job's artifact; this functional dependency is not an aggregate result gate.
 
@@ -82,9 +100,10 @@ Hub, the shared build action, Learning, infrastructure setup and repository tool
 - GitHub Actions in workflows and the build action's action definitions;
 - the Hub and Hub devcontainer Docker base images;
 - the Azure Terraform providers;
-- the brand-check Python environment's pip dependencies.
 
-The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
+npm minor and patch updates arrive as one development-dependency pull request and one production-dependency pull request per directory; major updates stay in their own pull requests. GitHub Actions and Terraform provider updates arrive as one pull request per action or provider across every directory, so pins shared between workflows and action definitions, and provider versions shared by the Azure Terraform roots, move together.
+
+Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
 
 From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except the starter apps and installed dependencies, including Hub, the build action, Learning, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
 

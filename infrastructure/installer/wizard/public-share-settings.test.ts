@@ -115,12 +115,16 @@ async function fixture({
   let prompts = 0
   const answer = (message: string) => {
     if (++prompts > 20) throw new Error("The wizard kept asking the same questions.")
-    const key = Object.keys(answers).find((prefix) => message.startsWith(prefix) && answers[prefix]!.length)
+    const key = Object.keys(answers).find(
+      (prefix) => message.startsWith(prefix) && answers[prefix]!.length,
+    )
     return key ? answers[key]!.shift() : undefined
   }
   const ui = {
     cloud: vi.fn(async () => "azure" as const),
-    select: vi.fn(async (message: string, options: { value: string }[]) => answer(message) ?? options[0]!.value),
+    select: vi.fn(
+      async (message: string, options: { value: string }[]) => answer(message) ?? options[0]!.value,
+    ),
     text: vi.fn(async (message: string, initial?: string) => answer(message) ?? initial ?? ""),
     confirm: vi.fn(async () => true),
     wait: vi.fn(),
@@ -131,8 +135,16 @@ async function fixture({
     throw new Error(`Unexpected command ${executable} ${args.join(" ")}`)
   })
   const saved = async () => JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>
-  const prompted = (prefix: string) => ui.select.mock.calls.filter(([message]) => message.startsWith(prefix))
-  return { options: { directory, path, run, ui, ...(savedConfig && { existing }) }, path, install, ui, saved, prompted }
+  const prompted = (prefix: string) =>
+    ui.select.mock.calls.filter(([message]) => message.startsWith(prefix))
+  return {
+    options: { directory, path, run, ui, ...(savedConfig && { existing }) },
+    path,
+    install,
+    ui,
+    saved,
+    prompted,
+  }
 }
 
 it("keeps public sharing off on Create without asking or saving a choice", async () => {
@@ -183,13 +195,19 @@ it("saves the non-production override only when the operator selects it for a Hu
 
 it("asks again when the share domain may be the same site as Hub, then deploys only the valid choice", async () => {
   const { options, install, ui, saved, prompted } = await fixture({
-    answers: { [sharePrompt]: ["on", "on"], [domainPrompt]: ["share.coreai.design", "share.example.net"] },
+    answers: {
+      [sharePrompt]: ["on", "on"],
+      [domainPrompt]: ["share.coreai.design", "share.example.net"],
+    },
   })
 
   await runWizard({ ...options, entryAction: "update" })
 
   expect(prompted(sharePrompt)).toHaveLength(2)
-  expect(ui.notice).toHaveBeenCalledWith("error", expect.stringMatching(/^Public sharing blocked: .*same site/))
+  expect(ui.notice).toHaveBeenCalledWith(
+    "error",
+    expect.stringMatching(/^Public sharing blocked: .*same site/),
+  )
   expect(ui.notice.mock.invocationCallOrder[0]).toBeLessThan(install.mock.invocationCallOrder[0]!)
   expect((await saved()).publicShare).toEqual({ reader: "on", hostname: "share.example.net" })
   expect(install).toHaveBeenCalledOnce()
@@ -212,7 +230,9 @@ it("resumes an interrupted deployment with the saved sharing choice without aski
 })
 
 const revokePrompt = (ui: { confirm: { mock: { calls: unknown[][] } } }) =>
-  ui.confirm.mock.calls.filter(([message]) => String(message).startsWith("Revoke every existing public link"))
+  ui.confirm.mock.calls.filter(([message]) =>
+    String(message).startsWith("Revoke every existing public link"),
+  )
 
 it("turns sharing off after a refused On without warning about links that never existed", async () => {
   const { options, install, ui, saved } = await fixture({
@@ -236,7 +256,10 @@ it("keeps the installation's sharing choice when the operator declines to revoke
 
   await runWizard({ ...options, entryAction: "update" })
 
-  expect(ui.notice).toHaveBeenCalledWith("error", expect.stringMatching(/^Public sharing blocked: the reader uses share\.example\.net/))
+  expect(ui.notice).toHaveBeenCalledWith(
+    "error",
+    expect.stringMatching(/^Public sharing blocked: the reader uses share\.example\.net/),
+  )
   expect(revokePrompt(ui)).toHaveLength(1)
   expect((await saved()).publicShare).toEqual(publicShare)
   expect(install.mock.calls[0]![0].publicShare).toEqual(publicShare)

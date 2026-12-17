@@ -2,11 +2,11 @@ model DecisionRuntimeDeletion {
   // ID columns
   id                      String @id @default(uuid()) @db.Uuid
   repositoryId            String @map("repository_id") @db.Uuid
-  requestedByMembershipId String @map("requested_by_membership_id") @db.Uuid
+  requestedByMembershipId String? @map("requested_by_membership_id") @db.Uuid
 
   // Relations
   repository            Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
-  requestedByMembership Membership @relation(fields: [requestedByMembershipId], references: [id], onDelete: Restrict)
+  requestedByMembership Membership? @relation(fields: [requestedByMembershipId], references: [id], onDelete: Restrict)
 
   // Attribute columns
   runtimeDeletionId String?                      @map("runtime_deletion_id") @db.VarChar(200)

@@ -136,7 +136,6 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
     label: "by @octocat",
     url: "https://github.com/octocat",
   },
-  authenticityToken: "token",
   branchName: "prototype/welcome",
   buildPinned: false,
   prototypeName: "Welcome prototype",
@@ -281,6 +280,7 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
       backToCommentsLabel: "Back to comments",
       resolvedByLabel: "Resolved by %{author}. Reopen this thread to reply.",
       editedLabel: "Edited",
+      localOnlyLabel: "Only on this device",
       deletedCommentLabel: "Comment deleted",
       addReactionLabel: "Add reaction",
       reactionCountOneLabel: "%{reaction}, 1 reaction",
@@ -445,7 +445,6 @@ function TestPage({
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedColorMode: previewTheme } = useHubTheme()
   const review = usePrototypeReview({
-    authenticityToken: PROTOTYPES_SHOW_PAGE_DATA.authenticityToken,
     iframeRef,
     prototypeId: PROTOTYPES_SHOW_PAGE_DATA.prototypeId,
     repositoryId: PROTOTYPES_SHOW_PAGE_DATA.repositoryId,
@@ -649,7 +648,7 @@ describe("PrototypesShowPage()", () => {
       document.querySelector("#prototype-description-edit")
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/registration")
     expect(form?.querySelector('[name="_method"]')).toHaveValue("patch")
-    expect(form?.querySelector('[name="authenticity_token"]')).toHaveValue("token")
+    expect(form?.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form?.querySelector('[name="return_to"]')).toHaveValue("review")
     expect(form?.querySelector('[name="build"]')).toHaveValue("2")
     expect(form?.querySelector('[name="prototype[name]"]')).toHaveValue("Welcome prototype")
@@ -804,10 +803,10 @@ describe("PrototypesShowPage()", () => {
     page.rerender(<TestDialog saving={false} failed />)
     expect(observed).toEqual({ errorVisible: true, saveEnabled: true, name: "Updated prototype" })
     expect(onSaveDetails).toHaveBeenCalledTimes(2)
+    // An unchanged start page is omitted so a name edit cannot claim it from `.prototype`.
     expect(onSaveDetails).toHaveBeenLastCalledWith({
       name: "Updated prototype",
       description: PROTOTYPES_SHOW_PAGE_DATA.prototypeDescription,
-      startPage: PROTOTYPES_SHOW_PAGE_DATA.startPage,
     })
   })
 
@@ -1194,7 +1193,11 @@ describe("PrototypesShowPage()", () => {
     const minimize = screen.getByRole("button", { name: "Minimize Hub UI" })
     expect(addressBar).toContainElement(minimize)
     expect(minimize).toHaveAccessibleDescription("Minimize Hub UI")
-    expect(screen.queryByRole("link", { name: "Open in new tab" })).not.toBeInTheDocument()
+    const openInNewTab = screen.getByRole("link", { name: "Open in new tab" })
+    expect(addressBar).toContainElement(openInNewTab)
+    expect(openInNewTab).toHaveAttribute("href", "http://b12.preview.replica.localhost:19500/")
+    expect(openInNewTab).toHaveAttribute("target", "_blank")
+    expect(openInNewTab).toHaveAttribute("rel", "noopener noreferrer")
     expect(screen.getByRole("button", { name: "Copy preview URL" })).toHaveAccessibleDescription(
       "Copy preview URL",
     )
@@ -1261,6 +1264,10 @@ describe("PrototypesShowPage()", () => {
     const externalUrl = new URL(String(writeText.mock.calls.at(-1)![0]), window.location.origin)
     expect(externalUrl.pathname).toContain("/builds/2/access")
     expect(externalUrl.searchParams.get("route")).toBe("/checkout?step=shipping#address")
+    expect(screen.getByRole("link", { name: "Open in new tab" })).toHaveAttribute(
+      "href",
+      externalUrl.toString(),
+    )
   })
 
   it("opens the selected private Build in one click and copies only the Hub page link", async () => {
@@ -1308,7 +1315,7 @@ describe("PrototypesShowPage()", () => {
     expect(writeText).toHaveBeenNthCalledWith(2, privateReviewLink)
   })
 
-  it("plays an eligible private Build inline and keeps the exact-Build new-tab fallback", () => {
+  it("expands an inline private Build without losing review or the exact-Build new-tab action", () => {
     const build = PROTOTYPES_SHOW_PAGE_DATA.selectedBuild!
     const privatePreviewBuildId = "00000000-0000-4000-8000-000000000003"
     const privatePreviewUrl = new URL(
@@ -1351,14 +1358,30 @@ describe("PrototypesShowPage()", () => {
       frame.closest(".review-shell__inline-preview")?.querySelector(".review-comment-markers"),
     ).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Add a comment" })).toBeEnabled()
-    fireEvent.click(screen.getByRole("button", { name: "Comments, 3" }))
-    expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
     expect(frame).toHaveAttribute(
       "sandbox",
       "allow-downloads allow-forms allow-modals allow-popups allow-same-origin allow-scripts",
     )
     expect(screen.queryByTitle(build.frameTitle)).not.toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Minimize Hub UI" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Open private preview in new tab" })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Minimize Hub UI" }))
+
+    const toolbar = screen.getByRole("toolbar", {
+      name: PROTOTYPES_SHOW_PAGE_DATA.reviewComments.copy.heading,
+    })
+    expect(screen.getByTitle(frame.title)).toBe(frame)
+    expect(frame).toHaveAttribute("src", inlinePreviewUrl)
+    expect(within(toolbar).getByRole("button", { name: "Add a comment" })).toBeEnabled()
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Comments, 3" }))
+    expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
+
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Maximize Hub UI" }))
+
+    expect(toolbar).not.toBeInTheDocument()
+    expect(screen.getByTitle(frame.title)).toBe(frame)
+    expect(frame).toHaveAttribute("src", inlinePreviewUrl)
+    expect(screen.getByRole("complementary", { name: "Comments" })).toBeInTheDocument()
     const form = screen
       .getByRole("button", { name: "Open private preview in new tab" })
       .closest("form")!
@@ -1388,6 +1411,7 @@ describe("PrototypesShowPage()", () => {
     expect(
       screen.getByRole("button", { name: "Open private preview in new tab" }),
     ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Minimize Hub UI" })).not.toBeInTheDocument()
   })
 
   it("copies the current route inside a Hub link without reloading the preview", () => {
@@ -1415,6 +1439,10 @@ describe("PrototypesShowPage()", () => {
       "/settings/profile?tab=notifications#mentions",
     )
     expect(frame).toHaveAttribute("src", PROTOTYPES_SHOW_PAGE_DATA.selectedBuild!.previewUrl)
+    expect(screen.getByRole("link", { name: "Open in new tab" })).toHaveAttribute(
+      "href",
+      "http://b12.preview.replica.localhost:19500/settings/profile?tab=notifications#mentions",
+    )
 
     BRIDGE.route = null
     rerender(
@@ -1539,30 +1567,20 @@ describe("PrototypesShowPage()", () => {
     expect(screen.queryByRole("button", { name: "Options" })).not.toBeInTheDocument()
   })
 
-  it("shows applied learnings and their screenshot links only on the matching Build", () => {
+  it("shows applied learnings and their screenshots only on the matching Build", () => {
     const report = {
       buildNumber: 2,
       copy: {
         heading: "Applied learnings for Build 2",
         caption: "Reported by the agent; not independently verified.",
-        learningLabel: "Learning",
-        beforeLabel: "Before",
-        afterLabel: "After",
-        viewLabel: "View",
-        notAttachedLabel: "Not attached",
+        noScreenshotsLabel: "No screenshots attached",
       },
       learnings: [
         {
           id: "visible-form-labels",
           label: "Label every form field · v1",
-          beforeScreenshot: {
-            url: "/screenshots/before.png",
-            label: "View before screenshot for Label every form field",
-          },
-          afterScreenshot: {
-            url: "/screenshots/after.png",
-            label: "View after screenshot for Label every form field",
-          },
+          beforeScreenshotUrl: "/screenshots/before.png",
+          afterScreenshotUrl: "/screenshots/after.png",
         },
         { id: "clear-errors", label: "Explain how to fix errors · v2" },
       ],
@@ -1577,25 +1595,20 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Applied learnings" }))
 
     const dialog = screen.getByRole("dialog", { name: "Applied learnings for Build 2" })
-    const table = within(dialog).getByRole("table", {
-      name: /Reported by the agent; not independently verified/,
-    })
-    const row = within(table).getByRole("row", { name: /Label every form field/ })
-    expect(within(row).getByRole("link", { name: /View before screenshot/ })).toHaveAttribute(
-      "href",
-      "/screenshots/before.png",
-    )
-    expect(within(row).getByRole("link", { name: /View after screenshot/ })).toHaveAttribute(
-      "href",
-      "/screenshots/after.png",
-    )
-    const missingScreenshots = within(table).getByRole("row", {
-      name: /Explain how to fix errors/,
-    })
-    expect(within(missingScreenshots).getAllByRole("cell", { name: "Not attached" })).toHaveLength(
-      2,
-    )
-    expect(within(missingScreenshots).queryByRole("link")).not.toBeInTheDocument()
+    expect(dialog).toHaveAccessibleDescription("Reported by the agent; not independently verified.")
+    const [withScreenshots, withoutScreenshots] = within(dialog).getAllByRole("listitem")
+    expect(
+      within(withScreenshots!).getByRole("img", {
+        name: "Before screenshot of Label every form field · v1",
+      }),
+    ).toHaveAttribute("src", "/screenshots/before.png")
+    expect(
+      within(withScreenshots!).getByRole("img", {
+        name: "After screenshot of Label every form field · v1",
+      }),
+    ).toHaveAttribute("src", "/screenshots/after.png")
+    expect(within(withoutScreenshots!).getByText("No screenshots attached")).toBeVisible()
+    expect(within(withoutScreenshots!).queryByRole("img")).not.toBeInTheDocument()
 
     rerender(
       <HubThemeProvider>

@@ -290,6 +290,14 @@ const eventSchema = z.discriminatedUnion("type", [
     .object({
       actorMembershipId: z.uuid(),
       id: z.uuid(),
+      requirement: z.enum(["required", "optional"]),
+      type: z.literal("share_password_requirement_changed"),
+    })
+    .strict(),
+  z
+    .object({
+      actorMembershipId: z.uuid(),
+      id: z.uuid(),
       learningId: z.string().min(1).max(255),
       repositoryId: z.uuid(),
       shared: z.boolean(),
@@ -379,7 +387,7 @@ const eventSchema = z.discriminatedUnion("type", [
     .strict(),
   z
     .object({
-      actorMembershipId: z.uuid(),
+      actorMembershipId: z.uuid().nullable(),
       deletionId: z.uuid(),
       id: z.uuid(),
       outcome: z.enum(["completed", "failed"]),

@@ -47,6 +47,22 @@ describe("App()", () => {
     expect(screen.getByTitle("Demo prototype")).toBe(frame)
     view.unmount()
   })
+  it("keeps comment notifications reachable inside canvas dialogs", async () => {
+    sharingFixture(undefined, {
+      ...publicationHub,
+      localCommentsError: "Local comments not synced: Hub is unavailable.",
+    })
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    const notifications = await screen.findByRole("region", { name: "Comment notifications" })
+    expect(notifications.closest("main")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    const dialog = screen.getByRole("dialog", { name: "Publish before sharing" })
+    const moved = await within(dialog).findByRole("region", { name: "Comment notifications" })
+    expect(within(moved).getByRole("button", { name: "Dismiss notification" })).toBeEnabled()
+    view.unmount()
+  })
   it("offers Connect for the server's unconfigured status without branch metadata", async () => {
     const { fetch } = sharingFixture(undefined, {
       state: "unconfigured",
@@ -67,7 +83,11 @@ describe("App()", () => {
     expect(
       fetch.mock.calls.some(([path]) => path === "/api/hub/connect" || path === "/api/publish"),
     ).toBe(false)
-    fireEvent.click(screen.getByRole("button", { name: "Connect to Hub" }))
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Connect before sharing" })).getByRole("button", {
+        name: "Connect to Hub",
+      }),
+    )
     expect(screen.getByRole("dialog", { name: "Connect to the Hub" })).toBeInTheDocument()
     expect(screen.queryByRole("dialog", { name: "Connect before sharing" })).not.toBeInTheDocument()
     expect(
@@ -104,11 +124,9 @@ describe("App()", () => {
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await screen.findByRole("button", { name: "Retry status" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const panel = screen.getByRole("complementary", { name: "Hub" })
-    expect(within(panel).getByRole("alert")).toHaveTextContent(
-      "Hub status unavailable: Load failed",
-    )
+    expect(within(panel).getByRole("alert")).toHaveTextContent(/Hub connection.*HTTP 503/)
     expect(within(panel).queryByText(/Remote branch status is unknown/)).not.toBeInTheDocument()
     expect(
       within(panel).queryByRole("button", { name: "Retry connection" }),
@@ -153,6 +171,36 @@ describe("App()", () => {
     expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
     fireEvent.click(screen.getByRole("button", { name: "Close sharing readiness" }))
     expect(document.activeElement).toBe(share)
+    view.unmount()
+  })
+  it("keeps the new Hub approval visible when changing servers from Share", async () => {
+    const { fetch } = sharingFixture(undefined, { ...publicationHub, state: "disconnected" })
+    const view = render(
+      <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
+    )
+    await screen.findByRole("dialog", { name: "Connect to the Hub" })
+    fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
+    fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Connect to Hub" }),
+    )
+    await screen.findByText("ABCD")
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel and change Hub" }))
+    const input = await waitFor(() => {
+      const current = screen.getByRole("textbox", { name: "Hub URL" })
+      expect(current).not.toHaveAttribute("readonly")
+      expect(current).toBeEnabled()
+      return current
+    })
+    const dialog = within(screen.getByRole("dialog", { name: "Connect to the Hub" }))
+    fireEvent.change(input, { target: { value: "https://new.example.com" } })
+    fireEvent.click(dialog.getByRole("button", { name: "Connect to the Hub" }))
+    expect(await screen.findByRole("link", { name: "Connect to the Hub" })).toHaveAttribute(
+      "href",
+      "https://new.example.com/canvas/pair/fixture",
+    )
+    expect(screen.queryByRole("dialog", { name: "Sharing target changed" })).not.toBeInTheDocument()
+    expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
     view.unmount()
   })
   it("retries unknown status without publishing and shows accurate import progress", async () => {

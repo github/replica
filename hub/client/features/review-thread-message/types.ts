@@ -16,6 +16,9 @@ export interface ReviewThreadMessageProps {
   confirmingDelete: boolean
   deleting: boolean
   deleteFailed: boolean
+  editFailureDetail?: string
+  deleteFailureDetail?: string
+  reactionFailureDetail?: string
   actionsDisabled: boolean
   onStartEdit: () => void
   onEditDraftChange: (draft: string) => void

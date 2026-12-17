@@ -16,6 +16,7 @@ export function createHubConnection(
 ) {
   let hubPromise: Promise<HubClient | null> | undefined
   let hubRepository: string | null | undefined
+  let selectionRevision = 0
   const origins = createHubOriginStore(options)
   const selectedOrigins = new Map<string | null, string | null | undefined>()
   const discoveries = new Map<string | null, HubDiscovery>()
@@ -90,8 +91,18 @@ export function createHubConnection(
     selectedOrigins.set(repository, origin)
     hubPromise = Promise.resolve(createHubClient(context, { ...options, origin }))
     hubRepository = repository
+    selectionRevision += 1
     return { hubOrigin: origin }
   }
 
-  return { hubClient, refreshDiscovery, selectHubOrigin, discoveries, invalidate }
+  return {
+    hubClient,
+    refreshDiscovery,
+    selectHubOrigin,
+    discoveries,
+    invalidate,
+    get selectionRevision() {
+      return selectionRevision
+    },
+  }
 }

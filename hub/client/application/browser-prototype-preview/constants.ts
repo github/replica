@@ -1,0 +1,1 @@
+export const MAX_BROWSER_PREVIEW_URL_LENGTH = 14_000

@@ -19,6 +19,7 @@ import {
   maximumResumeTokenLength,
   previewStorageKeyPattern,
   previewTokenPattern,
+  resumeTokenPattern,
   sessionLifetime,
   type PrivatePreviewAuthority,
 } from "../../domains/private-preview/types.ts"
@@ -26,6 +27,10 @@ import { readCookie } from "../../integrations/express/read-cookie/index.ts"
 import { sendPrivatePreviewForm } from "../../integrations/express/send-private-preview-form/index.ts"
 import { sendPrivatePreviewMessage } from "../../integrations/express/send-private-preview-message/index.ts"
 import { normalizeStartPage } from "../../utils/normalize-start-page/index.ts"
+import {
+  prototypeContentPolicy,
+  readerContentPolicy,
+} from "../../utils/prototype-content-policy/index.ts"
 import {
   privatePreviewAddress,
   type PrivatePreviewAddress,
@@ -52,21 +57,14 @@ const exchangeForm = z.strictObject({
   page: z.string().max(2048).optional(),
   resume: z.string().max(maximumResumeTokenLength).optional(),
 })
-const contentPolicy = [
-  "default-src 'none'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "media-src 'self' blob:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "worker-src 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'none'",
-  "base-uri 'none'",
-].join("; ")
-
 interface ReaderOptions extends Pick<PrivatePreviewAuthority, "exchange" | "authorizeFile"> {
+  // Returns the page to open when this reader session belongs to the Hub session that signed state.
+  reuse(
+    this: void,
+    access: string,
+    address: PrivatePreviewAddress,
+    state: string,
+  ): Promise<string | null>
   settings: Pick<PrivatePreviewSettings, "hubOrigin" | "readerOrigin" | "readerSecret" | "inline">
   trustedProxyHops?: number
   readArtifact(
@@ -134,6 +132,7 @@ export function createPrivatePreviewReader({
   settings,
   trustedProxyHops = 0,
   exchange,
+  reuse,
   authorizeFile,
   readArtifact,
 }: ReaderOptions) {
@@ -155,7 +154,7 @@ export function createPrivatePreviewReader({
     response.setHeader("Cross-Origin-Resource-Policy", "same-origin")
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.setHeader("Content-Security-Policy", contentPolicy)
+    response.setHeader("Content-Security-Policy", readerContentPolicy)
     if (!request.secure || request.get("host") !== readerHost) return response.sendStatus(404)
     if (request.get("service-worker") || request.get("sec-fetch-dest") === "serviceworker") {
       return response.sendStatus(404)
@@ -355,12 +354,50 @@ export function createPrivatePreviewReader({
         resume: state.token,
       })
     }
+    // The Hub launch shell first opens the Build directly. When this browser has no usable session
+    // for it, ask the shell to run a full launch instead of returning an empty frame.
+    function relaunchable() {
+      return (
+        inFrame &&
+        request.method === "GET" &&
+        request.get("sec-fetch-site") === "same-site" &&
+        request.get("sec-fetch-mode") === "navigate"
+      )
+    }
+    function relaunch() {
+      if (!relaunchable()) return null
+      return sendPrivatePreviewMessage(response, settings.hubOrigin, "launch", "required")
+    }
     const access =
       browser &&
       readSignedCookie(request, accessCookie(address), (value) =>
         proof.openAccess(value, address, browser),
       )
-    if (!access) return renew() ?? response.sendStatus(404)
+    // The inline shell opens here first. Hub confirms the reader session belongs to the Hub session
+    // that signed the state before the frame moves on to the page.
+    if (request.path === address.reuse) {
+      const state = request.query.state
+      if (
+        !relaunchable() ||
+        typeof state !== "string" ||
+        state.length > maximumResumeTokenLength ||
+        !resumeTokenPattern.test(state)
+      )
+        return response.sendStatus(404)
+      if (!access) return relaunch()
+      try {
+        const page = await reuse(access, address, state)
+        if (response.destroyed) return
+        if (!page || normalizeStartPage(page) !== page) return relaunch()
+        return response
+          .status(303)
+          .location(`${address.mount}${page.slice(1)}`)
+          .end()
+      } catch {
+        return relaunch()
+      }
+    }
+    if (!access) return renew() ?? relaunch() ?? response.sendStatus(404)
     let relative: string
     try {
       relative = decodeURIComponent(relativePath)
@@ -376,8 +413,8 @@ export function createPrivatePreviewReader({
     try {
       const file = await authorizeFile(access, address, path, allowEntryPointFallback)
       if (response.destroyed) return
-      if (file === "session-ended") return renew() ?? response.sendStatus(404)
-      if (!file) return response.sendStatus(404)
+      if (file === "session-ended") return renew() ?? relaunch() ?? response.sendStatus(404)
+      if (!file) return relaunch() ?? response.sendStatus(404)
       if (
         !previewStorageKeyPattern.test(file.storageKey) ||
         !Number.isSafeInteger(file.byteLength) ||
@@ -406,15 +443,12 @@ export function createPrivatePreviewReader({
           return unavailable(response)
         const contentType = contentTypeForBuildPath(file.path)
         let bytes: Uint8Array = stored.bytes
+        response.setHeader(
+          "Content-Security-Policy",
+          prototypeContentPolicy(inFrame ? settings.hubOrigin : undefined),
+        )
         if (inFrame) {
           response.removeHeader("X-Frame-Options")
-          response.setHeader(
-            "Content-Security-Policy",
-            contentPolicy.replace(
-              "frame-ancestors 'none'",
-              `frame-ancestors ${settings.hubOrigin}`,
-            ),
-          )
           // Only inline documents get the bridge, scoped to this Build's mount; a new tab is unchanged.
           if (contentType.startsWith("text/html"))
             bytes = injectPreviewBridge(stored.bytes, address.mount)

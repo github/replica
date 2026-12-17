@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import type { Logger } from "pino"
 import { z } from "zod"
 
 import { createGitHubUserAuthenticationAdapter } from "../../../integrations/github/create-user-authentication-adapter/index.ts"
@@ -18,6 +19,7 @@ const environmentSchema = z.looseObject({
 export function createGitHubAuthenticationContext(
   environment: NodeJS.ProcessEnv,
   request: typeof globalThis.fetch = globalThis.fetch,
+  logger?: Pick<Logger, "warn">,
 ) {
   const parsed = environmentSchema.parse(environment)
   const shared = createSharedAuthenticationContext(environment)
@@ -27,6 +29,7 @@ export function createGitHubAuthenticationContext(
     clientSecret: parsed.GITHUB_CLIENT_SECRET,
     fetch: request,
     installationId: parsed.GITHUB_APP_INSTALLATION_ID,
+    logger,
     publicConfiguration: {
       authorizationEndpoint: "https://github.com/login/oauth/authorize",
       callbackUri,

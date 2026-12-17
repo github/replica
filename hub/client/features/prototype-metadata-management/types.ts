@@ -4,6 +4,8 @@ export interface PrototypeMetadataEntry {
   name: string
   description: string | null
   startPage: string | null
+  /** The start page follows `.prototype` until someone edits it in Hub. */
+  startPageImported?: boolean
   startPageImportError?: string | null
   path: string
   readOnly?: boolean
@@ -20,6 +22,7 @@ export interface PrototypeMetadataManagementData {
   descriptionLabel: string
   startPageLabel: string
   startPageHint: string
+  startPageImportedHint: string
   addLabel: string
   editLabel: string
   saveLabel: string

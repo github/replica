@@ -22,7 +22,9 @@ describe("readInstallationInputs()", () => {
       JSON.stringify({ ...saved, runtime_environment_variables: environment }),
     )
 
-    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(expected)
+    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(
+      expected,
+    )
   })
 
   it.each([
@@ -68,7 +70,9 @@ describe("readInstallationInputs()", () => {
   it("retains public runtime values, empty strings, and boundary names without a secret-reference count limit", async () => {
     const { config, inputs, reference } = boundaryInputs()
     const environment = {
-      ...Object.fromEntries(Array.from({ length: 61 }, (_, index) => [`PUBLIC_${index}`, "public"])),
+      ...Object.fromEntries(
+        Array.from({ length: 61 }, (_, index) => [`PUBLIC_${index}`, "public"]),
+      ),
       GITHUB_CLIENT_ID: "synthetic-public-client",
       HUB_APPLICATION_ORIGIN: "https://hub.example.com",
       EMPTY_SETTING: "",
@@ -110,7 +114,9 @@ describe("readInstallationInputs()", () => {
     }
     vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify({ ...inputs, ...settings }))
 
-    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(settings)
+    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(
+      settings,
+    )
   })
 
   it.each([
@@ -189,25 +195,24 @@ describe("readInstallationInputs()", () => {
       environment: {},
       secret: "HUB_BOOTSTRAP_SECRET",
     },
-  ])("rejects $trigger without an explicit application origin", async ({
-    named,
-    environment,
-    secret,
-  }) => {
-    const { config, inputs, reference } = boundaryInputs()
-    vi.mocked(readPrivateFile).mockResolvedValue(
-      JSON.stringify({
-        ...inputs,
-        ...named,
-        runtime_environment_variables: environment,
-        runtime_secret_references: secret ? { [secret]: reference(6, 24, "auth") } : {},
-      }),
-    )
+  ])(
+    "rejects $trigger without an explicit application origin",
+    async ({ named, environment, secret }) => {
+      const { config, inputs, reference } = boundaryInputs()
+      vi.mocked(readPrivateFile).mockResolvedValue(
+        JSON.stringify({
+          ...inputs,
+          ...named,
+          runtime_environment_variables: environment,
+          runtime_secret_references: secret ? { [secret]: reference(6, 24, "auth") } : {},
+        }),
+      )
 
-    await expect(readInstallationInputs("synthetic-installation", config)).rejects.toBeInstanceOf(
-      Error,
-    )
-  })
+      await expect(readInstallationInputs("synthetic-installation", config)).rejects.toBeInstanceOf(
+        Error,
+      )
+    },
+  )
 
   it.each(["named", "environment", "secret"] as const)(
     "accepts an explicit application origin supplied through %s for authentication",
@@ -292,7 +297,9 @@ describe("readInstallationInputs()", () => {
     }
     vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify({ ...inputs, ...settings }))
 
-    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(settings)
+    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(
+      settings,
+    )
   })
 
   it.each([
@@ -324,7 +331,9 @@ describe("readInstallationInputs()", () => {
     }
     vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify({ ...inputs, ...settings }))
 
-    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(settings)
+    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(
+      settings,
+    )
   })
 
   it("accepts Copilot identity values supplied by secret references without sign-in settings", async () => {
@@ -342,7 +351,9 @@ describe("readInstallationInputs()", () => {
     }
     vi.mocked(readPrivateFile).mockResolvedValue(JSON.stringify({ ...inputs, ...settings }))
 
-    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(settings)
+    await expect(readInstallationInputs("synthetic-installation", config)).resolves.toEqual(
+      settings,
+    )
   })
 
   it.each([
@@ -354,37 +365,37 @@ describe("readInstallationInputs()", () => {
     { missing: "REPLICA_COPILOT_GITHUB_INSTALLATION_ID", value: "0" },
     { missing: "REPLICA_COPILOT_GITHUB_ORGANIZATION", value: "  " },
     { missing: "REPLICA_COPILOT_GITHUB_ORGANIZATION", value: "-invalid" },
-  ])("rejects a missing or invalid $missing partner for Copilot ($value)", async ({
-    missing,
-    value,
-  }) => {
-    const { config, inputs, reference } = boundaryInputs()
-    const environment: Record<string, string | undefined> = {
-      REPLICA_COPILOT_AUTHENTICATION: "github-app-installation",
-      GITHUB_APP_ID: "123456",
-      REPLICA_COPILOT_GITHUB_INSTALLATION_ID: "7890123",
-      REPLICA_COPILOT_GITHUB_ORGANIZATION: "fixture-org",
-    }
-    if (missing !== "GITHUB_APP_PRIVATE_KEY_BASE64") environment[missing] = value
-    vi.mocked(readPrivateFile).mockResolvedValue(
-      JSON.stringify({
-        ...inputs,
-        runtime_environment_variables: environment,
-        runtime_secret_references:
-          missing === "GITHUB_APP_PRIVATE_KEY_BASE64"
-            ? {}
-            : { GITHUB_APP_PRIVATE_KEY_BASE64: reference(6, 24, "private") },
-      }),
-    )
+  ])(
+    "rejects a missing or invalid $missing partner for Copilot ($value)",
+    async ({ missing, value }) => {
+      const { config, inputs, reference } = boundaryInputs()
+      const environment: Record<string, string | undefined> = {
+        REPLICA_COPILOT_AUTHENTICATION: "github-app-installation",
+        GITHUB_APP_ID: "123456",
+        REPLICA_COPILOT_GITHUB_INSTALLATION_ID: "7890123",
+        REPLICA_COPILOT_GITHUB_ORGANIZATION: "fixture-org",
+      }
+      if (missing !== "GITHUB_APP_PRIVATE_KEY_BASE64") environment[missing] = value
+      vi.mocked(readPrivateFile).mockResolvedValue(
+        JSON.stringify({
+          ...inputs,
+          runtime_environment_variables: environment,
+          runtime_secret_references:
+            missing === "GITHUB_APP_PRIVATE_KEY_BASE64"
+              ? {}
+              : { GITHUB_APP_PRIVATE_KEY_BASE64: reference(6, 24, "private") },
+        }),
+      )
 
-    const failure = await readInstallationInputs("synthetic-installation", config).catch(
-      (error: unknown) => error,
-    )
+      const failure = await readInstallationInputs("synthetic-installation", config).catch(
+        (error: unknown) => error,
+      )
 
-    expect(failure).toBeInstanceOf(Error)
-    expect(String(failure)).toContain(missing)
-    expect(String(failure)).not.toMatch(/7890123|fixture-org|vault\.azure\.net|-invalid/)
-  })
+      expect(failure).toBeInstanceOf(Error)
+      expect(String(failure)).toContain(missing)
+      expect(String(failure)).not.toMatch(/7890123|fixture-org|vault\.azure\.net|-invalid/)
+    },
+  )
 
   it.each([
     { configured: ["HUB_APPLICATION_ORIGIN"], missing: "HUB_AUTHENTICATION_ENCRYPTION_KEY" },
@@ -491,9 +502,9 @@ describe("readInstallationInputs()", () => {
           }),
         )
 
-        await expect(readInstallationInputs("synthetic-installation", config)).resolves.toMatchObject(
-          settings,
-        )
+        await expect(
+          readInstallationInputs("synthetic-installation", config),
+        ).resolves.toMatchObject(settings)
       }
     },
   )
@@ -572,29 +583,28 @@ describe("readInstallationInputs()", () => {
       generic: "GITHUB_PROVIDER_REVISION",
       value: 9_007_199_254_740_992,
     },
-  ])("rejects $setting from named and generic inputs before deployment", async ({
-    named,
-    generic,
-    value,
-  }) => {
-    const { config, inputs } = boundaryInputs()
-    for (const setting of [
-      { [named]: value },
-      { runtime_environment_variables: { [generic]: String(value) } },
-    ]) {
-      vi.mocked(readPrivateFile).mockResolvedValue(
-        JSON.stringify({
-          ...inputs,
-          hub_application_origin: "https://hub.example.com",
-          ...setting,
-        }),
-      )
+  ])(
+    "rejects $setting from named and generic inputs before deployment",
+    async ({ named, generic, value }) => {
+      const { config, inputs } = boundaryInputs()
+      for (const setting of [
+        { [named]: value },
+        { runtime_environment_variables: { [generic]: String(value) } },
+      ]) {
+        vi.mocked(readPrivateFile).mockResolvedValue(
+          JSON.stringify({
+            ...inputs,
+            hub_application_origin: "https://hub.example.com",
+            ...setting,
+          }),
+        )
 
-      await expect(readInstallationInputs("synthetic-installation", config)).rejects.toBeInstanceOf(
-        Error,
-      )
-    }
-  })
+        await expect(
+          readInstallationInputs("synthetic-installation", config),
+        ).rejects.toBeInstanceOf(Error)
+      }
+    },
+  )
 
   it.each([
     { setting: "no App ID", environment: {}, secret: undefined },
@@ -613,29 +623,29 @@ describe("readInstallationInputs()", () => {
       environment: { GITHUB_APP_ID: "123456" },
       secret: "GITHUB_WEBHOOK_SECRET",
     },
-  ])("rejects a Copilot private key with $setting and incomplete App identifiers", async ({
-    environment,
-    secret,
-  }) => {
-    const { config, inputs, reference } = boundaryInputs()
-    vi.mocked(readPrivateFile).mockResolvedValue(
-      JSON.stringify({
-        ...inputs,
-        runtime_environment_variables: {
-          ...environment,
-          REPLICA_COPILOT_AUTHENTICATION: "github-app-installation",
-        },
-        runtime_secret_references: {
-          GITHUB_APP_PRIVATE_KEY_BASE64: reference(6, 24, "private"),
-          ...(secret && { [secret]: reference(6, 24, "webhook") }),
-        },
-      }),
-    )
+  ])(
+    "rejects a Copilot private key with $setting and incomplete App identifiers",
+    async ({ environment, secret }) => {
+      const { config, inputs, reference } = boundaryInputs()
+      vi.mocked(readPrivateFile).mockResolvedValue(
+        JSON.stringify({
+          ...inputs,
+          runtime_environment_variables: {
+            ...environment,
+            REPLICA_COPILOT_AUTHENTICATION: "github-app-installation",
+          },
+          runtime_secret_references: {
+            GITHUB_APP_PRIVATE_KEY_BASE64: reference(6, 24, "private"),
+            ...(secret && { [secret]: reference(6, 24, "webhook") }),
+          },
+        }),
+      )
 
-    await expect(readInstallationInputs("synthetic-installation", config)).rejects.toBeInstanceOf(
-      Error,
-    )
-  })
+      await expect(readInstallationInputs("synthetic-installation", config)).rejects.toBeInstanceOf(
+        Error,
+      )
+    },
+  )
 
   it.each([
     {
@@ -651,31 +661,33 @@ describe("readInstallationInputs()", () => {
       value: "7890123",
     },
     { named: "github_provider_revision", environment: "GITHUB_PROVIDER_REVISION", value: 2 },
-  ])("rejects $named supplied again through generic configuration even when equal", async ({
-    named,
-    environment,
-    value,
-  }) => {
-    const { config, inputs } = boundaryInputs()
-    vi.mocked(readPrivateFile).mockResolvedValue(
-      JSON.stringify({
-        ...inputs,
-        [named]: value,
-        runtime_environment_variables: { [environment]: String(value) },
-      }),
-    )
+  ])(
+    "rejects $named supplied again through generic configuration even when equal",
+    async ({ named, environment, value }) => {
+      const { config, inputs } = boundaryInputs()
+      vi.mocked(readPrivateFile).mockResolvedValue(
+        JSON.stringify({
+          ...inputs,
+          [named]: value,
+          runtime_environment_variables: { [environment]: String(value) },
+        }),
+      )
 
-    await expect(readInstallationInputs("synthetic-installation", config)).rejects.toBeInstanceOf(
-      Error,
-    )
-  })
+      await expect(readInstallationInputs("synthetic-installation", config)).rejects.toBeInstanceOf(
+        Error,
+      )
+    },
+  )
 
   it.each([
     { reason: "a null map", environment: null },
     { reason: "an array map", environment: [] },
     { reason: "a scalar map", environment: "synthetic-invalid-map" },
     { reason: "a lowercase name", environment: { github_client_id: "synthetic-invalid-value" } },
-    { reason: "a punctuation name", environment: { "GITHUB-CLIENT-ID": "synthetic-invalid-value" } },
+    {
+      reason: "a punctuation name",
+      environment: { "GITHUB-CLIENT-ID": "synthetic-invalid-value" },
+    },
     { reason: "a leading digit", environment: { "1SETTING": "synthetic-invalid-value" } },
     { reason: "an oversized name", environment: { ["A".repeat(42)]: "synthetic-invalid-value" } },
     { reason: "a database override", environment: { DATABASE_URL: "synthetic-invalid-value" } },
@@ -687,7 +699,10 @@ describe("readInstallationInputs()", () => {
     { reason: "a null value", environment: { PUBLIC_SETTING: null } },
     { reason: "a numeric value", environment: { PUBLIC_SETTING: 12345 } },
     { reason: "a boolean value", environment: { PUBLIC_SETTING: true } },
-    { reason: "an object value", environment: { PUBLIC_SETTING: { value: "synthetic-invalid-value" } } },
+    {
+      reason: "an object value",
+      environment: { PUBLIC_SETTING: { value: "synthetic-invalid-value" } },
+    },
   ])("rejects $reason without exposing runtime values", async ({ environment }) => {
     const { config, inputs } = boundaryInputs()
     vi.mocked(readPrivateFile).mockResolvedValue(
@@ -1003,7 +1018,9 @@ describe("readInstallationInputs()", () => {
     })
     const metadata = JSON.stringify({
       DATABASE_URL: secret.secret_id,
-      ...Object.fromEntries(Object.entries(references).map(([name, value]) => [name, value.secret_id])),
+      ...Object.fromEntries(
+        Object.entries(references).map(([name, value]) => [name, value.secret_id]),
+      ),
     })
     expect(Buffer.byteLength(metadata, "utf8")).toBeLessThan(65_536)
   })
@@ -1017,7 +1034,10 @@ describe("readInstallationInputs()", () => {
     "rejects an oversized $component name in the $target reference before maintenance",
     async ({ target, component }) => {
       const { config, inputs, reference } = boundaryInputs()
-      const oversized = reference(component === "vault" ? 25 : 24, component === "secret" ? 128 : 127)
+      const oversized = reference(
+        component === "vault" ? 25 : 24,
+        component === "secret" ? 128 : 127,
+      )
       if (target === "runtime") inputs.runtime_secret_references = { SERVICE_KEY: oversized }
       if (target === "setup") {
         inputs.setup_database_secret = oversized

@@ -50,7 +50,11 @@ describe("Canvas state stories", () => {
     ["cross-origin address", browser.CrossOriginAddress, copy.browserAddressOrigin],
     ["browser launch failure", browser.OpenTabFailed, "Could not open your browser."],
     ["clipboard failure", build.CopyFailed, copy.buildDetailsCopyFailed("Branch")],
-    ["Hub URL save failure", connection.SaveFailed, "Could not save the Hub URL. Try again."],
+    [
+      "Hub URL selection failure",
+      connection.SelectionFailed,
+      "Could not change the Hub URL. Try again.",
+    ],
     ["Hub URL reset failure", connection.ResetFailed, "Could not read the repository's Hub URL."],
     ["metadata save failure", hub.MetadataSaveFailed, "Hub returned HTTP 503."],
     ["disconnect failure", hub.DisconnectFailed, "Hub returned HTTP 503."],

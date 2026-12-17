@@ -140,13 +140,13 @@ describe("installer command execution", () => {
     expect(details).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/)
   })
 
-  it("bounds failed stderr at 64 KiB and explicitly marks truncation", async () => {
+  it("bounds failed stderr at 64 KiB, keeping its start and end, and explicitly marks truncation", async () => {
     const label = "Inspect failed local step"
     const failure = await runCommand(
       process.execPath,
       [
         "-e",
-        `process.stderr.write("diagnostic-start:" + "é".repeat(64 * 1024) + ":omitted-tail",
+        `process.stderr.write("diagnostic-start:" + "é".repeat(64 * 1024) + ":omitted-middle:" + "x".repeat(32 * 1024) + "ERROR: final",
           () => process.exit(5))`,
       ],
       { label },
@@ -157,8 +157,8 @@ describe("installer command execution", () => {
     expect((failure as Error).message).toContain(label)
     expect((failure as Error).message).not.toContain("diagnostic-start:")
     expect(details).toContain("diagnostic-start:")
-    expect(details).not.toContain(":omitted-tail")
-    expect(details).toMatch(/truncat/i)
+    expect(details).not.toContain(":omitted-middle:")
+    expect(details).toMatch(/Error details truncated after 64 KiB\.[^\n]*\n[\s\S]*ERROR: final$/)
     if (details === undefined) throw new Error("Expected bounded diagnostic details")
     expect(Buffer.byteLength(details)).toBeLessThanOrEqual(64 * 1024 + 512)
   })

@@ -23,7 +23,7 @@ const meta = {
     form: (
       <ShareLinksForm
         data={{
-          buildLabel: "Build 1",
+          buildNumbers: [2, 1],
           labelLabel: "Label",
           labelMaximumBytes: 100,
           labelPlaceholder: "Usability review",
@@ -79,7 +79,7 @@ export const Multiple: Story = {
           id: index + 1,
           label,
           url: "https://replica.example/share/12345678-1234-1234-1234-123456789abc",
-          buildLabel: "Build 1",
+          buildLabel: "Build 2",
           createdAt: "2026-10-05T07:00:00Z",
           createdLabel: "Created by @octocat",
           expiresAt: null,

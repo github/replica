@@ -101,9 +101,9 @@ export async function setupLocalLearning({
   }
   steps.push(`Wrote ${MCP_CONFIG} for ${actor}.`)
 
-  // Server instructions can't be allowed for one server, and the tool descriptions
-  // already say when to call each tool, so the command trusts no other servers.
-  const command = `copilot --additional-mcp-config @${MCP_CONFIG}`
+  // Include workflow instructions without relying on agents discovering the tools.
+  // This flag applies to every MCP server in the session.
+  const command = `copilot --additional-mcp-config @${MCP_CONFIG} --allow-all-mcp-server-instructions`
   return { root, config: file, command, steps }
 }
 

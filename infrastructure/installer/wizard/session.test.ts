@@ -12,23 +12,35 @@ const directories: string[] = []
 const sessions: Awaited<ReturnType<typeof openSession>>[] = []
 
 function postgresCatalogue() {
-  return JSON.stringify([{
-    status: null, reason: null, restricted: null,
-    supportedServerVersions: [{ name: "17", status: null, reason: null }],
-    supportedServerEditions: [{
-      name: "Burstable", status: null, reason: null,
-      supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
-    }],
-  }])
+  return JSON.stringify([
+    {
+      status: null,
+      reason: null,
+      restricted: null,
+      supportedServerVersions: [{ name: "17", status: null, reason: null }],
+      supportedServerEditions: [
+        {
+          name: "Burstable",
+          status: null,
+          reason: null,
+          supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
+        },
+      ],
+    },
+  ])
 }
 
 function savedConfiguration(): DeploymentConfig {
   return {
-    version: 1, cloud: "azure", name: "team-hub", owner: "platform-team",
+    version: 1,
+    cloud: "azure",
+    name: "team-hub",
+    owner: "platform-team",
     azure: {
       tenantId: "00000000-0000-0000-0000-000000000001",
       subscriptionId: "00000000-0000-0000-0000-000000000002",
-      location: "eastus2", resourceGroup: "team-hub-rg",
+      location: "eastus2",
+      resourceGroup: "team-hub-rg",
     },
   }
 }
@@ -71,7 +83,9 @@ it("rechecks SKU support on resume and reselects an incompatible draft region wi
       throw new Error("Unexpected legacy text prompt")
     }),
     select: vi.fn<WizardUI["select"]>(async (_message, options) => options[0]!.value),
-    confirm: vi.fn(async () => { throw interrupted }),
+    confirm: vi.fn(async () => {
+      throw interrupted
+    }),
     wait: vi.fn(async (message) => {
       throw new Error(message)
     }),
@@ -115,7 +129,10 @@ it("rechecks SKU support on resume and reselects an incompatible draft region wi
     if (args[0] === "provider" && args[1] === "show") {
       return JSON.stringify({
         resourceTypes: ["managedEnvironments", "flexibleServers", "registries", "vaults"].map(
-          (resourceType) => ({ resourceType, locations: regions.map(({ displayName }) => displayName) }),
+          (resourceType) => ({
+            resourceType,
+            locations: regions.map(({ displayName }) => displayName),
+          }),
         ),
       })
     }
@@ -150,7 +167,9 @@ it("rechecks SKU support on resume and reselects an incompatible draft region wi
     ...first,
     welcome: vi.fn(),
     cloud: vi.fn(async () => "azure" as const),
-    field: vi.fn(async () => { throw new Error("Saved fields must not be asked again") }),
+    field: vi.fn(async () => {
+      throw new Error("Saved fields must not be asked again")
+    }),
     confirm: vi.fn(async () => false),
     select: vi.fn<WizardUI["select"]>(async (message, options) => {
       if (message.startsWith("Private prototype service")) return "off"
@@ -177,8 +196,11 @@ it("rechecks SKU support on resume and reselects an incompatible draft region wi
   expect(run.mock.calls.some(([, args]) => args[0] === "account" && args[1] === "list")).toBe(true)
   expect(run.mock.calls.some(([, args]) => args[0] === "rest")).toBe(true)
   expect(run.mock.calls.filter(([, args]) => args[0] === "provider")).toHaveLength(4)
-  expect(run.mock.calls.filter(([, args]) => args[0] === "postgres").map(([, args]) =>
-    args[args.indexOf("--location") + 1])).toEqual(["eastus2", "westus2"])
+  expect(
+    run.mock.calls
+      .filter(([, args]) => args[0] === "postgres")
+      .map(([, args]) => args[args.indexOf("--location") + 1]),
+  ).toEqual(["eastus2", "westus2"])
   expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
     version: 1,
     cloud: "azure",
@@ -200,7 +222,9 @@ it("warns and obtains fresh deployment consent after interruption without a sepa
   const ui: WizardUI = {
     cloud: vi.fn(async () => "azure" as const),
     text: vi.fn(),
-    select: vi.fn(async () => { throw new Error("Entry already selected Resume") }),
+    select: vi.fn(async () => {
+      throw new Error("Entry already selected Resume")
+    }),
     confirm: vi.fn(async () => {
       events.push("approval")
       return true
@@ -228,19 +252,21 @@ it("warns and obtains fresh deployment consent after interruption without a sepa
         return postgresCatalogue()
       if (args[0] === "account" && args[1] === "list") {
         events.push("checks")
-        return JSON.stringify([{
+        return JSON.stringify([
+          {
+            id: existing.azure.subscriptionId,
+            tenantId: existing.azure.tenantId,
+            name: "Authorized subscription",
+            state: "Enabled",
+          },
+        ])
+      }
+      if (args[0] === "account" && args[1] === "show")
+        return JSON.stringify({
           id: existing.azure.subscriptionId,
           tenantId: existing.azure.tenantId,
-          name: "Authorized subscription",
-          state: "Enabled",
-        }])
-      }
-      if (args[0] === "account" && args[1] === "show") return JSON.stringify({
-        id: existing.azure.subscriptionId,
-        tenantId: existing.azure.tenantId,
-      })
-      if (args[0] === "rest")
-        return JSON.stringify([{ name: "eastus2", displayName: "East US 2" }])
+        })
+      if (args[0] === "rest") return JSON.stringify([{ name: "eastus2", displayName: "East US 2" }])
       if (args[0] === "provider" && args[1] === "show")
         return JSON.stringify({
           registrationState: "Registered",
@@ -292,7 +318,12 @@ it("warns and obtains fresh deployment consent after interruption without a sepa
   expect(JSON.parse(await readFile(path, "utf8"))).toEqual(existing)
 })
 
-it.each(["invalid draft", "conflicting draft", "update with draft", "deployment without config"] as const)(
+it.each([
+  "invalid draft",
+  "conflicting draft",
+  "update with draft",
+  "deployment without config",
+] as const)(
   "preserves %s before cloud discovery, checkpoints, or a destructive recovery menu",
   async (kind) => {
     const { directory, path, session } = await target()
@@ -318,14 +349,26 @@ it.each(["invalid draft", "conflicting draft", "update with draft", "deployment 
     const restart = vi.spyOn(active, "restart")
     const run = vi.fn<RunCommand>()
     const ui: WizardUI = {
-      cloud: vi.fn(), text: vi.fn(), select: vi.fn(), confirm: vi.fn(),
-      wait: vi.fn(), status: vi.fn(),
+      cloud: vi.fn(),
+      text: vi.fn(),
+      select: vi.fn(),
+      confirm: vi.fn(),
+      wait: vi.fn(),
+      status: vi.fn(),
     }
 
-    await expect(runWizard({
-      ui, run, path, directory, session: active, existing, configureOnly: true,
-      ...(kind === "update with draft" ? { entryAction: "update" as const } : {}),
-    })).rejects.toThrow()
+    await expect(
+      runWizard({
+        ui,
+        run,
+        path,
+        directory,
+        session: active,
+        existing,
+        configureOnly: true,
+        ...(kind === "update with draft" ? { entryAction: "update" as const } : {}),
+      }),
+    ).rejects.toThrow()
 
     expect(ui.select).not.toHaveBeenCalled()
     expect(ui.confirm).not.toHaveBeenCalled()

@@ -121,11 +121,14 @@ export function PrototypeDescriptionDialog({
 
     submissionPending.current = true
     setSubmissionError(null)
+    const savedStartPage = startPage.trim() || "/"
     try {
       onSaveDetails({
         name,
         description: description.trim() || null,
-        startPage: startPage.trim() || "/",
+        ...(savedStartPage === (data.startPage?.trim() || "/")
+          ? {}
+          : { startPage: savedStartPage }),
       })
     } catch {
       submissionPending.current = false
@@ -210,7 +213,7 @@ export function PrototypeDescriptionDialog({
             {!onSaveDetails ? (
               <>
                 <input type="hidden" name="_method" value="patch" />
-                <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
+
                 <input type="hidden" name="return_to" value="review" />
                 {data.buildPinned && data.selectedBuild ? (
                   <input type="hidden" name="build" value={data.selectedBuild.number} />

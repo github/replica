@@ -1,0 +1,205 @@
+name: Hub release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  prepare:
+    name: Prepare release metadata
+    if: startsWith(github.event.release.tag_name, 'hub-v')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      stable: ${{ steps.release.outputs.stable }}
+      revision: ${{ steps.release.outputs.revision }}
+      tags: ${{ steps.metadata.outputs.tags }}
+      labels: ${{ steps.metadata.outputs.labels }}
+    steps:
+      # Build the commit the release event names, even if the tag moves or a branch shares its name.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Read release version
+        id: release
+        env:
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          identifier='(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
+          pattern="^hub-v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-${identifier}(\\.${identifier})*)?$"
+          if [[ ! "$RELEASE_TAG" =~ $pattern ]]; then
+            echo "Hub release tag must use semantic versioning, such as hub-v2.1.0." >&2
+            exit 1
+          fi
+
+          version=${RELEASE_TAG#hub-v}
+          if (( ${version%%.*} < 2 )); then
+            echo "Hub versions below 2 are reserved for the retired Rails Hub." >&2
+            exit 1
+          fi
+          stable=true
+          tag_prerelease=false
+          if [[ "$version" == *-* ]]; then
+            stable=false
+            tag_prerelease=true
+          fi
+          if [[ "$RELEASE_PRERELEASE" != "$tag_prerelease" ]]; then
+            echo "The tag and GitHub prerelease setting must agree." >&2
+            exit 1
+          fi
+
+          {
+            echo "stable=$stable"
+            echo "version=$version"
+            echo "revision=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: metadata
+        with:
+          images: ghcr.io/github/replica-hub
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ steps.release.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.stable == 'true' }}
+            type=semver,pattern={{major}},value=${{ steps.release.outputs.version }},enable=${{ steps.release.outputs.stable == 'true' }}
+            type=raw,value=latest,enable=${{ steps.release.outputs.stable == 'true' }}
+
+  build:
+    name: Build release image (${{ matrix.architecture }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-latest
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.revision }}
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+      # Build exactly as Hub deployments do: the repository root as context and hub/Dockerfile.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: .
+          file: hub/Dockerfile
+          platforms: linux/${{ matrix.architecture }}
+          outputs: type=image,name=ghcr.io/github/replica-hub,push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ needs.prepare.outputs.labels }}
+      - name: Export image digest
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "Build did not return a SHA-256 image digest" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${IMAGE_DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-digest-${{ matrix.architecture }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish container image
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    # Publish one release at a time, so each tag check sees every earlier publication.
+    concurrency:
+      group: hub-release-publish
+      cancel-in-progress: false
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4.4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: image-digest-*
+      - name: Publish multiarchitecture image
+        env:
+          IMAGE_TAGS: ${{ needs.prepare.outputs.tags }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          # Shared tags move only to the newest stable release in their line. Decide
+          # on every attempt, so a rerun never moves them back to an older release.
+          move_latest=true
+          move_major=true
+          move_minor=true
+          released=$(git ls-remote --tags --refs "$REPOSITORY_URL" 'refs/tags/hub-v*')
+          stable_version='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          while read -r _ ref; do
+            other=${ref#refs/tags/hub-v}
+            [[ "$other" =~ $stable_version ]] || continue
+            newest=$(printf '%s\n' "$RELEASE_VERSION" "$other" | sort -V | tail -n 1)
+            [[ "$newest" == "$RELEASE_VERSION" ]] && continue
+            move_latest=false
+            if [[ "${other%%.*}" == "${RELEASE_VERSION%%.*}" ]]; then
+              move_major=false
+            fi
+            if [[ "${other%.*}" == "${RELEASE_VERSION%.*}" ]]; then
+              move_minor=false
+            fi
+          done <<< "$released"
+
+          tag_args=()
+          while IFS= read -r tag; do
+            if [[ -z "$tag" ]]; then
+              echo "Release metadata contains an empty image tag" >&2
+              exit 1
+            fi
+            case "${tag##*:}" in
+              "$RELEASE_VERSION") move=true ;;
+              "${RELEASE_VERSION%.*}") move=$move_minor ;;
+              "${RELEASE_VERSION%%.*}") move=$move_major ;;
+              latest) move=$move_latest ;;
+              *)
+                echo "Unexpected release image tag $tag" >&2
+                exit 1
+                ;;
+            esac
+            if [[ "$move" == true ]]; then
+              tag_args+=(--tag "$tag")
+            fi
+          done <<< "$IMAGE_TAGS"
+
+          refs=()
+          for architecture in amd64 arm64; do
+            files=("$RUNNER_TEMP/digests/image-digest-$architecture/"*)
+            if [[ "${#files[@]}" != 1 || ! -f "${files[0]}" ]]; then
+              echo "Expected exactly one image digest for $architecture" >&2
+              exit 1
+            fi
+            digest=$(basename "${files[0]}")
+            if [[ ! "$digest" =~ ^[a-f0-9]{64}$ ]]; then
+              echo "Invalid image digest for $architecture" >&2
+              exit 1
+            fi
+            refs+=("ghcr.io/github/replica-hub@sha256:$digest")
+          done
+          docker buildx imagetools create "${tag_args[@]}" "${refs[@]}"

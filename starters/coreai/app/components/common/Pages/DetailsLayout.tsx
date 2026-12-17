@@ -1,32 +1,32 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode, RefObject } from "react"
 
-import { useState } from 'react';
+import { useState } from "react"
 
-import { PageBody } from './PageBody';
-import { ResponsivePanel } from './ResponsivePanel';
-import styles from './PanelLayouts.module.css';
+import { PageBody } from "./PageBody"
+import { ResponsivePanel } from "./ResponsivePanel"
+import styles from "./PanelLayouts.module.css"
 
 /** Caller-owned content for a labelled details panel. */
 export interface PanelDetails {
-  title: string;
-  content: ReactNode;
-  headerActions?: ReactNode;
+  title: string
+  content: ReactNode
+  headerActions?: ReactNode
   /** Details body inset; defaults to default. Use none for edge-to-edge content. */
-  padding?: 'default' | 'none';
-  width?: number;
+  padding?: "default" | "none"
+  width?: number
 }
 
 /** Main content and optional right details; undefined details closes the panel. */
 export interface DetailsLayoutProps {
-  children: ReactNode;
-  details?: PanelDetails;
-  onClose: () => void;
+  children: ReactNode
+  details?: PanelDetails
+  onClose: () => void
   /** Opener to refocus after dismissal. */
-  returnFocusRef?: RefObject<HTMLElement | null>;
-  contentPadding?: 'default' | 'none';
+  returnFocusRef?: RefObject<HTMLElement | null>
+  contentPadding?: "default" | "none"
 }
 
 /** Composes a scrolling body and responsive right panel, retaining outgoing content
@@ -37,10 +37,10 @@ export function DetailsLayout({
   details,
   onClose,
   returnFocusRef,
-  contentPadding = 'default',
+  contentPadding = "default",
 }: DetailsLayoutProps) {
-  const [lastDetails, setLastDetails] = useState(details);
-  if (details !== undefined && lastDetails !== details) setLastDetails(details);
+  const [lastDetails, setLastDetails] = useState(details)
+  if (details !== undefined && lastDetails !== details) setLastDetails(details)
 
   return (
     <div className={styles.layout}>
@@ -48,11 +48,11 @@ export function DetailsLayout({
         {children}
       </PageBody>
       <ResponsivePanel
-        title={lastDetails?.title ?? 'Details'}
+        title={lastDetails?.title ?? "Details"}
         position="end"
         open={details !== undefined}
         onOpenChange={(open) => {
-          if (!open) onClose();
+          if (!open) onClose()
         }}
         returnFocusRef={returnFocusRef}
         headerActions={lastDetails?.headerActions}
@@ -62,5 +62,5 @@ export function DetailsLayout({
         {lastDetails?.content}
       </ResponsivePanel>
     </div>
-  );
+  )
 }

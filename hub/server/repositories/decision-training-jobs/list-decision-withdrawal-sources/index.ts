@@ -14,20 +14,6 @@ export function listDecisionWithdrawalSources(database: PrismaClient) {
           trainingExportId: true,
           evidenceDigest: true,
           tasksetDigest: true,
-          requestedByMembershipId: true,
-          requestedByMembership: {
-            select: { user: { select: { profile: { select: { login: true } } } } },
-          },
-        },
-      },
-      accessGrants: {
-        where: { accessLevel: "ADMIN", membership: { lifecycle: "ACTIVE" } },
-        orderBy: [{ observedAt: "desc" }, { id: "desc" }],
-        select: {
-          membershipId: true,
-          membership: {
-            select: { user: { select: { profile: { select: { login: true } } } } },
-          },
         },
       },
     },

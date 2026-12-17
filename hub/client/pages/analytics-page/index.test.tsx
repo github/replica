@@ -77,9 +77,9 @@ describe("AnalyticsPage()", () => {
     expect(disconnect).toHaveClass("analytics-page__disconnect")
     expect(disconnectForm).toHaveAttribute("action", data.destinations[0]!.path)
     expect(disconnectForm?.querySelector('input[name="_method"]')).toHaveValue("delete")
-    expect(disconnectForm?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      data.authenticityToken,
-    )
+    expect(
+      disconnectForm?.querySelector('input[name="authenticity_token"]'),
+    ).not.toBeInTheDocument()
     expect(disconnectForm?.parentElement).toBe(pauseForm?.parentElement)
     const save = within(card).getByRole<HTMLButtonElement>("button", { name: "Save configuration" })
     expect(disconnectForm?.parentElement).toContainElement(save)

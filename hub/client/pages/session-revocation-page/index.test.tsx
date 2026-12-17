@@ -22,7 +22,7 @@ describe("SessionRevocationPage()", () => {
     const form = checkbox.closest("form")!
     expect(form).toHaveAttribute("action", "/api/session-revocation/authorizations/start")
     expect(form).toHaveAttribute("method", "post")
-    expect(form.querySelector('[name="authenticity_token"]')).toHaveValue("storybook-token")
+    expect(form.querySelector('[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(form.checkValidity()).toBe(false)
     fireEvent.click(checkbox)
     expect(form.checkValidity()).toBe(true)

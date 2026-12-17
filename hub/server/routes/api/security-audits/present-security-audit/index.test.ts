@@ -46,6 +46,25 @@ function expectedRecord(input: {
 }
 
 describe("presentSecurityAudit()", () => {
+  it.each(["created", "partial", "uncertain"] as const)(
+    "shows the actor for a branch-exclusion %s audit",
+    (state) => {
+      expect(
+        presentSecurityAudit({
+          action: `repository.branch_exclusions.${state}`,
+          context: { actorMembershipId },
+          createdAt,
+          id: auditId,
+          outcome: state === "created" ? "SUCCESS" : "FAILURE",
+          targetId: providerId,
+        }),
+      ).toMatchObject({
+        action: `repository.branch_exclusions.${state}`,
+        actor: { membershipId: actorMembershipId },
+      })
+    },
+  )
+
   it.each(["create", "update", "delete"])(
     "attributes analytics destination %s to its actor",
     (verb) => {
@@ -62,6 +81,22 @@ describe("presentSecurityAudit()", () => {
       ).toMatchObject({ action, actor: { membershipId: actorMembershipId } })
     },
   )
+
+  it("shows only the refresh-token reuse reason for Canvas disconnects", () => {
+    const record = {
+      action: "canvas_connection.revoke",
+      createdAt,
+      id: auditId,
+      outcome: "SUCCESS" as const,
+      targetId: "17",
+    }
+    const context = { source: "canvas", actorMembershipId, connectionId: 17 }
+    expect(
+      presentSecurityAudit({ ...record, context: { ...context, reason: "refresh_token_reused" } })
+        .context,
+    ).toEqual({ reason: "refresh_token_reused" })
+    expect(presentSecurityAudit({ ...record, context }).context).toEqual({})
+  })
 
   it.each([
     {
@@ -551,6 +586,25 @@ describe("presentSecurityAudit()", () => {
           deletionId: sessionId,
         },
         outcome: "success",
+      }),
+    },
+    {
+      label: "system-attributed decision runtime deletion failure",
+      event: {
+        actorMembershipId: null,
+        deletionId: sessionId,
+        id: auditId,
+        outcome: "failed",
+        repositoryId: providerId,
+        type: "decision_runtime_deletion",
+      },
+      expected: expectedRecord({
+        action: "decision.runtime_deletion.failed",
+        context: {
+          repositoryId: providerId,
+          deletionId: sessionId,
+        },
+        outcome: "failure",
       }),
     },
     ...(

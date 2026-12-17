@@ -84,9 +84,7 @@ describe("WelcomePage()", () => {
     expect(form).toHaveAttribute("action", "/welcome")
     expect(form).toHaveAttribute("method", "post")
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("patch")
-    expect(form?.querySelector('input[name="authenticity_token"]')).toHaveValue(
-      data.workspace.authenticityToken,
-    )
+    expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Welcome" })).toHaveAttribute("aria-current", "page")
   })
 

@@ -7,4 +7,6 @@ export interface ReviewThreadFilterContext {
   selectedBuildNumber?: number | null
   selectedDraftRevisionId?: number | null
   route: ReviewRoute | null
+  /** The Build mount of the current preview, when it reports one. */
+  mount?: string | null
 }

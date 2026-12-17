@@ -55,7 +55,7 @@ describe("App()", () => {
       vi.fn((input: RequestInfo | URL) => {
         const path =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-        if (path === "/api/hub/events") throw new Error("No live connection")
+        if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
         if (path === "/api/publish/prepare")
           return Promise.resolve(json(publishPreparation(currentState)))
         return Promise.resolve(
@@ -97,7 +97,7 @@ describe("App()", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Awaiting build" })).toBeDisabled(),
     )
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     expect(screen.getByRole("link", { name: "Build #1" })).toHaveAttribute("href", oldBuild.url)
     expect(screen.queryByRole("button", { name: "Published" })).not.toBeInTheDocument()
 

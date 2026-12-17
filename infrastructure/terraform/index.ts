@@ -1,13 +1,23 @@
 import { createHash, randomUUID } from "node:crypto"
-import { rm } from "node:fs/promises"
+import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 
 import type { InstallerUI, RunCommand } from "../installer/types.ts"
 import { CommandExecutionError } from "../installer/command/index.ts"
+import { transientLockFailure } from "../installer/command/transient-lock-failure/index.ts"
+import { transientFailure } from "../installer/command/transient-failure/index.ts"
+import {
+  leaseAlreadyReleased,
+  ownLockLeft,
+  releaseLeaseArgs,
+  stateBlob,
+} from "../installer/command/own-lock-left/index.ts"
 import { promptForRecovery } from "../installer/prompt-for-recovery/index.ts"
 import { privateDirectory } from "../installer/private-files/index.ts"
 import { applyOutcomes, type ApplyOutcome } from "./apply-outcomes/index.ts"
+import { changesAccessCondition } from "./access-condition/index.ts"
+import { snapshotFromState } from "./state-snapshot/index.ts"
 
 export type PlannedCreate = { address: string; type?: string; after?: unknown }
 
@@ -18,6 +28,9 @@ const uncertainKinds = new Set<ApplyOutcome["kind"]>([
   "state-not-saved",
 ])
 const stateUnsafeKinds = new Set<ApplyOutcome["kind"]>(["state-not-saved", "details-truncated"])
+
+// Waits before rerunning a plan or apply that could not reach state storage to take its lock.
+const lockRetryDelays = [10_000, 30_000, 60_000]
 
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
 
@@ -52,6 +65,7 @@ export function terraformModule({
   preapproved = false,
   retryApply,
   beforeApply,
+  verifyLeases,
   signal,
   validatePlan,
   findUntracked,
@@ -66,13 +80,19 @@ export function terraformModule({
   preapproved?: boolean
   retryApply?(error: CommandExecutionError): boolean
   beforeApply?(): Promise<void>
+  // Checks that the caller still holds its leases, without the one-time work beforeApply may do.
+  verifyLeases?(): Promise<void>
   signal?: AbortSignal
   validatePlan?(value: unknown): void
   // Read-only lookup of an existing cloud resource that a create-only change would duplicate.
   findUntracked?(change: PlannedCreate): Promise<string | undefined>
   requireUntrackedCheck?: boolean
-  // Reviewed exceptions to the deletion and replacement guard; validatePlan must also accept them.
-  allowDeletion?(change: { address: string; change: { actions: string[] } }): boolean
+  // Reviewed exceptions to the guard against deletions, replacements and access-condition changes;
+  // validatePlan must also accept them.
+  allowDeletion?(change: {
+    address: string
+    change: { actions: string[]; before?: unknown; after?: unknown }
+  }): boolean
 }) {
   const command = (args: string[]) => {
     signal?.throwIfAborted()
@@ -81,6 +101,58 @@ export function terraformModule({
       recoverable: true,
       ...(signal && { signal }),
     })
+  }
+  // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
+  // An apply rechecks the caller's leases and state guards first, since they may have changed during the wait.
+  let backendFile: string | undefined
+  // Releases the state blob's lease that this run's Terraform took, by its lock ID. Returns false when that isn't possible.
+  const releaseOwnLock = async (id: string): Promise<boolean> => {
+    const blob = backendFile && stateBlob(await readFile(backendFile, "utf8"))
+    if (!blob) return false
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await run("az", releaseLeaseArgs(blob, id, env.ARM_SUBSCRIPTION_ID), {
+          recoverable: true,
+          ...(signal && { signal }),
+        })
+        return true
+      } catch (error) {
+        if (leaseAlreadyReleased(error)) return true
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error))
+          return false
+        await delay(lockRetryDelays[attempt]!, undefined, signal && { signal })
+      }
+    }
+  }
+  const locking = async (args: string[]) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await command(args)
+      } catch (error) {
+        const own =
+          attempt < lockRetryDelays.length && !signal?.aborted ? ownLockLeft(error) : undefined
+        if (own && (await releaseOwnLock(own))) {
+          // Only the lock release failed: an apply finished and saved state, and a plan can simply run again.
+          ui.status(
+            `Terraform finished, but the connection to state storage failed while it released its state lock. Setup released that lock itself${args[0] === "apply" ? "; the changes were applied." : " and is planning again."}`,
+          )
+          if (args[0] === "apply") {
+            // The release may have waited, so later steps run only while the caller still holds its leases.
+            await verifyLeases?.()
+            return ""
+          }
+          continue
+        }
+        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientLockFailure(error))
+          throw error
+        const wait = lockRetryDelays[attempt]!
+        ui.status(
+          `Terraform could not take the state lock because the connection to state storage failed; nothing was ${args[0] === "apply" ? "applied" : "planned"}. Retrying in ${wait / 1_000}s (retry ${attempt + 1} of ${lockRetryDelays.length}).`,
+        )
+        await delay(wait, undefined, signal && { signal })
+        if (args[0] === "apply") await beforeApply?.()
+      }
+    }
   }
   const manualTerraform = `TF_DATA_DIR=${shellQuote(dataDirectory)} terraform ${shellQuote(`-chdir=${directory}`)}`
   const listState = async () => (await command(["state", "list"])).split("\n").filter(Boolean)
@@ -100,6 +172,7 @@ export function terraformModule({
   }
   return {
     async init(backend: string) {
+      backendFile = backend
       await privateDirectory(dataDirectory)
       while (true) {
         try {
@@ -125,7 +198,7 @@ export function terraformModule({
       return JSON.parse(await command(["state", "pull"]))
     },
     async stateSnapshot<T>(): Promise<T> {
-      return JSON.parse(await command(["show", "-json"])) as T
+      return snapshotFromState(JSON.parse(await command(["state", "pull"]))) as T
     },
     async output<T>(name: string): Promise<T> {
       return JSON.parse(await command(["output", "-json", name])) as T
@@ -201,7 +274,7 @@ export function terraformModule({
         let failedOperation: string | undefined
         const execute = async (args: string[]) => {
           try {
-            return await command(args)
+            return await (args[0] === "plan" || args[0] === "apply" ? locking(args) : command(args))
           } catch (error) {
             commandFailure = error
             failedOperation = args[0]
@@ -226,6 +299,7 @@ export function terraformModule({
               change: {
                 actions: string[]
                 replace_paths?: (string | number)[][]
+                before?: unknown
                 after?: unknown
               }
             }[]
@@ -235,14 +309,16 @@ export function terraformModule({
             change.actions.some((action) => action !== "no-op" && action !== "read"),
           )
           const destructive = changes.filter(
-            (change) => change.change.actions.includes("delete") && !allowDeletion?.(change),
+            (change) =>
+              (change.change.actions.includes("delete") || changesAccessCondition(change)) &&
+              !allowDeletion?.(change),
           )
           if (!destroy && destructive.length) {
             const details = destructive.map(({ address, change }) => {
               const paths = change.replace_paths?.map((path) => path.join("."))
               return `${change.actions.join("/")} ${address}${paths?.length ? ` (replacement attributes: ${paths.join(", ")})` : ""}`
             })
-            const message = `Terraform plan blocked: it deletes or replaces existing resources.\n${details.join("\n")}\nNo changes from this plan were applied. Review the Terraform configuration and state before retrying.`
+            const message = `Terraform plan blocked: it deletes or replaces existing resources, or changes a role assignment's access condition.\n${details.join("\n")}\nNo changes from this plan were applied. Review the Terraform configuration and state before retrying.`
             ui.notice?.("error", message)
             throw new Error(message)
           }

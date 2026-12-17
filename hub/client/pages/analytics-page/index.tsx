@@ -168,7 +168,6 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   method="post"
                   className="analytics-page__form"
                 >
-                  <input type="hidden" name="authenticity_token" value={data.authenticityToken} />
                   {destination ? <input type="hidden" name="_method" value="patch" /> : null}
                   {destination ? (
                     <input type="hidden" name="destination[provider]" value={provider} />
@@ -292,11 +291,6 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   {destination ? (
                     <>
                       <form action={destination.path} method="post">
-                        <input
-                          type="hidden"
-                          name="authenticity_token"
-                          value={data.authenticityToken}
-                        />
                         <input type="hidden" name="_method" value="patch" />
                         <input
                           type="hidden"
@@ -308,11 +302,6 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                         </Button>
                       </form>
                       <form action={destination.path} method="post">
-                        <input
-                          type="hidden"
-                          name="authenticity_token"
-                          value={data.authenticityToken}
-                        />
                         <input type="hidden" name="_method" value="delete" />
                         <Button
                           type="submit"

@@ -686,7 +686,11 @@ describe("server runtime", () => {
         ])
       }
 
-      expect(createAuthenticationRouteDependencies).toHaveBeenCalledWith(process.env)
+      expect(createAuthenticationRouteDependencies).toHaveBeenCalledWith(
+        process.env,
+        globalThis.fetch,
+        logger,
+      )
       expect(createProductRouteDependencies).toHaveBeenCalledOnce()
       expect(createCopilotConnectionRouteDependencies).toHaveBeenCalledWith(
         process.env,

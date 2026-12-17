@@ -26,16 +26,8 @@ export function prototypeShowData(
     search,
     surface: "preview",
   })
-  const repositoryCapabilities = workspace.repositories.find(
-    ({ id }) => id === data.repository.id,
-  )?.capabilities
-
   return {
     ...workspaceData,
-    shareLinksPath:
-      (data.prototype.canManageShareLinks ?? repositoryCapabilities?.manageSharing)
-        ? workspaceData.shareLinksPath
-        : undefined,
     buildPinned: search.has("build"),
     controlsIdentity: data.controlsIdentity,
     prototypeName: data.prototype.name,
@@ -45,8 +37,9 @@ export function prototypeShowData(
     editDetailsHeading: "Edit prototype details",
     nameLabel: "Name",
     startPageLabel: "Start page (optional)",
-    startPageHint:
-      "Enter a local path, including any query or fragment. Leave blank to start at /.",
+    startPageHint: data.prototype.startPageImported
+      ? "From .prototype; editing here overrides it."
+      : "Enter a local path, including any query or fragment. Leave blank to start at /.",
     saveDetailsLabel: "Save details",
     cancelEditLabel: "Cancel",
     descriptionLabel: "Description",
@@ -85,7 +78,8 @@ export function prototypeShowData(
     maximizeHubLabel: "Maximize Hub UI",
     dragControlsLabel: "Move preview controls. Drag or use arrow keys.",
     // The restore control lives on the preview, so stay expanded without one.
-    minimizedPreview: Boolean(previewBuild?.previewUrl) && search.get("view") === "minimized",
+    minimizedPreview:
+      Boolean(previewBuild || inlinePreviewUrl) && search.get("view") === "minimized",
     privatePreviewUrl: selectedBuild?.privatePreviewUrl,
     inlinePreviewUrl,
     privatePreviewBuildId: selectedBuild?.privatePreviewBuildId,
@@ -156,12 +150,9 @@ function agentReportedUse(
   buildNumber: number,
   learnings: AppliedLearningResponse[],
 ): NonNullable<PrototypesShowPageData["agentReportedUse"]> {
-  function screenshot(name: string, kind: string, value?: { sha256: string }) {
+  function screenshotUrl(value?: { sha256: string }) {
     return value
-      ? {
-          url: `/api/repositories/${repositoryId}/learnings/screenshots/${value.sha256}`,
-          label: `View ${kind} screenshot for ${name}`,
-        }
+      ? `/api/repositories/${repositoryId}/learnings/screenshots/${value.sha256}`
       : undefined
   }
   return {
@@ -169,21 +160,17 @@ function agentReportedUse(
     copy: {
       heading: `Applied learnings for Build ${buildNumber}`,
       caption: "Reported by the agent; not independently verified.",
-      learningLabel: "Learning",
-      beforeLabel: "Before",
-      afterLabel: "After",
-      viewLabel: "View",
-      notAttachedLabel: "Not attached",
+      noScreenshotsLabel: "No screenshots attached",
     },
     learnings: learnings.map((learning) => {
       const name = learning.title ?? "Untitled learning"
-      const beforeScreenshot = screenshot(name, "before", learning.before)
-      const afterScreenshot = screenshot(name, "after", learning.after)
+      const beforeScreenshotUrl = screenshotUrl(learning.before)
+      const afterScreenshotUrl = screenshotUrl(learning.after)
       return {
         id: learning.id,
         label: learning.version === null ? name : `${name} · v${learning.version}`,
-        ...(beforeScreenshot ? { beforeScreenshot } : {}),
-        ...(afterScreenshot ? { afterScreenshot } : {}),
+        ...(beforeScreenshotUrl ? { beforeScreenshotUrl } : {}),
+        ...(afterScreenshotUrl ? { afterScreenshotUrl } : {}),
       }
     }),
   }

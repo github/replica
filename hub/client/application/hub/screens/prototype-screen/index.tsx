@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useLocation, useSearchParams } from "react-router"
+import { useLocation, useRevalidator, useSearchParams } from "react-router"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
 import { usePrototypeReview } from "@hooks/use-prototype-review"
@@ -8,6 +8,7 @@ import { MentionProvider } from "@components/mention-provider"
 import { PrototypesShowPage } from "@pages/prototypes-show-page"
 import type { PrototypeDetailsInput } from "@pages/prototypes-show-page/types"
 import type { PrototypeResponse, WorkspaceResponse } from "@application/hub/contracts/types"
+import { recordIdentifierSchema } from "@application/hub/contracts"
 import type { AppliedLearningResponse } from "@application/hub/learnings-contracts/types"
 import { prototypeShowData } from "@application/hub/view-models/prototype-show-data"
 import { createReviewTransport } from "@application/hub/create-review-transport"
@@ -121,7 +122,6 @@ export function PrototypeScreen({
     [setParams],
   )
   const review = usePrototypeReview({
-    authenticityToken: "",
     iframeRef,
     previewTheme: resolvedColorMode,
     repositoryId: data.repository.id,
@@ -180,8 +180,8 @@ export function PrototypeScreen({
         })
   const channel =
     !pageData.reviewReadOnly &&
-    /^[\da-f-]{36}$/i.test(data.repository.id) &&
-    /^[\da-f-]{36}$/i.test(data.prototype.id)
+    recordIdentifierSchema.safeParse(data.repository.id).success &&
+    recordIdentifierSchema.safeParse(data.prototype.id).success
       ? `review:${data.repository.id}:${data.prototype.id}`
       : null
   useReviewLiveUpdates(channel, review.comments.refreshComments)
@@ -202,6 +202,10 @@ export function PrototypeScreen({
       (message.kind === "root" ? message.id : message.rootId) === commentId,
   )
   const viewerId = workspace.viewer.id
+  const { revalidate } = useRevalidator()
+  const acknowledgement = useRef<{ notificationId: number; controller: AbortController } | null>(
+    null,
+  )
   useEffect(() => {
     if (
       !notificationId ||
@@ -209,10 +213,12 @@ export function PrototypeScreen({
       !messageId ||
       !targetExists ||
       opened?.notificationId !== notificationId ||
-      opened.messageId !== messageId
+      opened.messageId !== messageId ||
+      acknowledgement.current?.notificationId === notificationId
     )
       return
     const controller = new AbortController()
+    acknowledgement.current = { notificationId, controller }
     void acknowledgeInboxActivity(
       {
         viewerId,
@@ -222,11 +228,33 @@ export function PrototypeScreen({
         commentId: messageId,
       },
       controller.signal,
-    ).catch(() => {
-      if (!controller.signal.aborted) setFailedNotification(notificationId)
-    })
-    return () => controller.abort()
-  }, [notificationId, commentId, messageId, targetExists, opened, data.prototype.id, viewerId])
+    ).then(
+      // Selecting comments no longer reloads Hub, so refresh the Inbox dot in the background.
+      (marked) => {
+        if (marked && !controller.signal.aborted) void revalidate()
+      },
+      () => {
+        if (!controller.signal.aborted) setFailedNotification(notificationId)
+      },
+    )
+  }, [
+    notificationId,
+    commentId,
+    messageId,
+    targetExists,
+    opened,
+    data.prototype.id,
+    viewerId,
+    revalidate,
+  ])
+  // Closing the conversation drops `notification` from the URL; a started read still finishes.
+  useEffect(
+    () => () => {
+      acknowledgement.current?.controller.abort()
+      acknowledgement.current = null
+    },
+    [data.prototype.id, viewerId],
+  )
   let notificationError: string | undefined
   if (notificationId !== null) {
     if (!review.comments.loading && !targetExists) {

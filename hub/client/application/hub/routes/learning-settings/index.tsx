@@ -24,7 +24,7 @@ export const handle = { workspaceSection: "learnings" } satisfies WorkspaceRoute
 function repositoryId(params: LoaderFunctionArgs["params"]) {
   const parsed = recordIdentifierSchema.safeParse(params.repositoryId)
   if (!parsed.success) throw new Response("Invalid repository identifier.", { status: 400 })
-  return parsed.data
+  return parsed.data.toLowerCase()
 }
 
 export async function clientLoader({ request, params }: LoaderFunctionArgs) {

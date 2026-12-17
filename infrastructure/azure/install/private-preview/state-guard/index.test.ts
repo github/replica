@@ -10,7 +10,11 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
 
-const target = { account: "replicastatesample", container: "terraform", key: "sample/private-preview.tfstate" }
+const target = {
+  account: "replicastatesample",
+  container: "terraform",
+  key: "sample/private-preview.tfstate",
+}
 const lineage = "11111111-1111-4111-8111-111111111111"
 const snapshot = (serial: number, stateLineage = lineage) => ({
   version: 4,
@@ -52,7 +56,13 @@ async function fixture({
   })
   const resourcesExist = vi.fn(async () => false)
   const run = () => guardPreviewState({ azure, directory, target, resourcesExist })
-  return { azure, directory, resourcesExist, run, uploads: () => azure.mock.calls.filter((call) => call[2] === "upload") }
+  return {
+    azure,
+    directory,
+    resourcesExist,
+    run,
+    uploads: () => azure.mock.calls.filter((call) => call[2] === "upload"),
+  }
 }
 
 describe("guardPreviewState", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { templateReturnPath } from "../../build-preview/read-template-manifest/index.ts"
 import { BuildPackageError } from "../errors.ts"
 import { validateBuildTemplates } from "./index.ts"
 
@@ -16,6 +17,26 @@ describe("validateBuildTemplates", () => {
     expect(() => validateBuildTemplates({ version: 1, templates: [template] })).not.toThrow()
   })
 
+  it("imports only routes the saved-template catalog can read", () => {
+    for (const path of [
+      "/checkout?step=1#summary",
+      "/search?path=C%3A%5CUsers",
+      "/search?q=%2Fhome",
+      "/?q=%01",
+      "/#a%5Cb",
+      "/__REPLICA/x",
+      "/templates/caf%C3%A9?mode=edit",
+    ]) {
+      let imported = true
+      try {
+        validateBuildTemplates({ version: 1, templates: [{ ...template, path }] })
+      } catch {
+        imported = false
+      }
+      if (imported) expect(templateReturnPath(path), path).not.toBeNull()
+    }
+  })
+
   it.each([
     ["an unknown document key", { version: 1, templates: [], hub: {} }],
     ["another version", { version: 2, templates: [] }],
@@ -29,6 +50,14 @@ describe("validateBuildTemplates", () => {
     ["a traversal route", { version: 1, templates: [{ ...template, path: "/a/%2e%2e/b" }] }],
     ["a reserved route", { version: 1, templates: [{ ...template, path: "/__replica/x" }] }],
     ["invalid encoding", { version: 1, templates: [{ ...template, path: "/%zz" }] }],
+    [
+      "an encoded backslash in the query",
+      { version: 1, templates: [{ ...template, path: "/search?path=C%3A%5CUsers" }] },
+    ],
+    [
+      "a reserved route in capitals",
+      { version: 1, templates: [{ ...template, path: "/__REPLICA/x" }] },
+    ],
   ])("rejects %s", (_label, value) => {
     expect(() => validateBuildTemplates(value)).toThrow(BuildPackageError)
   })

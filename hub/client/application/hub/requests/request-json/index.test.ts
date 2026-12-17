@@ -65,4 +65,41 @@ describe("requestJson()", () => {
     ).rejects.toMatchObject({ name: "AbortError" })
     expect(receivedSignal?.aborted).toBe(true)
   })
+
+  it.each([
+    { status: 404, body: "<html>Not found</html>", contentType: "text/html" },
+    { status: 502, body: "<html>Bad gateway</html>", contentType: "text/html" },
+    { status: 503, body: "", contentType: "text/plain" },
+  ])(
+    "reports an unstructured HTTP $status failure without treating it as a Hub answer",
+    async ({ status, body, contentType }) => {
+      const url = new URL("https://hub.example.test/api/workspace")
+      stubHubFetch(
+        http.get(
+          url.href,
+          () => new Response(body, { status, headers: { "Content-Type": contentType } }),
+        ),
+      )
+
+      const request = requestJson(url, workspaceResponseSchema)
+
+      await expect(request).rejects.toBeInstanceOf(ApiContractError)
+      await expect(request).rejects.toMatchObject({
+        status,
+        message: `The Hub API request failed (HTTP ${status}).`,
+      })
+    },
+  )
+
+  it("reports a contract failure for a JSON error with no error message", async () => {
+    const url = new URL("https://hub.example.test/api/workspace")
+    stubHubFetch(
+      http.get(url.href, () => Response.json({ message: "Unavailable" }, { status: 503 })),
+    )
+
+    const request = requestJson(url, workspaceResponseSchema)
+
+    await expect(request).rejects.toBeInstanceOf(ApiContractError)
+    await expect(request).rejects.toMatchObject({ status: 503 })
+  })
 })

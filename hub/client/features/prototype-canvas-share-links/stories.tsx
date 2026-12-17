@@ -8,14 +8,21 @@ import type { ShareLink, SharingState } from "@hooks/use-canvas-share-links/type
 const createdAt = new Date()
 const expiresAt = new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000)
 
+function shareAddress(number: number) {
+  const id = `12345678-1234-4234-8234-${String(number).padStart(12, "0")}`
+  return { id, url: `https://replica.example/shared/${id}` }
+}
+
 const link: ShareLink = {
-  id: 1,
-  url: "https://replica.example/share/12345678-1234-1234-1234-123456789abc",
+  ...shareAddress(1),
   buildNumber: 1,
   label: "Usability review",
   expiresAt: expiresAt.toISOString(),
   createdAt: createdAt.toISOString(),
   createdBy: { login: "octocat", name: "The Octocat" },
+  hasPassword: false,
+  status: "active",
+  viewerCanRevoke: true,
 }
 
 const state: SharingState = {
@@ -25,6 +32,7 @@ const state: SharingState = {
     repository: "github/prototype",
     branch: "prototype/welcome",
     hubOrigin: "https://replica.example",
+    shareableBuilds: [2, 1],
     prototype: {
       id: 1,
       repositoryId: 2001,
@@ -78,6 +86,7 @@ const meta = {
     onCreate: () => Promise.resolve(false),
     onDelete: () => Promise.resolve(false),
     onOpen: () => undefined,
+    previewPreference: { fullScreenPreview: true, error: "", onChange: () => undefined },
   },
 } satisfies Meta<typeof ShareLinksPage>
 
@@ -177,10 +186,9 @@ export const TwoBuilds: Story = {
       links: [
         {
           ...link,
-          id: 2,
+          ...shareAddress(2),
           buildNumber: 2,
           label: "Stakeholder review",
-          url: "https://replica.example/share/12345678-1234-1234-1234-123456789abd",
         },
         link,
       ],
@@ -192,11 +200,11 @@ export const Multiple: Story = {
     state: {
       ...state,
       links: [
-        { ...link, id: 2, buildNumber: 2 },
+        { ...link, ...shareAddress(2), buildNumber: 2 },
         link,
         {
           ...link,
-          id: 3,
+          ...shareAddress(3),
           label: "Long review label for prototype stakeholders and accessibility testing",
         },
       ],
@@ -209,7 +217,7 @@ export const ManyLinks: Story = {
       ...state,
       links: Array.from({ length: 30 }, (_, index) => ({
         ...link,
-        id: index + 1,
+        ...shareAddress(index + 1),
         label: `Usability review ${index + 1}`,
       })),
     },
@@ -306,10 +314,14 @@ export const NoBuild: Story = {
       ...state,
       context: {
         ...state.context!,
+        shareableBuilds: [],
         prototype: { ...state.context!.prototype, published: false, build: null },
       },
     },
   },
+}
+export const NoShareableBuilds: Story = {
+  args: { state: { ...state, context: { ...state.context!, shareableBuilds: [] } } },
 }
 export const InsufficientPermission: Story = {
   args: {
@@ -339,8 +351,57 @@ export const ExpiredLink: Story = {
     state: { ...state, links: [{ ...link, expiresAt: "2020-01-01T00:00:00Z" }] },
   },
 }
-export const NeverExpires: Story = {
-  args: { state: { ...state, links: [{ ...link, expiresAt: null }] } },
+export const PublicExportStatuses: Story = {
+  args: {
+    state: {
+      ...state,
+      links: (
+        [
+          ["pending", "Awaiting export"],
+          ["updating", "Updating access"],
+          ["failed", "Export failed"],
+          ["revoking", "Removing access"],
+          ["active", "Export address unavailable"],
+        ] as const
+      ).map(([status, label], index) => {
+        const { id } = shareAddress(index + 1)
+        return {
+          ...link,
+          id,
+          label,
+          status,
+          url: status === "active" ? null : `https://public.example/s/${id}`,
+          viewerCanRevoke: status !== "revoking",
+        }
+      }),
+    },
+  },
+}
+export const PublicExportWithControlSettings: Story = {
+  args: {
+    state: {
+      ...state,
+      context: {
+        ...state.context!,
+        prototype: { ...state.context!.prototype, shareLinkPasswordRequirement: "required" },
+      },
+      links: [{ ...link, url: `https://public.example/s/${link.id}`, hasPassword: true }],
+    },
+    controlSettings: { included: true, onChange: () => undefined },
+  },
+  render: (args) => <ControlSettingsPreview {...args} />,
+}
+export const PasswordRequiredForExistingLink: Story = {
+  args: {
+    state: {
+      ...state,
+      context: {
+        ...state.context!,
+        prototype: { ...state.context!.prototype, shareLinkPasswordRequirement: "required" },
+      },
+      links: [{ ...link, url: `https://public.example/s/${link.id}` }],
+    },
+  },
 }
 export const CreatedLinkRecovery: Story = {
   args: {

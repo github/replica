@@ -29,6 +29,8 @@ const hopHeaders = [
   "upgrade",
 ]
 const maxHtmlBytes = 8 * 1024 * 1024
+const maxPreviewRequestHeaders = 32 * 1024
+const defaultUpstreamRequestHeaders = 16 * 1024
 
 /** Gives each local prototype preview its own unprivileged origin. */
 export async function startPreviewProxy({
@@ -56,7 +58,7 @@ export async function startPreviewProxy({
   const sockets = new Set<Duplex>()
   const requests = new Set<ClientRequest>()
   let closing: Promise<void> | undefined
-  const server = createServer((request, response) => {
+  const server = createServer({ maxHeaderSize: maxPreviewRequestHeaders }, (request, response) => {
     void forward(request, response).catch((caught: unknown) => {
       const error = readHubError(caught)
       if (response.destroyed) return
@@ -178,9 +180,16 @@ export async function startPreviewProxy({
     if (headers.origin) headers.origin = upstream.origin
     if (headers.referer) {
       const referer = new URL(headers.referer)
-      if (referer.origin === origin)
+      if (referer.origin === origin) {
         headers.referer = `${upstream.origin}${referer.pathname}${referer.search}`
-      else delete headers.referer
+        // Keep the destination intact and leave room for the request framing Node adds.
+        let bytes = Buffer.byteLength(request.url ?? "/") + 128
+        for (const [name, value] of Object.entries(headers)) {
+          for (const entry of Array.isArray(value) ? value : [value])
+            if (entry !== undefined) bytes += Buffer.byteLength(`${name}: ${entry}\r\n`)
+        }
+        if (bytes > defaultUpstreamRequestHeaders) headers.referer = `${upstream.origin}/`
+      } else delete headers.referer
     }
     if (websocket) {
       headers.connection = "Upgrade"

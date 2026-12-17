@@ -113,7 +113,10 @@ describe("App()", () => {
       expect.objectContaining({ type: "replica:canvas:theme", accent: "#0969da" }),
       "http://localhost:4321",
     )
-    expect(post).not.toHaveBeenCalled()
+    expect(post).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "replica:canvas:theme" }),
+      expect.anything(),
+    )
     view.unmount()
   })
   it.each(["light", "dark"] as const)(

@@ -15,14 +15,22 @@ const directories: string[] = []
 const sessions: Awaited<ReturnType<typeof openSession>>[] = []
 
 function postgresCatalogue() {
-  return JSON.stringify([{
-    status: null, reason: null, restricted: null,
-    supportedServerVersions: [{ name: "17", status: null, reason: null }],
-    supportedServerEditions: [{
-      name: "Burstable", status: null, reason: null,
-      supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
-    }],
-  }])
+  return JSON.stringify([
+    {
+      status: null,
+      reason: null,
+      restricted: null,
+      supportedServerVersions: [{ name: "17", status: null, reason: null }],
+      supportedServerEditions: [
+        {
+          name: "Burstable",
+          status: null,
+          reason: null,
+          supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
+        },
+      ],
+    },
+  ])
 }
 
 async function targetDirectory() {
@@ -66,21 +74,32 @@ it.each(["before startup", "during configuration"] as const)(
     const path = join(directory, "installation.json")
     const controller = new AbortController()
     const config: DeploymentConfig = {
-      version: 1, cloud: "azure", name: "test-hub", owner: "test-team",
+      version: 1,
+      cloud: "azure",
+      name: "test-hub",
+      owner: "test-team",
       azure: {
         subscriptionId: "00000000-0000-0000-0000-000000000001",
         tenantId: "00000000-0000-0000-0000-000000000002",
-        location: "eastus2", resourceGroup: "test-hub-hub",
+        location: "eastus2",
+        resourceGroup: "test-hub-hub",
       },
     }
-    const configure = vi.spyOn(azureConfiguration, "configureAzure").mockImplementation(async () => {
-      controller.abort()
-      return config
-    })
+    const configure = vi
+      .spyOn(azureConfiguration, "configureAzure")
+      .mockImplementation(async () => {
+        controller.abort()
+        return config
+      })
     const install = vi.spyOn(azureInstaller, "installAzure")
     const ui: WizardUI = {
-      cloud: vi.fn<WizardUI["cloud"]>(async () => "azure"), text: vi.fn(), select: vi.fn(),
-      confirm: vi.fn(), wait: vi.fn(), status: vi.fn(), complete: vi.fn(),
+      cloud: vi.fn<WizardUI["cloud"]>(async () => "azure"),
+      text: vi.fn(),
+      select: vi.fn(),
+      confirm: vi.fn(),
+      wait: vi.fn(),
+      status: vi.fn(),
+      complete: vi.fn(),
     }
     const run = vi.fn<RunCommand>()
     if (when === "before startup") controller.abort()
@@ -107,7 +126,9 @@ it("selects the cloud before Azure discovery and saves a configure-only run with
       events.push("cloud")
       return "azure"
     },
-    text: vi.fn(async (message: string) => (message.startsWith("Publish new") ? "" : answers.shift()!)),
+    text: vi.fn(async (message: string) =>
+      message.startsWith("Publish new") ? "" : answers.shift()!,
+    ),
     select: async (_message, options) => options[0]!.value,
     confirm: async () => true,
     wait: async (message) => {
@@ -201,22 +222,26 @@ it("completes the draft and reports the structured deployment only after the ins
     },
   }
   const result = deployment(config)
-  const configure = vi.spyOn(azureConfiguration, "configureAzure").mockImplementation(
-    async (_ui, _run, _existing, _session, availability) => {
+  const configure = vi
+    .spyOn(azureConfiguration, "configureAzure")
+    .mockImplementation(async (_ui, _run, _existing, _session, availability) => {
       expect(availability).toEqual(expect.any(Function))
-      await expect(availability!(
-        config.azure.subscriptionId, config.azure.location, guidedPostgresProfile,
-      )).resolves.toBe(true)
+      await expect(
+        availability!(config.azure.subscriptionId, config.azure.location, guidedPostgresProfile),
+      ).resolves.toBe(true)
       return config
-    },
-  )
+    })
   const started = Promise.withResolvers<void>()
   const finished = Promise.withResolvers<DeploymentResult>()
   vi.spyOn(azureInstaller, "installAzure").mockImplementation(async (_config, options) => {
     expect(options.availability).toBe(configure.mock.calls[0]![4])
-    await expect(options.availability!(
-      config.azure.subscriptionId, config.azure.location, guidedPostgresProfile,
-    )).resolves.toBe(true)
+    await expect(
+      options.availability!(
+        config.azure.subscriptionId,
+        config.azure.location,
+        guidedPostgresProfile,
+      ),
+    ).resolves.toBe(true)
     started.resolve()
     return finished.promise
   })
@@ -237,7 +262,12 @@ it("completes the draft and reports the structured deployment only after the ins
   const controller = new AbortController()
   let reported = false
   const installing = runWizard({
-    ui, run, path, directory, session, signal: controller.signal,
+    ui,
+    run,
+    path,
+    directory,
+    session,
+    signal: controller.signal,
   }).then((summary) => {
     reported = true
     return summary
@@ -390,7 +420,9 @@ it("normalizes saved legacy configuration before provisioning without asking to 
   expect(JSON.parse(await readFile(path, "utf8"))).toEqual(expected)
   expect((await stat(path)).mode & 0o777).toBe(0o600)
   expect(ui.cloud).not.toHaveBeenCalled()
-  expect(vi.mocked(ui.text).mock.calls.map(([message]) => message.split(" ")[0])).toEqual(["Publish"])
+  expect(vi.mocked(ui.text).mock.calls.map(([message]) => message.split(" ")[0])).toEqual([
+    "Publish",
+  ])
 })
 
 it("checkpoints a corrected build proxy in the draft and complete config before retry, then restores it after another failure", async () => {
@@ -509,7 +541,9 @@ it("checkpoints a corrected build proxy in the draft and complete config before 
     runWizard({ ui, run, path, directory, existing: saved, session: reopened }),
   ).resolves.toContain("https://hub.example.com")
 
-  expect(vi.mocked(ui.text).mock.calls.map(([message]) => message.split(" ")[0])).toEqual(["Publish"])
+  expect(vi.mocked(ui.text).mock.calls.map(([message]) => message.split(" ")[0])).toEqual([
+    "Publish",
+  ])
   expect(ui.confirm).toHaveBeenCalledTimes(1)
   expect(ui.cloud).not.toHaveBeenCalled()
   expect(install).toHaveBeenCalledTimes(2)
@@ -519,11 +553,15 @@ it("does not overwrite a config appearing after fresh questions or begin deploym
   const directory = await targetDirectory()
   const path = join(directory, "installation.json")
   const config: DeploymentConfig = {
-    version: 1, cloud: "azure", name: "test-hub", owner: "test-team",
+    version: 1,
+    cloud: "azure",
+    name: "test-hub",
+    owner: "test-team",
     azure: {
       subscriptionId: "00000000-0000-0000-0000-000000000001",
       tenantId: "00000000-0000-0000-0000-000000000002",
-      location: "eastus2", resourceGroup: "test-hub-rg",
+      location: "eastus2",
+      resourceGroup: "test-hub-rg",
     },
   }
   const concurrent = JSON.stringify({ ...config, owner: "concurrent-team" })
@@ -533,8 +571,13 @@ it("does not overwrite a config appearing after fresh questions or begin deploym
   })
   const install = vi.spyOn(azureInstaller, "installAzure")
   const ui: WizardUI = {
-    cloud: vi.fn(async () => "azure" as const), text: vi.fn(), select: vi.fn(),
-    confirm: vi.fn(), wait: vi.fn(), status: vi.fn(), complete: vi.fn(),
+    cloud: vi.fn(async () => "azure" as const),
+    text: vi.fn(),
+    select: vi.fn(),
+    confirm: vi.fn(),
+    wait: vi.fn(),
+    status: vi.fn(),
+    complete: vi.fn(),
   }
 
   await expect(runWizard({ ui, run: vi.fn(), path, directory })).rejects.toThrow()

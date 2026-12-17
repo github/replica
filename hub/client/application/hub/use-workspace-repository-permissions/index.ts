@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { useRevalidator } from "react-router"
 
 import type { RepositoryRecord, WorkspaceResponse } from "@application/hub/contracts/types"
-import { ApiContractError } from "@application/hub/requests/api-contract-error"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 import { getWorkspace } from "@application/hub/requests/get-workspace"
+import { selectWorkspaceRepository } from "@application/hub/view-models/select-workspace-repository"
 
 type PermissionOutcome =
   | {
@@ -24,11 +24,10 @@ export function useWorkspaceRepositoryPermissions(
   const { revalidate } = useRevalidator()
   const { id: viewerId, provider } = workspace.viewer
   const administerHub = workspace.capabilities?.administerHub
+  const search = new URLSearchParams()
+  if (requestedRepositoryId !== null) search.set("repositoryId", requestedRepositoryId)
   const repositoryId = workspace.repositoryPermissionsAvailable
-    ? (
-        workspace.repositories.find(({ id }) => id === requestedRepositoryId) ??
-        workspace.repositories[0]
-      )?.id
+    ? selectWorkspaceRepository(workspace, search)?.id
     : undefined
   const scope = repositoryId
     ? JSON.stringify([viewerId, provider, administerHub, repositoryId])
@@ -90,10 +89,7 @@ export function useWorkspaceRepositoryPermissions(
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
-        if (
-          (error instanceof ApiRequestError || error instanceof ApiContractError) &&
-          error.status === 401
-        ) {
+        if (error instanceof ApiRequestError && error.status === 401) {
           receive(scope, attempt, { kind: "workspace-changed" })
         } else {
           receive(scope, attempt, { kind: "unavailable" })

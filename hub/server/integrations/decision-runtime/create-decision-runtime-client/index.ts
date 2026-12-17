@@ -284,6 +284,7 @@ export function createDecisionRuntimeClient({
       idempotencyKey?: string
       method?: "GET" | "POST" | "PUT"
       signal?: AbortSignal
+      dispatch?: <T>(send: () => T) => Promise<T>
     } = {},
   ): Promise<unknown> {
     const operationId = randomUUID()
@@ -320,21 +321,32 @@ export function createDecisionRuntimeClient({
         "The decision runtime credential is not valid for this operation.",
       )
     }
+    const token = credential.token
+    function send() {
+      const response = new Promise<Response>((resolve) => {
+        resolve(
+          request(new URL(path.replace(/^\/+/, ""), parsedBaseUrl), {
+            method: options.method ?? "GET",
+            body: options.body,
+            headers: {
+              accept: "application/json",
+              authorization: `Bearer ${token}`,
+              ...(options.contentType ? { "content-type": options.contentType } : {}),
+              ...(options.idempotencyKey ? { "idempotency-key": options.idempotencyKey } : {}),
+              ...options.headers,
+            },
+            redirect: "manual",
+            signal,
+          }),
+        )
+      })
+      void response.catch(() => {})
+      return { response }
+    }
+    const sent = options.dispatch ? await options.dispatch(send) : send()
     let response: Response
     try {
-      response = await request(new URL(path.replace(/^\/+/, ""), parsedBaseUrl), {
-        method: options.method ?? "GET",
-        body: options.body,
-        headers: {
-          accept: "application/json",
-          authorization: `Bearer ${credential.token}`,
-          ...(options.contentType ? { "content-type": options.contentType } : {}),
-          ...(options.idempotencyKey ? { "idempotency-key": options.idempotencyKey } : {}),
-          ...options.headers,
-        },
-        redirect: "manual",
-        signal,
-      })
+      response = await sent.response
     } catch (error) {
       if (signal.aborted) {
         throw new DecisionRuntimeError(
@@ -486,6 +498,7 @@ export function createDecisionRuntimeClient({
           contentType: "application/json",
           idempotencyKey: validateIdempotencyKey(input.idempotencyKey),
           signal: input.signal,
+          dispatch: input.dispatch,
         }),
       )
     },
@@ -599,6 +612,7 @@ export function createDecisionRuntimeClient({
           contentType: "application/json",
           idempotencyKey: validateIdempotencyKey(input.idempotencyKey),
           signal: input.signal,
+          dispatch: input.dispatch,
         }),
       )
       return {
@@ -618,6 +632,7 @@ export function createDecisionRuntimeClient({
           contentType: "application/json",
           idempotencyKey: validateIdempotencyKey(input.idempotencyKey),
           signal: input.signal,
+          dispatch: input.dispatch,
         }),
       )
       return {
@@ -638,6 +653,7 @@ export function createDecisionRuntimeClient({
           contentType: "application/json",
           idempotencyKey: validateIdempotencyKey(input.idempotencyKey),
           signal: input.signal,
+          dispatch: input.dispatch,
         }),
       )
       return {

@@ -3,12 +3,7 @@
     "playwright": {
       "type": "local",
       "command": "npx",
-      "args": [
-        "-y",
-        "@playwright/mcp@0.0.82",
-        "--isolated",
-        "--no-webmcp"
-      ],
+      "args": ["-y", "@playwright/mcp@0.0.82", "--isolated", "--no-webmcp"],
       "tools": ["*"]
     }
   }

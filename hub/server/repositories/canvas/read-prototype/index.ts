@@ -21,6 +21,8 @@ export async function readCanvasPrototype(
       name: true,
       description: true,
       startPage: true,
+      startPageSetAt: true,
+      startPageImportError: true,
       registeredAt: true,
       currentBuild: { select: { commitSha: true, state: true } },
       builds: {

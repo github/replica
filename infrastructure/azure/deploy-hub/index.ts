@@ -1,17 +1,62 @@
 import childProcess from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { mkdir, readFile, rm } from "node:fs/promises"
 import { resolve } from "node:path"
 import timers from "node:timers/promises"
 import { pathToFileURL } from "node:url"
-import { parseArgs } from "node:util"
+import { parseArgs, stripVTControlCharacters } from "node:util"
 
+import { CommandExecutionError } from "../../installer/command/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
+import { transientLockFailure } from "../../installer/command/transient-lock-failure/index.ts"
+import { transientFailure } from "../../installer/command/transient-failure/index.ts"
+import { retryableCommand } from "../../installer/command/retry-read-only/index.ts"
+import {
+  ownLockLeft,
+  releaseLeaseArgs,
+  stateBlob,
+} from "../../installer/command/own-lock-left/index.ts"
+import { changesAccessCondition } from "../../terraform/access-condition/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
 import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
 
-export async function deployHub(args: string[] = process.argv.slice(2)): Promise<void> {
+// Waits before rerunning a plan or apply that could not reach state storage to take its lock.
+const lockRetryDelays = [10_000, 30_000, 60_000]
+
+// Storage reset the connection while Terraform requested its state lock, so the command read and changed nothing.
+class StateLockReset extends Error {}
+
+// Terraform finished, but storage reset the connection while it released its own state lock.
+class OwnLockLeft extends Error {
+  readonly id: string
+  constructor(message: string, id: string) {
+    super(message)
+    this.id = id
+  }
+}
+
+// The child's error output, which stays private: it is only classified, never printed.
+function childStderr(error: unknown): string | undefined {
+  if (!(error instanceof Error) || !("stderr" in error)) return undefined
+  const { stderr } = error
+  return typeof stderr === "string"
+    ? stripVTControlCharacters(stderr)
+    : Buffer.isBuffer(stderr)
+      ? stripVTControlCharacters(stderr.toString("utf8"))
+      : undefined
+}
+
+// The release script runs commands synchronously, so it waits between retries without returning to the event loop.
+const pause = (milliseconds: number) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds)
+
+export async function deployHub(
+  args: string[] = process.argv.slice(2),
+  // Waits before retrying a read-only or repeatable command after a transient network error.
+  { retryDelays = [2_000, 5_000, 10_000] }: { retryDelays?: readonly number[] } = {},
+): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -35,11 +80,7 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     return
   }
   const operation = positionals[0]
-  if (
-    positionals.length !== 1 ||
-    !operation ||
-    !["bootstrap", "release"].includes(operation)
-  ) {
+  if (positionals.length !== 1 || !operation || !["bootstrap", "release"].includes(operation)) {
     throw new Error("Choose exactly one operation: bootstrap or release.")
   }
   const { subscription, backend, variables, image } = values
@@ -61,36 +102,115 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
   const variablesPath = resolve(variables)
   const root = resolve(import.meta.dirname, "..")
   const planDirectory = resolve(root, process.env.TF_DATA_DIR || ".terraform")
-  const planPath = resolve(planDirectory, `deployment-${randomUUID()}.tfplan`)
+  // Each plan gets its own file, so an apply can only use the plan that was just made and checked.
+  let planPath: string | undefined
   const previousMask = process.umask(0o077)
   let lease: string | undefined
+  let renewLease: (() => void) | undefined
+  // How far this release got with Hub: whether its old revisions stopped and whether rollout started.
+  let hub: "stopping" | "stopped" | "rolling-out" | undefined
+  // Whether the setup job may have changed the database.
+  let setupStarted = false
 
   function command(executable: string, arguments_: string[], capture = false): string {
-    try {
-      const output = childProcess.execFileSync(executable, arguments_, {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: 32 * 1024 * 1024,
-      })
-      return capture ? (output?.trim() ?? "") : ""
-    } catch (error) {
-      // Child errors and output can contain credentials and release lease arguments.
-      const exitCode =
-        error instanceof Error &&
-        "status" in error &&
-        typeof error.status === "number" &&
-        Number.isInteger(error.status) &&
-        error.status > 0
-          ? error.status
-          : undefined
-      const tool = executable === "terraform" ? "Terraform" : "Azure"
-      throw new Error(
-        `${tool} command failed: ${describeCommand(executable, arguments_).label}${exitCode === undefined ? "" : ` (exit code ${exitCode})`}. Tool output remains private; inspect the installation through authorized tooling.`,
-      )
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const output = childProcess.execFileSync(executable, arguments_, {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          maxBuffer: 32 * 1024 * 1024,
+        })
+        return capture ? (output?.trim() ?? "") : ""
+      } catch (error) {
+        // Child errors and output can contain credentials and release lease arguments.
+        const exitCode =
+          error instanceof Error &&
+          "status" in error &&
+          typeof error.status === "number" &&
+          Number.isInteger(error.status) &&
+          error.status > 0
+            ? error.status
+            : undefined
+        const tool = executable === "terraform" ? "Terraform" : "Azure"
+        const message = `${tool} command failed: ${describeCommand(executable, arguments_).label}${exitCode === undefined ? "" : ` (exit code ${exitCode})`}. Tool output remains private; inspect the installation through authorized tooling.`
+        const failure = new CommandExecutionError(message, false, exitCode, childStderr(error))
+        if (executable === "terraform" && transientLockFailure(failure))
+          throw new StateLockReset(message)
+        const own = executable === "terraform" ? ownLockLeft(failure) : undefined
+        if (own) throw new OwnLockLeft(message, own)
+        if (
+          attempt < retryDelays.length &&
+          transientFailure(failure) &&
+          retryableCommand(executable, arguments_)
+        ) {
+          const wait = retryDelays[attempt]!
+          console.warn(
+            `${describeCommand(executable, arguments_).label} hit a transient network error. Retrying in ${Math.ceil(wait / 1_000)}s (retry ${attempt + 1} of ${retryDelays.length}).`,
+          )
+          pause(wait)
+          continue
+        }
+        throw new Error(message)
+      }
+    }
+  }
+  // Releases the state blob's lease that Terraform took for this run, by its lock ID; Azure refuses any other run's lease.
+  function releaseOwnLock(id: string): boolean {
+    const blob = stateBlob(readFileSync(resolve(backend!), "utf8"))
+    if (!blob) return false
+    for (let attempt = 0; ; attempt++) {
+      try {
+        childProcess.execFileSync("az", releaseLeaseArgs(blob, id, subscriptionId), {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+        return true
+      } catch (error) {
+        const stderr = childStderr(error)
+        if (/LeaseNotPresent/i.test(stderr ?? "")) return true
+        if (
+          attempt >= retryDelays.length ||
+          !transientFailure(new CommandExecutionError("", false, 1, stderr))
+        )
+          return false
+        pause(retryDelays[attempt]!)
+      }
     }
   }
   function terraform(arguments_: string[], capture = false): string {
     return command("terraform", [`-chdir=${root}`, ...arguments_], capture)
+  }
+  // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
+  // Before each retry, renewing the release lease proves no operator cleared it during the wait.
+  async function terraformLocking(arguments_: string[]): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        terraform(arguments_)
+        return
+      } catch (error) {
+        if (
+          error instanceof OwnLockLeft &&
+          attempt < lockRetryDelays.length &&
+          releaseOwnLock(error.id)
+        ) {
+          // Only the lock release failed: an apply finished and saved state, and a plan can simply run again.
+          console.warn(
+            `Terraform finished, but the connection to state storage failed while it released its state lock. The release script released that lock itself${arguments_[0] === "apply" ? "; the changes were applied." : " and is planning again."}`,
+          )
+          // Proves no operator cleared the release lease while this waited.
+          renewLease?.()
+          if (arguments_[0] === "apply") return
+          continue
+        }
+        if (!(error instanceof StateLockReset) || attempt >= lockRetryDelays.length) throw error
+        const wait = lockRetryDelays[attempt]!
+        console.warn(
+          `Terraform could not take the state lock because the connection to state storage failed; nothing changed. Retrying in ${wait / 1_000}s (retry ${attempt + 1} of ${lockRetryDelays.length}).`,
+        )
+        await timers.setTimeout(wait)
+        renewLease?.()
+      }
+    }
   }
   function parseOutput<T>(output: string, operation: string): T {
     try {
@@ -156,13 +276,16 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       "login",
     ]
   }
-  function plan(
+  async function plan(
     deploy: boolean,
     installation?: Installation,
-    target?: string,
-  ): DeploymentPlan {
+    { target, refreshOnly = false }: { target?: string; refreshOnly?: boolean } = {},
+  ): Promise<DeploymentPlan> {
+    if (planPath) await rm(planPath, { force: true })
+    planPath = resolve(planDirectory, `deployment-${randomUUID()}.tfplan`)
     const arguments_ = [
       "plan",
+      ...(refreshOnly ? ["-refresh-only"] : []),
       "-input=false",
       "-lock-timeout=60s",
       `-var-file=${variablesPath}`,
@@ -171,16 +294,28 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       `-out=${planPath}`,
     ]
     if (target) arguments_.push(`-target=${target}`)
-    if (operation === "release")
-      arguments_.push("-var=reuse_existing_postgres_admin_password=true")
-    terraform(arguments_)
+    if (operation === "release") arguments_.push("-var=reuse_existing_postgres_admin_password=true")
+    await terraformLocking(arguments_)
     const planned = parseOutput<DeploymentPlan>(
       terraform(["show", "-json", planPath], true),
       describeCommand("terraform", ["show", "-json", planPath]).label,
     )
+    if (
+      refreshOnly &&
+      planned.resource_changes?.some(({ change }) =>
+        change.actions.some((action) => action !== "no-op" && action !== "read"),
+      )
+    ) {
+      throw new Error("The state refresh would change resources. Review the plan separately.")
+    }
     if (planned.resource_changes?.some(({ change }) => change.actions.includes("delete"))) {
       throw new Error(
         "Release plans cannot delete or replace resources. Review recovery separately.",
+      )
+    }
+    if (planned.resource_changes?.some(changesAccessCondition)) {
+      throw new Error(
+        "Release plans cannot change a role assignment's access condition. Review the grant separately.",
       )
     }
     if (planned.variables.subscription_id?.value !== subscription) {
@@ -191,8 +326,15 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     }
     return planned
   }
-  function apply(): void {
-    terraform(["apply", "-input=false", "-lock-timeout=60s", planPath])
+  async function apply(): Promise<void> {
+    if (!planPath) throw new Error("No checked Terraform plan is ready to apply.")
+    const path = planPath
+    planPath = undefined
+    try {
+      await terraformLocking(["apply", "-input=false", "-lock-timeout=60s", path])
+    } finally {
+      await rm(path, { force: true })
+    }
   }
   async function setup(installation: Installation): Promise<void> {
     const execution = azure<JobExecution>(
@@ -314,8 +456,7 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       if (ready) break
       await timers.setTimeout(5_000)
     }
-    if (!ready)
-      throw new Error("Hub did not become ready. Keep the release lock and investigate.")
+    if (!ready) throw new Error("Hub did not become ready. Keep the release lock and investigate.")
 
     for (const [path, validate] of [
       ["/api/health", async (response: Response) => response.status === 200],
@@ -372,8 +513,8 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
           "Infrastructure already exists. Use release; review partial bootstrap recovery separately.",
         )
       }
-      plan(false)
-      apply()
+      await plan(false)
+      await apply()
       console.log("Infrastructure is ready. Hub is not running. Run release to apply setup first.")
       return
     }
@@ -392,6 +533,18 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       throw new Error("Azure did not return a release lease ID.")
     }
     lease = acquired
+    const held = { installation, lease }
+    renewLease = () => {
+      azureCommand(
+        "storage",
+        "blob",
+        "lease",
+        "renew",
+        ...blobArguments(held.installation),
+        "--lease-id",
+        held.lease,
+      )
+    }
     installation = readInstallation()
     verifyOwnership(installation)
     if (keptPrefixes.length && installation.app_created) {
@@ -405,10 +558,22 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       const released = JSON.parse(await readFile(variablesPath, "utf8")) as {
         runtime_environment_variables?: Record<string, string>
       }
-      const changed = keptSettingsChanged(live, released.runtime_environment_variables, keptPrefixes)
+      const changed = keptSettingsChanged(
+        live,
+        released.runtime_environment_variables,
+        keptPrefixes,
+      )
       if (changed) {
         // Nothing has stopped yet, so the lease is not needed for recovery.
-        azureCommand("storage", "blob", "lease", "release", ...blobArguments(installation), "--lease-id", lease)
+        azureCommand(
+          "storage",
+          "blob",
+          "lease",
+          "release",
+          ...blobArguments(installation),
+          "--lease-id",
+          lease,
+        )
         lease = undefined
         throw new Error(changed)
       }
@@ -428,21 +593,35 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
     ) {
       throw new Error("A setup execution is still running; do not start another release.")
     }
-    if (installation.app_created)
+    // Terraform cannot show a targeted plan while untargeted resources keep state that an earlier provider wrote, so
+    // save refreshed state first. This changes no Azure resources, and Hub keeps serving if it fails.
+    await plan(installation.app_created, installation, { refreshOnly: true })
+    await apply()
+    // Terraform must not update the app until the entire setup sequence succeeds. The setup plan is checked while Hub
+    // still serves and applied once it has stopped; stopping Hub doesn't write Terraform state, so the plan stays current.
+    await plan(installation.app_created, installation, {
+      target: "azurerm_container_app_job.setup",
+    })
+    if (installation.app_created) {
+      hub = "stopping"
       await stopHub({
         name: installation.app_name,
         resourceGroup: installation.resource_group,
         command: (...args) =>
           args[2] === "deactivate" ? azureCommand(...args) : azure<unknown>(...args),
       })
-    // Terraform must not update the app until the entire setup sequence succeeds.
-    plan(installation.app_created, installation, "azurerm_container_app_job.setup")
-    apply()
+      hub = "stopped"
+    }
+    await apply()
+    setupStarted = true
     await setup(installation)
-    const rollout = plan(true, installation)
-    apply()
+    const rollout = await plan(true, installation)
+    if (hub) hub = "rolling-out"
+    await apply()
     installation = readInstallation()
     await waitReady(installation, authenticationConfigured(rollout))
+    hub = undefined
+    renewLease = undefined
     azureCommand(
       "storage",
       "blob",
@@ -459,10 +638,11 @@ export async function deployHub(args: string[] = process.argv.slice(2)): Promise
       console.error(
         "The infinite release lease is retained. Verify all processes and setup executions have stopped before an operator breaks the lease.",
       )
+    if (hub) console.error(stoppedHubRecovery(hub, setupStarted))
     throw error
   } finally {
     try {
-      await rm(planPath, { force: true })
+      if (planPath) await rm(planPath, { force: true })
     } finally {
       process.umask(previousMask)
     }
@@ -476,4 +656,26 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.error("Deployment stopped:", error instanceof Error ? error.message : "Unknown failure")
     process.exitCode = 1
   }
+}
+
+// How to bring back the Hub that a failed release stopped, without naming resources. The release doesn't reactivate it: it keeps
+// the release lease, whose recovery expects Hub stopped, and after setup starts only an operator can judge whether the old image
+// fits the schema.
+export function stoppedHubRecovery(
+  hub: "stopping" | "stopped" | "rolling-out",
+  setupStarted: boolean,
+): string {
+  const retry =
+    "The next Update stops Hub again through its guided lock recovery before it clears the release lease and retries."
+  if (hub === "stopping")
+    return `Hub's shutdown did not finish, so some revisions may still run. Check every revision and its replicas before restoring one revision. ${retry}`
+  if (hub === "rolling-out")
+    return `The new revision may already be running. Check revisions, replicas and traffic before reactivating an older revision, and keep only one active. ${retry}`
+  return [
+    "Hub is stopped: this release stopped its revisions and failed before rollout.",
+    setupStarted
+      ? "Database setup started, so migrations may have changed the database. Confirm the setup execution has ended, then reactivate the previous revision only if its image works with the current schema; otherwise fix the failure and release again."
+      : "Database setup did not start, so the previous revision still matches the database and is safe to reactivate.",
+    `To restore service, reactivate only the revision that served before, which is still Hub's latest revision, with az containerapp revision activate. ${retry}`,
+  ].join("\n")
 }

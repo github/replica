@@ -52,7 +52,6 @@ describe("AddHubAdministrators()", () => {
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
-          authenticityToken="token"
           onSearch={(query) => Promise.resolve({ users: query ? [users[1]!] : users, more: false })}
           onClose={vi.fn()}
         />
@@ -112,7 +111,6 @@ describe("AddHubAdministrators()", () => {
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
-          authenticityToken="csrf-token"
           onSearch={onSearch}
           onClose={vi.fn()}
         />
@@ -135,7 +133,7 @@ describe("AddHubAdministrators()", () => {
     expect(submit).toBeDisabled()
     fireEvent.click(screen.getByRole("checkbox", { name: addHubAdministratorsData.confirmLabel }))
     expect(submit).toBeEnabled()
-    expect(container.querySelector('input[name="authenticity_token"]')).toHaveValue("csrf-token")
+    expect(container.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
     expect(
       Array.from(container.querySelectorAll<HTMLInputElement>('input[name="user_ids[]"]')).map(
         (input) => input.value,
@@ -176,7 +174,6 @@ describe("AddHubAdministrators()", () => {
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
-          authenticityToken="token"
           onSearch={onSearch}
           onClose={vi.fn()}
         />
@@ -216,7 +213,6 @@ describe("AddHubAdministrators()", () => {
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
-          authenticityToken="token"
           onSearch={onSearch}
           onClose={vi.fn()}
         />
@@ -242,7 +238,6 @@ describe("AddHubAdministrators()", () => {
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
-          authenticityToken="token"
           onSearch={(query) =>
             Promise.resolve({
               users: query ? [candidate(51, "nova", "Nova Pixel")] : users,
@@ -287,7 +282,6 @@ describe("AddHubAdministrators()", () => {
       <ThemeProvider>
         <AddHubAdministrators
           data={addHubAdministratorsData}
-          authenticityToken="token"
           onSearch={onSearch}
           onClose={vi.fn()}
         />
@@ -306,7 +300,6 @@ describe("AddHubAdministrators()", () => {
       <ThemeProvider>
         <AddHubAdministrators
           data={{ ...addHubAdministratorsData, operation: "DESIGNATE_ADMINISTRATORS" }}
-          authenticityToken="token"
           onSearch={() =>
             Promise.resolve({
               users: [

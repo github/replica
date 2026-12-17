@@ -62,6 +62,7 @@ const COPY: ReviewCommentsCopy = {
   backToCommentsLabel: "Back to comments",
   resolvedByLabel: "Resolved by %{author}. Reopen this thread to reply.",
   editedLabel: "Edited",
+  localOnlyLabel: "Only on this device",
   deletedCommentLabel: "Comment deleted",
   addReactionLabel: "Add reaction",
   reactionCountOneLabel: "%{reaction}, 1 reaction",
@@ -705,6 +706,21 @@ describe("ReviewThreadConversation()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
     fireEvent.click(screen.getByRole("button", { name: "Discard" }))
     expect(screen.queryByRole("textbox", { name: "Edit comment" })).not.toBeInTheDocument()
+  })
+
+  it("forgets a discarded reply when the closed conversation reopens", () => {
+    const drafts = new Map()
+    const first = renderConversation({ drafts })
+    first.onClose.mockImplementation(() => first.unmount())
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), {
+      target: { value: "Throw this away" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Back to comments" }))
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }))
+    expect(drafts.size).toBe(0)
+
+    renderConversation({ drafts })
+    expect(screen.getByRole("textbox", { name: "Reply" })).toHaveValue("")
   })
 
   it("does not ask to discard an unchanged edit", () => {

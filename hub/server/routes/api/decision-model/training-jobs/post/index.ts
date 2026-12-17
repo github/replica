@@ -22,6 +22,7 @@ export function post(dependencies: DecisionModelRouteDependencies): RequestHandl
       const input = parseDecisionModelRequest(body, request.body)
       response.status(202).json(
         await dependencies.requestTraining({
+          sessionDigest: session.sessionDigest,
           repositoryId,
           actorMembershipId: session.membershipId,
           idempotencyKey: input.idempotencyKey,

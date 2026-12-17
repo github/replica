@@ -26,7 +26,6 @@ export function WorkspaceInbox({
     inboxPreview || !data.notificationInbox?.connected ? undefined : data.notificationInbox
   const inbox = useNotificationInbox({
     path: configuration?.path,
-    authenticityToken: data.authenticityToken,
     initialUnreadOnly: true,
     autoLoad: false,
     viewerId: configuration ? data.inboxViewerId : undefined,

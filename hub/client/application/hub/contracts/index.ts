@@ -76,6 +76,7 @@ export const prototypeSchema = z.object({
   branchName: z.string().min(1),
   description: z.string().nullable(),
   startPage: z.string().nullable().optional(),
+  startPageImported: z.boolean().optional(),
   authorLogin: z.string().min(1).nullable(),
   authorName: z.string().nullable().optional(),
   authorProvider: z.string().min(1).nullable().optional(),
@@ -178,6 +179,7 @@ export const prototypeEditSchema = z
       .refine((value) => value.length > 0, "Enter a prototype name.")
       .refine((value) => !/[\p{Cs}\0]/u.test(value), "Remove unsupported characters from the name.")
       .refine(
+        // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match server metadata limits in Unicode code points.
         (value) => [...value].length <= 255,
         "Use at most 255 characters for the prototype name.",
       ),
@@ -190,6 +192,7 @@ export const prototypeEditSchema = z
         "Remove unsupported characters from the description.",
       )
       .refine(
+        // eslint-disable-next-line @typescript-eslint/no-misused-spread -- Match server metadata limits in Unicode code points.
         (value) => !value || [...value].length <= 500,
         "Use at most 500 characters for the description.",
       ),
@@ -221,3 +224,18 @@ export const prototypeQuerySchema = z
     view: z.enum(["gallery", "list", "minimized"]).optional(),
   })
   .strict()
+
+const reviewQueryFlag = z.enum(["0", "1"]).optional()
+/** The Build page's review sidebar state, kept in its URL so links and Back restore it. */
+export const reviewQuerySchema = z.object({
+  comment: z.coerce.number().int().positive().optional(),
+  message: z.coerce.number().int().positive().optional(),
+  notification: z.coerce.number().int().positive().optional(),
+  commentSearch: z.string().max(200).default(""),
+  commentBuild: reviewQueryFlag,
+  commentPage: reviewQueryFlag,
+  commentResolved: reviewQueryFlag,
+  commentUnread: reviewQueryFlag,
+  commentMine: reviewQueryFlag,
+  commentParticipant: z.string().max(100).optional(),
+})

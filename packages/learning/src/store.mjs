@@ -3515,7 +3515,7 @@ class LearningStore {
       throw new LearningError("invalid_input", "Shared learnings can only be previewed.")
     const expectedObservationFence = preview ? undefined : await this.#observationFence(context)
     const named = sessionOf(session)
-    const { items } = await this.#statuses(context)
+    const { items, nextChange } = await this.#statuses(context, "instruction", undefined, preview)
     const own = items.filter((item) => item.status.recallEligible).map((item) => item.record)
     const ownIds = new Set(items.map((item) => item.record.id))
     const usable = [...own, ...sharedForRecall(context, shared, ownIds)]
@@ -3524,7 +3524,9 @@ class LearningStore {
       budgetChars,
       total: usable.length,
     })
-    if (preview) return { memories: selected, text, considered: usable.length }
+    // A preview's holder may send the text later, so it learns when eligibility may change.
+    if (preview)
+      return { memories: selected, text, considered: usable.length, reviewBefore: nextChange }
     const now = this.#now()
     const guidance = sealRecord({
       schemaVersion: SCHEMA_VERSIONS.guidance,

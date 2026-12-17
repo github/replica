@@ -10,6 +10,7 @@ import {
 } from "react-router"
 import type { ShouldRevalidateFunctionArgs } from "react-router"
 
+import { changesOnlyReviewQuery } from "@application/hub/changes-only-review-query"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import { noRepositoryAccessLocation } from "@application/hub/no-repository-access-location"
 import { readWorkspaceRepositoryId } from "@application/hub/read-workspace-repository-id"
@@ -63,8 +64,9 @@ export async function clientLoader({
   } catch (error) {
     if (!(error instanceof ApiRequestError || error instanceof ApiContractError)) throw error
     // Signed-out visitors sign in on the requested page so they can return to it.
-    if (error.status === 401) return null
-    if (error.status === 403) throw error
+    // Only Hub's structured answers mean signed out or denied; other failures keep the page open.
+    if (error instanceof ApiRequestError && error.status === 401) return null
+    if (error instanceof ApiRequestError && error.status === 403) throw error
 
     // An independently authorized Hub page can still open when repository navigation fails.
     const current = session ?? (await restoreWorkspaceSession(request))
@@ -95,8 +97,11 @@ export async function clientLoader({
 export function shouldRevalidate({
   currentUrl,
   nextUrl,
+  formMethod,
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
+  // Comment selection and filters are browser state on the same page, not a navigation.
+  if (!formMethod && changesOnlyReviewQuery(currentUrl, nextUrl)) return false
   // A different tab can change the session or its readable repositories without a Router action.
   return (
     defaultShouldRevalidate ||

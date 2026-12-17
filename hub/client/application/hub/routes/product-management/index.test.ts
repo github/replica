@@ -31,6 +31,40 @@ describe("product management clientAction()", () => {
     })
   })
 
+  it("sends the start page only when the editor changed it", async () => {
+    const prototypeId = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    const { repository, prototype } = previewRecords({ prototypeId })
+    const saved = vi.fn()
+    stubHubFetch(
+      http.patch(
+        `/api/repositories/2001/prototype-management/${prototypeId}`,
+        async ({ request }) => {
+          saved(await request.json())
+          return Response.json({ repository, prototype, selectedBuild: null })
+        },
+      ),
+    )
+    const request = listingForm(`/repositories/2001/prototypes/${prototypeId}/registration`)
+    const body = new URLSearchParams(await request.text())
+    body.set("prototype[start_page]", " /welcome ")
+    body.set("prototype[start_page_was]", "/welcome")
+    const cleared = new URLSearchParams(body)
+    cleared.set("prototype[start_page]", "")
+
+    for (const form of [body, cleared]) {
+      const result = await clientAction({
+        request: new Request(request.url, { method: "POST", body: form }),
+        params: { repositoryId: "2001" },
+      })
+      expect(result.data.saved).toBe(true)
+    }
+
+    expect(saved.mock.calls).toEqual([
+      [{ name: "Welcome", description: null }],
+      [{ name: "Welcome", description: null, startPage: "/" }],
+    ])
+  })
+
   it("rejects an invalid prototype ID and the retired candidate action before sending a request", async () => {
     const send = vi.fn().mockResolvedValue(Response.json({ notice: "Saved." }))
     vi.stubGlobal("fetch", send)

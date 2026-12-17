@@ -27,7 +27,7 @@ describe("local API startup", () => {
     expect(start).toHaveBeenCalledExactlyOnceWith({
       localMode: "true",
       localSignIn: "true",
-      provider: process.platform === "linux" ? "filesystem" : undefined,
+      provider: "filesystem",
     })
   })
 

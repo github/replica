@@ -1,16 +1,11 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 
-import {
-  MAX_PACKAGE_BYTES,
-  MAX_SCREENSHOT_BYTES,
-  MAX_SCREENSHOT_HEIGHT,
-  VIEWPORTS,
-} from "../constants.mjs"
+import { MAX_SCREENSHOT_BYTES, MAX_SCREENSHOT_HEIGHT, VIEWPORTS } from "../constants.mjs"
 import { pngDimensions } from "../png-dimensions/index.mjs"
 
 /** Checks the expected screenshot set and copies it, returning the bytes copied. */
-export async function copyScreenshots(screenshots, manifest, output, { usedBytes = 0 } = {}) {
+export async function copyScreenshots(screenshots, manifest, output, { usedBytes = 0, maxBytes }) {
   let totalBytes = usedBytes
   await mkdir(output, { recursive: true })
 
@@ -59,8 +54,8 @@ export async function copyScreenshots(screenshots, manifest, output, { usedBytes
         }
 
         totalBytes += bytes.length
-        if (totalBytes > MAX_PACKAGE_BYTES) {
-          throw new Error("Replica package files total more than 150 MiB.")
+        if (totalBytes > maxBytes) {
+          throw new Error(`Replica package files total more than ${maxBytes / 1024 / 1024} MiB.`)
         }
 
         const destination = path.join(output, name)

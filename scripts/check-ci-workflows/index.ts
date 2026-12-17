@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parse } from "yaml"
 
+import { checkReleaseWorkflow } from "./check-release-workflow/index.ts"
 import type { Workflow } from "./types.ts"
 
 const expression = (value: unknown) =>
@@ -28,23 +29,52 @@ export function checkWorkflows(root: string): void {
   const workflow = (name: string): Workflow =>
     parse(readFileSync(resolve(root, `.github/workflows/${name}.yml`), "utf8")) as Workflow
   for (const [name, ids] of [
-    ["hub-ci", ["check", "integration"]],
+    ["hub-ci", ["changes", "check", "integration", "windows-extension", "windows-hub-setup"]],
     ["actions-ci", ["test", "publish", "screenshots"]],
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
     ["scripts-ci", ["check"]],
+    ["format", ["check"]],
   ] as const) {
     const { jobs, on: triggers } = workflow(name)
     assert(triggers, `${name}: missing workflow triggers`)
     assert("pull_request" in triggers, `${name}: run on every pull request`)
     assert.equal(triggers.pull_request, null, `${name}: pull requests must not filter changes`)
-    assert.deepEqual(triggers.push, { branches: ["main"] }, `${name}: run on every main push`)
+    assert.deepEqual(triggers.push, { branches: ["main"] }, `${name}: run on every push to main`)
     assert.deepEqual(Object.keys(jobs).sort(), [...ids].sort(), `${name}: individual checks only`)
     for (const [id, job] of Object.entries(jobs)) {
-      assert(!job.if, `${name}/${id}: checks must run unconditionally`)
+      if (name === "hub-ci" && id !== "changes") {
+        const output = ["check", "windows-hub-setup"].includes(id) ? "hub" : "canvas"
+        assert.equal(job.needs, "changes", `${name}/${id}: depend only on change detection`)
+        const gate = `needs.changes.result != 'success' || needs.changes.outputs.${output} == 'true'`
+        assert.equal(
+          expression(job.if),
+          "!cancelled()",
+          `${name}/${id}: keep matrix checks reporting under their required names`,
+        )
+        assert.equal(
+          expression(job.env?.RUN_CHECKS),
+          gate,
+          `${name}/${id}: skip only unrelated changes and run if detection fails`,
+        )
+        for (const step of job.steps ?? []) {
+          assert(
+            step.if === "env.RUN_CHECKS == 'true'" ||
+              step.if?.startsWith("env.RUN_CHECKS == 'true' && "),
+            `${name}/${id}: gate every step on change detection`,
+          )
+        }
+        const image = job.services?.postgres?.image
+        assert(
+          image === undefined || expression(image).startsWith(`(${gate}) && `),
+          `${name}/${id}: start services only when checks run`,
+        )
+      } else {
+        assert(!job.if, `${name}/${id}: checks must run unconditionally`)
+      }
       if (name === "actions-ci" && id === "screenshots") {
         assert.equal(job.needs, "publish", `${name}/${id}: consume the publish job's artifact`)
-      } else {
+      } else if (name !== "hub-ci" || id === "changes") {
         assert(!job.needs, `${name}/${id}: checks must run independently`)
       }
       assert(!job.uses && job.steps?.length, `${name}/${id}: run checks, not an aggregate gate`)
@@ -101,11 +131,57 @@ export function checkWorkflows(root: string): void {
   assert(
     starterCheck.steps?.some(
       (step) =>
-        step.run === 'bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"',
+        step.run ===
+        'bash scripts/check-starter.sh "${{ matrix.starter.id }}" "$RUNNER_TEMP/prototype"',
     ),
     "starter-ci/test: run scripts/check-starter.sh for each catalog starter",
   )
+  for (const command of [
+    "npm ci --prefix actions/build --ignore-scripts --engine-strict",
+    "npm ci --prefix scripts --ignore-scripts --engine-strict",
+    "npx --prefix actions/build playwright install --with-deps chromium",
+    "npm run test:starter-accessibility --prefix scripts",
+    'node scripts/check-starter-accessibility/index.mjs "$RUNNER_TEMP/prototype" "${{ matrix.starter.directory }}/accessibility.json"',
+  ]) {
+    assert(
+      starterCheck.steps?.some((step) => step.run === command && !step.if),
+      `starter-ci/test: missing accessibility prerequisite or check: ${command}`,
+    )
+  }
   const hub = workflow("hub-ci").jobs
+  assert(
+    !Object.values(hub).some((job) =>
+      job.steps?.some((step) => step.run?.startsWith("npm run test:flows")),
+    ),
+    "Hub journey recordings must run on demand, not in CI",
+  )
+  assert.deepEqual(hub.changes.outputs, {
+    hub: "${{ steps.changes.outputs.hub }}",
+    canvas: "${{ steps.changes.outputs.canvas }}",
+  })
+  const changesCheckout = hub.changes.steps?.find((step) =>
+    step.uses?.startsWith("actions/checkout@"),
+  )
+  assert.equal(changesCheckout?.with?.["fetch-depth"], 0, "Change detection needs the merge base")
+  assert.equal(changesCheckout?.with?.["persist-credentials"], false)
+  const detect = hub.changes.steps?.find((step) => step.id === "changes")
+  assert.equal(detect?.["working-directory"], ".", "Detect repository-relative changes")
+  assert.deepEqual(detect?.env, {
+    EVENT_NAME: "${{ github.event_name }}",
+    BASE_SHA: "${{ github.event.pull_request.base.sha }}",
+    HEAD_SHA: "${{ github.event.pull_request.head.sha }}",
+  })
+  assert.equal(
+    detect?.run?.trim(),
+    [
+      'if [ "$EVENT_NAME" = pull_request ]; then',
+      '  node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"',
+      "else",
+      "  printf 'hub=true\\ncanvas=true\\n' >> \"$GITHUB_OUTPUT\"",
+      "fi",
+    ].join("\n"),
+    "Change detection must compare the PR commits and run everything on pushes",
+  )
   assert.deepEqual(hub.check.strategy?.matrix.command, [
     "lint",
     "typecheck",
@@ -126,12 +202,23 @@ export function checkWorkflows(root: string): void {
   for (const command of [
     "controls:test",
     "extension:test",
+    "canvas:e2e",
     "controls:assets:check",
     "extension:assets:check",
   ]) {
     assert(
       hub.integration.steps?.some((step) => step.run?.includes(`npm run ${command}`)),
       `Hub integration must run ${command}`,
+    )
+  }
+  for (const [id, command] of [
+    ["windows-extension", "extension:test:windows"],
+    ["windows-hub-setup", "test:local:prepare"],
+  ] as const) {
+    assert.equal(hub[id]["runs-on"], "windows-latest", `${id} needs a native Windows runner`)
+    assert(
+      hub[id].steps?.some((step) => step.run === `npm run ${command}`),
+      `${id} must run ${command}`,
     )
   }
   const actionJobs = workflow("actions-ci").jobs
@@ -236,7 +323,10 @@ export function checkWorkflows(root: string): void {
       `Deployment must read ${name} from the protected Environment`,
     )
   }
-  assert(!JSON.stringify(deployment).includes("secrets."), "Deployment must not read GitHub secrets")
+  assert(
+    !JSON.stringify(deployment).includes("secrets."),
+    "Deployment must not read GitHub secrets",
+  )
   assert(
     deploy.steps?.every(
       (step) => !step.uses || step.uses.startsWith("./") || /@[a-f0-9]{40}$/.test(step.uses),
@@ -246,14 +336,16 @@ export function checkWorkflows(root: string): void {
   assert(
     deploy.steps?.some(
       (step) =>
-        step.uses === "azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6" &&
+        step.uses?.startsWith("azure/login@") &&
         step.with?.["client-id"] === "${{ vars.AZURE_CLIENT_ID }}" &&
         step.with?.["tenant-id"] === "${{ vars.AZURE_TENANT_ID }}" &&
         step.with?.["subscription-id"] === "${{ vars.AZURE_SUBSCRIPTION_ID }}",
     ),
     "Deployment must authenticate to Azure with the protected environment's OIDC identity",
   )
-  const image = deploy.steps?.find((step) => step.name === "Build and publish the checked-out commit")
+  const image = deploy.steps?.find(
+    (step) => step.name === "Build and publish the checked-out commit",
+  )
   assert(
     image?.run?.includes("docker buildx build") &&
       image.run.includes("--metadata-file") &&
@@ -293,8 +385,10 @@ export function checkWorkflows(root: string): void {
     preview?.run?.includes("node infrastructure/azure/deploy-hub/private-preview/index.ts") &&
       preview.run.includes('--image "$HUB_IMAGE"') &&
       preview.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
-      names.indexOf("Prepare non-secret deployment configuration") < names.indexOf("Keep the private prototype service") &&
-      names.indexOf("Keep the private prototype service") < names.indexOf("Run the serialized maintenance-window release"),
+      names.indexOf("Prepare non-secret deployment configuration") <
+        names.indexOf("Keep the private prototype service") &&
+      names.indexOf("Keep the private prototype service") <
+        names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the private prototype service settings and image before the release",
   )
   const share = deploy.steps?.find((step) => step.name === "Keep public sharing")
@@ -303,7 +397,8 @@ export function checkWorkflows(root: string): void {
       share.run.includes('--image "$HUB_IMAGE"') &&
       share.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}" &&
       names.indexOf("Keep the private prototype service") < names.indexOf("Keep public sharing") &&
-      names.indexOf("Keep public sharing") < names.indexOf("Run the serialized maintenance-window release"),
+      names.indexOf("Keep public sharing") <
+        names.indexOf("Run the serialized maintenance-window release"),
     "Deployment must keep the public sharing settings and image before the release",
   )
   const release = deploy.steps?.find(
@@ -317,6 +412,8 @@ export function checkWorkflows(root: string): void {
       release.env?.HUB_IMAGE === "${{ steps.image.outputs.reference }}",
     "Deployment must use the serialized Hub release path and recheck the settings it kept",
   )
+
+  checkReleaseWorkflow(workflow("hub-release"))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

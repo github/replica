@@ -15,6 +15,7 @@ export function AppDialogs({
   sharing,
   shareIntent,
   controlSettings,
+  previewPreference,
   readiness,
   state,
   hubOpen,
@@ -27,6 +28,7 @@ export function AppDialogs({
   titleButtonRef,
 }: Props) {
   const { intent, targetChanged } = shareIntent
+  const shareHubOrigin = intent?.hubOrigin
   const presentedState = publication.presentedState
 
   return (
@@ -38,8 +40,14 @@ export function AppDialogs({
           connecting={connection.connecting}
           error={connection.error}
           onConnect={connection.connect}
-          onSelectHub={hub.select}
+          onSelectHub={async (origin) => {
+            const selected = await hub.select(origin)
+            if (selected && shareHubOrigin && selected.hubOrigin !== shareHubOrigin)
+              shareIntent.close()
+            return selected
+          }}
           onResetHub={hub.reset}
+          onCancelPairing={connection.cancel}
           onClose={() => {
             connection.close()
             shareIntent.setConnecting(false)
@@ -110,8 +118,6 @@ export function AppDialogs({
       {sharing.state.open ? (
         <ShareLinksPage
           state={sharing.state}
-          currentCommit={state?.stats.commitSha}
-          hasLocalChanges={state?.stats.workingTree === "changed"}
           shareButtonRef={shareButtonRef}
           onClose={sharing.close}
           onConnect={
@@ -127,6 +133,9 @@ export function AppDialogs({
           onDelete={sharing.remove}
           onOpen={(id, query) => void sharing.openLink(id, query)}
           controlSettings={controlSettings}
+          currentCommit={state?.stats.commitSha}
+          hasLocalChanges={state?.stats.workingTree === "changed"}
+          previewPreference={previewPreference}
           onAuthorize={() => void sharing.authorize()}
         />
       ) : null}

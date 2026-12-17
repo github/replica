@@ -153,7 +153,18 @@ export async function prepareBackend(context: AzureInstallation) {
   if (!/^[a-f0-9-]{36}$/i.test(claims.oid))
     throw new Error("Azure did not return a deployment principal.")
   const grants = JSON.parse(
-    await azure("role", "assignment", "list", "--scope", storage.id, "--assignee", claims.oid),
+    // Includes grants through groups, so an operators-group grant needs no personal assignment.
+    await azure(
+      "role",
+      "assignment",
+      "list",
+      "--scope",
+      storage.id,
+      "--assignee",
+      claims.oid,
+      "--include-groups",
+      "--include-inherited",
+    ),
   ) as { roleDefinitionName: string }[]
   if (
     !grants.some(({ roleDefinitionName }) => roleDefinitionName === "Storage Blob Data Contributor")

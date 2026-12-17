@@ -60,7 +60,6 @@ function ThemeModeControl({
 /** Keeps repository workspace account actions behind the current user. */
 export function RepositoryUserMenu({
   accountMenuLabel,
-  authenticityToken,
   collapsed = false,
   currentUser,
   darkThemeLabel,
@@ -70,7 +69,6 @@ export function RepositoryUserMenu({
   systemThemeLabel,
 }: {
   accountMenuLabel: string
-  authenticityToken: string
   collapsed?: boolean
   currentUser: {
     avatarUrl: string | null
@@ -146,7 +144,6 @@ export function RepositoryUserMenu({
 
       <form ref={signOutForm} action={signOutPath} method="post" hidden>
         <input type="hidden" name="_method" value="delete" />
-        <input type="hidden" name="authenticity_token" value={authenticityToken} />
       </form>
     </>
   )

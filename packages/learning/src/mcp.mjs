@@ -205,7 +205,13 @@ export function createLearningMcpServer(
       description: `Returns the accepted learnings that fit a task, as text to follow plus each learning's id and deliveryId, and whether report_usage accepts screenshots. Records that this guidance was given. Call it before starting work, and after you commit, call report_usage with only the learnings you applied.${reviewOffer}`,
       inputSchema: {
         task: z.string().optional().describe("A short description of the task."),
-        limit: z.number().int().positive().optional().describe("The most learnings to return."),
+        limit: z
+          .number()
+          .int()
+          .positive()
+          .max(20)
+          .optional()
+          .describe("The most learnings to return."),
         session,
       },
     },

@@ -70,11 +70,9 @@ it("awaits forced cleanup of an owned SIGTERM-ignoring descendant after its pare
     abort.abort()
     const failure = await Promise.race([
       pending,
-      setTimeout(
-        10_000,
-        new Error("Cancellation did not complete within its cleanup bound"),
-        { signal: cleanupBound.signal },
-      ).catch((error: unknown) => error),
+      setTimeout(10_000, new Error("Cancellation did not complete within its cleanup bound"), {
+        signal: cleanupBound.signal,
+      }).catch((error: unknown) => error),
     ])
 
     expect(failure).toMatchObject({ aborted: true })

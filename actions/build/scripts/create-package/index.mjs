@@ -2,11 +2,12 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { MAX_PACKAGE_BYTES } from "../constants.mjs"
+import { MAX_DIST_PACKAGE_BYTES } from "../constants.mjs"
 import { copyScreenshots } from "../copy-screenshots/index.mjs"
 import { readTemplates } from "../read-templates/index.mjs"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
 import { validateBuildOutput } from "../validate-build-output/index.mjs"
+import { runActionScript } from "../run-action-script/index.mjs"
 
 /** Copies checked dist files and screenshots into the upload directory. */
 export async function createPackage(root, screenshots, output) {
@@ -26,12 +27,15 @@ export async function createPackage(root, screenshots, output) {
 
   totalBytes += await copyScreenshots(screenshots, manifest, path.join(output, "screenshots"), {
     usedBytes: totalBytes,
+    maxBytes: MAX_DIST_PACKAGE_BYTES,
   })
 
   if (manifest) {
     const bytes = JSON.stringify(manifest)
-    if (totalBytes + Buffer.byteLength(bytes) > MAX_PACKAGE_BYTES) {
-      throw new Error("Replica package files total more than 150 MiB.")
+    if (totalBytes + Buffer.byteLength(bytes) > MAX_DIST_PACKAGE_BYTES) {
+      throw new Error(
+        `Replica package files total more than ${MAX_DIST_PACKAGE_BYTES / 1024 / 1024} MiB.`,
+      )
     }
     await writeFile(path.join(output, "templates.json"), bytes)
   }
@@ -40,10 +44,12 @@ export async function createPackage(root, screenshots, output) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const files = await createPackage(
-    requiredPathArgument("root"),
-    requiredPathArgument("screenshots"),
-    requiredPathArgument("output"),
-  )
-  console.log(`Created Replica package with ${files} dist files.`)
+  await runActionScript(async () => {
+    const files = await createPackage(
+      requiredPathArgument("root"),
+      requiredPathArgument("screenshots"),
+      requiredPathArgument("output"),
+    )
+    console.log(`Created Replica package with ${files} dist files.`)
+  })
 }

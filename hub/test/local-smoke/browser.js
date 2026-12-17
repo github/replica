@@ -17,6 +17,17 @@ Object(async (page) => {
   const adminContext = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   let signedOutContext
   let shareFailure
+
+  function scrolledOnlyInWorkspace(element) {
+    let scrollOwner
+    for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor.scrollTop === 0) continue
+      if (scrollOwner || !ancestor.matches(".repository-workspace__content")) return false
+      scrollOwner = ancestor
+    }
+    return Boolean(scrollOwner)
+  }
+
   try {
     const admin = await adminContext.newPage()
     admin.setDefaultTimeout(10_000)
@@ -59,6 +70,11 @@ Object(async (page) => {
     await admin.waitForFunction(isInViewport, lastEdit, { timeout: 5000 }).catch((error) => {
       throw new Error("Could not scroll to the last prototype listing.", { cause: error })
     })
+    if (!(await lastEdit.evaluate(scrolledOnlyInWorkspace))) {
+      throw new Error(
+        "The shared Hub workspace must be the only scroll area for prototype listings.",
+      )
+    }
 
     const draftBranch = "prototype/listing-draft"
     const addBranch = admin
@@ -103,10 +119,16 @@ Object(async (page) => {
     await admin.getByRole("button", { name: "Collapse sidebar", exact: true }).click()
     const navigation = admin.getByRole("navigation", { name: "Repository navigation", exact: true })
     const welcomeLink = navigation.getByRole("link", { name: "Welcome", exact: true })
+    await admin.setViewportSize({ width: 720, height: 480 })
     await welcomeLink.click()
     const hideWelcome = admin.getByRole("button", { name: "Hide welcome", exact: false })
     await hideWelcome.waitFor()
     await collapsedNavigation.waitFor()
+    await hideWelcome.scrollIntoViewIfNeeded()
+    if (!(await hideWelcome.evaluate(scrolledOnlyInWorkspace))) {
+      throw new Error("The shared Hub workspace must be the only scroll area for Welcome.")
+    }
+    await admin.setViewportSize({ width: 1280, height: 720 })
     const welcomePageUrl = admin.url()
     await hideWelcome.click()
     await welcomeLink.waitFor({ state: "hidden" })
@@ -176,10 +198,19 @@ Object(async (page) => {
     if (await admin.getByRole("dialog", { name: "Welcome", exact: true }).isVisible()) {
       throw new Error("Opening a prototype from the list must not show an introduction dialog.")
     }
-    await privatePreview
-      .contentFrame()
-      .getByRole("heading", { name: "Welcome prototype", exact: true })
-      .waitFor()
+    const welcomeFrame = privatePreview.contentFrame()
+    await welcomeFrame.getByRole("heading", { name: "Welcome prototype", exact: true }).waitFor()
+    const options = admin.getByRole("button", { name: "Options", exact: true })
+    await options.click()
+    const greeting = admin.getByRole("textbox", { name: "Greeting", exact: true })
+    await greeting.waitFor()
+    if ((await greeting.inputValue()) !== "From the app") {
+      throw new Error("Hosted Options did not read the app-owned value.")
+    }
+    await welcomeFrame.getByText("From the app (writes: 0)", { exact: true }).waitFor()
+    await admin.getByRole("button", { name: "Reset all options", exact: true }).click()
+    await welcomeFrame.getByText("Declared greeting (writes: 1)", { exact: true }).waitFor()
+    await options.click()
     await collapsedNavigation.waitFor()
     await admin.getByRole("button", { name: "Minimize Hub UI", exact: true }).click()
     await navigation.waitFor({ state: "hidden" })

@@ -6,13 +6,7 @@ import type { WorkflowInstallationData } from "./types"
 import "./styles.css"
 
 /** Keeps workflow onboarding states consistent wherever repository setup is shown. */
-export function WorkflowInstallation({
-  authenticityToken,
-  data,
-}: {
-  authenticityToken: string
-  data: WorkflowInstallationData
-}) {
+export function WorkflowInstallation({ data }: { data: WorkflowInstallationData }) {
   return (
     <section className="workflow-installation">
       <div className="workflow-installation__layout">
@@ -34,8 +28,6 @@ export function WorkflowInstallation({
               aria-label={data.actionLabel}
               className="workflow-installation__action"
             >
-              <input type="hidden" name="authenticity_token" value={authenticityToken} />
-
               <Button type="submit" variant="primary">
                 {data.actionLabel}
               </Button>

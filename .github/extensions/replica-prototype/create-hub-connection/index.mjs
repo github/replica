@@ -7,6 +7,7 @@ import { readCanvasRepository } from "../read-canvas-repository/index.mjs"
 export function createHubConnection(getContext, options = {}) {
   let hubPromise
   let hubRepository
+  let selectionRevision = 0
   const origins = createHubOriginStore(options)
   const selectedOrigins = new Map()
   const discoveries = new Map()
@@ -77,7 +78,17 @@ export function createHubConnection(getContext, options = {}) {
     selectedOrigins.set(repository, origin)
     hubPromise = Promise.resolve(createHubClient(context, { ...options, origin }))
     hubRepository = repository
+    selectionRevision += 1
     return { hubOrigin: origin }
   }
-  return { hubClient, refreshDiscovery, selectHubOrigin, discoveries, invalidate }
+  return {
+    hubClient,
+    refreshDiscovery,
+    selectHubOrigin,
+    discoveries,
+    invalidate,
+    get selectionRevision() {
+      return selectionRevision
+    },
+  }
 }

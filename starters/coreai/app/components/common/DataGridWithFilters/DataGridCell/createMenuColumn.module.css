@@ -4,8 +4,8 @@
  */
 
 @layer common {
-  [role='row']:not(:hover, :focus-within:has(:focus-visible), [aria-selected='true'])
-    .menuButton:not(:hover, :focus-visible, [aria-expanded='true']) {
+  [role="row"]:not(:hover, :focus-within:has(:focus-visible), [aria-selected="true"])
+    .menuButton:not(:hover, :focus-visible, [aria-expanded="true"]) {
     position: absolute;
 
     overflow: hidden;
@@ -18,8 +18,8 @@
     clip-path: inset(50%);
   }
 
-  [role='gridcell']:has(> .menuButton),
-  [role='columnheader']:has(> * > .menuHeader) {
+  [role="gridcell"]:has(> .menuButton),
+  [role="columnheader"]:has(> * > .menuHeader) {
     min-width: 48px;
     max-width: 48px;
   }

@@ -27,9 +27,11 @@ function decodeName(bytes: Buffer) {
 }
 
 /**
- * Reads regular files from a bounded, single-disk ZIP archive. Rejects ZIP64,
+ * Lists regular files in a bounded, single-disk ZIP archive. Rejects ZIP64,
  * encryption, symbolic links, unsupported compression, duplicate names, and
- * entries whose size or checksum differs from the central directory.
+ * invalid records before returning. Each entry's `read()` decompresses it on demand
+ * and rejects data whose size or checksum differs from the central directory, so
+ * callers can hold one extracted file at a time.
  */
 export function readZipArchive(archive: Buffer, limits: ZipArchiveLimits): ZipArchiveEntry[] {
   if (archive.length < 22) throw new ZipArchiveError("The package is not a ZIP archive.")
@@ -144,20 +146,27 @@ export function readZipArchive(archive: Buffer, limits: ZipArchiveLimits): ZipAr
     }
   }
   for (const { name, dataStart, compressedSize, method, size, checksum } of pending) {
-    const compressed = archive.subarray(dataStart, dataStart + compressedSize)
-    let bytes: Buffer
-    try {
-      bytes =
-        method === 0
-          ? Buffer.from(compressed)
-          : inflateRawSync(compressed, { maxOutputLength: Math.max(1, size) })
-    } catch {
-      throw new ZipArchiveError(`${name} could not be decompressed within its size limit.`)
-    }
-    if (bytes.length !== size || crc32(bytes) !== checksum) {
-      throw new ZipArchiveError(`${name} does not match its recorded size or checksum.`)
-    }
-    entries.push({ name, bytes })
+    entries.push({
+      name,
+      size,
+      read: () => {
+        const compressed = archive.subarray(dataStart, dataStart + compressedSize)
+        let bytes: Buffer
+        try {
+          bytes =
+            // A stored entry is returned as a view; callers copy it when they keep or write it.
+            method === 0
+              ? compressed
+              : inflateRawSync(compressed, { maxOutputLength: Math.max(1, size) })
+        } catch {
+          throw new ZipArchiveError(`${name} could not be decompressed within its size limit.`)
+        }
+        if (bytes.length !== size || crc32(bytes) !== checksum) {
+          throw new ZipArchiveError(`${name} does not match its recorded size or checksum.`)
+        }
+        return bytes
+      },
+    })
   }
   return entries
 }

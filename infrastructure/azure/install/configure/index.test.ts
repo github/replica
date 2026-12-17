@@ -65,14 +65,22 @@ function setup(subscriptionId = "00000000-0000-0000-0000-000000000001") {
     if (args[0] === "version") return "{}"
     if (args[0] === "account" && args[1] === "list") return JSON.stringify(accounts)
     if (args.slice(0, 3).join(" ") === "postgres flexible-server list-skus")
-      return JSON.stringify([{
-        status: null, reason: null, restricted: null,
-        supportedServerVersions: [{ name: "17", status: null, reason: null }],
-        supportedServerEditions: [{
-          name: "Burstable", status: null, reason: null,
-          supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
-        }],
-      }])
+      return JSON.stringify([
+        {
+          status: null,
+          reason: null,
+          restricted: null,
+          supportedServerVersions: [{ name: "17", status: null, reason: null }],
+          supportedServerEditions: [
+            {
+              name: "Burstable",
+              status: null,
+              reason: null,
+              supportedServerSkus: [{ name: "Standard_B1ms", status: null, reason: null }],
+            },
+          ],
+        },
+      ])
     if (
       args[0] === "rest" &&
       args[args.indexOf("--method") + 1]?.toLowerCase() === "get" &&
@@ -136,14 +144,7 @@ it("selects a tenant and scopes discovery to its chosen non-default subscription
 
 it("corrects only the invalid field immediately while retaining the selected Azure target and prior answers", async () => {
   const { accounts, answers, ui, run } = setup()
-  answers.splice(
-    0,
-    answers.length,
-    "Bad name",
-    "test-hub",
-    "",
-    "test-team",
-  )
+  answers.splice(0, answers.length, "Bad name", "test-hub", "", "test-team")
   const helpCounts: number[] = []
   const text = ui.text
   ui.text = vi.fn(async (message, initial) => {
@@ -236,8 +237,8 @@ it.each(["rest", "provider", "postgres"] as const)(
     expect(config.azure.subscriptionId).toBe(subscriptionId)
     expect(ui.wait).toHaveBeenCalledOnce()
     expect(ui.select).toHaveBeenCalledTimes(3)
-    const queries = flakyRun.mock.calls.filter(
-      ([, args]) => ["rest", "provider", "postgres"].includes(args[0]!),
+    const queries = flakyRun.mock.calls.filter(([, args]) =>
+      ["rest", "provider", "postgres"].includes(args[0]!),
     )
     for (const [, args] of queries)
       expect(args[args.indexOf("--subscription") + 1]).toBe(subscriptionId)
@@ -336,8 +337,8 @@ it("offers only regions matching the guided PostgreSQL profile and all four prov
     )
   locations.push({ name: "southcentralus", displayName: "South Central US" })
   for (const provider of providers.values()) provider.locations.push("South Central US")
-  const availability = vi.fn<PostgresAvailability>(async (_subscription, location) =>
-    location === "eastus2",
+  const availability = vi.fn<PostgresAvailability>(
+    async (_subscription, location) => location === "eastus2",
   )
 
   const config = await configureAzure(ui, run, undefined, undefined, availability)
@@ -373,8 +374,12 @@ it("rechecks the fixed saved target without offering editable target or identity
 
   expect(ui.select).not.toHaveBeenCalled()
   expect(ui.text).not.toHaveBeenCalled()
-  expect(run.mock.calls.filter(([, args]) => args[0] === "account" && args[1] === "list")).toHaveLength(1)
-  const discovery = run.mock.calls.filter(([, args]) => args[0] === "rest" || args[0] === "provider")
+  expect(
+    run.mock.calls.filter(([, args]) => args[0] === "account" && args[1] === "list"),
+  ).toHaveLength(1)
+  const discovery = run.mock.calls.filter(
+    ([, args]) => args[0] === "rest" || args[0] === "provider",
+  )
   expect(discovery).toHaveLength(5)
   for (const [, args] of discovery)
     expect(args[args.indexOf("--subscription") + 1]).toBe(existing.azure.subscriptionId)
@@ -386,11 +391,14 @@ it("stops before offering a region when no candidate advertises the guided profi
   const { ui, run } = setup()
   const availability = vi.fn<PostgresAvailability>(async () => false)
 
-  await expect(configureAzure(ui, run, undefined, undefined, availability))
-    .rejects.toThrow(/no region/i)
+  await expect(configureAzure(ui, run, undefined, undefined, availability)).rejects.toThrow(
+    /no region/i,
+  )
 
-  expect(vi.mocked(ui.select).mock.calls.map(([message]) => message))
-    .toEqual(["Azure tenant", "Azure subscription"])
+  expect(vi.mocked(ui.select).mock.calls.map(([message]) => message)).toEqual([
+    "Azure tenant",
+    "Azure subscription",
+  ])
   expect(ui.text).not.toHaveBeenCalled()
   expect(ui.wait).not.toHaveBeenCalled()
 })
@@ -399,17 +407,24 @@ it.each([
   new CommandExecutionError("Synthetic cancellation", true),
   new DOMException("Synthetic abort", "AbortError"),
   new Error("Synthetic unknown catalogue schema"),
-])("propagates unknown or cancelled SKU checks without treating them as unsupported: %s", async (failure) => {
-  const { ui, run } = setup()
-  const availability = vi.fn<PostgresAvailability>(async () => { throw failure })
+])(
+  "propagates unknown or cancelled SKU checks without treating them as unsupported: %s",
+  async (failure) => {
+    const { ui, run } = setup()
+    const availability = vi.fn<PostgresAvailability>(async () => {
+      throw failure
+    })
 
-  await expect(configureAzure(ui, run, undefined, undefined, availability)).rejects.toBe(failure)
+    await expect(configureAzure(ui, run, undefined, undefined, availability)).rejects.toBe(failure)
 
-  expect(availability).toHaveBeenCalledOnce()
-  expect(ui.wait).not.toHaveBeenCalled()
-  expect(ui.text).not.toHaveBeenCalled()
-  expect(vi.mocked(ui.select).mock.calls.some(([message]) => message === "Azure region")).toBe(false)
-})
+    expect(availability).toHaveBeenCalledOnce()
+    expect(ui.wait).not.toHaveBeenCalled()
+    expect(ui.text).not.toHaveBeenCalled()
+    expect(vi.mocked(ui.select).mock.calls.some(([message]) => message === "Azure region")).toBe(
+      false,
+    )
+  },
+)
 
 it("settles every regional check before asking once to retry a read-only failure", async () => {
   const { locations, providers, ui, run } = setup()
@@ -436,27 +451,33 @@ it("settles every regional check before asking once to retry a read-only failure
   await expect(configuring).resolves.toMatchObject({ azure: { location: "eastus2" } })
   expect(ui.wait).toHaveBeenCalledOnce()
   expect(availability).toHaveBeenCalledTimes(4)
-  expect(vi.mocked(ui.select).mock.calls.map(([message]) => message))
-    .toEqual(["Azure tenant", "Azure subscription", "Azure region"])
+  expect(vi.mocked(ui.select).mock.calls.map(([message]) => message)).toEqual([
+    "Azure tenant",
+    "Azure subscription",
+    "Azure region",
+  ])
 })
 
 it.each([
   new DOMException("Synthetic regional check aborted", "AbortError"),
   new Error("Synthetic unknown catalogue schema"),
-])("propagates a non-retryable region failure before an earlier retryable command failure: %s", async (failure) => {
-  const { locations, providers, ui, run } = setup()
-  locations.push({ name: "westus2", displayName: "West US 2" })
-  for (const provider of providers.values()) provider.locations.push("West US 2")
-  const availability = vi.fn<PostgresAvailability>(async (_subscription, location) => {
-    if (location === "eastus2") throw new CommandExecutionError("Synthetic read-only failure")
-    throw failure
-  })
+])(
+  "propagates a non-retryable region failure before an earlier retryable command failure: %s",
+  async (failure) => {
+    const { locations, providers, ui, run } = setup()
+    locations.push({ name: "westus2", displayName: "West US 2" })
+    for (const provider of providers.values()) provider.locations.push("West US 2")
+    const availability = vi.fn<PostgresAvailability>(async (_subscription, location) => {
+      if (location === "eastus2") throw new CommandExecutionError("Synthetic read-only failure")
+      throw failure
+    })
 
-  await expect(configureAzure(ui, run, undefined, undefined, availability)).rejects.toBe(failure)
+    await expect(configureAzure(ui, run, undefined, undefined, availability)).rejects.toBe(failure)
 
-  expect(ui.wait).not.toHaveBeenCalled()
-  expect(ui.text).not.toHaveBeenCalled()
-})
+    expect(ui.wait).not.toHaveBeenCalled()
+    expect(ui.text).not.toHaveBeenCalled()
+  },
+)
 
 it("propagates cancellation from the SKU retry prompt without issuing another lookup", async () => {
   const { ui, run } = setup()
@@ -464,7 +485,9 @@ it("propagates cancellation from the SKU retry prompt without issuing another lo
   const availability = vi.fn<PostgresAvailability>(async () => {
     throw new CommandExecutionError("Synthetic catalogue query failed")
   })
-  ui.wait = vi.fn(async () => { throw cancelled })
+  ui.wait = vi.fn(async () => {
+    throw cancelled
+  })
 
   await expect(configureAzure(ui, run, undefined, undefined, availability)).rejects.toBe(cancelled)
 
@@ -475,11 +498,15 @@ it("propagates cancellation from the SKU retry prompt without issuing another lo
 
 function savedConfig(): DeploymentConfig {
   return {
-    version: 1, cloud: "azure", name: "test-hub", owner: "test-team",
+    version: 1,
+    cloud: "azure",
+    name: "test-hub",
+    owner: "test-team",
     azure: {
       tenantId: "00000000-0000-0000-0000-000000000010",
       subscriptionId: "00000000-0000-0000-0000-000000000001",
-      location: "eastus2", resourceGroup: "test-hub-rg",
+      location: "eastus2",
+      resourceGroup: "test-hub-rg",
     },
   }
 }
@@ -498,8 +525,12 @@ function savedSession(answers: DraftAnswers): WizardSession {
       deploymentStarted: false,
       answers,
     },
-    answer: vi.fn(), clear: vi.fn(), phase: vi.fn(),
-    restart: vi.fn(), complete: vi.fn(), close: vi.fn(),
+    answer: vi.fn(),
+    clear: vi.fn(),
+    phase: vi.fn(),
+    restart: vi.fn(),
+    complete: vi.fn(),
+    close: vi.fn(),
   }
 }
 
@@ -526,30 +557,48 @@ it("refuses lost access to a saved subscription without offering another target 
   accounts.shift()
   const session = savedSession({ name: existing.name })
 
-  await expect(configureAzure(ui, run, existing, session)).rejects.toThrow(/saved.*subscription|restore access/i)
+  await expect(configureAzure(ui, run, existing, session)).rejects.toThrow(
+    /saved.*subscription|restore access/i,
+  )
 
   expect(ui.select).not.toHaveBeenCalled()
   expect(ui.text).not.toHaveBeenCalled()
   expect(ui.confirm).not.toHaveBeenCalled()
   expect(session.answer).not.toHaveBeenCalled()
   expect(session.clear).not.toHaveBeenCalled()
-  expect(run.mock.calls.some(([, args]) => args[0] === "rest" || args[0] === "provider")).toBe(false)
+  expect(run.mock.calls.some(([, args]) => args[0] === "rest" || args[0] === "provider")).toBe(
+    false,
+  )
 })
 
-it.each(["Microsoft.App", "Microsoft.DBforPostgreSQL", "Microsoft.ContainerRegistry", "Microsoft.KeyVault"])(
+it.each([
+  "Microsoft.App",
+  "Microsoft.DBforPostgreSQL",
+  "Microsoft.ContainerRegistry",
+  "Microsoft.KeyVault",
+])(
   "refuses the existing region missing from %s before editable prompts or draft-answer writes",
   async (namespace) => {
     const { locations, providers, ui, run } = setup()
     const existing = savedConfig()
     locations.push({ name: "westus2", displayName: "West US 2" })
     for (const [name, provider] of providers)
-      provider.locations.splice(0, provider.locations.length, ...(name === namespace ? [] : ["East US 2"]), "West US 2")
+      provider.locations.splice(
+        0,
+        provider.locations.length,
+        ...(name === namespace ? [] : ["East US 2"]),
+        "West US 2",
+      )
     const session = savedSession({
-      tenantId: existing.azure.tenantId, subscriptionId: existing.azure.subscriptionId,
-      location: existing.azure.location, name: existing.name,
+      tenantId: existing.azure.tenantId,
+      subscriptionId: existing.azure.subscriptionId,
+      location: existing.azure.location,
+      name: existing.name,
     })
 
-    await expect(configureAzure(ui, run, existing, session)).rejects.toThrow(/saved.*region|not available/i)
+    await expect(configureAzure(ui, run, existing, session)).rejects.toThrow(
+      /saved.*region|not available/i,
+    )
 
     expect(run.mock.calls.filter(([, args]) => args[0] === "provider")).toHaveLength(4)
     expect(ui.select).not.toHaveBeenCalled()
@@ -573,7 +622,9 @@ it.each([
     const { ui, run } = setup()
     const session = savedSession({ [field]: value })
 
-    await expect(configureAzure(ui, run, savedConfig(), session)).rejects.toThrow(/draft|conflict|match/i)
+    await expect(configureAzure(ui, run, savedConfig(), session)).rejects.toThrow(
+      /draft|conflict|match/i,
+    )
 
     expect(run).not.toHaveBeenCalled()
     expect(ui.select).not.toHaveBeenCalled()

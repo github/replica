@@ -6,11 +6,19 @@ import { createServer } from "node:http"
 import path from "node:path"
 import { it } from "node:test"
 
+import { createWindowsTestDirectory } from "../private-store/windows-test-directory.mjs"
 import { createHubClient } from "./index.mjs"
 
-it("keeps an approval readable when Hub omits its refresh token with null", async () => {
+async function createWorkspace(t) {
+  if (process.platform === "win32") return (await createWindowsTestDirectory(t)).directory
   const workspace = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
   await mkdir(workspace, { recursive: true })
+  t.after(() => rm(workspace, { recursive: true, force: true }))
+  return workspace
+}
+
+it("keeps an approval readable when Hub omits its refresh token with null", async (t) => {
+  const workspace = await createWorkspace(t)
   execFileSync("git", ["init", "-b", "prototype/new", workspace], { stdio: "ignore" })
   execFileSync("git", [
     "-C",
@@ -65,13 +73,11 @@ it("keeps an approval readable when Hub omits its refresh token with null", asyn
     assert.equal(polls, 1)
   } finally {
     await new Promise((resolve) => server.close(resolve))
-    await rm(workspace, { recursive: true, force: true })
   }
 })
 
-it("shares approval, serializes refresh, recovers lost responses and stops after revocation", async () => {
-  const workspace = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
-  await mkdir(workspace, { recursive: true })
+it("shares approval, serializes refresh, recovers lost responses and stops after revocation", async (t) => {
+  const workspace = await createWorkspace(t)
   execFileSync("git", ["init", "-b", "prototype/new", workspace], {
     stdio: "ignore",
   })
@@ -95,12 +101,14 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     losePoll: true,
     redirect: false,
     redirected: 0,
+    refresh: refreshToken,
+    pendingRefresh: null,
   }
   const server = createServer(async (request, response) => {
     response.setHeader("X-Replica-Canvas-Version", "1")
     let text = ""
     for await (const chunk of request) text += chunk
-    assert.ok(!request.url.includes(refreshToken))
+    assert.ok(!request.url.includes("rr_"))
     const body = text ? JSON.parse(text) : {}
     if (request.url === "/redirect-target") state.redirected++
     if (state.redirect) {
@@ -123,6 +131,7 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     if (request.url === "/api/canvas/pairings") {
       state.pairs++
       assert.equal(body.renewable, true)
+      assert.equal(request.headers["x-replica-canvas-refresh-rotation"], "1")
       return json({
         deviceCode: "device",
         userCode: "CODE",
@@ -140,7 +149,8 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
       return json({ status: "expired" })
     }
     if (request.url === "/api/canvas/connection/renewal") {
-      assert.equal(body.refresh_token, refreshToken)
+      assert.ok([state.refresh, state.pendingRefresh].includes(body.refresh_token))
+      assert.equal(request.headers["x-replica-canvas-refresh-rotation"], "1")
       if (request.method === "DELETE") {
         state.revoked = true
         return json({})
@@ -148,11 +158,13 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
       state.renewals++
       if (state.revoked) return json({ error: "Revoked." }, 401)
       state.access = `renewed-${state.renewals}`
+      if (body.refresh_token === state.pendingRefresh) state.refresh = state.pendingRefresh
+      state.pendingRefresh = `rr_${String(state.renewals).padStart(43, "n")}`
       if (state.loseRefresh) {
         state.loseRefresh = false
         return response.destroy()
       }
-      return json(credentials())
+      return json({ ...credentials(), refreshToken: state.pendingRefresh })
     }
     if (state.revoked || request.headers.authorization !== `Bearer ${state.access}`)
       return json({ error: "Expired." }, 401)
@@ -188,7 +200,10 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
   }
   try {
     const [first, second] = [client(), client()]
-    const pairings = await Promise.all([first.pair(), second.pair(), client().pair()])
+    const pendingPairings = [first.pair(), second.pair(), client().pair()]
+    const pairings = await Promise.all(pendingPairings).finally(() =>
+      Promise.allSettled(pendingPairings),
+    )
     assert.equal(state.pairs, 1)
     assert.deepEqual(pairings[0], pairings[1])
     assert.ok(!JSON.stringify(pairings).includes(refreshToken))
@@ -198,9 +213,12 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     assert.equal((await first.status()).state, "undiscovered")
     assert.equal(state.pairs, 1)
     assert.equal(state.renewals, 1)
-    assert.equal((await stat(file)).mode & 0o077, 0)
-    assert.equal((await stat(directory)).mode & 0o077, 0)
-    assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, refreshToken)
+    if (process.platform !== "win32") {
+      assert.equal((await stat(file)).mode & 0o077, 0)
+      assert.equal((await stat(directory)).mode & 0o077, 0)
+    }
+    assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, state.pendingRefresh)
+    const firstRotatedRefresh = state.pendingRefresh
     state.redirect = true
     assert.equal((await first.status()).state, "unavailable")
     assert.equal(state.redirected, 0)
@@ -215,6 +233,10 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
       JSON.stringify(statuses),
     )
     assert.equal(state.renewals, 2)
+    assert.ok(
+      state.refresh === firstRotatedRefresh,
+      "Reopened clients must send the rotated refresh token",
+    )
     assert.equal(state.activities, 0)
     await second.activity()
     assert.equal(state.activities, 1)
@@ -229,6 +251,7 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     await updateFile(file, { retryAfter: 0 })
     assert.equal((await client().status()).state, "undiscovered")
     assert.equal(state.renewals, 4)
+    assert.equal(JSON.parse(await readFile(file, "utf8")).refreshToken, state.pendingRefresh)
     assert.equal(state.pairs, 1)
     state.revoked = true
     assert.equal((await first.status()).state, "disconnected")
@@ -245,6 +268,5 @@ it("shares approval, serializes refresh, recovers lost responses and stops after
     await assert.rejects(readFile(file), { code: "ENOENT" })
   } finally {
     await new Promise((resolve) => server.close(resolve))
-    await rm(workspace, { recursive: true, force: true })
   }
 })

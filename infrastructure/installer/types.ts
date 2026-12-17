@@ -42,6 +42,8 @@ export interface CommandOptions {
   label?: string
   // The caller presents recoverable failures separately from persistent notices.
   recoverable?: boolean
+  // Receives the cleaned error output of a command that succeeded, for tools that report results there.
+  onStderr?(text: string): void
 }
 
 export type RunCommand = (

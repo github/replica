@@ -1,21 +1,23 @@
 import { TrashIcon } from "@primer/octicons-react"
-import { Button, FormControl, TextInput } from "@primer/react-brand"
-import { useId } from "react"
+import { Button, Text } from "@primer/react-brand"
+import { useRef, useState } from "react"
 
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubIconButton } from "@components/hub-icon-button"
 import { ShareLinkRow } from "@features/share-link-row"
+import { SharePasswordFields } from "@features/share-password-fields"
 import type { ShareLinkItemProps } from "./types"
 
 import "./styles.css"
 
 /** Shows one active share link and owns its browser actions. */
 export function ShareLinkItem({
-  authenticityToken,
   shareLink,
   copiedLabel,
   copyErrorLabel,
   copyLabel,
   deleteLabel,
+  cancelLabel,
   openLabel,
   controlQuery = "",
   managementBuildNumber,
@@ -23,11 +25,14 @@ export function ShareLinkItem({
   openInNewTab = true,
   busy = false,
   passwordLabels,
+  passwordDraftKey,
 }: ShareLinkItemProps) {
-  const passwordId = useId()
+  const deleteForm = useRef<HTMLFormElement>(null)
+  const deleteButton = useRef<HTMLButtonElement>(null)
+  const deleteConfirmed = useRef(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const hiddenFields = (
     <>
-      <input type="hidden" name="authenticity_token" value={authenticityToken} />
       <input type="hidden" name="control_query" value={controlQuery} />
       {managementBuildNumber ? (
         <input type="hidden" name="management_build" value={managementBuildNumber} />
@@ -57,15 +62,22 @@ export function ShareLinkItem({
 
       {canDelete && shareLink.canDelete !== false ? (
         <form
+          ref={deleteForm}
           action={shareLink.deletePath}
           method="post"
           onSubmit={(event) => {
-            if (!window.confirm(shareLink.deletePrompt)) event.preventDefault()
+            if (deleteConfirmed.current) {
+              deleteConfirmed.current = false
+              return
+            }
+            event.preventDefault()
+            setConfirmingDelete(true)
           }}
         >
           <input type="hidden" name="_method" value="delete" />
           {hiddenFields}
           <HubIconButton
+            ref={deleteButton}
             type="submit"
             icon={TrashIcon}
             aria-label={deleteLabel}
@@ -75,10 +87,30 @@ export function ShareLinkItem({
           />
         </form>
       ) : null}
+      {confirmingDelete ? (
+        <HubConfirmDialog
+          title={shareLink.deletePrompt}
+          confirmLabel={deleteLabel}
+          cancelLabel={cancelLabel}
+          returnFocusRef={deleteButton}
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            setConfirmingDelete(false)
+            deleteConfirmed.current = true
+            deleteForm.current?.requestSubmit()
+          }}
+        />
+      ) : null}
 
       {canDelete && shareLink.password && passwordLabels ? (
-        <details className="share-link-item__password">
-          <summary>{passwordLabels.summary}</summary>
+        // A link that needs a password opens its control, so the owner sees how to fix it.
+        <details
+          className="share-link-item__password"
+          open={!shareLink.password.hasPassword && passwordLabels.fields.required}
+        >
+          <summary>
+            {shareLink.password.hasPassword ? passwordLabels.change : passwordLabels.add}
+          </summary>
           <form
             action={shareLink.password.path}
             method="post"
@@ -86,41 +118,40 @@ export function ShareLinkItem({
           >
             <input type="hidden" name="_method" value="patch" />
             {hiddenFields}
-            <FormControl id={passwordId} fullWidth>
-              <FormControl.Label>{passwordLabels.field}</FormControl.Label>
-              <TextInput
-                type="password"
-                name="share_link[password]"
-                autoComplete="new-password"
-                minLength={8}
-                disabled={busy}
-                fullWidth
-              />
-              <FormControl.Hint>{passwordLabels.hint}</FormControl.Hint>
-            </FormControl>
-            <div className="share-link-item__password-actions">
-              <Button
-                type="submit"
-                variant="secondary"
-                name="share_link[password_action]"
-                value="set"
-                disabled={busy}
-              >
-                {passwordLabels.save}
-              </Button>
-              {shareLink.password.hasPassword ? (
+            <SharePasswordFields
+              key={passwordDraftKey}
+              password={{ ...passwordLabels.fields, required: true }}
+              disabled={busy}
+            >
+              <div className="share-link-item__password-actions">
                 <Button
                   type="submit"
-                  variant="subtle"
+                  variant="secondary"
                   name="share_link[password_action]"
-                  value="remove"
-                  formNoValidate
+                  value="set"
                   disabled={busy}
                 >
-                  {passwordLabels.remove}
+                  {passwordLabels.save}
                 </Button>
+                {shareLink.password.hasPassword && !passwordLabels.fields.required ? (
+                  <Button
+                    type="submit"
+                    variant="subtle"
+                    name="share_link[password_action]"
+                    value="remove"
+                    formNoValidate
+                    disabled={busy}
+                  >
+                    {passwordLabels.remove}
+                  </Button>
+                ) : null}
+              </div>
+              {shareLink.password.hasPassword && !passwordLabels.fields.required ? (
+                <Text as="p" size="100" className="share-link-item__remove-note">
+                  {passwordLabels.removeNote}
+                </Text>
               ) : null}
-            </div>
+            </SharePasswordFields>
           </form>
         </details>
       ) : null}

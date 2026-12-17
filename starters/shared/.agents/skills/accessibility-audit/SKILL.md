@@ -30,13 +30,7 @@ For viewport sweeps also read `RESPONSIVE-DESIGN.md` and the
 `PRODUCT-DESIGN.md`. Component focus contracts remain in `DESIGN-SYSTEM.md`.
 Do not copy these policies into accessibility context.
 
-Missing required context stops the audit. Name the selected root and missing
-file. Offer `setup-skills` to author or refresh context under the shared
-resolution rules. Do not invoke it
-automatically. Never read drafts as active context.
-Follow relevant owner links, evidence anchors and local documentation indexes.
-Read current owners on every audit, retain `proposed-default` labels and disclose
-conflicts. Presence of a document does not establish complete evidence.
+Missing required context stops the audit. Name the selected root and missing file. Offer `setup-skills` to author or refresh context under the shared resolution rules. Do not invoke it automatically. Never read drafts as active context. Follow relevant owner links, evidence anchors and local documentation indexes. Read current owners on every audit, retain `proposed-default` labels and disclose conflicts. Presence of a document does not establish complete evidence.
 
 ## Evidence preflight
 

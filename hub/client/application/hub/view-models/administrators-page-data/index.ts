@@ -23,7 +23,6 @@ export function administratorsPageData(
     repositoriesPath: "/",
     signOutLabel: "Sign out",
     signOutPath: "/api/auth/session/sign-out",
-    authenticityToken: "",
     notice,
     alert: null,
     pageTitle: "Hub administrators",

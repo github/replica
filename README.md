@@ -4,6 +4,9 @@
 
 # Replica: An open-source prototyping tool
 
+> [!NOTE]
+> `main` is now the TypeScript Hub. The Rails Hub is retired and preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag. Existing clones only need `git pull`. See [branch migration](docs/branch-migration.md).
+
 Replica helps your entire product team prototype with your design system. It's an open-source tool that uses AI to turn ideas into interactive prototypes, guided by your components, patterns, and documentation.
 
 Designers create and approve the guidance. People across design, product, and engineering can then describe a change in the GitHub Copilot app, try the result, and refine it with their team and users.
@@ -16,7 +19,9 @@ Replica is MIT-licensed. You can prototype locally without a server. Hub adds an
 
 Explore Replica before setting anything up.
 
-[<img width="960" height="540" alt="Watch the Replica introduction on YouTube" src="https://github.com/user-attachments/assets/ca887541-e5b7-4634-a9e0-c6eec673b243" />](https://www.youtube.com/watch?v=J2Z28CwIfsA)
+[<img width="480" height="360" alt="Watch the Replica introduction on YouTube" src=".github/assets/replica-introduction-thumbnail.jpg" />](https://www.youtube.com/watch?v=J2Z28CwIfsA)
+
+Catch up with the December 2026 [live webinar recording](https://www.youtube.com/watch?v=x8mSJjbfLeo)
 
 ## Get started with Replica
 
@@ -36,7 +41,7 @@ Replica has five parts:
 
 **Joining your team's prototypes?** Follow [Get started with Replica](docs/getting-started.md) to install the GitHub Copilot app, add your team's prototyping repository, install the canvas, and create your first local prototype with controls.
 
-**Creating a prototyping repository?** Point your agent at [prototype repository setup](docs/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
+**Creating a prototyping repository?** Point your agent at [prototype repository setup](processes/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
 
 **Want agents to learn from your feedback?** Try [Replica learning](packages/learning/README.md#try-it) on a prototype you're working on. One command connects it, and the agent then suggests learnings from your chats and Pick & polish notes. It runs locally and needs no Hub.
 
@@ -54,7 +59,7 @@ Read the Replica README at https://github.com/github/replica. Ask which getting-
 
 ### What you need
 
-**Local prototyping** uses the GitHub Copilot app, Git, and Node.js with npm. The canvas preview runs on macOS or Linux. Each guide lists its exact requirements.
+**Local prototyping** uses the GitHub Copilot app, Git, and Node.js with npm. The canvas preview runs on macOS, Linux, and Windows; Windows has [startup and policy limitations](.github/extensions/replica-prototype/README.md#start-a-dev-server). Each guide lists its exact requirements.
 
 **A shared Hub** also needs an operator to run its container image with PostgreSQL, artifact storage, a sign-in provider, and a GitHub App. See [Hub deployment](hub/docs/deployment.md).
 
@@ -71,7 +76,7 @@ Keep credentials and real customer data out of prototype repositories. GitHub se
 
 Replica learning keeps the chats it learns from in `.replica/learning/` inside your prototype checkout. It saves them only after you agree, and only while Git ignores that folder.
 
-Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing and the customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
+Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing and integration with a customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
 
 Hub remains under active development. The Azure path is a reference installation for a named non-production environment, not a managed Replica service or a production-readiness guarantee. Operators remain responsible for credentials, networking, backups, domains, and release operations.
 

@@ -313,7 +313,7 @@ export const learningsResponseSchema = z.discriminatedUnion("accessDenied", [
         activity.every((day) =>
           "runs" in day ? !solo && (!day.lastRun || capabilities.administerRepository) : solo,
         ),
-      { message: "The activity details do not match this repository access.", path: ["activity"] },
+      { error: "The activity details do not match this repository access.", path: ["activity"] },
     ),
 ]) satisfies z.ZodType<LearningsResponse>
 

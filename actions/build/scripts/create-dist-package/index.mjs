@@ -2,18 +2,21 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { MAX_PACKAGE_BYTES } from "../constants.mjs"
+import { MAX_DIST_PACKAGE_BYTES } from "../constants.mjs"
 import { readTemplates } from "../read-templates/index.mjs"
 import { requiredPathArgument } from "../required-path-argument/index.mjs"
 import { validateBuildOutput } from "../validate-build-output/index.mjs"
+import { runActionScript } from "../run-action-script/index.mjs"
 
 /** Packages checked dist files and repository template metadata without screenshots. */
 export async function createDistPackage(root, configRoot, output) {
   const buildOutput = await validateBuildOutput(root)
   const manifest = await readTemplates(configRoot)
   const manifestBytes = manifest ? JSON.stringify(manifest) : null
-  if (buildOutput.bytes + Buffer.byteLength(manifestBytes ?? "") > MAX_PACKAGE_BYTES) {
-    throw new Error("Replica package files total more than 150 MiB.")
+  if (buildOutput.bytes + Buffer.byteLength(manifestBytes ?? "") > MAX_DIST_PACKAGE_BYTES) {
+    throw new Error(
+      `Replica package files total more than ${MAX_DIST_PACKAGE_BYTES / 1024 / 1024} MiB.`,
+    )
   }
 
   await rm(output, { force: true, recursive: true })
@@ -33,10 +36,12 @@ export async function createDistPackage(root, configRoot, output) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const files = await createDistPackage(
-    requiredPathArgument("root"),
-    requiredPathArgument("config-root"),
-    requiredPathArgument("output"),
-  )
-  console.log(`Created Replica dist package with ${files} files.`)
+  await runActionScript(async () => {
+    const files = await createDistPackage(
+      requiredPathArgument("root"),
+      requiredPathArgument("config-root"),
+      requiredPathArgument("output"),
+    )
+    console.log(`Created Replica dist package with ${files} files.`)
+  })
 }

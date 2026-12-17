@@ -39,7 +39,7 @@ My setup answers are in \`.agents/context-sources.json\`. I gave them in Welcome
 
 Do these in order. Finish each one before starting the next.
 
-1. Follow \`AGENTS.md\` and \`README.md\`.${failed.length ? " Fix the failed steps above first, and ask me before installing anything they didn't already cover." : ""} Check startup and dependency state yourself. Ask me to check the startup output only if the evidence is missing or contradictory and blocks progress. Complete the "Connect the Replica canvas" and "Canvas preflight" sections of \`REPLICA.md\`, start the app with the README scripts, open its URL in the Replica canvas, and confirm the page actually renders.
+1. Follow \`AGENTS.md\` and \`README.md\`.${failed.length ? " Fix the failed steps above first, and ask me before installing anything they didn't already cover." : ""} Check startup and dependency state yourself. Ask me to check the startup output only if the evidence is missing or contradictory and blocks progress. Complete the "Connect the Replica canvas" and "Canvas preflight" sections of \`REPLICA.md\`, start the app with the README scripts, open its URL in the Replica canvas, and confirm the page actually renders. Follow "Prepare local learning" in \`REPLICA.md\`; respect any opt-out and keep setup separate from consent to submit chats.
 2. Run /setup-skills in Welcome first-run mode with the saved answers. ${packageNote} Add only missing, checked context files to the active context root without asking me to review or apply them. Preserve all existing context files. If the first-run checks fail or required active context is still missing, report what's blocking the page.${hasBrief ? " Once setup is ready, go straight to step 3 in this same session, with no new request or approval to build. A setup summary is not the end of the task." : ""}
 3. ${
     hasBrief
@@ -118,7 +118,7 @@ ${
     : `- ${noBase}`
 }
 
-In the checkout you chose, read \`docs/prototype-repository-setup.md\` and follow it. It owns starter selection, creation, and the fresh-session handoff. Also read \`docs/local-prototyping.md\` for what I should expect afterward.
+In the checkout you chose, read \`processes/prototype-repository-setup.md\` and follow it. It owns starter selection, creation, and the fresh-session handoff. Also read \`docs/local-prototyping.md\` for what I should expect afterward.
 
 1. Check prerequisites: Git, Bash (Git Bash on native Windows), Node.js, and npm. Report anything missing with how to install it, and ask before installing anything.
 2. List the starters with \`bash scripts/create-prototype-repo.sh --list\`, run from that checkout. Show me each name and description, then ask which one I want.

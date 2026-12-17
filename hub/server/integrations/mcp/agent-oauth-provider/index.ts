@@ -1,4 +1,5 @@
 import {
+  CustomOAuthError,
   InvalidClientMetadataError,
   InvalidClientError,
   InvalidGrantError,
@@ -7,6 +8,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/auth/errors.js"
 import type { OAuthServerProvider } from "@modelcontextprotocol/sdk/server/auth/provider.js"
 
+import { isAllowedAgentRedirectUri } from "../../../utils/is-allowed-agent-redirect-uri/index.ts"
 import type { AgentOAuthService } from "./types.ts"
 
 function clientInformation(client: { id: string; name: string; redirectUris: string[] }) {
@@ -27,7 +29,13 @@ export function agentOAuthProvider(service: AgentOAuthService): OAuthServerProvi
       getClient: async (id) => {
         if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined
         const client = await service.getClient(id)
-        return client ? clientInformation(client) : undefined
+        // Clients registered before the redirect policy keep only the URIs it allows.
+        return client
+          ? clientInformation({
+              ...client,
+              redirectUris: client.redirectUris.filter(isAllowedAgentRedirectUri),
+            })
+          : undefined
       },
       // Agents run on people's machines and cannot keep a secret, so every client is
       // public and relies on PKCE.
@@ -36,6 +44,11 @@ export function agentOAuthProvider(service: AgentOAuthService): OAuthServerProvi
         if (redirectUris.length > 10 || redirectUris.some((uri) => Buffer.byteLength(uri) > 2048))
           throw new InvalidClientMetadataError(
             "Use at most 10 redirect URIs of up to 2048 bytes each.",
+          )
+        if (!redirectUris.every(isAllowedAgentRedirectUri))
+          throw new CustomOAuthError(
+            "invalid_redirect_uri",
+            "Redirect URIs must use HTTPS, a loopback HTTP address, or a supported app scheme, without a fragment.",
           )
         const client = {
           id: (metadata as { client_id?: string }).client_id ?? crypto.randomUUID(),

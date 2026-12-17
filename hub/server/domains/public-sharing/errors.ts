@@ -6,6 +6,7 @@ export type PublicSharingErrorCode =
   | "invalid_password"
   | "not_found"
   | "not_signed_in"
+  | "password_required"
   | "policy_changed"
   | "state_changed"
   | "unavailable_build"

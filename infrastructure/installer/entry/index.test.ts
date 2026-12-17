@@ -422,3 +422,18 @@ it.each(["config", "draft"] as const)(
     expect(await readFile(changed, "utf8")).toBe(contents)
   },
 )
+
+it("lets Update load an installation from the cloud into a local config file", async () => {
+  const local = await directory()
+  const path = join(local, "loaded.json")
+  const ui = uiFor("update", "cloud")
+  const fromCloud = vi.fn(async () => {
+    await saveConfig(path, config("shared-hub"), { exclusive: true })
+    return path
+  })
+
+  const entry = await selectInstallerEntry(ui, { directory: local, fromCloud })
+
+  expect(fromCloud).toHaveBeenCalledOnce()
+  expect(entry).toMatchObject({ action: "update", path, existing: config("shared-hub") })
+})

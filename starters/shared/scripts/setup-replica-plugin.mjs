@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, execSync } from "node:child_process"
 import { isAbsolute, join } from "node:path"
 
 const pluginName = "replica-prototype"
@@ -106,6 +106,17 @@ function setup() {
   console.log(`Replica plugin enabled for future sessions. ${enableHelp}`)
 }
 
+function installAppDependencies() {
+  const options = { stdio: ["ignore", "inherit", "inherit"] }
+  try {
+    execFileSync("npm", ["ci"], options)
+  } catch (error) {
+    if (process.platform !== "win32" || error.code !== "ENOENT") throw error
+    // Windows npm.cmd needs a shell. Pass only this fixed command.
+    execSync("npm ci", options)
+  }
+}
+
 const startup = process.argv.includes("--startup")
 let pluginError
 try {
@@ -122,9 +133,7 @@ try {
 if (startup) {
   let dependencyError
   try {
-    execFileSync("npm", ["ci"], {
-      stdio: ["ignore", "inherit", "inherit"],
-    })
+    installAppDependencies()
   } catch (error) {
     dependencyError = error
     console.error(`App dependency installation failed: ${error.message}`)

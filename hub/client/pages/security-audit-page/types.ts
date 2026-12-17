@@ -28,7 +28,6 @@ export interface SecurityAuditPageData {
   copilotConnectionPath?: string | null
   signOutLabel: string
   signOutPath: string
-  authenticityToken: string
   columns: Record<"time" | "action" | "actor" | "context" | "outcome", string>
   events: {
     id: string

@@ -49,6 +49,7 @@ const COPY: ReviewCommentsCopy = {
   backToCommentsLabel: "Back to comments",
   resolvedByLabel: "Resolved by %{author}. Reopen this thread to reply.",
   editedLabel: "Edited",
+  localOnlyLabel: "Only on this device",
   deletedCommentLabel: "Comment deleted",
   addReactionLabel: "Add reaction",
   reactionCountOneLabel: "%{reaction}, 1 reaction",
@@ -251,6 +252,23 @@ describe("ReviewCommentComposer()", () => {
     fireEvent.click(cancelButton)
     fireEvent.click(screen.getByRole("button", { name: "Discard" }))
     expect(onDiscard).toHaveBeenCalledOnce()
+  })
+
+  it("describes where an unshared comment is saved", () => {
+    const notice = "This comment stays on this device until you publish it."
+    render(
+      <ReviewCommentComposer
+        anchorPoint={{ x: 100, y: 100 }}
+        bodyMaximumBytes={10_000}
+        copy={COPY}
+        creating={false}
+        notice={notice}
+        onSubmit={vi.fn()}
+        onDiscard={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveAccessibleDescription(notice)
   })
 
   it("uses small action buttons", () => {

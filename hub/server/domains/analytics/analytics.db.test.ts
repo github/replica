@@ -5,11 +5,9 @@ import type { AnalyticsTransport } from "../../integrations/analytics-https/send
 import { prisma } from "../../integrations/prisma"
 import { eventRetentionMs } from "./constants"
 import { createAnalyticsDestinationService } from "./create-destination-service"
-import {
-  clearExpiredAnalyticsEvents,
-  createAnalyticsDeliveryProcessor,
-  recoverAnalyticsDeliveries,
-} from "./deliver"
+import { clearExpiredAnalyticsEvents } from "./clear-expired-analytics-events"
+import { createAnalyticsDeliveryProcessor } from "./create-analytics-delivery-processor"
+import { recoverAnalyticsDeliveries } from "./recover-analytics-deliveries"
 import { recordAnalyticsEvent, recordSuccessfulBuildAnalytics } from "./record-event"
 import type { AnalyticsSettings, DestinationInput } from "./types"
 
@@ -124,6 +122,12 @@ describe("durable repository analytics", () => {
     const enqueue = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined)
     await expect(recoverAnalyticsDeliveries(prisma, enqueue)).resolves.toBe(0)
     await service.mutate(actor, { action: "resume", destinationId: destination.id }, local)
+    await prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT id FROM analytics_deliveries WHERE event_id = ${event.id}::uuid FOR UPDATE
+      `
+      await expect(recoverAnalyticsDeliveries(prisma, enqueue)).resolves.toBe(0)
+    })
     await expect(recoverAnalyticsDeliveries(prisma, enqueue)).resolves.toBe(1)
     await expect(recoverAnalyticsDeliveries(prisma, enqueue)).resolves.toBe(0)
 

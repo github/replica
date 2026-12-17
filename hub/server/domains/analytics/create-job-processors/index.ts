@@ -6,11 +6,9 @@ import { createJobQueue } from "../../../integrations/bullmq/create-job-queue/in
 import { enqueueJob } from "../../../integrations/bullmq/enqueue-job/index.ts"
 import type { JobDefinition } from "../../../integrations/bullmq/types.ts"
 import { clearExpiredAnalyticsAuthorizations } from "../../../repositories/analytics/authorization-store/index.ts"
-import {
-  clearExpiredAnalyticsEvents,
-  createAnalyticsDeliveryProcessor,
-  recoverAnalyticsDeliveries,
-} from "../deliver/index.ts"
+import { clearExpiredAnalyticsEvents } from "../clear-expired-analytics-events/index.ts"
+import { createAnalyticsDeliveryProcessor } from "../create-analytics-delivery-processor/index.ts"
+import { recoverAnalyticsDeliveries } from "../recover-analytics-deliveries/index.ts"
 import { readAnalyticsSettings } from "../read-settings/index.ts"
 
 const deliverJob = {

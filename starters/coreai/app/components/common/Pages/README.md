@@ -1,10 +1,10 @@
-# Modular Page Layouts Guide
+# Modular page layouts guide
 
 Use these components to compose page headers, padded content, collections, tabs, and responsive panels. Layout components own spacing and scrolling; callers own application data, actions, and persistent state.
 
 Route screens should compose these page components instead of creating their own page frames, headers, or sidebar drawers. Keep domain-specific content with its owning routes; the application shell should contain shared navigation and chrome.
 
-## Quick Start
+## Quick start
 
 Import layouts from `~/components/common` and design-system controls from `@coreai-ds/react-components`. A basic page needs a frame, a header, and a body:
 
@@ -22,7 +22,7 @@ export function ProjectPage() {
 
 By default, the header stays in place while the content region scrolls. `PageBody` supplies the content padding. Use the existing app shell, or another host with a bounded height, for this behavior.
 
-## Choose a Composition
+## Choose a composition
 
 | Need                                      | Use                                                                           |
 | ----------------------------------------- | ----------------------------------------------------------------------------- |
@@ -61,7 +61,7 @@ TabbedPageLayout                   PageLayout + PageHeader/TabLinkList + Outlet
 
 Compose these components to match the screen's layout and scrolling needs.
 
-## Source Reference
+## Source reference
 
 | File                                                   | Responsibility                                                 |
 | ------------------------------------------------------ | -------------------------------------------------------------- |
@@ -92,7 +92,7 @@ Compose these components to match the screen's layout and scrolling needs.
 6. When nesting a details/grid layout inside a sidebar, set the sidebar's `contentPadding="none"`. The nested content owns the inset.
 7. Drawer headers and default body insets use responsive `spacingPagePadding` horizontally. Headers have `spacingL` vertical padding; bodies have `spacingL` bottom padding and top padding only when no header renders. Set `SidebarLayout.sidebarPadding="none"` or `PanelDetails.padding="none"` for unpadded body content; header padding is independent.
 
-### Drawer Portal Spacing
+### Drawer portal spacing
 
 Use `--spacingPagePadding` for horizontal panel and accordion insets. Inline content inherits the app-container override; portaled drawers inherit the viewport-responsive root definition (24px above 768px, 16px at or below it). The root definition includes explicit fallbacks because Fluent spacing tokens are defined on providers, not necessarily on `:root`. Without those fallbacks the custom property computes to an invalid value before reaching the portal.
 
@@ -127,9 +127,9 @@ At app-container widths of 480px or less, header actions move below the title gr
 
 Render any banner in `description`, with visibility managed by the caller.
 
-## Responsive Panels
+## Responsive panels
 
-### Shared Presentation
+### Shared presentation
 
 `ResponsivePanel` takes `position="start" | "end"`, a required string `title`, `open`, `onOpenChange`, and `children`. Optional props include `headerActions`, `showInlineHeader`, `padding`, `returnFocusRef`, `id`, and `collapseAt`. `showInlineHeader` defaults to true here; overlay headers always render. When the inline header is hidden, the region uses `title` as its accessible label.
 
@@ -140,7 +140,7 @@ Render any banner in `description`, with visibility managed by the caller.
 - Without `width`, the standard inline width is 420px, capped at 40% of the containing layout. Overlay width is capped at the viewport and 400px. Supply `width` as a positive pixel number for a fixed width in either presentation and either position. Explicit inline widths do not use the 40% cap; they are bounded by the containing layout. Overlay widths are bounded by the viewport.
 - `collapseAt` defaults to 768px and is evaluated using the existing app `ContainerQueryProvider`, not a viewport media query. Supply a nonnegative integer pixel threshold.
 
-### Left Sidebar
+### Left sidebar
 
 `SidebarLayout` adds the always-visible desktop sidebar and the mobile trigger at a fixed **1024px** app-container threshold.
 
@@ -156,21 +156,21 @@ Supplying `triggerIcon` makes the trigger icon-only. `triggerLabel` remains its 
 
 The inline sidebar always hides its header and has a transparent background. Overlay drawers retain their surface background, title, and close button. `sidebarTitle` supplies the accessible region name and default trigger label. Details-panel headers and backgrounds are unchanged.
 
-### Right Details
+### Right details
 
 `DetailsLayout.details` is either undefined (closed) or a `PanelDetails` object with `title`, `content`, and optional `headerActions`, `padding`, and `width`. For example, `details={{ title: 'Details', content, width: 320 }}` sets a fixed 320px panel. Collection `renderDetails` callbacks can return the same `width` option. `padding` defaults to `"default"`; return `padding: "none"` for edge-to-edge details, including from collection `renderDetails` callbacks. It takes `onClose` and an optional `returnFocusRef`. Details use the shared panel's 768px threshold.
 
 The last defined details object is retained during closing animations so the outgoing panel does not become blank. This is not a persistence mechanism for form state.
 
-### State Ownership
+### State ownership
 
 Drawer subtrees can unmount on close and when inline/overlay presentation changes. Keep values that must survive those transitions above the drawer and pass them as controlled props. The workspace and filter samples demonstrate this. Do not rely on uncontrolled inputs inside a drawer to preserve drafts.
 
 The sidebar provides a fixed-width responsive layout, not drag-to-resize behavior or filtering logic. Keep screen-specific behavior in the caller; resizing can be layered in separately if a screen needs it.
 
-## Collection APIs and Loading
+## Collection APIs and loading
 
-`GridContent` and `GridDetailsContent` both receive a `dataGridProps` object. Their page counterparts add a `headerProps` object; the shape of grid configuration does not change depending on whether it is a page or tab content.
+`GridContent` and `GridDetailsContent` both receive a `dataGridProps` object. Their page counterparts add a `headerProps` object; the grid configuration has the same shape for pages and tab content.
 
 `GridDetailsContent` adds a sibling `renderDetails(itemId)` callback. It owns single selection and focus restoration, so its grid props omit `selectionMode`, `selectedItems`, and `onSelectionChange`. Use a stable `getRowId` whenever rows can reorder; index identity is only a fallback.
 
@@ -182,11 +182,11 @@ Loading is explicit:
 - `dataGridProps.isLoading` is grid loading and is passed to the existing grid implementation.
 - Collection wrappers have no ambiguous outer `isLoading` prop.
 
-## Composition Recipes
+## Composition recipes
 
 These snippets assume the named content and data are supplied by the caller. Import the layouts from `~/components/common` and design-system controls from `@coreai-ds/react-components`.
 
-### Plain Page
+### Plain page
 
 ```tsx
 <PageLayout header={<PageHeader title="Project" headerActions={actions} />}>
@@ -194,7 +194,7 @@ These snippets assume the named content and data are supplied by the caller. Imp
 </PageLayout>
 ```
 
-### Collection Page or Tab Content
+### Collection page or tab content
 
 ```tsx
 <CollectionDetailsPage
@@ -211,7 +211,7 @@ These snippets assume the named content and data are supplied by the caller. Imp
 
 The tab-content form has no extra header and needs no `BasicSubpage` wrapper.
 
-### Sidebar with Nested Details
+### Sidebar with nested details
 
 ```tsx
 <PageLayout header={<PageHeader title="Agent management" />} scrollMode="panes">
@@ -221,7 +221,7 @@ The tab-content form has no extra header and needs no `BasicSubpage` wrapper.
 </PageLayout>
 ```
 
-### Workspace or Creation Flow
+### Workspace or creation flow
 
 ```tsx
 <PageLayout header={<PageHeader title="Create agent" />} footer={submitActions} scrollMode="panes">
@@ -236,4 +236,4 @@ The tab-content form has no extra header and needs no `BasicSubpage` wrapper.
 </PageLayout>
 ```
 
-The caller owns submit validation, pending state, and persistence. A layout is not a form controller.
+The caller owns submit validation, pending state, and persistence.

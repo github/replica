@@ -50,7 +50,6 @@ export async function clientLoader({ request }: Pick<Route.ClientLoaderArgs, "re
       submitPath: request.url,
       cancelLabel: "Cancel",
       cancelPath: request.url,
-      authenticityToken: "",
       continuation: { id: authorizationId.data, method: "post" },
     },
   }

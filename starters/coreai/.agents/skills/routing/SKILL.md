@@ -10,7 +10,7 @@ Paths below are relative to this app's directory.
 - This app disables runtime SSR (`ssr: false`) and renders routes client-side. React Router still generates the SPA HTML shell during the build.
 - Routes are defined in `app/routes.ts` using React Router v7 config (the "framework" style).
 
-## General Structure
+## General structure
 
 - Main navigation structure:
   - Home: `index("routes/home.tsx")` at `/`
@@ -22,7 +22,7 @@ Paths below are relative to this app's directory.
 - Export `topNavRoutes` and `getLeftNavRoutes(pathname)` from `app/routes.ts` for navigation components
 - Type-safe routes via auto-generated types in `.react-router/types/`
 
-## Adding a Route
+## Adding a route
 
 1. Create the file in `app/routes/`
 2. Add it to `app/routes.ts` config array

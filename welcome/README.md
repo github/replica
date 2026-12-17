@@ -57,7 +57,7 @@ When it finishes, step 1 is marked done and **Open in** starts the agent with a 
 
 VS Code and Copilot CLI open the new folder directly. The Copilot app can't open a local folder from a link, so it gets a short prompt asking the agent to add the folder and start a session there, with manual steps as a fallback. **Copy prompt** copies the kickoff for any agent. The last result is saved in the ignored `welcome/.local/prototype.json`, and step 1's **Open prototype setup** button reopens it.
 
-The form's **Copy a step-by-step prompt instead** link keeps the agent-led path from [prototype repository setup](../docs/prototype-repository-setup.md), for native Windows or when you'd rather have an agent do every step.
+The form's **Copy a step-by-step prompt instead** link keeps the agent-led path from [prototype repository setup](../processes/prototype-repository-setup.md), for native Windows or when you'd rather have an agent do every step.
 
 ## Checkouts and branches
 

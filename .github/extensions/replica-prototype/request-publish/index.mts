@@ -11,9 +11,11 @@ import {
   samePublishTarget,
 } from "../publish-target/index.mjs"
 import { writeState } from "../write-state/index.mjs"
+import { readBuildWorkflows } from "../read-build-workflows/index.mjs"
 
 export type PublishSession = {
   send(message: { prompt: string }): string | Promise<string>
+  on?(eventType: "abort", handler: () => void): () => void
   rpc?: { skills?: { list(): Promise<unknown> } }
 }
 export type PublishOptions = {
@@ -123,8 +125,12 @@ async function sendPublish(
   state.updatedAt = requestedAt
   await writeState(context, state)
 
+  const workflows = await readBuildWorkflows(context.repositoryPath)
+  const workflowName = workflows.present.length
+    ? `existing ${workflows.present.join(" or ")} push workflow`
+    : "existing Replica build workflow"
   const prompt = [
-    "Use the /replica-publish-prototype skill to publish this checkout's prototype through Replica Hub's existing .github/workflows/replica.yml push workflow.",
+    `Use the /replica-publish-prototype skill to publish this checkout's prototype through the repository's ${workflowName}.`,
     ...(publishInstructions
       ? ["The skill is unavailable in this session. Follow the complete fallback procedure below."]
       : []),

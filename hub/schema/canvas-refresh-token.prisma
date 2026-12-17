@@ -1,0 +1,21 @@
+// A canvas grant's refresh tokens other than its current one. A pending token can still be
+// presented to replace the current token. A retired token revokes its grant if presented again.
+model CanvasRefreshToken {
+  // ID columns
+  id      String @id @default(uuid()) @db.Uuid
+  grantId Int    @map("grant_id")
+
+  // Relations
+  grant CanvasGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  // Attribute columns
+  digest String @unique @db.VarChar(64)
+
+  // Timestamp columns
+  retiredAt DateTime? @map("retired_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([grantId, retiredAt])
+  @@map("canvas_refresh_tokens")
+}

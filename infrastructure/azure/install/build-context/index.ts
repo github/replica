@@ -54,7 +54,9 @@ function dockerIgnore(content: string): IgnoreRule[] {
             const candidate = segments.slice(0, index).join("/")
             if (
               (pattern.includes("/") && expression.test(candidate)) ||
-              (!pattern.includes("/") && candidate.split("/").length === 1 && expression.test(candidate))
+              (!pattern.includes("/") &&
+                candidate.split("/").length === 1 &&
+                expression.test(candidate))
             )
               return true
           }

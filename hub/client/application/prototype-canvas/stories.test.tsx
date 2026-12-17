@@ -66,7 +66,6 @@ describe("PublicationDemo()", () => {
   it("creates, opens, and deletes only in-memory fixture links", async () => {
     const externalFetch = vi.fn(() => Promise.reject(new Error("Unexpected external request.")))
     vi.stubGlobal("fetch", externalFetch)
-    vi.spyOn(window, "confirm").mockReturnValue(true)
     const Demo = story.component
     const view = render(
       <Demo scenario="Published" prototypeUrl="http://localhost:4321/" withShareLinks />,
@@ -77,10 +76,12 @@ describe("PublicationDemo()", () => {
     const label = await screen.findByRole("textbox", { name: "Label" })
     await screen.findByRole("textbox", { name: "Usability review, Build #1 URL" })
     fireEvent.change(label, { target: { value: "Partner review" } })
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "never" } })
+    fireEvent.change(screen.getByRole("combobox", { name: "Expires after" }), {
+      target: { value: "never" },
+    })
     fireEvent.click(screen.getByRole("button", { name: "Create share link" }))
     const url = await screen.findByRole("textbox", { name: "Partner review, Build #1 URL" })
-    expect(url).toHaveValue("https://hub.example.com/share/12345678-1234-1234-1234-000000000003")
+    expect(url).toHaveValue("https://hub.example.com/shared/12345678-1234-4234-8234-000000000003")
     expect(screen.queryByText("Share link created.")).not.toBeInTheDocument()
     expect(url.closest("li")).not.toHaveClass("share-link-item--created")
     await waitFor(() =>
@@ -88,6 +89,7 @@ describe("PublicationDemo()", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Open Partner review, Build #1" }))
     fireEvent.click(screen.getByRole("button", { name: "Delete Partner review, Build #1" }))
+    fireEvent.click(screen.getByRole("button", { name: "Delete link" }))
     await waitFor(() =>
       expect(
         screen.queryByRole("textbox", { name: "Partner review, Build #1 URL" }),

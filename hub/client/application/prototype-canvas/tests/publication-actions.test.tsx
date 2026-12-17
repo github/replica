@@ -48,7 +48,7 @@ describe("App()", () => {
     )
     const toolbarPublish = await screen.findByRole("button", { name: "Publish" })
     expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     expect(
       within(sidebar).getByText("This branch won't appear in Hub until you publish."),
@@ -95,7 +95,7 @@ describe("App()", () => {
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await screen.findByRole("button", { name: "Retry status" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     fireEvent.click(
       within(screen.getByRole("complementary", { name: "Hub" })).getByRole("button", {
         name: "Retry status",
@@ -124,10 +124,10 @@ describe("App()", () => {
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await screen.findByRole("button", { name: "Publish" })
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     fireEvent.click(within(sidebar).getByRole("button", { name: "Publish" }))
-    await within(sidebar).findByText("Copilot is offline")
+    await within(sidebar).findByText(/prototype publication.*extension/i)
     fireEvent.click(within(sidebar).getByRole("button", { name: "Retry publish" }))
     await waitFor(() =>
       expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(2),
@@ -140,7 +140,7 @@ describe("App()", () => {
       vi.fn((input: RequestInfo | URL) => {
         const path =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-        if (path === "/api/hub/events") throw new Error("No live connection")
+        if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
         const data = isHubStatusRequest(path)
           ? {
               state: "connected",
@@ -201,7 +201,7 @@ describe("App()", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Waiting for Copilot" })).toBeDisabled(),
     )
-    const hubButton = screen.getByRole("button", { name: "Edit details" })
+    const hubButton = screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ })
     fireEvent.click(hubButton)
     const closeHub = within(screen.getByRole("complementary", { name: "Hub" })).getByRole(
       "button",
@@ -227,7 +227,7 @@ describe("App()", () => {
     let registered = false
     const fetch = vi.fn((input: RequestInfo | URL) => {
       const path = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
-      if (path === "/api/hub/events") throw new Error("No live connection")
+      if (path.startsWith("/api/hub/events?")) throw new Error("No live connection")
       if (path === "/api/publish") registered = true
       const data =
         path === "/api/publish/prepare"
@@ -294,7 +294,7 @@ describe("App()", () => {
       <App config={{ name: "First", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     await waitFor(() => expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled())
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     expect(screen.queryByRole("button", { name: "Register prototype" })).not.toBeInTheDocument()
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
     expect(within(sidebar).queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument()

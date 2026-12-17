@@ -19,7 +19,7 @@ export function rateLimit(
     const decision = await dependencies.checkRateLimit(operation, subjectDigest)
     if (!decision.allowed) {
       if (decision.auditFailed) {
-        request.log.error("Bootstrap rate-limit denial audit failed")
+        request.log.error({ operation }, "Authentication rate-limit denial audit failed")
       }
       response.status(429).json({ error: "Too many authentication attempts. Try again later." })
       return

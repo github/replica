@@ -89,4 +89,48 @@ describe("createLaunchProof()", () => {
     expect(proof.readResume(token, address)).not.toBeNull()
     expect(proof.readResume(padded, address)).toBeNull()
   })
+
+  it("reads a reuse state only for the Hub session, address and lifetime it was signed for", () => {
+    const proof = createLaunchProof(settings)
+    const buildId = randomUUID()
+    const session = "b".repeat(64)
+    const signedAt = Date.now()
+    vi.spyOn(Date, "now").mockReturnValue(signedAt)
+    const state = proof.startReuse(address, buildId, session, "/checkout?step=2")!
+    const [value, signature] = state.split(".")
+
+    expect(proof.readReuse(state, address, session)).toEqual({ buildId, page: "/checkout?step=2" })
+    // A reader session from another Hub session, such as after switching accounts, is refused.
+    expect(proof.readReuse(state, address, "c".repeat(64))).toBeNull()
+    expect(proof.readReuse(state, otherAddress, session)).toBeNull()
+    expect(proof.readReuse(`${value}A.${signature}`, address, session)).toBeNull()
+    expect(
+      createLaunchProof({
+        ...settings,
+        readerSecret: randomBytes(32).toString("base64url"),
+      }).readReuse(state, address, session),
+    ).toBeNull()
+    const intent = proof.start(address, buildId, session, new Date(signedAt + 30_000))
+    expect(proof.readReuse(intent, address, session)).toBeNull()
+    expect(
+      proof.readReuse(proof.startResume(address, buildId, challenge, "/")!.token, address, session),
+    ).toBeNull()
+    expect(proof.readResume(state, address)).toBeNull()
+
+    vi.spyOn(Date, "now").mockReturnValue(signedAt + 29_999)
+    expect(proof.readReuse(state, address, session)).not.toBeNull()
+    vi.spyOn(Date, "now").mockReturnValue(signedAt + 30_000)
+    expect(proof.readReuse(state, address, session)).toBeNull()
+  })
+
+  it.each([
+    { reason: "traversal", page: "/../admin" },
+    { reason: "the reader's own reuse route", page: "/.replica-internal/reuse" },
+    { reason: "an absolute URL", page: "https://example.com/" },
+    { reason: "an unnormalized path", page: "checkout" },
+  ])("does not sign a reuse destination with $reason", ({ page }) => {
+    expect(
+      createLaunchProof(settings).startReuse(address, randomUUID(), "b".repeat(64), page),
+    ).toBeNull()
+  })
 })

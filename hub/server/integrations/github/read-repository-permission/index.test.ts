@@ -44,6 +44,35 @@ describe("readRepositoryPermission()", () => {
     expect(request.mock.calls[5]?.[1]?.body).toBe(JSON.stringify({ repository_ids: [43] }))
   })
 
+  it("reads permission for a repository owned by a managed user account", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          token: "synthetic",
+          expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ id: 42, full_name: "mona_octo/private" }))
+      .mockResolvedValueOnce(Response.json({ user: { id: 501 }, permission: "write" }))
+
+    await expect(
+      readRepositoryPermission(
+        {
+          credentials: { appId: "16", installationId: "17", privateKey },
+          githubRepositoryId: 42n,
+          login: "mona_octo",
+          subject: "501",
+        },
+        request,
+      ),
+    ).resolves.toBe("write")
+    expect(request.mock.calls[2]?.[0]).toMatchObject({
+      pathname: "/repos/mona_octo/private/collaborators/mona_octo/permission",
+    })
+  })
+
   it.each(["reviewer", `${"r".repeat(34)}_corp`])(
     "checks repository and branch eligibility for account %s",
     async (login) => {

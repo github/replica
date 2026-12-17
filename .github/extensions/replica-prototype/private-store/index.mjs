@@ -1,19 +1,25 @@
 import { randomBytes } from "node:crypto"
-import { mkdir, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises"
+import { mkdir, open, readFile, rename, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { setTimeout } from "node:timers/promises"
+import { assertWindowsStoreAcl } from "../assert-windows-store-acl/index.mjs"
 import { readErrorCode } from "../read-error-code/index.mjs"
 export function createPrivateStore(directory) {
-  async function prepare() {
+  const windows = process.platform === "win32"
+  async function prepare(file) {
     await mkdir(directory, { recursive: true, mode: 0o700 })
+    if (windows) {
+      await assertWindowsStoreAcl(directory, file ? { path: file, allowMissing: true } : undefined)
+      return
+    }
     if (((await stat(directory)).mode & 0o077) !== 0)
       throw new Error("Canvas credential directory is not private.")
   }
   async function read(name) {
-    await prepare()
+    const file = path.join(directory, name)
+    await prepare(file)
     try {
-      const file = path.join(directory, name)
-      if (((await stat(file)).mode & 0o077) !== 0)
+      if (!windows && ((await stat(file)).mode & 0o077) !== 0)
         throw new Error("Canvas credential file is not private.")
       return JSON.parse(await readFile(file, "utf8"))
     } catch (error) {
@@ -34,12 +40,17 @@ export function createPrivateStore(directory) {
     async write(name, value) {
       await prepare()
       const temporary = `.${randomBytes(16).toString("hex")}.tmp`
+      const file = path.join(directory, temporary)
       try {
-        await writeFile(path.join(directory, temporary), JSON.stringify(value), {
-          mode: 0o600,
-          flag: "wx",
-        })
-        await rename(path.join(directory, temporary), path.join(directory, name))
+        const handle = await open(file, "wx", 0o600)
+        try {
+          // Verify the empty file's inherited ACL before writing any private data.
+          if (windows) await assertWindowsStoreAcl(directory, { path: file })
+          await handle.writeFile(JSON.stringify(value))
+        } finally {
+          await handle.close()
+        }
+        await rename(file, path.join(directory, name))
       } finally {
         await remove(temporary)
       }
@@ -55,9 +66,12 @@ export function createPrivateStore(directory) {
         } catch (error) {
           if (readErrorCode(error) !== "EEXIST") throw error
         }
-        await recoverLock(lock)
+        const ownerReadError = await recoverLock(lock)
         if (Date.now() >= deadline)
-          throw new Error("Another canvas is updating this connection. Try again shortly.")
+          throw (
+            ownerReadError ??
+            new Error("Another canvas is updating this connection. Try again shortly.")
+          )
         await setTimeout(50)
       }
       try {
@@ -105,7 +119,17 @@ async function recoverLock(lock) {
         }
       }
     } catch (error) {
-      if (readErrorCode(error) !== "ENOENT") throw error
+      const code = readErrorCode(error)
+      // Windows can temporarily deny opening the owner file during lock handoff.
+      if (
+        process.platform === "win32" &&
+        code === "EPERM" &&
+        error instanceof Error &&
+        "syscall" in error &&
+        error.syscall === "open"
+      )
+        return error
+      if (code !== "ENOENT") throw error
       abandoned = Date.now() - (await stat(lock)).mtimeMs > 60_000
     }
     if (!abandoned) return

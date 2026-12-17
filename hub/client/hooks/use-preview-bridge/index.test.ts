@@ -1407,10 +1407,20 @@ describe("usePreviewBridge() with inline private playback", () => {
       "/previews/github/2001/4002/checkout",
       `${PREVIEW_MOUNT}../4002/`,
       "//evil.example/",
-      "/checkout",
     ])
       expect(result.current.navigateTo({ ...buildRoute, pathname })).toBe(false)
     expect(postMessage).not.toHaveBeenCalled()
+
+    // Canvas comments save the prototype's own route, which opens inside this Build's mount.
+    expect(result.current.navigateTo({ pathname: "/checkout", search: "", hash: "" })).toBe(true)
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: "replica:bridge:navigate",
+        payload: { route: { pathname: `${PREVIEW_MOUNT}checkout`, search: "", hash: "" } },
+      }),
+      hubOrigin,
+    )
+    postMessage.mockClear()
 
     const orders = { pathname: `${PREVIEW_MOUNT}orders`, search: "?status=open", hash: "#latest" }
     expect(result.current.navigateTo(orders)).toBe(true)

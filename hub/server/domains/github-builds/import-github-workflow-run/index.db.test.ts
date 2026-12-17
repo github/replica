@@ -37,6 +37,7 @@ import { readPrivatePreviewWriterSettings } from "../../private-preview/read-wri
 import {
   readerAuthorizePath,
   readerExchangePath,
+  readerReusePath,
   sessionLifetime,
 } from "../../private-preview/types"
 import { distArtifactName, screenshotArtifactName } from "../constants"
@@ -142,6 +143,9 @@ async function createFixture() {
         ? { status: "ok" as const, bytes: Buffer.from(bytes) }
         : { status: "gone" as const }
     },
+    readPrototypeFile: vi
+      .fn<ImportGitHubWorkflowRunDependencies["client"]["readPrototypeFile"]>()
+      .mockResolvedValue({ status: "absent" }),
   }
   function importRun(
     job = { githubRepositoryId, runId: run.id },
@@ -524,6 +528,9 @@ describe("importGitHubWorkflowRun", () => {
           trustedProxyHops: 1,
           exchange: (grant, { repositoryId, runId }, challengeDigest) =>
             client.exchange(readerExchangePath, { repositoryId, runId, grant, challengeDigest }),
+          reuse: async (access, { repositoryId, runId }, state) =>
+            (await client.reuse(readerReusePath, { repositoryId, runId, access, state }))?.page ??
+            null,
           authorizeFile: (access, { repositoryId, runId }, path, allowEntryPointFallback) =>
             client.authorizeFile(readerAuthorizePath, {
               access,
@@ -1307,6 +1314,7 @@ describe("importGitHubWorkflowRun", () => {
     { event: "workflow_run" },
     { headBranch: null },
     { headBranch: "replica/install-workflow" },
+    { headBranch: "replica/branch-exclusions/123" },
     { repositoryId: 0 },
     { headSha: "not-an-immutable-commit" },
     { htmlUrl: "http://github.com/octo/proto/actions/runs/1" },
@@ -2315,6 +2323,67 @@ describe("importGitHubWorkflowRun", () => {
     expect(build.prototype.registeredAt).toBeInstanceOf(Date)
   })
 
+  it("does not read .prototype before the Build has a successful dist", async () => {
+    const fixture = await createPrototypeFixture()
+
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "pending" })
+    expect(fixture.client.readPrototypeFile).not.toHaveBeenCalled()
+  })
+
+  it("follows .prototype at the imported commit without claiming the start page", async () => {
+    const fixture = await createPrototypeFixture()
+    fixture.packages.set(distArtifactName, distPackage())
+    fixture.client.readPrototypeFile.mockResolvedValue({
+      status: "found",
+      content: Buffer.from(JSON.stringify({ startPage: "/settings" })),
+    })
+
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+
+    const build = await fixture.findBuild()
+    expect(fixture.client.readPrototypeFile).toHaveBeenCalledWith(fixture.run.headSha)
+    expect(build.prototype).toMatchObject({
+      startPage: "/settings",
+      startPageSetAt: null,
+      startPageImportError: null,
+    })
+  })
+
+  it("imports the Build when .prototype cannot be read and leaves the run for recovery", async () => {
+    const fixture = await createPrototypeFixture()
+    fixture.packages.set(distArtifactName, distPackage())
+    fixture.run.status = "completed"
+    fixture.run.conclusion = "success"
+    fixture.client.readPrototypeFile.mockRejectedValueOnce(new Error("GitHub is unavailable"))
+    function awaitingImport() {
+      return listGitHubBuildsAwaitingImport(prisma, { createdAfter: new Date(0), limit: 1_000 })
+    }
+    const job = { githubRepositoryId: fixture.run.repositoryId, runId: fixture.run.id }
+
+    await expect(fixture.importRun()).resolves.toEqual({
+      dist: "imported",
+      screenshots: "absent",
+    })
+
+    let build = await fixture.findBuild()
+    expect(build.state).toBe("successful")
+    expect(build.workflowCompletedAt).toBeNull()
+    expect(build.prototype.registeredAt).toBeInstanceOf(Date)
+    expect(build.prototype).toMatchObject({ startPage: null, startPageSetAt: null })
+    expect(await awaitingImport()).toContainEqual(job)
+
+    fixture.client.readPrototypeFile.mockResolvedValue({
+      status: "found",
+      content: Buffer.from(JSON.stringify({ startPage: "/settings" })),
+    })
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "unchanged" })
+
+    build = await fixture.findBuild()
+    expect(build.workflowCompletedAt).toBeInstanceOf(Date)
+    expect(build.prototype.startPage).toBe("/settings")
+    expect(await awaitingImport()).not.toContainEqual(job)
+  })
+
   it("keeps the default branch owner marked as Replica even when its name starts with proto/", async () => {
     const fixture = await createFixture()
     fixture.run.headBranch = "proto/default"
@@ -2470,6 +2539,40 @@ describe("importGitHubWorkflowRun", () => {
       state: "successful",
       distDigest: extractDistPackage(current).distDigest,
     })
+  })
+
+  it("releases the screenshot package it reads to vouch for an earlier attempt's dist", async () => {
+    const fixture = await createFixture()
+    fixture.run.runAttempt = 2
+    const startedAt = new Date("2026-01-01T00:02:00Z")
+    fixture.run.startedAt = startedAt
+    const dist = distPackage()
+    vi.spyOn(fixture.client, "listRunArtifacts").mockImplementation((_runId, name) =>
+      Promise.resolve([
+        {
+          id: name === distArtifactName ? 999 : 2,
+          name,
+          sizeInBytes: 1,
+          expired: false,
+          createdAt: name === distArtifactName ? new Date(0) : startedAt,
+        },
+      ]),
+    )
+    const download = vi.spyOn(fixture.client, "downloadArtifact").mockImplementation((id) =>
+      Promise.resolve({
+        status: "ok",
+        bytes: Buffer.from(
+          id === 999 ? dist : screenshotPackage(extractDistPackage(dist).distDigest),
+        ),
+      }),
+    )
+
+    await expect(fixture.importRun()).resolves.toEqual({
+      dist: "imported",
+      screenshots: "attached",
+    })
+    // The digest check and the screenshot import each download it, so it is not held meanwhile.
+    expect(download.mock.calls.map(([id]) => id)).toEqual([2, 999, 2])
   })
 
   it("fails without storing an earlier attempt's dist that this attempt's screenshots do not depict", async () => {

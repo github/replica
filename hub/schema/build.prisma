@@ -10,6 +10,7 @@ model Build {
   branchHeadObservations BranchHeadObservation[]
   reviewThreads          ReviewThread[]
   shareLinks             ShareLink[]
+  improvementNotes       ImprovementNote[]
   decisionEvaluations    DecisionBuildEvaluation[]
   githubRunCompletions   GitHubBuildRunCompletion[]
   privatePreviewAccesses PrivatePreviewAccess[]

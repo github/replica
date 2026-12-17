@@ -1,5 +1,6 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import { compareTimestampAndId } from "../../../utils/compare-timestamp-and-id/index.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 
 /**
  * Preserves branch histories across deletion. Network evidence names the exact owner
@@ -19,7 +20,7 @@ export async function recordGitHubBranchHeads(
   },
 ) {
   for (const head of input.heads) {
-    if (head.branchName === "replica/install-workflow") continue
+    if (isHubGeneratedBranch(head.branchName)) continue
     await database.$transaction(async (transaction) => {
       // Share the lock order with deletion and workflow preparation.
       const [repository] = await transaction.$queryRaw<

@@ -137,7 +137,6 @@ export const RealHistory: Story = {
     data: {
       ...data,
       ...signedInRepository,
-      authenticityToken: "",
       branchPath: pinnedBuildPath,
       builds: middleBuilds,
       buildOptions: [
@@ -171,5 +170,13 @@ export const RealHistory: Story = {
       shareLinksPath: undefined,
       signOutPath: signedInWorkspace.signOutPath,
     },
+  },
+}
+
+export const PreferenceError: Story = {
+  args: {
+    data: { ...data, builds: [successfulBuild] },
+    preferenceError:
+      "This preference could not be saved. It will only apply while this page is open.",
   },
 }

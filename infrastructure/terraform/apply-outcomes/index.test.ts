@@ -45,10 +45,9 @@ describe("applyOutcomes", () => {
 
   it("keeps state-save failures and flags truncated details", () => {
     const truncated = "\nError details truncated after 64 KiB."
-    expect(applyOutcomes(`${block("a.b", "Failed to save state: request canceled")}${truncated}`)).toEqual([
-      { address: "a.b", kind: "state-not-saved" },
-      { kind: "details-truncated" },
-    ])
+    expect(
+      applyOutcomes(`${block("a.b", "Failed to save state: request canceled")}${truncated}`),
+    ).toEqual([{ address: "a.b", kind: "state-not-saved" }, { kind: "details-truncated" }])
     expect(applyOutcomes(`${block("a.b", "Invalid value for variable")}${truncated}`)).toEqual([
       { kind: "details-truncated" },
     ])

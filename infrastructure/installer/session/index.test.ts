@@ -95,9 +95,10 @@ describe("wizard draft sessions", () => {
       const session = await track(configPath)
       await session.answer("name", "team-hub")
       const accepted = session.draft
-      const contents = kind === "valid replacement"
-        ? JSON.stringify({ ...accepted, answers: { name: "team-hub", owner: "external-team" } })
-        : '{"version":'
+      const contents =
+        kind === "valid replacement"
+          ? JSON.stringify({ ...accepted, answers: { name: "team-hub", owner: "external-team" } })
+          : '{"version":'
       await writeFile(session.path, contents, { mode: 0o600 })
 
       for (const operation of [

@@ -9,9 +9,10 @@ import { authorizeHostedShareLinkRequest } from "../../authorize-hosted-share-li
 import { respondPublicSharingError } from "../../respond-public-sharing-error/index.ts"
 import type { PublicSharingRouteDependencies } from "../../types.ts"
 
-const bodySchema = z.object({ password: z.string().max(1024).nullable() }).strict()
+// Null removes the password, which the service allows only while passwords are optional.
+const bodySchema = z.object({ password: z.string().nullable() }).strict()
 
-/** Replaces or removes an export link's password. */
+/** Replaces, adds or, while passwords are optional, removes an export link's password. */
 export function patch(
   session: CurrentSessionDependencies,
   sharing: PublicSharingRouteDependencies,

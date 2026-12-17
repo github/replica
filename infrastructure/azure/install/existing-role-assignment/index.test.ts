@@ -50,7 +50,9 @@ describe("existingRoleAssignment", () => {
     const azure = vi.fn(async (...args: string[]) =>
       JSON.stringify(
         args.includes("--role")
-          ? records.filter(({ roleDefinitionId }) => roleDefinitionId === assignment.roleDefinitionId)
+          ? records.filter(
+              ({ roleDefinitionId }) => roleDefinitionId === assignment.roleDefinitionId,
+            )
           : records,
       ),
     )
@@ -131,7 +133,8 @@ describe("existingRoleAssignment", () => {
       JSON.stringify([
         {
           ...assignment,
-          roleDefinitionId: "/subscriptions/55555555-5555-4555-8555-555555555555/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6",
+          roleDefinitionId:
+            "/subscriptions/55555555-5555-4555-8555-555555555555/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6",
           roleDefinitionName: "Key Vault Administrator",
         },
       ]),
@@ -205,27 +208,24 @@ describe("existingRoleAssignment", () => {
       returnedId: assignment.roleDefinitionId,
       returnedName: "Storage Blob Data Reader",
     },
-  ])(
-    "rejects a $conflict when the plan supplies both",
-    async ({ returnedId, returnedName }) => {
-      const name = "Storage Blob Data Contributor"
-      const planned = {
-        ...change,
-        after: { ...change.after, role_definition_name: name },
-      }
-      const azure = vi.fn(async () =>
-        JSON.stringify([
-          {
-            ...assignment,
-            roleDefinitionId: returnedId,
-            roleDefinitionName: returnedName,
-          },
-        ]),
-      )
+  ])("rejects a $conflict when the plan supplies both", async ({ returnedId, returnedName }) => {
+    const name = "Storage Blob Data Contributor"
+    const planned = {
+      ...change,
+      after: { ...change.after, role_definition_name: name },
+    }
+    const azure = vi.fn(async () =>
+      JSON.stringify([
+        {
+          ...assignment,
+          roleDefinitionId: returnedId,
+          roleDefinitionName: returnedName,
+        },
+      ]),
+    )
 
-      await expect(existingRoleAssignment(azure, subscription)(planned)).rejects.toThrow()
-    },
-  )
+    await expect(existingRoleAssignment(azure, subscription)(planned)).rejects.toThrow()
+  })
 
   it.each([
     {
@@ -440,12 +440,18 @@ describe("existingRoleAssignment", () => {
   })
 
   describe("with an ABAC condition", () => {
-    const condition = "(\n  (\n    !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'} AND SubOperationMatches{'Blob.List'})\n  )\n)"
-    const conditioned = { ...change, after: { ...change.after, condition, condition_version: "2.0" } }
+    const condition =
+      "(\n  (\n    !(ActionMatches{'Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read'} AND SubOperationMatches{'Blob.List'})\n  )\n)"
+    const conditioned = {
+      ...change,
+      after: { ...change.after, condition, condition_version: "2.0" },
+    }
 
     it("finds a grant with the same condition and version", async () => {
       const azure = vi.fn(async () =>
-        JSON.stringify([{ ...assignment, condition: condition.replace(/\s+/g, " "), conditionVersion: "2.0" }]),
+        JSON.stringify([
+          { ...assignment, condition: condition.replace(/\s+/g, " "), conditionVersion: "2.0" },
+        ]),
       )
 
       await expect(existingRoleAssignment(azure, subscription)(conditioned)).resolves.toBe(id)
@@ -463,7 +469,9 @@ describe("existingRoleAssignment", () => {
     })
 
     it("refuses to import a conditioned grant for an unconditioned plan", async () => {
-      const azure = vi.fn(async () => JSON.stringify([{ ...assignment, condition, conditionVersion: "2.0" }]))
+      const azure = vi.fn(async () =>
+        JSON.stringify([{ ...assignment, condition, conditionVersion: "2.0" }]),
+      )
 
       await expect(existingRoleAssignment(azure, subscription)(change)).rejects.toBeInstanceOf(
         ConflictingRoleAssignment,

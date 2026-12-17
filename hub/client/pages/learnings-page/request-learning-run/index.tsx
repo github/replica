@@ -7,11 +7,9 @@ import { CanvasDialog } from "@components/prototype-canvas-dialog"
 export function RequestLearningRun({
   path,
   repositoryName,
-  authenticityToken,
 }: {
   path: string
   repositoryName: string
-  authenticityToken: string
 }) {
   const [confirming, setConfirming] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -40,7 +38,6 @@ export function RequestLearningRun({
             method="post"
             onSubmit={() => setConfirming(false)}
           >
-            <input type="hidden" name="authenticity_token" value={authenticityToken} />
             <Button type="button" variant="subtle" onClick={() => setConfirming(false)}>
               Cancel
             </Button>

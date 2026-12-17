@@ -4,6 +4,8 @@ import path from "node:path"
 
 import { createPrivateStore } from "../private-store/index.mjs"
 
+const FULL_SCREEN_PREVIEW = "full-screen-preview.json"
+
 export type ShareControlPreferences = ReturnType<typeof createShareControlPreferences>
 
 export function createShareControlPreferences(
@@ -29,6 +31,18 @@ export function createShareControlPreferences(
     async write(identity: string, included: unknown) {
       if (typeof included !== "boolean") throw new Error("Invalid share preference.")
       await store.write(name(identity), included)
+    },
+    async readFullScreenPreview() {
+      const fullScreenPreview = await store.read(FULL_SCREEN_PREVIEW)
+      if (fullScreenPreview === null) return true
+      if (typeof fullScreenPreview !== "boolean")
+        throw new Error("Invalid saved full-screen preview preference.")
+      return fullScreenPreview
+    },
+    async writeFullScreenPreview(fullScreenPreview: unknown) {
+      if (typeof fullScreenPreview !== "boolean")
+        throw new Error("Invalid full-screen preview preference.")
+      await store.write(FULL_SCREEN_PREVIEW, fullScreenPreview)
     },
   }
 }

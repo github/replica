@@ -1,10 +1,15 @@
+export const browserDisconnected = "No prototype connected"
+
 export const copy = {
   improvementNotesLoading: "Loading improvement notes…",
-  localCommentsSaved:
-    "Comments stay on this device until a Build with matching content is published and the canvas syncs them to Hub.",
   commentPreparationFailed: "Hub could not prepare this comment.",
+  commentAccessDenied: "Hub review access is no longer available. Reconnect to load comments.",
   commentRefreshFailed: (detail: string) =>
     `The comment was saved, but Hub could not be refreshed: ${detail}`,
+  commentNotifications: "Comment notifications",
+  dismissCommentNotification: "Dismiss notification",
+  showComments: "Show comments",
+  hideComments: "Hide comments",
   commentLiveUpdatesPaused: "Live updates paused; checking every 30 seconds.",
   mentionSuggestions: "Mention suggestions",
   mentionSuggestionsError: "Mention suggestions are unavailable. Try again.",
@@ -76,8 +81,15 @@ export const copy = {
   connectionDescription:
     "Connecting to the Hub lets you share the prototype with others and enables commenting.",
   connectionBeforePublishing: "Connect to the Hub before publishing this prototype.",
+  localCommentsBranchTitle: "This branch isn't on the Hub yet.",
+  localCommentsBranchDescription:
+    "Comments stay on this device until you publish it, then Hub shares them with the matching Build.",
+  localCommentNotice: (branchOnHub: boolean) =>
+    branchOnHub
+      ? "This comment stays on this device until these changes are published."
+      : "This branch isn't on the Hub yet. This comment stays on this device until you publish it.",
   connectionRepositoryRequired: "Open a repository with a GitHub origin before connecting.",
-  connectionHubRequired: "Enter and save a Hub URL before connecting.",
+  connectionHubRequired: "Enter a Hub URL before connecting.",
   connectionOpeningBrowser: "Opening browser…",
   connectionApproval: "Browser approval",
   connectionWaiting: "Make sure your browser shows the same code",
@@ -85,13 +97,17 @@ export const copy = {
   connectionBrowserFailed: (detail: string) =>
     `Could not open your browser. Open or copy the approval link below. ${detail}`,
   hubUrl: "Hub URL",
+  editHub: "Edit Hub",
+  cancelHubEdit: "Cancel",
+  saveHubEdit: "Save",
   editHubUrl: "Edit Hub URL",
-  saveHub: "Save Hub",
+  cancelHubApproval: "Cancel and change Hub",
+  connectionStarting: "Connecting…",
+  disconnectHub: "Disconnect",
   disconnectFailed: (origin: string, detail: string) =>
-    `Could not disconnect from ${origin}: ${detail} The previous connection may still be active. Save another Hub URL to switch this canvas locally, or retry Disconnect Hub.`,
+    `Could not disconnect from ${origin}: ${detail} The previous connection may still be active. Save another Hub URL to switch this canvas locally, or select Disconnect to retry.`,
   resetHubUrl: "Reset to repository Hub URL",
   resetHubUnavailable: "No repository Hub URL is available. Enter a URL manually or retry reset.",
-  hubHttpsHint: "Remote Hubs require HTTPS",
   copyApprovalLink: "Copy Hub approval link",
   approvalLinkCopied: "Approval link copied",
   approvalCopyFailed: "Could not copy the link. Copy the Connect to the Hub link manually.",
@@ -99,11 +115,20 @@ export const copy = {
   startPage: "Start page",
   prototypeFrameTitle: (name: string) => `${name} prototype`,
   startPageOrigin: "Hub returned a start page outside the prototype.",
+  dismissStartPageError: "Dismiss start page warning",
   hubStatusUnavailable: (message: string) => `Hub status unavailable: ${message}`,
   hubBuildImported: "Hub imported this Build.",
   hubBuildMissing: "Hub has not imported a successful registered Build.",
   hubPublicationUnavailable: "Connect to Hub to verify publication.",
   editDetails: "Edit details",
+  improveContext: "Improve context",
+  feedbackReviewRequesting: "Requesting feedback review in chat.",
+  feedbackReviewFailed: (detail: string) => `Could not request a feedback review: ${detail}`,
+  feedbackReviewDeliveryUnknown:
+    "The feedback review request may have reached chat. Check this conversation before trying again.",
+  moreActions: "More actions",
+  hubButton: "Hub",
+  hubConnect: "Connect to Hub",
   startPageHint: "Paste a prototype URL or route. Leave blank to start at /.",
   requestFailed: "The request failed.",
   statusUnavailable: "Publish status unavailable.",

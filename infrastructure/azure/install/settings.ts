@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto"
 import type { DeploymentConfig } from "../../installer/types.ts"
 
-export function installationNames(config: DeploymentConfig) {
+// Names derive only from the subscription and installation name, so they can be found before the rest of the configuration is known.
+export function installationNames(config: {
+  name: DeploymentConfig["name"]
+  azure: Pick<DeploymentConfig["azure"], "subscriptionId">
+}) {
   const suffix = createHash("sha256")
     .update(`${config.azure.subscriptionId.toLowerCase()}/${config.name}`)
     .digest("hex")

@@ -18,6 +18,7 @@ retain their configured drivers because they run without the Copilot host.
 ## Resolve the target
 
 Read the consumer repository's declared server/readiness, URL and route rules.
+Without `BROWSER-VALIDATION.md`, take the target address from the open Replica prototype canvas first, as [SKILL.md](./SKILL.md#required-reads-and-dependencies) describes, then check it in the browser canvas.
 Use its own worktree's confirmed target, preserving base paths and routing. If no preview is running, follow the routine local preview policy in `REPLICA-AGENTS.md`: a request to create or modify a prototype normally includes starting the declared local command for validation. A standalone check does not grant that permission. Use the actual URL the command prints.
 
 Do not scan ports, assume hash routing, install dependencies, restart servers to find the target, or derive branch instance IDs from another repository's scripts. Never start a second infrastructure project to supply validation.
@@ -67,14 +68,7 @@ For follow-up changes reuse the correct session preview, assert changed content
 and relevant behavior. If content is missing, use supported reload and re-read
 once before reporting stale rendering.
 
-A read timeout can be retried once after checking the declared readiness signal. Refocus the same owned panel and retry inspection only with valid required identifiers and the existing schema. Rediscover only if the runtime contract's invalidation condition applies, not because a read timed out. Do not loop or create duplicate panels.
-For further failures use only the repository's authorized recovery procedure.
-Do not replay a timed-out state-changing action, its effect may already have
-occurred. Inspect resulting state first. Restarting servers, installing packages
-or resetting profiles is not automatic recovery.
-Do not restart a healthy server because its canvas timed out. If recovery leaves
-the panel unreadable, report its interactions as unverified and use the explicit
-configured MCP fallback below when available. Keep the visual preview open.
+A read timeout can be retried once after checking the declared readiness signal. Refocus the same owned panel and retry inspection only with valid required identifiers and the existing schema. Rediscover only if the runtime contract's invalidation condition applies, not because a read timed out. Do not loop or create duplicate panels. For further failures use only the repository's authorized recovery procedure. Do not replay a timed-out state-changing action; its effect may already have occurred. Inspect resulting state first. Restarting servers, installing packages or resetting profiles is not automatic recovery. Do not restart a healthy server because its canvas timed out. If recovery leaves the panel unreadable, report its interactions as unverified and use the explicit configured MCP fallback below when available. Keep the visual preview open.
 
 Close only run-owned resources when context/runtime calls for it. Preserve a
 user-owned preview and do not close unrelated sessions. Report failures to clean

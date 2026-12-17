@@ -1,4 +1,4 @@
-# CoreAI Prototype — AI Coding Assistant Instructions
+# CoreAI Prototype: AI coding assistant instructions
 
 Read the [shared Replica instructions](REPLICA-AGENTS.md) before prototype work. They own task scope, component preflight, canvas setup, publishing and browser validation. This file and the CoreAI skills own app-specific conventions.
 
@@ -26,6 +26,7 @@ npm run dev
 The app runs at <http://127.0.0.1:5174>.
 
 ```sh
+npm run format:check
 npm run type-check
 npm run lint
 npm test

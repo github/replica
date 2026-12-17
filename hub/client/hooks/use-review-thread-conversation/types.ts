@@ -1,8 +1,16 @@
 import type { ReviewCommentMutation } from "@hooks/use-review-comments/types"
 import type { ReviewComment, ReviewThread } from "@utils/review-comment/types"
 
+export interface ReviewConversationDraft {
+  replyDraft: string
+  editingCommentId: number | null
+  editDraft: string
+  editingOriginalBody: string
+}
+
 export interface UseReviewThreadConversationOptions {
   thread: ReviewThread
+  drafts?: Map<number, ReviewConversationDraft>
   bodyMaximumBytes: number
   mutation: ReviewCommentMutation | null
   onClose: () => void

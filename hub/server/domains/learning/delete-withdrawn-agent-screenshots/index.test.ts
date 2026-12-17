@@ -53,3 +53,47 @@ it("keeps the record for a retry when storage cannot delete the bytes", async ()
   await expect(deletion).rejects.toThrow("could not delete")
   expect(deleteRecord).not.toHaveBeenCalled()
 })
+
+it("fails explicitly when deleting records stops making progress", async () => {
+  const first = { id: "shot-1", storageKey: "agent-screenshots/1.png" }
+  const remaining = { id: "shot-2", storageKey: "agent-screenshots/2.png" }
+  const list = vi
+    .fn()
+    .mockResolvedValueOnce([first, remaining])
+    .mockResolvedValueOnce([remaining])
+    .mockResolvedValueOnce([remaining])
+    .mockRejectedValue(new Error("The test stopped an unbounded deletion loop."))
+
+  await expect(
+    deleteWithdrawnAgentScreenshots({
+      activeGrantId: () => Promise.resolve(null),
+      deleteRecord: () => Promise.resolve({ count: 0 }),
+      grantId: "grant-1",
+      list,
+      storage: { delete: () => Promise.resolve({ status: "not-found" }) },
+    }),
+  ).rejects.toThrow(/progress/i)
+  expect(list.mock.calls.length).toBeLessThanOrEqual(3)
+})
+
+it("finishes when the last allowed batch removes the final screenshot", async () => {
+  let listed = 0
+  const list = vi.fn(() =>
+    Promise.resolve(
+      listed < 1_000
+        ? [{ id: `shot-${++listed}`, storageKey: `agent-screenshots/${listed}.png` }]
+        : [],
+    ),
+  )
+
+  await expect(
+    deleteWithdrawnAgentScreenshots({
+      activeGrantId: () => Promise.resolve(null),
+      deleteRecord: () => Promise.resolve({ count: 1 }),
+      grantId: "grant-1",
+      list,
+      storage: { delete: () => Promise.resolve({ status: "ok" }) },
+    }),
+  ).resolves.toBeUndefined()
+  expect(list).toHaveBeenCalledTimes(1_001)
+})

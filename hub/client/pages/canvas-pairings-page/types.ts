@@ -3,7 +3,6 @@ type SharedData = {
   productName: string
   heading: string
   description: string
-  authenticityToken?: string
 }
 
 export type CanvasPairingsPageData =

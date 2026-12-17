@@ -1,6 +1,6 @@
 # Installer terminal design
 
-This guide records the reusable Replica terminal patterns implemented in the Hub deployment wizard. These are working guideposts, not a frozen framework. Revisit them when a real terminal, accessibility requirement, or second consumer exposes a better design.
+This guide records the reusable Replica terminal patterns implemented in the Hub deployment wizard. Treat them as working guideposts and revisit them when a real terminal, accessibility requirement, or second consumer exposes a better design.
 
 **Status: implemented locally.** Full-screen and inline layouts, reactive field feedback, resumable drafts, progress, startup ASCII art, and elapsed time use the existing Ink stack. The [installation guide](../README.md) describes operator behavior and recovery. Local terminal exercises use offline sample data; they do not prove an authenticated Azure deployment.
 
@@ -83,7 +83,7 @@ Print the completed deployment report outside the restored terminal screen, not 
 
 Hard termination or power loss cannot guarantee terminal cleanup. Recovery must rely on previously saved checkpoints, not an exit handler successfully running.
 
-### Semantic presentation, not colored log strings
+### Semantic presentation roles
 
 Define a small set of presentation roles: heading, body, muted, accent, success, warning, and error. Centralize their styling in the existing theme. Do not scatter ANSI escapes or color choices through Azure and Terraform code.
 
@@ -263,7 +263,7 @@ For this first version, the timer restarts when the process restarts. The resume
 | `azure/install/` and `terraform/`                         | Discovery, ownership checks, module invocation, plan review, approvals, and safe operation order.                  | Duplicated Terraform resource reconciliation, React, or terminal styling. |
 | Terraform root modules                                    | Resource definitions, dependencies, and reconciliation, including Azure-assigned defaults.                         | Ink, React, wizard sessions, or terminal prompts.                         |
 
-Use plain TypeScript contracts and the existing asynchronous UI bridge. Keep one source of truth for accepted answers and explicit phase changes. Do not add a plugin registry, global event bus, state-management dependency, or resource-graph abstraction. Extract small components when a coherent responsibility or real reuse justifies them, not to fill a predetermined folder tree.
+Use plain TypeScript contracts and the existing asynchronous UI bridge. Keep one source of truth for accepted answers and explicit phase changes. Do not add a plugin registry, global event bus, state-management dependency, or resource-graph abstraction. Extract small components only when a coherent responsibility or real reuse justifies them.
 
 Keep the terminal a thin front end to independently usable Terraform modules. Fix Terraform-managed infrastructure behavior in those modules, not with wizard-side resource adoption, state patching, or out-of-band repairs. The [installation guide](../README.md#guided-installation) describes the separate bootstrap, credential, publication, and release responsibilities.
 
@@ -305,4 +305,4 @@ Keep this document as the rationale and implemented pattern guide. All five deli
 
 Update the [installation guide](../README.md) in the same change that adds a user-visible behavior, including draft location, resume choices, fallback mode, timing semantics, and failure recovery. Keep existing Azure lock and provisioning guidance authoritative rather than duplicating a second recovery procedure here.
 
-Link new components to the established patterns instead of copying their rules into individual agents or prompts. Revisit guideposts when a real terminal, accessibility requirement, or second consumer exposes a better design.
+Link new components to the established patterns instead of copying their rules into individual agents or prompts.

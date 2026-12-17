@@ -11,16 +11,19 @@ const commands: Record<string, Record<string, string>> = {
     "group exists": "Check Azure resource group existence",
     "group show": "Read Azure resource group ownership",
     "group create": "Create Azure resource group",
+    "group list": "Find installations in the subscription",
     "storage account list": "List state storage accounts",
     "storage account create": "Create protected state storage",
     "storage account show": "Inspect state storage",
     "storage account update": "Update state storage access",
     "storage account blob-service-properties update": "Configure state storage recovery",
     "storage container create": "Prepare the Terraform state container",
-    "storage blob exists": "Check the installation lock blob",
-    "storage blob show": "Inspect the deployment lease",
-    "storage blob list": "Inspect Terraform state leases",
-    "storage blob upload": "Create the installation lock blob",
+    "storage blob exists": "Check an installation state blob",
+    "storage blob show": "Inspect an installation state blob or lease",
+    "storage blob list": "List installation state blobs",
+    "storage blob upload": "Write an installation state blob",
+    "storage blob download": "Read shared installation inputs or records",
+    "storage blob metadata update": "Record the deployment lock holder",
     "storage blob delete": "Remove the held deployment lock blob",
     "storage blob lease acquire": "Acquire the deployment lease",
     "storage blob lease release": "Release the deployment lease",
@@ -33,6 +36,15 @@ const commands: Record<string, Record<string, string>> = {
     "keyvault secret show": "Read an installation secret",
     "keyvault secret set": "Store an installation secret",
     "acr login": "Sign in to the container registry",
+    "acr run": "Build and publish the Hub image in Azure",
+    "acr repository show": "Read the published Hub image digest",
+    "acr task show-run": "Check the Hub image build",
+    "acr task logs": "Read the Hub image build log",
+    "identity show": "Inspect a managed identity",
+    "identity list": "List managed identities",
+    "storage container-rm exists": "Check a storage container",
+    "containerapp hostname list": "Inspect Hub custom hostnames",
+    "containerapp hostname bind": "Bind a Hub custom hostname",
     "containerapp job execution list": "Inspect database job executions",
     "containerapp job list": "Inspect deployment jobs",
     "containerapp list": "Inspect deployed Hub apps",
@@ -67,7 +79,7 @@ const commands: Record<string, Record<string, string>> = {
   node: { "": "Run Node.js command" },
 }
 
-export function describeCommand(executable: string, args: string[]) {
+export function describeCommand(executable: string, args: readonly string[]) {
   const tool = executable === process.execPath ? "node" : executable
   const routes = Object.hasOwn(commands, tool) ? commands[tool] : undefined
   const positional = tool === "terraform" && args[0]?.startsWith("-chdir=") ? args.slice(1) : args

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { join, resolve } from "node:path"
 
 import { parseConfig } from "../../installer/config/index.ts"
@@ -29,8 +30,27 @@ import { guidedPostgresProfile, type PostgresAvailability } from "./profile.ts"
 import {
   privateDirectory,
   privateFile,
+  readPrivateFile,
   writePrivateFile,
 } from "../../installer/private-files/index.ts"
+import { CommandExecutionError } from "../../installer/command/index.ts"
+import { sharedInputs } from "./shared-inputs/index.ts"
+import { sharedDifferences } from "./shared-inputs/differences/index.ts"
+import { sharedBase } from "./shared-inputs/base/index.ts"
+import { findMissingAccess } from "./operator-access/index.ts"
+import { operatorIdentity } from "./operator/index.ts"
+import { startDeploymentRecord } from "./deployment-record/index.ts"
+import { registerProviders } from "./provider-registration/index.ts"
+
+const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+
+// Malformed command output can appear in a SyntaxError's message, so it is never repeated.
+const reason = (error: unknown) =>
+  error instanceof SyntaxError
+    ? "Terraform returned invalid output; it was not printed."
+    : error instanceof Error
+      ? error.message
+      : ""
 
 export async function installAzure(
   input: DeploymentConfig,
@@ -41,6 +61,7 @@ export async function installAzure(
     saveNpmRegistry,
     signal,
     availability,
+    imageBuild,
   }: {
     directory: string
     run: RunCommand
@@ -48,6 +69,7 @@ export async function installAzure(
     saveNpmRegistry?(registry: string): Promise<void>
     signal?: AbortSignal
     availability?: PostgresAvailability
+    imageBuild?: AzureInstallation["imageBuild"]
   },
 ): Promise<DeploymentResult> {
   signal?.throwIfAborted()
@@ -69,6 +91,7 @@ export async function installAzure(
       saveNpmRegistry,
       signal,
       availability,
+      imageBuild,
     })
   } finally {
     await workspace.close()
@@ -84,6 +107,7 @@ async function install(
     saveNpmRegistry,
     signal,
     availability = createPostgresAvailability(run),
+    imageBuild,
   }: {
     directory: string
     run: RunCommand
@@ -91,6 +115,7 @@ async function install(
     saveNpmRegistry?(registry: string): Promise<void>
     signal?: AbortSignal
     availability?: PostgresAvailability
+    imageBuild?: AzureInstallation["imageBuild"]
   },
 ): Promise<DeploymentResult> {
   const operatorInputs = await readInstallationInputs(directory, config)
@@ -140,6 +165,7 @@ async function install(
     env,
     saveNpmRegistry,
     signal,
+    imageBuild,
     azure: (...args) =>
       run("az", [
         ...args,
@@ -152,11 +178,71 @@ async function install(
   }
   const { azure } = context
   const names = installationNames(config)
+  context.runId = randomUUID()
+  const operator = await operatorIdentity(context)
+  const shared = sharedInputs(context, {
+    name: config.name,
+    subscriptionId: config.azure.subscriptionId,
+  })
+  const { loaded, unreadable } = await loadSharedInputs(context, shared)
+  const base = sharedBase(directory)
+  let localChanges: string[] = []
+  if (loaded) {
+    const differences = sharedDifferences(
+      loaded.record,
+      // Choices changed in this Update are local edits on the current version; changes by someone else since loading are not.
+      { config, inputs: await readPrivateFile(join(directory, "installation.tfvars.json")) },
+    )
+    if (differences.includes("Terraform inputs (missing on this machine)"))
+      throw new Error(
+        `Installation ${config.name} already has shared inputs in Azure (revision ${loaded.record.revision}, updated by ${loaded.record.updatedBy} at ${loaded.record.updatedAt}). Choose Update and load it from Azure instead of creating it again. No cloud changes were started.`,
+      )
+    // Changes made on top of the current shared revision are this operator's edits; anything else is stale.
+    if (differences.length && (await base.read())?.etag !== loaded.etag)
+      throw new Error(
+        `This machine's saved inputs for ${config.name} differ from the shared inputs in Azure (revision ${loaded.record.revision}, updated by ${loaded.record.updatedBy} at ${loaded.record.updatedAt}): ${differences.join(", ")}. Run Update again to load the shared inputs; the wizard asks before replacing local files and keeps a backup. No cloud changes were started.`,
+      )
+    localChanges = differences
+    while (true) {
+      const missing = await findMissingAccess(context)
+      if (!missing.length) break
+      await ui.wait(
+        `Your Azure identity is missing access that this installation needs:\n- ${missing.join("\n- ")}\nAccess through groups and parent scopes counts. Ask an administrator to grant it, preferably to this installation's operators group, or activate an eligible role, then continue to recheck. No cloud changes were started.`,
+      )
+    }
+  }
   await ui.phase?.("review")
-  context.approval = await approveDeployment(context, postgres)
+  let liveImage: string | undefined
+  if (loaded?.record.lastDeployment)
+    try {
+      const value: unknown = JSON.parse(
+        await azure(
+          "containerapp",
+          "show",
+          "--name",
+          `${config.name}-hub`,
+          "--resource-group",
+          config.azure.resourceGroup,
+          "--query",
+          "properties.template.containers[0].image",
+        ),
+      )
+      if (typeof value === "string") liveImage = value
+    } catch (error) {
+      // Without Hub, there's no running release to compare.
+      if (!(error instanceof CommandExecutionError) || error.aborted) throw error
+    }
+  context.approval = await approveDeployment(context, postgres, {
+    liveImage,
+    lastDeployment: loaded?.record.lastDeployment,
+    localChanges:
+      loaded && localChanges.length
+        ? { revision: loaded.record.revision, names: localChanges }
+        : undefined,
+  })
   signal?.throwIfAborted()
   await ui.phase?.("provision")
-  for (const namespace of [
+  await registerProviders(context, [
     "Microsoft.App",
     "Microsoft.OperationalInsights",
     "Microsoft.Network",
@@ -165,22 +251,7 @@ async function install(
     "Microsoft.ManagedIdentity",
     "Microsoft.ContainerRegistry",
     "Microsoft.KeyVault",
-  ]) {
-    ui.status(`Checking Azure provider ${namespace}`)
-    while (true) {
-      const provider = JSON.parse(await azure("provider", "show", "--namespace", namespace)) as {
-        registrationState: string
-      }
-      if (provider.registrationState === "Registered") break
-      try {
-        await azure("provider", "register", "--namespace", namespace, "--wait")
-      } catch {
-        await ui.wait(
-          `An administrator must register ${namespace} in subscription ${config.azure.subscriptionId}. Complete that action, then continue to recheck.`,
-        )
-      }
-    }
-  }
+  ])
   ui.status("Preparing protected Terraform state")
   const state = await prepareBackend(context)
   const lock = await acquireLease(
@@ -189,8 +260,26 @@ async function install(
     "terraform",
     `${config.name}/installer.lock`,
     true,
+    { activity: "deployment" },
   )
+  let record: Awaited<ReturnType<typeof startDeploymentRecord>> | undefined
   try {
+    // A run that waited, for example at the review, must not deploy over a newer deployment by someone else.
+    if ((await shared.etag()) !== loaded?.etag) {
+      // Nothing has changed yet, so the lock is not retained for recovery.
+      await lock.release()
+      throw new Error(
+        unreadable && !loaded
+          ? `${config.name} has shared inputs that could not be read before the review, so this run has not compared them with this machine's copy. Nothing was deployed. Restart Update to load and review them.`
+          : `The shared inputs for ${config.name} changed after this run loaded them; another operator may have deployed. Nothing was deployed. Restart Update to load the current inputs.`,
+      )
+    }
+    record = await startDeploymentRecord(context, {
+      id: context.runId,
+      operator,
+      sourceCommit: context.approval.sourceRevision,
+      sourceDirty: context.approval.sourceStatus !== "",
+    })
     const infrastructure = resolve(import.meta.dirname, "../..")
     const module = (name: string, path: string, environment = env) =>
       terraformModule({
@@ -251,10 +340,7 @@ async function install(
     }
     const appCreated = appState.includes("azurerm_container_app.hub[0]")
     const databaseProvisioned = await secrets.provisioned()
-    if (
-      (appCreated || databaseProvisioned) &&
-      !operatorInputs.learning_database_secret
-    ) {
+    if ((appCreated || databaseProvisioned) && !operatorInputs.learning_database_secret) {
       throw new Error(
         "An existing installation cannot be released without durable learning storage. Import and verify any SQLite learning history, configure learning_database_secret, then retry.",
       )
@@ -281,6 +367,11 @@ async function install(
             },
           }
         : {}),
+      release_record: {
+        source_commit: record.summary.sourceCommit,
+        deployed_by: operator,
+        deployed_at: record.summary.startedAt,
+      },
     }
     await writePrivateFile(variables, JSON.stringify({ ...inputs, ...operatorInputs }))
     if (!appCreated) {
@@ -310,13 +401,35 @@ async function install(
     // A failed earlier release can retain the release lock. Offer the usual recovery first,
     // unless the preview or sharing step itself retained it and can resume by proof of ownership.
     const previewLease = (
-      await leaseOwnership(context, installation.storage_account, "releases", "deployment.lock", "private-preview")
+      await leaseOwnership(
+        context,
+        installation.storage_account,
+        "releases",
+        "deployment.lock",
+        "private-preview",
+      )
     ).lease
-    const previewOwnsLock = previewLease !== undefined && await azure(
-      "storage", "blob", "lease", "renew", "--account-name", installation.storage_account,
-      "--container-name", "releases", "--blob-name", "deployment.lock", "--auth-mode", "login",
-      "--lease-id", previewLease,
-    ).then(() => true, () => false)
+    const previewOwnsLock =
+      previewLease !== undefined &&
+      (await azure(
+        "storage",
+        "blob",
+        "lease",
+        "renew",
+        "--account-name",
+        installation.storage_account,
+        "--container-name",
+        "releases",
+        "--blob-name",
+        "deployment.lock",
+        "--auth-mode",
+        "login",
+        "--lease-id",
+        previewLease,
+      ).then(
+        () => true,
+        () => false,
+      ))
     if (!previewOwnsLock)
       await recoverLease(context, installation.storage_account, "releases", "deployment.lock")
     const preview = await preparePrivatePreview(context, {
@@ -335,6 +448,8 @@ async function install(
       releaseAccount: installation.storage_account,
     })
     await writePrivateFile(variables, JSON.stringify({ ...inputs, ...share.inputs }))
+    // Stop if another operator cleared this run's lock while it was building or waiting.
+    await lock.verify()
     await ui.phase?.("release")
     await recoverLease(context, installation.storage_account, "releases", "deployment.lock")
     ui.status("Running the serialized maintenance-window release")
@@ -360,30 +475,101 @@ async function install(
         },
       )
     } catch (error) {
+      // The release says whether it stopped Hub and whether reactivating is safe, without resource names; this names them.
+      const target = `--subscription ${config.azure.subscriptionId} --name ${shellQuote(`${config.name}-hub`)} --resource-group ${shellQuote(config.azure.resourceGroup)}`
+      const restore = appCreated
+        ? `\nIf the release details say the previous revision is safe to reactivate, it is Hub's latest revision. Find it with az containerapp show ${target} --query properties.latestRevisionName --output tsv, then run az containerapp revision activate ${target} --revision <that revision>.`
+        : ""
       ui.notice?.(
         "error",
-        `Release failed. Review ${installation.storage_account}/releases/deployment.lock and the installation lease before retrying.`,
+        `Release failed. Review ${installation.storage_account}/releases/deployment.lock and the installation lease before retrying.${restore}`,
       )
       ui.status(
-        `Release failed. Check whether ${installation.storage_account}/releases/deployment.lock is retained; follow the release recovery procedure before retrying.`,
+        `Release failed. Check whether ${installation.storage_account}/releases/deployment.lock is retained; follow the release recovery procedure before retrying.${restore}`,
       )
       throw error
     }
+    // Hub now runs this image. Record it first, so the next run's rollback check describes what runs
+    // even if a later step stops this one.
+    const deployed = await record.succeed(image)
     const notes = [...(await preview.finish()), ...(await share.finish())]
     await ui.phase?.("verify")
-    const released = await app.output<Installation>("installation")
-    const result = deploymentResult({
-      config,
-      installation: released,
-      foundation: resources,
-      stateStorageId: state.id,
-      image,
-      notes,
-    })
+    // Verification only reads. If it fails, the release still stands: it is shared and the lock is freed below.
+    let result: DeploymentResult | undefined
+    let unverified: unknown
+    try {
+      result = deploymentResult({
+        config,
+        installation: await app.output<Installation>("installation"),
+        foundation: resources,
+        stateStorageId: state.id,
+        image,
+        notes,
+      })
+    } catch (error) {
+      if (signal?.aborted || (error instanceof CommandExecutionError && error.aborted)) throw error
+      unverified = error
+    }
+    await lock.verify()
+    let unpublished: unknown
+    try {
+      const published = await shared.publish(
+        {
+          config,
+          terraformInputs: JSON.parse((await readPrivateFile(variables))!) as Record<
+            string,
+            unknown
+          >,
+          updatedBy: operator,
+          lastDeployment: deployed,
+        },
+        loaded,
+      )
+      await base.write(published.etag, published.record.revision)
+    } catch (error) {
+      unpublished = error
+    }
     await lock.release()
+    const publication = unpublished
+      ? `its shared inputs were not published. ${reason(unpublished)} Other operators would load older inputs: publish these with --publish-inputs after reviewing the difference.`
+      : "its shared inputs were published."
+    if (!result) {
+      const message = `Hub was released with image ${image}. ${record.saved ? "The deployment was recorded" : "The deployment record could not be saved"}, the installation lock was released, and ${publication} Verifying the release afterwards failed, so Hub's address and resources were not confirmed. ${reason(unverified)} Check them with --status${unpublished ? "" : ", or run Update again; it accepts this release as the last deployment"}.`
+      // Keep a failed command's private diagnostics, which setup prints below the error.
+      if (unverified instanceof CommandExecutionError)
+        throw new CommandExecutionError(message, false, unverified.exitCode, unverified.details())
+      throw new Error(message, { cause: unverified })
+    }
+    if (unpublished)
+      throw new Error(`Hub was deployed and is ready at ${result.url}, but ${publication}`, {
+        cause: unpublished,
+      })
     return result
+  } catch (error) {
+    await record?.fail()
+    throw error
   } finally {
     delete env.TF_VAR_postgres_admin_password
     lock.reportRetained()
+  }
+}
+
+// Reads the shared inputs before approval. A partly created installation may not grant this identity Blob access until
+// the backend is prepared, so an unreadable record is checked again under the installation lease instead of blocking here.
+async function loadSharedInputs(
+  context: AzureInstallation,
+  shared: ReturnType<typeof sharedInputs>,
+): Promise<{ loaded?: Awaited<ReturnType<typeof shared.read>>; unreadable: boolean }> {
+  const { azure, ui, config } = context
+  if (!JSON.parse(await azure("group", "exists", "--name", installationNames(config).stateGroup)))
+    return { unreadable: false }
+  try {
+    return { loaded: await shared.read(), unreadable: false }
+  } catch (error) {
+    if (!(error instanceof CommandExecutionError) || error.aborted) throw error
+    const notice = `The shared inputs at ${shared.location.account}/${shared.location.container}/${shared.location.blob} could not be read yet. Every operator needs Storage Blob Data Contributor on that state account, directly or through a group. Setup checks again after preparing state access and stops before deploying if they exist.`
+    if (ui.notice) ui.notice("warning", notice)
+    else ui.status(notice)
+    return { unreadable: true }
   }
 }

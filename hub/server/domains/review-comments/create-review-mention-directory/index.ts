@@ -5,12 +5,12 @@ import {
   findReviewRepository,
   readMentionSource,
 } from "../../../repositories/review-comments/collaboration-queries/index.ts"
+import { githubLoginPattern } from "../../../utils/github/constants.ts"
 import { ReviewCommentError } from "../errors.ts"
 import type { ReviewMentionRecipient, ReviewMutationScope } from "../types.ts"
 
 type Database = Pick<PrismaClient, "repository" | "reviewComment" | "userProfile">
 
-const validLogin = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/
 const mentionToken =
   /(?<![A-Za-z0-9_@/])@([A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?)(?![A-Za-z0-9_-])/g
 
@@ -42,17 +42,25 @@ export function createReviewMentionDirectory(database: Database, github?: GitHub
     return result
   }
   return {
-    async search(repositoryId: string, prototypeId: string, query: string, viewerId: string) {
+    async search(
+      repositoryId: string,
+      prototypeId: string,
+      query: string,
+      viewerId: string,
+      signal?: AbortSignal,
+    ) {
       const source = await repository(repositoryId, prototypeId)
+      signal?.throwIfAborted()
       if (source.localPath) {
         return (await findLocalReviewPeople(database, query, false))
-          .filter(({ login, userId }) => userId !== viewerId && validLogin.test(login))
+          .filter(({ login, userId }) => userId !== viewerId && githubLoginPattern.test(login))
           .map(({ login }) => ({ login, avatarUrl: null }))
       }
       if (!github || !source.githubRepositoryId) throw unavailable()
       try {
-        return await github.search(source.githubRepositoryId, query)
+        return await github.search(source.githubRepositoryId, query, signal)
       } catch {
+        signal?.throwIfAborted()
         throw unavailable()
       }
     },

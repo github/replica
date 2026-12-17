@@ -23,7 +23,16 @@ export async function importGitHubScreenshotPackage(
   const build = await readGitHubBuildPackageState(database, buildId)
   if (build?.state !== "successful") return { status: "not-ready" as const }
   if (build.distDigest !== extracted.distDigest) return { status: "digest-mismatch" as const }
-  const artifacts = await storeGitHubBuildFiles(storage, buildId, extracted.files)
+  const artifacts = await storeGitHubBuildFiles(
+    storage,
+    buildId,
+    extracted.files.map(({ path, kind, bytes }) => ({
+      path,
+      kind,
+      byteLength: bytes.byteLength,
+      read: () => bytes,
+    })),
+  )
   const status = await attachGitHubBuildScreenshots(database, {
     buildId,
     distDigest: extracted.distDigest,

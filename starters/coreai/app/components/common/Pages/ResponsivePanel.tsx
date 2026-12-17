@@ -1,35 +1,35 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import type { CSSProperties, ReactNode, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from "react"
 
-import { Button, Drawer, DrawerBody, DrawerHeader, Text } from '@coreai-ds/react-components';
-import { DismissFilled, DismissRegular, bundleIcon } from '@fluentui/react-icons';
-import { clsx } from 'clsx';
-import { useId } from 'react';
+import { Button, Drawer, DrawerBody, DrawerHeader, Text } from "@coreai-ds/react-components"
+import { DismissFilled, DismissRegular, bundleIcon } from "@fluentui/react-icons"
+import { clsx } from "clsx"
+import { useId } from "react"
 
-import { useContainerQuery } from '../hooks/useContainerQuery';
-import styles from './PanelLayouts.module.css';
+import { useContainerQuery } from "../hooks/useContainerQuery"
+import styles from "./PanelLayouts.module.css"
 
-const CloseIcon = bundleIcon(DismissFilled, DismissRegular);
+const CloseIcon = bundleIcon(DismissFilled, DismissRegular)
 
 /** Controlled inline/overlay panel presentation within the app container. */
 export interface ResponsivePanelProps {
-  id?: string;
-  title: string;
-  children: ReactNode;
-  position: 'start' | 'end';
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  headerActions?: ReactNode;
+  id?: string
+  title: string
+  children: ReactNode
+  position: "start" | "end"
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  headerActions?: ReactNode
   /** Show the inline header; defaults to true. Overlay headers always show. */
-  showInlineHeader?: boolean;
+  showInlineHeader?: boolean
   /** Element to refocus after close, Escape, or overlay dismissal. */
-  returnFocusRef?: RefObject<HTMLElement | null>;
-  padding?: 'default' | 'none';
-  width?: number;
+  returnFocusRef?: RefObject<HTMLElement | null>
+  padding?: "default" | "none"
+  width?: number
   /** Nonnegative integer app-container width in pixels; defaults to 768. */
-  collapseAt?: number;
+  collapseAt?: number
 }
 
 /** Renders a labelled complementary region or modal drawer at the collapse threshold.
@@ -45,18 +45,18 @@ export function ResponsivePanel({
   headerActions,
   showInlineHeader = true,
   returnFocusRef,
-  padding = 'default',
+  padding = "default",
   width,
   collapseAt = 768,
 }: ResponsivePanelProps) {
-  const titleId = useId();
-  const isOverlay = useContainerQuery(`(max-width: ${collapseAt}px)`);
-  const showHeader = isOverlay || showInlineHeader;
+  const titleId = useId()
+  const isOverlay = useContainerQuery(`(max-width: ${collapseAt}px)`)
+  const showHeader = isOverlay || showInlineHeader
 
   const close = () => {
-    onOpenChange(false);
-    requestAnimationFrame(() => returnFocusRef?.current?.focus());
-  };
+    onOpenChange(false)
+    requestAnimationFrame(() => returnFocusRef?.current?.focus())
+  }
 
   return (
     <Drawer
@@ -66,16 +66,16 @@ export function ResponsivePanel({
       className={clsx(
         styles.panel,
         isOverlay ? styles.overlay : styles.inline,
-        !isOverlay && position === 'start' && styles.inlineSidebar,
+        !isOverlay && position === "start" && styles.inlineSidebar,
         width !== undefined && styles.fixedWidth,
       )}
-      style={width === undefined ? undefined : ({ '--panelWidth': `${width}px` } as CSSProperties)}
-      type={isOverlay ? 'overlay' : 'inline'}
-      role={isOverlay ? 'dialog' : 'complementary'}
+      style={width === undefined ? undefined : ({ "--panelWidth": `${width}px` } as CSSProperties)}
+      type={isOverlay ? "overlay" : "inline"}
+      role={isOverlay ? "dialog" : "complementary"}
       position={position}
       open={open}
       onOpenChange={(_, data) => {
-        if (!data.open) close();
+        if (!data.open) close()
       }}
       separator
     >
@@ -95,9 +95,9 @@ export function ResponsivePanel({
           </div>
         </DrawerHeader>
       ) : null}
-      <DrawerBody className={clsx(styles.panelBody, padding === 'default' && styles.panelPadding)}>
+      <DrawerBody className={clsx(styles.panelBody, padding === "default" && styles.panelPadding)}>
         {children}
       </DrawerBody>
     </Drawer>
-  );
+  )
 }

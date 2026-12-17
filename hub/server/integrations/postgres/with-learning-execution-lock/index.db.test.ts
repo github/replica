@@ -35,6 +35,22 @@ describe("withLearningExecutionLock()", () => {
     }
   })
 
+  it("reports a held repository authority lock as busy instead of waiting when failing fast", async () => {
+    const databaseUrl = getDatabaseUrl()
+    const holder = new Client({ connectionString: databaseUrl })
+    await holder.connect()
+    try {
+      await holder.query("SELECT pg_advisory_lock(1919242348, 3)")
+      const operation = vi.fn(async () => {})
+      await expect(
+        withLearningExecutionLock({ databaseUrl, failFast: true, run: operation }),
+      ).rejects.toThrow(/another learning operation.*running/i)
+      expect(operation).not.toHaveBeenCalled()
+    } finally {
+      await holder.end()
+    }
+  })
+
   it("releases the lock after a learning operation fails", async () => {
     const databaseUrl = getDatabaseUrl()
     const failure = new Error("Learning operation failed")

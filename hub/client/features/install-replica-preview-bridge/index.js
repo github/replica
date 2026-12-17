@@ -703,10 +703,17 @@
   function routeMatches(route) {
     const current = currentRoute()
     return (
-      route.pathname === current.pathname &&
+      mountRelativePathname(route.pathname) === mountRelativePathname(current.pathname) &&
       route.search === current.search &&
       route.hash === current.hash
     )
+  }
+
+  // Canvas comments save the prototype's own route, without this Build's mount.
+  function mountRelativePathname(pathname) {
+    if (!previewMount) return pathname
+    if (pathname === previewMount.slice(0, -1)) return "/"
+    return pathname.startsWith(previewMount) ? `/${pathname.slice(previewMount.length)}` : pathname
   }
 
   function querySelectorElement(selector) {

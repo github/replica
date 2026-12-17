@@ -8,6 +8,7 @@ import { normalizeHubOrigin } from "../normalize-hub-origin/index.mjs"
 import { readHubObject } from "../read-hub-object/index.mjs"
 import { readHubError } from "../read-hub-error/index.mjs"
 import { githubLoginPattern } from "../identity-patterns/index.mjs"
+const refreshPattern = /^rr_[A-Za-z0-9_-]{43}$/
 function connectionViewer(connection) {
   if (connection.viewerId == null) return {}
   if (
@@ -86,9 +87,10 @@ export function createHubClient(context, options = {}) {
       refreshToken: value.refreshToken,
       retryAfter: value.retryAfter,
       retryStatus: value.retryStatus,
+      pairing: typeof value.pairing === "string" ? value.pairing : undefined,
     }
   }
-  async function saveCredential(repository, value, refreshToken) {
+  async function saveCredential(repository, value, refreshToken, pairing) {
     if (
       typeof value.repository !== "string" ||
       value.repository.toLowerCase() !== repository.toLowerCase() ||
@@ -97,6 +99,12 @@ export function createHubClient(context, options = {}) {
       !Number.isFinite(Date.parse(value.expiresAt))
     )
       throw new Error("Hub returned invalid repository credentials.")
+    // Renewal rotates the refresh token, and Hub revokes the connection if the old one returns.
+    if (value.refreshToken != null) {
+      if (typeof value.refreshToken !== "string" || !refreshPattern.test(value.refreshToken))
+        throw new Error("Hub returned an invalid refresh credential.")
+      refreshToken = value.refreshToken
+    }
     await store.write(credentialFile(repository), {
       origin: origin.origin,
       repository,
@@ -105,6 +113,7 @@ export function createHubClient(context, options = {}) {
       refreshToken: refreshToken || undefined,
       connectionId: value.connectionId,
       inactiveAt: value.inactiveAt,
+      pairing,
     })
     return readCredential(repository)
   }
@@ -123,6 +132,8 @@ export function createHubClient(context, options = {}) {
       headers: {
         Accept: "application/json",
         "X-Replica-Canvas-Version": "1",
+        // Hub issues renewable connections only to clients that store each rotated refresh token.
+        "X-Replica-Canvas-Refresh-Rotation": "1",
         ...(interactive ? { "X-Replica-Canvas-Activity": "interactive" } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -150,6 +161,10 @@ export function createHubClient(context, options = {}) {
         ),
         { statusCode: response.status, code: result?.code },
       )
+      const retryHeader = response.headers.get("Retry-After")
+      if (response.status === 429 && retryHeader && /^[1-9][0-9]{0,7}$/.test(retryHeader)) {
+        error.retryDelaySeconds = Number(retryHeader)
+      }
       if (
         response.status === 429 &&
         error.code === "rate_limited" &&
@@ -229,16 +244,24 @@ export function createHubClient(context, options = {}) {
           method: "POST",
           body: { refresh_token: credential.refreshToken },
         })
-        const renewed = await saveCredential(repository, result, credential.refreshToken)
+        const renewed = await saveCredential(
+          repository,
+          result,
+          credential.refreshToken,
+          credential.pairing,
+        )
         checkConnection(renewed, scope)
         return renewed
       } catch (caught) {
         const error = readHubError(caught)
+        const delaySeconds =
+          typeof error.retryDelaySeconds === "number" ? error.retryDelaySeconds : 0
         await store.write(credentialFile(repository), {
           ...credential,
           invalid: error.statusCode === 401,
-          retryStatus: error.statusCode === 403 ? 403 : 503,
-          retryAfter: Date.now() + 30_000,
+          retryStatus:
+            error.statusCode === 403 || error.statusCode === 429 ? error.statusCode : 503,
+          retryAfter: Date.now() + Math.max(30, delaySeconds) * 1000,
         })
         throw error
       }
@@ -333,7 +356,7 @@ export function createHubClient(context, options = {}) {
           if (pending?.refreshToken && Date.parse(pending.expiresAt) <= Date.now()) {
             const result = await this.poll()
             if (result.status === "approved")
-              return this.status({ register, expectedTarget, connectionScope })
+              return await this.status({ register, expectedTarget, connectionScope })
           }
           const pairing = pending && Date.parse(pending.expiresAt) > Date.now()
           const previous = await readCredential(repository)
@@ -519,8 +542,7 @@ export function createHubClient(context, options = {}) {
         })
         if (
           result.refreshToken != null &&
-          (typeof result.refreshToken !== "string" ||
-            !/^rr_[A-Za-z0-9_-]{43}$/.test(result.refreshToken))
+          (typeof result.refreshToken !== "string" || !refreshPattern.test(result.refreshToken))
         )
           throw new Error("Hub returned an invalid refresh credential.")
         if (typeof result.verificationUrl !== "string" || typeof result.userCode !== "string")
@@ -576,7 +598,12 @@ export function createHubClient(context, options = {}) {
                 method: "POST",
                 body: { refresh_token: pending.refreshToken },
               })
-              await saveCredential(pending.repository, recovered, pending.refreshToken)
+              await saveCredential(
+                pending.repository,
+                recovered,
+                pending.refreshToken,
+                pending.userCode,
+              )
               await store.remove(pendingFile(pending.repository))
               return { status: "approved" }
             } catch (caught) {
@@ -591,7 +618,7 @@ export function createHubClient(context, options = {}) {
             ) {
               throw new Error("Hub approved a different repository.")
             }
-            await saveCredential(pending.repository, result, pending.refreshToken)
+            await saveCredential(pending.repository, result, pending.refreshToken, pending.userCode)
           }
           if (result.status !== "pending") await store.remove(pendingFile(pending.repository))
           return { status: result.status }
@@ -602,6 +629,46 @@ export function createHubClient(context, options = {}) {
           })
           throw error
         }
+      })
+    },
+    /**
+     * Abandons the approval this canvas started. Its device code and refresh token are removed, so
+     * a later approval, reopen or expiry recovery cannot connect. A connection that an in-flight
+     * poll saved from the same approval is removed too and revoked when Hub can be reached.
+     */
+    async cancelPairing(userCode) {
+      const target = await checkout()
+      const repository = target.repository
+      if (!repository) return
+      return store.lock(credentialFile(repository), async () => {
+        try {
+          const pending = await readPending(repository)
+          // A newer approval owns the pending record and any connection saved from it.
+          if (pending && userCode && pending.userCode !== userCode) return
+          if (pending) await store.remove(pendingFile(repository))
+        } catch {
+          await store.remove(pendingFile(repository))
+        }
+        // A poll can save the connection and then fail to remove its pending record.
+        const credential = await readCredential(repository).catch(() => null)
+        if (!userCode || !credential || credential.pairing !== userCode) return
+        try {
+          if (credential.refreshToken)
+            await hubRequest("/api/canvas/connection/renewal", {
+              method: "DELETE",
+              body: { refresh_token: credential.refreshToken },
+              timeoutMs: 5_000,
+            })
+          else
+            await hubRequest("/api/canvas/connection", {
+              method: "DELETE",
+              token: credential.token,
+              timeoutMs: 5_000,
+            })
+        } catch {
+          // The local credential is the only way this canvas could use the abandoned approval.
+        }
+        await removeCredentials(repository)
       })
     },
     async disconnect() {

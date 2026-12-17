@@ -3,18 +3,18 @@ name: features-variants
 description: 'Definitive guide to the app-local prototype feature/variant system: configuration, `useFeature()`, URL params, and anti-patterns. USE WHEN: editing `app/features.json`, using `useFeature()` in routes, creating design alternatives, A/B comparisons, layout options, alternate versions, or switching between design proposals. Trigger keywords: feature, variant, version, option, alternate, prototype, design option, A/B, comparison, switch between, try a different, another way, layout option, explore, side by side.'
 ---
 
-# Feature & Variant System Instructions
+# Feature and variant system instructions
 
 Paths below are relative to this app's directory.
 
-## What Is the Feature System?
+## What is the feature system?
 
 CoreAI Sandbox has a **built-in feature/variant system** for tracking prototyped features and presenting multiple UI alternatives on the same page. It uses a neutral floating selector with small, elevated tab links and a brand-colored Prototype InteractionTag menu trigger to distinguish itself from the designs being prototyped.
 
 A **feature** represents a prototyped change from main. A feature may:
 
-- Have **variants** — multiple design alternatives that can be switched between (e.g., different layouts)
-- Be **variant-less** — a single prototyped change with no alternatives (just a link to the location of the change)
+- Have **variants**: multiple design alternatives that can be switched between (e.g., different layouts)
+- Be **variant-less**: a single prototyped change with no alternatives (just a link to the location of the change)
 
 **Multiple features can be active simultaneously** on the same page, each with their own independent variant selection.
 
@@ -32,10 +32,10 @@ A **feature** represents a prototyped change from main. A feature may:
 
 ---
 
-## How It Works (Summary)
+## How it works (summary)
 
 1. **Features** are defined in `app/features.json`. Each feature may have variant options. The registry is currently empty; add definitions to its top-level `features` array.
-2. Active variants are encoded in the URL as repeated `?variant=feature-id--variant-id` params — every combination is a shareable deep link.
+2. Active variants are encoded in the URL as repeated `?variant=feature-id--variant-id` params, so every combination is a shareable deep link.
 3. When a user navigates to a page with applicable features, the system **automatically populates** selections from valid URL values, then remembered client-navigation selections, then the first configured variant.
 4. A **draggable floating switcher strip** appears bottom-center by default showing each feature's variants as small, elevated router-backed tab links, when applicable variants exist and **Show feature selector** is enabled in the Prototype menu.
 5. Route components use the `useFeature(featureId)` hook to conditionally render based on the active variant.
@@ -43,7 +43,7 @@ A **feature** represents a prototyped change from main. A feature may:
 
 ---
 
-## Architecture — Key Files
+## Architecture: key files
 
 | File                                            | Purpose                                                                |
 | ----------------------------------------------- | ---------------------------------------------------------------------- |
@@ -57,7 +57,7 @@ A **feature** represents a prototyped change from main. A feature may:
 
 ---
 
-## URL Structure
+## URL structure
 
 Variants are encoded as repeated `variant` query params:
 
@@ -75,7 +75,7 @@ Each `variant` param is a `feature-id--variant-id` pair using kebab-case string 
 
 ---
 
-## Step-by-Step: Adding a New Variant to an Existing Feature
+## Step by step: adding a new variant to an existing feature
 
 If a feature already exists in `app/features.json` and has variants, add a new variant:
 
@@ -92,7 +92,7 @@ Add a new entry to the `variants` array of the existing feature:
 
 Variant `id` values are **kebab-case strings**. Choose a descriptive, URL-friendly name.
 
-### 2. Update the Route Component
+### 2. Update the route component
 
 In the route component that uses this feature, add a conditional branch for the new variant:
 
@@ -108,13 +108,13 @@ function MyPage() {
 }
 ```
 
-That's it. The floating UI automatically shows the new tab link when the selector is visible on an applicable route.
+The floating UI automatically shows the new tab link when the selector is visible on an applicable route.
 
 ---
 
-## Step-by-Step: Creating a New Feature
+## Step by step: creating a new feature
 
-### Feature WITH Variants
+### Feature with variants
 
 When the feature explores multiple design alternatives:
 
@@ -137,7 +137,7 @@ Add this object to the registry's top-level `features` array:
 }
 ```
 
-#### 2. Add `useFeature()` to the Route Component
+#### 2. Add `useFeature()` to the route component
 
 ```tsx
 import { useFeature } from '~/features/FeatureContext';
@@ -150,7 +150,7 @@ function MyPage() {
 }
 ```
 
-### Feature WITHOUT Variants
+### Feature without variants
 
 When the feature is a single prototyped change with no alternatives:
 
@@ -178,7 +178,7 @@ No `variants` array needed. The feature appears in the Prototype InteractionTag 
 | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `id`            | Yes      | Kebab-case string identifier (used in URL params)                                                                              |
 | `label`         | Yes      | Human-readable name shown in the floating UI                                                                                   |
-| `notes`         | Yes      | Design context — what question does this feature explore?                                                                      |
+| `notes`         | Yes      | Design context: what question does this feature explore?                                                                       |
 | `defaultRoute`  | Yes      | The primary route to navigate to from the Prototype menu; must be in `routes`                                                  |
 | `defaultParams` | No       | Fallback values for `:param` segments (e.g., `{ "agent": "agent-001" }`); required when `defaultRoute` has required parameters |
 | `routes`        | Yes      | Route patterns this feature applies to. Supports `:param` wildcards                                                            |
@@ -188,7 +188,7 @@ No `variants` array needed. The feature appears in the Prototype InteractionTag 
 
 ---
 
-## `useFeature()` Return Values
+## `useFeature()` return values
 
 ```tsx
 const result = useFeature('feature-id');
@@ -200,7 +200,7 @@ const result = useFeature('feature-id');
 
 ---
 
-## Multi-Feature Pages
+## Multi-feature pages
 
 A single page can have **multiple features** active simultaneously. Each component on the page calls `useFeature()` with its own feature ID independently.
 
@@ -216,7 +216,7 @@ The floating strip shows variant tab links for all applicable features with vari
 
 ---
 
-## Variant Scope — What Can Change?
+## Variant scope: what can change?
 
 A variant can change **anything** within its route component:
 
@@ -227,7 +227,7 @@ A variant can change **anything** within its route component:
 - **Data presentation**: Same data shown in different formats
 - **Conditional features**: Show/hide features like buttons, tabs, or panels
 
-### Example — Small Change (text variant)
+### Example: small change (text variant)
 
 ```tsx
 const variant = useFeature('hero-text');
@@ -242,7 +242,7 @@ return (
 );
 ```
 
-### Example — Full Layout Swap
+### Example: full layout swap
 
 ```tsx
 const variant = useFeature('playground-layout');
@@ -253,7 +253,7 @@ return <SidePanelLayout />;
 
 ---
 
-## Variant-Exclusive Routes
+## Variant-exclusive routes
 
 Some variants introduce routes that only exist for that variant (e.g., a "Code" tab route that only exists when `go-to-code--tab` is active). If a user lands on a variant-exclusive route with the wrong variant selected, the route component should redirect:
 
@@ -268,7 +268,7 @@ Keep this guard **in the route component itself**, colocated with the route that
 
 ---
 
-## Anti-Patterns — Do NOT Do These
+## Anti-patterns: do NOT do these
 
 | ❌ Don't                                                                                                                             | ✅ Do Instead                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
@@ -277,7 +277,7 @@ Keep this guard **in the route component itself**, colocated with the route that
 | Create separate routes for each design alternative                                                                                   | One route, conditional rendering via `useFeature()`         |
 | Import feature implementation internals from `app/features/featureConfig.ts` or `app/features/FeatureProvider.tsx` in app components | Use `useFeature()` from `~/features/FeatureContext`         |
 | Hard-code variant IDs as numbers                                                                                                     | Feature and variant IDs are **kebab-case strings**          |
-| Add a new variant switching UI element into the product design                                                                       | The floating tab-link UI is the switcher — it's meta-UI     |
+| Add a new variant switching UI element into the product design                                                                       | The floating tab-link UI is the meta-UI switcher            |
 | Modify app-local feature-system internals for an app feature                                                                         | Only modify `app/features.json` and the consuming component |
 
 ---

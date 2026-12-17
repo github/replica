@@ -2,6 +2,7 @@ import { constants } from "node:fs"
 import { open } from "node:fs/promises"
 import { join } from "node:path"
 
+import { toArtifactFileName } from "../to-artifact-file-name/index.ts"
 import { withArtifactDirectory } from "../with-artifact-directory/index.ts"
 
 const storageKeyPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
@@ -12,7 +13,7 @@ export function createPrivateArtifactReader(directory: string) {
     async function read(root: string) {
       signal.throwIfAborted()
       const handle = await open(
-        join(root, key),
+        join(root, toArtifactFileName(key)),
         constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
       )
       try {

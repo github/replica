@@ -75,6 +75,65 @@ export const AccessDenied: Story = {
   },
 }
 
+// Rows 26 to 50 of 60 active learnings, for a middle page of the list.
+const middlePageLearnings: Array<[title: string, guidance: string]> = [
+  [
+    "Keep the stay summary in view",
+    "Pin the summary beside the form so guests always see dates and total.",
+  ],
+  [
+    "Describe each room in one line",
+    "Give every room a one-line description so guests can compare them.",
+  ],
+  [
+    "Show nightly rates beside room names",
+    "Put the price per night next to each room name, not only in the summary.",
+  ],
+  [
+    "Show a photo with each pet's name",
+    "Pair every pet name with a photo so guests pick the right one at a glance.",
+  ],
+  [
+    "Start check-in on tomorrow's date",
+    "Preselect tomorrow, because boarding the same day is rarely possible.",
+  ],
+  ["Keep check-out after check-in", "Block check-out dates on or before the check-in date."],
+  ["Show how many nights a stay lasts", "Say the number of nights next to the selected dates."],
+  [
+    "Label extras per night or per stay",
+    "Mark every extra as per night or per stay so totals add up.",
+  ],
+  [
+    "Let guests remove an extra from the summary",
+    "Make each selected extra removable without going back.",
+  ],
+  ["Keep choices when going back", "Keep what guests picked when they return to an earlier step."],
+  ["Name the primary button for its result", "Use Reserve this stay, not Submit."],
+  ["Write buttons in sentence case", "Capitalize only the first word of a button label."],
+  ["Mark required fields up front", "Show which fields are required before guests start typing."],
+  ["Put labels above inputs", "Place every label above its field, never inside it."],
+  ["Keep body text at 16px or larger", "Use at least 16px for body text on every screen size."],
+  [
+    "Use one size for each heading level",
+    "Give headings at the same level the same size across pages.",
+  ],
+  ["Keep lines under 75 characters", "Limit paragraph width so lines stay easy to read."],
+  ["Show a clear focus outline", "Outline the focused control on every interactive element."],
+  [
+    "Keep text contrast at 4.5 to 1",
+    "Check text against its background and fix anything below 4.5 to 1.",
+  ],
+  ["Don't rely on color alone", "Pair color with an icon or text when showing status."],
+  ["Hide decorative pet art from screen readers", "Give decorative illustrations empty alt text."],
+  ["Announce form errors", "Put form errors in an alert region so screen readers read them."],
+  ["Make touch targets 44px tall", "Keep tappable controls at least 44px tall."],
+  ["Stack the form and summary on phones", "Switch to one column below 720px wide."],
+  [
+    "Make the confirmation easy to print",
+    "Give the confirmation a layout that prints cleanly on one page.",
+  ],
+]
+
 export const ManyLearnings: Story = {
   args: {
     data: {
@@ -82,17 +141,17 @@ export const ManyLearnings: Story = {
       library: {
         ...library,
         status: "active",
-        counts: { suggested: 1, active: 60, rejected: 1 },
+        counts: { suggested: 4, active: 60, rejected: 2 },
         listPath: library.statusPaths.active,
         returnPath: `${library.statusPaths.active}&page=2`,
         page: 2,
         pageCount: 3,
-        learnings: Array.from({ length: 25 }, (_, index) => ({
+        learnings: middlePageLearnings.map(([title, guidance], index) => ({
           id: `mem_active_${index + 26}`,
           source: null,
           status: "active" as const,
-          title: `Learning ${index + 26}: keep related settings on one page`,
-          guidance: "Keep related settings on one page so people can compare them.",
+          title,
+          guidance,
           updatedAt: "2026-10-06T15:00:00Z",
           detailPath: `${library.statusPaths.active}&page=2&learning=mem_active_${index + 26}`,
         })),
@@ -108,7 +167,7 @@ export const EmptyStatus: Story = {
       library: {
         ...library,
         status: "rejected",
-        counts: { suggested: 1, active: 1, rejected: 0 },
+        counts: { suggested: 4, active: 5, rejected: 0 },
         listPath: library.statusPaths.rejected,
         returnPath: library.statusPaths.rejected,
         learnings: [],
@@ -123,9 +182,9 @@ export const NoSearchResults: Story = {
       ...data,
       library: {
         ...library,
-        query: "color contrast",
-        listPath: `${library.statusPaths.suggested}&q=color+contrast`,
-        returnPath: `${library.statusPaths.suggested}&q=color+contrast`,
+        query: "vaccination",
+        listPath: `${library.statusPaths.suggested}&q=vaccination`,
+        returnPath: `${library.statusPaths.suggested}&q=vaccination`,
         learnings: [],
       },
     },

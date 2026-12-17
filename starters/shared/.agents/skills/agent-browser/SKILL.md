@@ -31,12 +31,7 @@ Product context owns scenarios and state behavior. Browser context owns the
 single shared URL/readiness/recovery contract and records only CLI-specific
 adapter differences, commands and session/auth profile selection.
 
-Missing required context stops this path. Report the selected root/file and
-offer `setup-skills` to author or refresh context under the shared resolution
-rules. Do not invoke it automatically. Never read drafts as
-active context. Follow current owner links and evidence anchors on every run.
-Preserve `proposed-default` labels, disclose conflicts and retain exclusions.
-Use only permitted sources, request explicit refresh for missing documentation.
+Missing required context stops this path. Report the selected root/file and offer `setup-skills` to author or refresh context under the shared resolution rules. Do not invoke it automatically. Never read drafts as active context. Follow current owner links and evidence anchors on every run. Preserve `proposed-default` labels, disclose conflicts and retain exclusions. Use only permitted sources, request explicit refresh for missing documentation.
 
 ## Driver and capability preflight
 

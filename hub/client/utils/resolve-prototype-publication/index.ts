@@ -132,7 +132,13 @@ export function resolvePublication(
     }
   if (!matchesHubCheckout) return result("unknown", copy.staleHub, copy.retry, "retry")
   if (!stats.replicaWorkflowExists)
-    return result("workflow_missing", copy.workflowMissing, copy.retry, "retry")
+    return result(
+      "workflow_missing",
+      // The detail names the configured paths and any configuration error.
+      [copy.workflowMissing, stats.workflow?.detail].filter(Boolean).join(" "),
+      copy.retry,
+      "retry",
+    )
   if (
     pending?.state === "failed" &&
     !publishedBuild &&

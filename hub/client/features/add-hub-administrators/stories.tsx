@@ -11,7 +11,6 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: {
     data: addHubAdministratorsData,
-    authenticityToken: "storybook-token",
     onClose: () => undefined,
     onSearch: (query): Promise<HubAdministratorSearchResults> =>
       Promise.resolve({

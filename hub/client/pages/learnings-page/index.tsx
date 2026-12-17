@@ -58,9 +58,7 @@ function LearningsContent({
   const actions =
     data.settingsPath || data.run ? (
       <div className="learnings-page__header-actions">
-        {data.run ? (
-          <RequestLearningRun {...data.run} authenticityToken={data.authenticityToken} />
-        ) : null}
+        {data.run ? <RequestLearningRun {...data.run} /> : null}
         {data.settingsPath ? (
           <Button as="a" href={data.settingsPath} variant="subtle">
             Settings
@@ -132,7 +130,6 @@ function LearningsContent({
     <div className="learnings-page">
       <LearningsLibrary
         data={data.library}
-        authenticityToken={data.authenticityToken}
         error={actionError}
         actions={actions}
         notices={notices}

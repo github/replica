@@ -150,11 +150,13 @@ export interface DecisionModelRouteDependencies {
     actorMembershipId: string
   }): Promise<DecisionModelOverview>
   saveSettings(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     settings: DecisionModelSettings
   }): Promise<DecisionModelSettings & { generation: number }>
   requestTraining(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     idempotencyKey: string
@@ -166,17 +168,20 @@ export interface DecisionModelRouteDependencies {
     jobId: string
   }): Promise<DecisionTrainingJobResponse>
   cancelTraining(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     jobId: string
   }): Promise<DecisionTrainingJobResponse>
   rejectCandidate(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     candidateId: string
     reason: string
   }): Promise<{ candidateId: string; rejectedAt: string }>
   promote(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     actorLogin: string
@@ -184,17 +189,20 @@ export interface DecisionModelRouteDependencies {
     expectedGeneration: number
   }): Promise<DecisionPromotionResponse>
   rollback(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     actorLogin: string
     expectedGeneration: number
   }): Promise<DecisionPromotionResponse>
   evaluateBuild(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     buildId: string
   }): Promise<unknown>
   withdrawTrainingData(input: {
+    sessionDigest: string
     repositoryId: string
     actorMembershipId: string
     actorLogin: string

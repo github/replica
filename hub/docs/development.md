@@ -1,6 +1,6 @@
 # Hub development
 
-Use the Hub devcontainer for API, frontend, database, and worker development, or run Node.js locally with PostgreSQL 17 or 18. Local Build execution requires a Linux host with Docker because the runner starts a nested, constrained Build container; the devcontainer does not expose a Docker daemon. Hub can expose GitHub, Microsoft Entra, or both sign-in choices and reusable administrator enrollment when the shared settings and at least one provider profile are configured. See [Deployment](deployment.md) for the production runtime.
+Use the Hub devcontainer for API, frontend, database, and worker development, or run Node.js locally with PostgreSQL 17 or 18. Local Build execution requires a Linux or macOS host with Docker because the runner starts a nested, constrained Build container; the devcontainer does not expose a Docker daemon. Hub can expose GitHub, Microsoft Entra, or both sign-in choices and reusable administrator enrollment when the shared settings and at least one provider profile are configured. See [Deployment](deployment.md) for the production runtime.
 
 ## UI work without a backend
 
@@ -118,14 +118,14 @@ The command requires an active Hub member and a local development database. It a
 
 ## Build local prototype repositories
 
-Local Build discovery is development-only. It needs no GitHub App, remote repository, workflow, or GitHub authorization. Sign in once as the fixed local developer. On Linux, `npm run dev:api` uses filesystem artifact storage under `hub/storage/artifacts` when no provider is set. Set it explicitly for the `local:*` commands or another directory:
+Local Build discovery is development-only. It needs no GitHub App, remote repository, workflow, or GitHub authorization. Sign in once as the fixed local developer. When no provider is set, `npm run dev:api` and the `local:*` commands use filesystem artifact storage under `hub/storage/artifacts`. Set it explicitly to use another directory:
 
 ```sh
 ARTIFACT_STORAGE_PROVIDER=filesystem
 ARTIFACT_STORAGE_DIRECTORY=/absolute/service-owned/artifacts
 ```
 
-The filesystem provider requires the Linux protections described in [Artifact storage](artifact-storage.md). Run local Builds on a Linux host where Docker is available to the Hub process and the configured temporary Build root is visible to that Docker daemon. The standard devcontainer remains suitable for the API, frontend, database, and workers, but it does not expose a Docker daemon for nested Build execution. `npm run dev:api` and every `local:*` command run the same safe preparation first. Run one scan and Build synchronization directly:
+The filesystem provider uses the Linux protections described in [Artifact storage](artifact-storage.md); on macOS, local development uses the directory without them. Run local Builds on a Linux or macOS host where Docker is available to the Hub process and the configured temporary Build root is visible to that Docker daemon. The standard devcontainer remains suitable for the API, frontend, database, and workers, but it does not expose a Docker daemon for nested Build execution. `npm run dev:api` and every `local:*` command run the same safe preparation first. Run one scan and Build synchronization directly:
 
 ```sh
 npm run local:builds
@@ -145,6 +145,8 @@ Each scan considers committed heads for the default branch and every other local
 From a discovered repository's gallery, choose **Edit prototype listings** to add a draft branch to Hub or change a listed prototype's details. Adding a branch makes it appear in the gallery without creating or changing a Build. The default branch, replicas, deleted branches, and the reserved installation branch do not appear in the list. For a GitHub-backed repository, Hub confirms current Write, Maintain, or Admin permission and checks that a branch still exists before adding it.
 
 The runner uses an isolated detached Git worktree for the exact commit, so working-tree changes and untracked files do not enter the Build. Successful packages store validated `dist` files, screenshots, and the optional template manifest as immutable artifact bytes. Hub records failed state and a bounded error summary when validation, the prototype build, screenshots, packaging, storage, or persistence fails.
+
+Hub serves each local Build preview from its own `*.preview.localhost` host over HTTP with a secure preview cookie. Use Chrome, Edge, or Firefox to view previews and review comments locally. The Copilot app's browser canvas does not load `*.preview.localhost` hosts, so its preview frame stays blank.
 
 Run local Builds only for repositories you trust. Dependency installation runs `npm ci`, including lifecycle scripts, in a constrained container with network access. The subsequent `npm run build` runs in a separate container without network access; builds that fetch remote content must prepare it during installation instead. Both stages share a temporary home and `/tmp` directory for that Build, as well as the same execution timeout.
 
@@ -166,108 +168,9 @@ The API and frontend do not start background consumers. After starting PostgreSQ
 
 The scheduled worker reconciles the configured GitHub installation every 15 minutes and runs [GitHub Build recovery](github-actions-builds.md#recovery). When `REPLICA_LEARNING_AUTOMATIC_RUNS=true`, it also discovers due learning repositories daily at 02:00 UTC and executes automatic runs without consuming on-demand capacity. See [Background jobs](background-jobs.md) for definitions, shutdown, migrations, and the compiled commands intended for separate deployment services.
 
-## Walk through the local decision model
+## Decision-model runtime
 
-This walkthrough uses the real Hub API, PostgreSQL, workers, artifact and learning stores, and the customer-operated reference runtime. Its deterministic fixture backend ignores image content. Use it to check orchestration and interface behavior only; do not treat its metrics or findings as model-quality evidence.
-
-The filesystem artifact provider requires Linux. The walkthrough Compose override runs Hub and the fixture runtime on one private Docker network, so the same commands work with Docker Desktop and native Linux Docker Engine. It uses a separate SQLite learning store so the fixture can be reset without changing PostgreSQL learning history. From the repository root, create a private runtime token and state directory:
-
-```sh
-mkdir -p hub/.local/decision-runtime
-chmod 700 hub/.local/decision-runtime
-(umask 077 && python3 -c 'import secrets; print(secrets.token_urlsafe(32))' \
-  > hub/.local/decision-runtime/token)
-export REPLICA_RUNTIME_TOKEN="$(cat hub/.local/decision-runtime/token)"
-export REPLICA_RUNTIME_STATE_DIR="$(pwd)/hub/.local/decision-runtime/state"
-export REPLICA_RUNTIME_USER="$(id -u):$(id -g)"
-mkdir -p "$REPLICA_RUNTIME_STATE_DIR"
-chmod 700 "$REPLICA_RUNTIME_STATE_DIR"
-```
-
-Start the Linux Hub service with isolated dependency volumes, then install and set it up:
-
-```sh
-docker compose \
-  -f hub/.devcontainer/compose.yaml \
-  -f hub/.devcontainer/decision-walkthrough.compose.yaml \
-  up --build -d app
-docker compose -f hub/.devcontainer/compose.yaml exec -T -u root app \
-  sh -lc 'chown -R node:node /workspaces/replica/hub/node_modules /workspaces/replica/packages/learning/node_modules'
-docker compose -f hub/.devcontainer/compose.yaml exec -T app npm ci --engine-strict
-docker compose -f hub/.devcontainer/compose.yaml exec -T \
-  -w /workspaces/replica/packages/learning app npm ci --engine-strict
-docker compose -f hub/.devcontainer/compose.yaml exec -T app npm run setup
-```
-
-In one terminal, start the API with the private runtime forwarder:
-
-```sh
-docker compose -f hub/.devcontainer/compose.yaml exec -T app \
-  npm run dev:api:decision-walkthrough
-```
-
-In a second terminal, start Vite inside the same service:
-
-```sh
-docker compose -f hub/.devcontainer/compose.yaml exec -T app \
-  ./node_modules/.bin/react-router dev --host 0.0.0.0
-```
-
-Choose a dedicated disposable GitHub repository for this local fixture. Do not use a repository whose Hub data or learnings you need to keep. Look up its exact name and numeric ID with your GitHub CLI sign-in:
-
-```sh
-gh api repos/OWNER/REPOSITORY | python3 -c 'import json, sys; repo = json.load(sys.stdin); print(repo["full_name"], repo["id"])'
-```
-
-Set the returned values below. The seed uses them only for this local fixture; it does not read or write the GitHub repository. It refuses to reuse an ID already assigned to another Hub repository or change the ID of an existing walkthrough.
-
-Open <http://127.0.0.1:5173>, choose **Sign in as local developer**, then seed the walkthrough:
-
-```sh
-export REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY=OWNER/REPOSITORY
-export REPLICA_DECISION_WALKTHROUGH_GITHUB_ID=ID_FROM_GITHUB
-docker compose -f hub/.devcontainer/compose.yaml exec -T \
-  -e REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY="$REPLICA_DECISION_WALKTHROUGH_GITHUB_REPOSITORY" \
-  -e REPLICA_DECISION_WALKTHROUGH_GITHUB_ID="$REPLICA_DECISION_WALKTHROUGH_GITHUB_ID" \
-  app npm run db:seed:decision-walkthrough
-```
-
-The seed resets only the dedicated local walkthrough repository. It refuses to run while a walkthrough job is active or after the dedicated fixture runtime has a promotion generation. To restart from the beginning, stop the worker and services, remove only `$REPLICA_RUNTIME_STATE_DIR`, recreate it with mode `0700`, and start the Compose bundle again before reseeding. The seed creates four reviewed prototypes with breaking and fixed Builds distributed across training, development, and test splits; 32 valid screenshots; two reviewer identities; one accepted learning; training consent; and local repository administrator authority. It uses the learning CLI to grant consent, import the real Hub review snapshot, label and consolidate the evidence, and accept the learning.
-
-The fixture remains local even though it stores the dedicated GitHub ID to scope Learnings. Keep that repository out of the Hub GitHub App installation. GitHub sync omits local repositories and rejects attempts to connect one.
-
-Start the on-demand worker in a third terminal:
-
-```sh
-docker compose -f hub/.devcontainer/compose.yaml exec -T app npm run worker:on-demand
-```
-
-Hub has no decision-model page yet, so drive the walkthrough through the [repository endpoints](decision-model-control-plane.md#access) for repository `00000000-0000-4000-8000-000000000121` from a signed-in session. Use backend `fixture`, 12 updates, 30 seconds, and a 36-credit monthly budget. Check the preflight counts, start and cancel a queued job, let another job finish, inspect its fixture-only evidence, promote two candidates, roll back, reject the inactive candidate, evaluate a Build, and inspect the saved findings. Stop the runtime to verify the unavailable error, then restart it:
-
-```sh
-docker compose \
-  -f hub/.devcontainer/compose.yaml \
-  -f hub/.devcontainer/decision-walkthrough.compose.yaml \
-  stop decision-runtime
-docker compose \
-  -f hub/.devcontainer/compose.yaml \
-  -f hub/.devcontainer/decision-walkthrough.compose.yaml \
-  start decision-runtime
-docker compose \
-  -f hub/.devcontainer/compose.yaml \
-  -f hub/.devcontainer/decision-walkthrough.compose.yaml \
-  exec -T decision-runtime python -c \
-  'import json, urllib.request; print(json.load(urllib.request.urlopen("http://127.0.0.1:8010/health")))'
-```
-
-Stop the walkthrough without deleting PostgreSQL or runtime state:
-
-```sh
-docker compose \
-  -f hub/.devcontainer/compose.yaml \
-  -f hub/.devcontainer/decision-walkthrough.compose.yaml \
-  stop app decision-runtime db
-```
+Replica does not ship a local decision-model environment, trainer, or reference runtime. Hub's control plane can integrate with a compatible customer-operated runtime; see the [decision-model control plane](decision-model-control-plane.md) for its contracts and configuration.
 
 ## Database lifecycle
 
