@@ -12,12 +12,15 @@ export function ReviewStory(props: PrototypesShowPageProps | PrototypePreviewOnl
   const review = props.review
   const [sidebarOpen, setSidebarOpen] = useState(review?.sidebarOpen ?? false)
   const [showPins, setShowPins] = useState(review?.showPins ?? true)
+  const [conversationDraftActive, setConversationDraftActive] = useState(
+    review?.conversationDraftActive ?? false,
+  )
   const [selection, setSelectedThread] = useState(review?.selectedThread ?? null)
   const selectedThread =
     review?.threads.find((thread) => thread.root.id === selection?.root.id) ?? selection
 
   function toggleSidebar() {
-    if (review?.conversationDraftActive) return
+    if (conversationDraftActive) return
 
     if (sidebarOpen) setSelectedThread(null)
     setSidebarOpen(!sidebarOpen)
@@ -36,6 +39,8 @@ export function ReviewStory(props: PrototypesShowPageProps | PrototypePreviewOnl
         sidebarOpen,
         showPins,
         setShowPins,
+        conversationDraftActive,
+        setConversationDraftActive,
         selectedThread,
         selectedThreadId: selectedThread?.root.id ?? null,
         setSidebarOpen,

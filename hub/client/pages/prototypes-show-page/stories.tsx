@@ -1,7 +1,7 @@
 import { createRef, useEffect, useRef, useState } from "react"
 import type { ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { within } from "storybook/test"
+import { expect, within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
@@ -280,7 +280,6 @@ function DetailsStory({
 
 function ReplyRetryStory(args: PrototypesShowPageProps) {
   const [thread, setThread] = useState(repliedReviewThread)
-  const [draftActive, setDraftActive] = useState(false)
   const failedOnce = useRef(false)
 
   return (
@@ -290,8 +289,6 @@ function ReplyRetryStory(args: PrototypesShowPageProps) {
         ...args.review,
         threads: [thread],
         visibleThreads: [thread],
-        conversationDraftActive: draftActive,
-        setConversationDraftActive: setDraftActive,
         comments: {
           ...args.review.comments,
           createReply: (rootId, body) => {
@@ -726,6 +723,9 @@ export const RateLimitedWithDraft: Story = {
       canvas.getByRole("textbox", { name: reviewCommentsCopy.replyLabel }),
       "Please keep this unsent reply while I wait to retry.",
     )
+    await expect(
+      canvas.getByRole("button", { name: reviewCommentVisibilityCopy.menuLabel }),
+    ).toBeDisabled()
   },
 }
 

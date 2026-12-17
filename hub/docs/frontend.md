@@ -52,7 +52,7 @@ Old `/settings/analytics` and `/settings/learnings` links redirect to the select
 
 Application code adapts internal links and same-origin GET forms to SPA navigation while preserving modified clicks, external links, downloads, and new tabs. Authentication forms, including sign-out, submit natively. Explicit adapters submit supported product changes. Unsupported forms show an error without sending a request.
 
-To clear the prototype preview while reviewing, open **Comment actions** and choose **Hide comments**. This hides the pins and closes the comments sidebar and any open conversation. Choose **Show comments** to bring the pins back, or use the comment count to open the sidebar without restoring the pins. These controls are also available when the Hub UI is minimized. Hiding comments does not change saved comments or filters. Submit or close an open draft before hiding comments.
+To clear the prototype preview while reviewing, open **Comment actions** and choose **Hide comments**. This hides the pins and closes the comments sidebar and any open conversation. Choose **Show comments** to bring the pins back, or use the comment count to open the sidebar without restoring the pins. These controls are available even if the preview cannot accept new comments or the Hub UI is minimized. Hiding comments does not change saved comments or filters. Submit or close an open draft before hiding comments.
 
 ### Loading and notifications
 

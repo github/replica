@@ -40,12 +40,14 @@ export function ReviewCommentControl({
   onStartSelection,
 }: ReviewCommentControlProps) {
   const descriptionId = useId()
-  const unavailable = !bridgeReady || selectionBlocked || (!canCreateComment && !visibilityAction)
-  const triggerShortcut = shortcuts && menuLabel === copy.commentMenuLabel ? "C" : undefined
-  const actionDescription = !bridgeReady
-    ? copy.bridgeUnavailableLabel
-    : selectionBlocked
-      ? copy.selectionBlockedLabel
+  const canStartSelection = bridgeReady && canCreateComment
+  const unavailable = selectionBlocked || (!canStartSelection && !visibilityAction)
+  const commentShortcut = shortcuts && bridgeReady ? "C" : undefined
+  const triggerShortcut = menuLabel === copy.commentMenuLabel ? commentShortcut : undefined
+  const actionDescription = selectionBlocked
+    ? copy.selectionBlockedLabel
+    : unavailable && !bridgeReady
+      ? copy.bridgeUnavailableLabel
       : menuLabel
 
   if (selecting) {
@@ -97,17 +99,19 @@ export function ReviewCommentControl({
           className="review-comment-control__menu-item"
           value="comment"
           leadingVisual={<CommentIcon size={16} />}
-          aria-keyshortcuts={shortcuts ? "C" : undefined}
-          disabled={!canCreateComment}
+          aria-keyshortcuts={commentShortcut}
+          disabled={!canStartSelection}
           onClick={onStartSelection}
           onKeyDown={(event) => {
-            if (canCreateComment && (event.key === "Enter" || event.key === " ")) {
+            if (canStartSelection && (event.key === "Enter" || event.key === " ")) {
               event.preventDefault()
               onStartSelection()
             }
           }}
         >
-          <MenuLabel shortcut={shortcuts ? ["C"] : undefined}>{copy.commentMenuLabel}</MenuLabel>
+          <MenuLabel shortcut={commentShortcut ? [commentShortcut] : undefined}>
+            {copy.commentMenuLabel}
+          </MenuLabel>
         </ActionMenu.Item>
         {visibilityAction ? (
           <ActionMenu.Item
