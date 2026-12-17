@@ -63,74 +63,77 @@ function Creation() {
   })
 }
 
-const scenarios: Record<string, () => ReactNode> = {
-  // Mirrors Prototype Details editing, where Escape returns to the details view.
-  editing: () =>
-    h(Opener, {
-      title: "Edit details",
-      children: (close) =>
-        h(
-          HubConfirmDialog,
-          {
-            title: "Edit details",
-            confirmLabel: "Save",
-            cancelLabel: "Cancel",
-            confirmVariant: "primary",
-            onCancel: closing("cancel", close),
-            onEscape: closing("escape", close),
-          },
-          h(Textarea, { "aria-label": "Draft" }),
-        ),
-    }),
-  protected: () =>
-    h(Opener, {
-      title: "Protected",
-      children: (close) =>
-        h(
-          CanvasDialog,
-          {
-            title: "Protected",
-            closeLabel: "Close",
-            closeOnBackdropClick: false,
-            onClose: closing("close", close),
-          },
-          h(Textarea, { "aria-label": "Draft" }),
-        ),
-    }),
-  dismissible: () =>
-    h(Opener, {
-      title: "Dismissible",
-      children: (close) =>
-        h(
-          CanvasDialog,
-          { title: "Dismissible", closeLabel: "Close", onClose: closing("close", close) },
-          h(Textarea, { "aria-label": "Draft" }),
-        ),
-    }),
-  menu: () =>
-    h(Opener, {
-      title: "With menu",
-      children: (close) =>
-        h(
-          CanvasDialog,
-          { title: "With menu", closeLabel: "Close", onClose: closing("close", close) },
+function renderScenario(name: string): ReactNode {
+  switch (name) {
+    // Mirrors Prototype Details editing, where Escape returns to the details view.
+    case "editing":
+      return h(Opener, {
+        title: "Edit details",
+        children: (close) =>
           h(
-            ActionMenu,
-            null,
-            h(ActionMenu.Button, null, "Choose"),
+            HubConfirmDialog,
+            {
+              title: "Edit details",
+              confirmLabel: "Save",
+              cancelLabel: "Cancel",
+              confirmVariant: "primary",
+              onCancel: closing("cancel", close),
+              onEscape: closing("escape", close),
+            },
+            h(Textarea, { "aria-label": "Draft" }),
+          ),
+      })
+    case "protected":
+      return h(Opener, {
+        title: "Protected",
+        children: (close) =>
+          h(
+            CanvasDialog,
+            {
+              title: "Protected",
+              closeLabel: "Close",
+              closeOnBackdropClick: false,
+              onClose: closing("close", close),
+            },
+            h(Textarea, { "aria-label": "Draft" }),
+          ),
+      })
+    case "dismissible":
+      return h(Opener, {
+        title: "Dismissible",
+        children: (close) =>
+          h(
+            CanvasDialog,
+            { title: "Dismissible", closeLabel: "Close", onClose: closing("close", close) },
+            h(Textarea, { "aria-label": "Draft" }),
+          ),
+      })
+    case "menu":
+      return h(Opener, {
+        title: "With menu",
+        children: (close) =>
+          h(
+            CanvasDialog,
+            { title: "With menu", closeLabel: "Close", onClose: closing("close", close) },
             h(
-              ActionMenu.Overlay,
+              ActionMenu,
               null,
-              h(ActionList, null, h(ActionList.Item, { onSelect: () => log("select") }, "First")),
+              h(ActionMenu.Button, null, "Choose"),
+              h(
+                ActionMenu.Overlay,
+                null,
+                h(ActionList, null, h(ActionList.Item, { onSelect: () => log("select") }, "First")),
+              ),
             ),
           ),
-        ),
-    }),
-  creation: () => h(Creation),
+      })
+    case "creation":
+      return h(Creation)
+    default:
+      throw new Error(`Unknown dialog scenario: ${name}`)
+  }
 }
 
-const scenario = scenarios[location.hash.slice(1)]
-if (!scenario) throw new Error(`Unknown dialog scenario: ${location.hash}`)
 createRoot(document.getElementById("root")!).render(
-  h(StrictMode, null, h(HubThemeProvider, null, scenario())),
+  h(StrictMode, null, h(HubThemeProvider, null, renderScenario(location.hash.slice(1)))),
 )
