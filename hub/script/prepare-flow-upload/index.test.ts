@@ -6,6 +6,14 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { prepareFlowUpload } from "./index"
 
 const limit = vi.hoisted(() => vi.fn())
+const readPullRequest = vi.hoisted(() =>
+  vi.fn(() =>
+    Promise.resolve({
+      stdout: JSON.stringify({ state: "OPEN", headRefOid: "a".repeat(40) }),
+      stderr: "",
+    }),
+  ),
+)
 const headSha = "a".repeat(40)
 vi.mock("../read-video-upload-limit/index.ts", () => ({ readVideoUploadLimit: limit }))
 vi.mock("node:child_process", async () => {
@@ -15,11 +23,7 @@ vi.mock("node:child_process", async () => {
   }
   return {
     execFile: Object.assign(execFile, {
-      [promisify.custom]: () =>
-        Promise.resolve({
-          stdout: JSON.stringify({ state: "OPEN", headRefOid: "a".repeat(40) }),
-          stderr: "",
-        }),
+      [promisify.custom]: readPullRequest,
     }),
   }
 })
@@ -128,15 +132,17 @@ describe("prepareFlowUpload()", () => {
 
   it("accepts a clean exact-head run with PNG and MP4 signatures in strict mode", async () => {
     const root = await prepareStrictFixture()
+    readPullRequest.mockClear()
 
     await expect(
       prepareFlowUpload("https://github.com/team/app/pull/12", root, {
-        requireExactHead: true,
+        expectedHead: headSha,
       }),
     ).resolves.toMatchObject({
       pr: "https://github.com/team/app/pull/12",
       attachments: [join(root, "create/media/outcome.png"), join(root, "create/media/flow.mp4")],
     })
+    expect(readPullRequest).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -157,7 +163,7 @@ describe("prepareFlowUpload()", () => {
 
     await expect(
       prepareFlowUpload("https://github.com/team/app/pull/12", root, {
-        requireExactHead: true,
+        expectedHead: headSha,
       }),
     ).rejects.toThrow()
   })
@@ -171,7 +177,7 @@ describe("prepareFlowUpload()", () => {
 
     await expect(
       prepareFlowUpload("https://github.com/team/app/pull/12", root, {
-        requireExactHead: true,
+        expectedHead: headSha,
       }),
     ).rejects.toThrow()
   })

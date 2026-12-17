@@ -672,11 +672,7 @@ describe("checkWorkflows()", () => {
         (reference) => reference.startsWith("./") || /@[a-f0-9]{40}(?:\s|$)/.test(reference),
       ),
     ).toBe(true)
-    expect(
-      publisher?.steps?.some((step) =>
-        step.run?.match(/gh extension install github\/gh-pr-artifact --pin [a-f0-9]{40}/),
-      ),
-    ).toBe(true)
+    expect(publisher?.steps?.some((step) => step.run?.includes("sha256sum --check"))).toBe(true)
   })
 
   it("rejects widening the Hub CI journey recorder permissions", () => {

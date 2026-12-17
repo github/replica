@@ -6,7 +6,7 @@ type PreparedUpload = { attachments: string[]; bodyFile: string }
 type PrepareUpload = (
   pr: string,
   directory: string,
-  options?: { requireExactHead?: boolean },
+  options?: { expectedHead?: string },
 ) => Promise<PreparedUpload>
 
 const mocks = vi.hoisted(() => ({
@@ -139,7 +139,7 @@ describe("publishFlowArtifacts()", () => {
       expect(mocks.prepareFlowUpload).toHaveBeenCalledWith(
         "https://github.com/team/app/pull/12",
         directory,
-        { requireExactHead: true },
+        { expectedHead: headSha },
       )
     },
   )
@@ -222,8 +222,8 @@ describe("publishFlowArtifacts()", () => {
     expect(publication.map((args) => args[2])).toEqual(["12", "13"])
     expect(publication.every((args) => args.includes(headSha))).toBe(true)
     expect(mocks.prepareFlowUpload.mock.calls.map(([, , options]) => options)).toEqual([
-      { requireExactHead: true },
-      { requireExactHead: true },
+      { expectedHead: headSha },
+      { expectedHead: headSha },
     ])
   })
 })

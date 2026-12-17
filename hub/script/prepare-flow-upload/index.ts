@@ -12,7 +12,7 @@ import { readVideoUploadLimit } from "../read-video-upload-limit/index.ts"
 export async function prepareFlowUpload(
   pr: string,
   directory: string,
-  options: { requireExactHead?: boolean } = {},
+  options: { expectedHead?: string } = {},
 ) {
   const target = new URL(pr)
   const match = /^\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/.exec(target.pathname)
@@ -27,13 +27,16 @@ export async function prepareFlowUpload(
     throw new Error("Provide a canonical https://github.com/owner/repository/pull/number URL.")
   }
   const repository = match[1]!
-  const execute = promisify(execFile)
-  const { stdout } = await execute("gh", ["pr", "view", pr, "--json", "state,headRefOid"], {
-    timeout: 15_000,
-  })
-  const pull = z
-    .object({ state: z.literal("OPEN"), headRefOid: z.string() })
-    .parse(JSON.parse(stdout))
+  let head = options.expectedHead
+  if (head === undefined) {
+    const execute = promisify(execFile)
+    const { stdout } = await execute("gh", ["pr", "view", pr, "--json", "state,headRefOid"], {
+      timeout: 15_000,
+    })
+    head = z
+      .object({ state: z.literal("OPEN"), headRefOid: z.string() })
+      .parse(JSON.parse(stdout)).headRefOid
+  }
   const limit = await readVideoUploadLimit(repository)
   const root = await realpath(resolve(directory))
   const run = flowRunSchema.parse(JSON.parse(await readFile(join(root, "run.json"), "utf8")))
@@ -41,10 +44,10 @@ export async function prepareFlowUpload(
     throw new Error("Only completed successful runs from a stable checkout can be prepared.")
   }
   if (
-    options.requireExactHead &&
-    (run.head !== pull.headRefOid ||
-      run.before.commit !== pull.headRefOid ||
-      run.after.commit !== pull.headRefOid ||
+    options.expectedHead !== undefined &&
+    (run.head !== head ||
+      run.before.commit !== head ||
+      run.after.commit !== head ||
       run.before.dirty ||
       run.after.dirty ||
       run.before.fingerprint !== run.after.fingerprint)
@@ -62,7 +65,7 @@ export async function prepareFlowUpload(
     `Recorded commit: \`${run.before.commit}\`. Uncommitted changes: **${run.before.dirty ? "yes" : "no"}**.`,
     ...(run.base ? [`Comparison base: \`${run.base}\`.`] : []),
     ...(run.head ? [`Requested PR head: \`${run.head}\`.`] : []),
-    ...(run.before.commit !== pull.headRefOid || run.before.dirty
+    ...(run.before.commit !== head || run.before.dirty
       ? ["This recording is tooling verification, not evidence for this PR's exact head revision."]
       : []),
     "",
@@ -113,7 +116,7 @@ export async function prepareFlowUpload(
           `${entry.name}/${file.file} is ${stat.size} bytes; limit ${maximum}. ${limit.reason}`,
         )
       }
-      if (options.requireExactHead) {
+      if (options.expectedHead !== undefined) {
         const handle = await open(filename, "r")
         try {
           const signature = Buffer.alloc(12)

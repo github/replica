@@ -67,7 +67,7 @@ export async function publishFlowArtifacts(
       continue
     }
 
-    const prepared = await prepareFlowUpload(pr, directory, { requireExactHead: true })
+    const prepared = await prepareFlowUpload(pr, directory, { expectedHead })
     const current = await readPullRequest(prNumber, repository)
     if (
       current.state !== "open" ||
@@ -95,7 +95,7 @@ export async function publishFlowArtifacts(
         expectedHead,
         ...attachments,
       ],
-      { cwd: directory, timeout: 120_000 },
+      { timeout: 120_000 },
     )
     publishedPullRequests.push(number)
   }

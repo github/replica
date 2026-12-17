@@ -95,8 +95,13 @@ jobs:
         run: |
           echo "The Journey evidence job reported a successful upload, but its artifact is missing or ambiguous." >&2
           exit 1
-      - name: Install the pinned PR Artifact extension
-        run: gh extension install github/gh-pr-artifact --pin 623c37aff99ce6b672a6aae52a7d004f62298146
+      - name: Install and verify the PR Artifact extension
+        run: |
+          gh extension install github/gh-pr-artifact --pin v0.5.1
+          printf '%s  %s\n' \
+            36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126 \
+            "${XDG_DATA_HOME:-$HOME/.local/share}/gh/extensions/gh-pr-artifact/gh-pr-artifact" \
+            | sha256sum --check
       - name: Publish validated journey media
         id: publish
         env:

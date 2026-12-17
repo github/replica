@@ -106,8 +106,10 @@ function checkJourneyArtifactWorkflow(workflow: Workflow): void {
     step.run?.startsWith("gh extension install github/gh-pr-artifact --pin "),
   )
   assert(
-    install?.run?.match(/gh extension install github\/gh-pr-artifact --pin [a-f0-9]{40}/),
-    "Publisher must install a pinned PR Artifact extension",
+    install?.run?.match(/gh extension install github\/gh-pr-artifact --pin v\d+\.\d+\.\d+\b/) &&
+      install.run.match(/\b[a-f0-9]{64}\b/) &&
+      install.run.includes("sha256sum --check"),
+    "Publisher must install a tagged PR Artifact extension and verify its binary digest",
   )
   const publishStep = publishSteps.find((step) => step.id === "publish")
   assert(
