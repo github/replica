@@ -17,17 +17,12 @@ export function PrototypeWorkspaceHeaderLayout({
     <header className="review-shell__header">
       <Stack
         direction="horizontal"
-        alignItems="center"
+        align="center"
         gap="condensed"
         className="review-shell__identity"
       >
         {author}
-        <Stack
-          direction="horizontal"
-          alignItems="center"
-          gap="condensed"
-          className="review-shell__name"
-        >
+        <Stack direction="horizontal" align="center" gap="condensed" className="review-shell__name">
           <Heading as="h1" variant="medium" className="review-shell__branch">
             {title}
           </Heading>

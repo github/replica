@@ -117,12 +117,7 @@ export function BuildsIndexPage({
         )}
 
         {data.newestPagePath || data.nextPagePath ? (
-          <Stack
-            direction="horizontal"
-            alignItems="center"
-            justifyContent="space-between"
-            gap="normal"
-          >
+          <Stack direction="horizontal" align="center" justify="space-between" gap="normal">
             {data.newestPagePath ? (
               <Link inline href={controlPath(data.newestPagePath)}>
                 {data.newestPageLabel}
