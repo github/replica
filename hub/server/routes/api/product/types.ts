@@ -137,6 +137,7 @@ export interface ProductRouteDependencies {
     viewer: ProductViewer,
     repositoryId: string,
     prototypeId: string,
+    readPermission?: () => Promise<RepositoryPermission | null>,
   ): Promise<boolean>
   /**
    * Deletes a listed prototype's branch and retires the prototype in Hub, revoking its export

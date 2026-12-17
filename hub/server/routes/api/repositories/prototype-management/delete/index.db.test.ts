@@ -112,7 +112,7 @@ async function openServer() {
   return { github, url: `http://127.0.0.1:${port}` }
 }
 
-async function createMember(github: GitHubState, permission: string) {
+async function createMember(github: GitHubState, permission: string, administrator = false) {
   const provider = await prisma.authenticationProvider.findUniqueOrThrow({
     where: { key: "github" },
   })
@@ -132,14 +132,21 @@ async function createMember(github: GitHubState, permission: string) {
   })
   const membership = await prisma.membership.create({ data: { userId: user.id } })
   await prisma.membershipAssignment.create({
-    data: {
-      membershipId: membership.id,
-      externalIdentityId: identity.id,
-      providerRevisionId: provider.selectedRevisionId,
-      providerAssignmentSubject: identity.subject,
-      source: "AUTHENTICATION_PROVIDER",
-      role: "MEMBER",
-    },
+    data: administrator
+      ? {
+          membershipId: membership.id,
+          externalIdentityId: identity.id,
+          source: "BOOTSTRAP",
+          role: "ADMINISTRATOR",
+        }
+      : {
+          membershipId: membership.id,
+          externalIdentityId: identity.id,
+          providerRevisionId: provider.selectedRevisionId,
+          providerAssignmentSubject: identity.subject,
+          source: "AUTHENTICATION_PROVIDER",
+          role: "MEMBER",
+        },
   })
   const token = randomUUID()
   await prisma.hubSession.create({
@@ -219,6 +226,38 @@ function remove(url: string, token: string) {
 }
 
 describe("prototype DELETE API", () => {
+  it("does not treat Hub administrator status as GitHub write access", async () => {
+    const server = await openServer()
+    const administrator = await createMember(server.github, "read", true)
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated")
+    const endpoint = url(prototype!.id)
+    expect(await canDelete(endpoint, administrator.token)).toBe(false)
+    expect((await remove(endpoint, administrator.token)).status).toBe(404)
+    expect(server.github.deletedPaths).toEqual([])
+    expect(await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })).toEqual(
+      prototype,
+    )
+  })
+
+  it("does not let a repository administrator delete default or Hub-generated branches", async () => {
+    const server = await openServer()
+    const administrator = await createMember(server.github, "admin")
+    const { prototypes, url } = await createPrototypes(
+      server.url,
+      "main",
+      "replica/install-workflow",
+      "replica/branch-exclusions/example",
+    )
+    for (const prototype of prototypes) {
+      expect((await remove(url(prototype.id), administrator.token)).status).toBe(404)
+    }
+    expect(server.github.deletedPaths).toEqual([])
+    expect(await prisma.prototype.count({ where: { branchDeletedAt: { not: null } } })).toBe(0)
+  })
+
   it("throttles repeated deletion requests before they can reach GitHub", async () => {
     const server = await openServer()
     const reader = await createMember(server.github, "read")

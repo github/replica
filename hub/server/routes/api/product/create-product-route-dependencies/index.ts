@@ -67,6 +67,7 @@ import {
   isWelcomeHidden,
 } from "../../../../repositories/users/welcome-preference/index.ts"
 import { canWriteRepository } from "../../../../utils/can-write-repository/index.ts"
+import { isHubGeneratedBranch } from "../../../../utils/is-hub-generated-branch/index.ts"
 import { localDeveloperIdentity } from "../../../../utils/local-developer-identity/index.ts"
 import type { AnalyticsViewer } from "../../repositories/analytics/types.ts"
 import { readWithPersistedRepositoryScope } from "../read-with-persisted-repository-scope/index.ts"
@@ -765,7 +766,7 @@ export function createProductRouteDependencies({
     },
     findBuildPreviewTarget: (repositoryId, prototypeId, buildNumber, target) =>
       findBuildPreviewTarget(prisma, { repositoryId, prototypeId, buildNumber, target }),
-    canDeletePrototype: async (viewer, repositoryId, prototypeId) => {
+    canDeletePrototype: async (viewer, repositoryId, prototypeId, readPermission) => {
       if (!(await repositoryIsVisible(prisma, repositoryId, viewer))) return false
       const prototype = await prisma.prototype.findFirst({
         where: {
@@ -785,15 +786,15 @@ export function createProductRouteDependencies({
       })
       if (
         !prototype ||
-        [prototype.repository.defaultBranch, "replica/install-workflow"].includes(
-          prototype.branchName,
-        )
+        prototype.repository.defaultBranch === prototype.branchName ||
+        isHubGeneratedBranch(prototype.branchName)
       )
         return false
       if (prototype.repository.localPath !== null)
         return viewer.sessionProvider === "local" && viewer.role === "ADMINISTRATOR"
       if (prototype.repository.githubRepositoryId === null) return false
-      return canWriteRepository(await getRepositoryPermission(viewer, repositoryId))
+      const permission = await (readPermission?.() ?? getRepositoryPermission(viewer, repositoryId))
+      return canWriteRepository(permission ?? "none")
     },
     deletePrototype: async (input) => {
       const hostedTarget = await prisma.prototype.findFirst({

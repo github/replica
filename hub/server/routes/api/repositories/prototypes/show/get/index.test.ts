@@ -50,7 +50,18 @@ async function withDetailRoute(
     detail: ReturnType<typeof prototypeDetail>,
     restore: Mock<CurrentSessionDependencies["restore"]>,
   ) => Promise<void>,
-  { provider = "github", hosted }: { provider?: string; hosted?: Hosted } = {},
+  {
+    provider = "github",
+    hosted,
+    capabilities,
+  }: {
+    provider?: string
+    hosted?: Hosted
+    capabilities?: Pick<
+      ProductRouteDependencies,
+      "canDeletePrototype" | "getVerifiedRepositoryPermission"
+    >
+  } = {},
 ) {
   const detail = prototypeDetail()
   const readIntroduction = vi.fn<ProductRouteDependencies["readPrototypeWithIntroduction"]>(
@@ -69,6 +80,7 @@ async function withDetailRoute(
     findBuildPreviewTarget: vi.fn(),
     findPrototypeDetail: vi.fn().mockResolvedValue(detail),
     readPrototypeWithIntroduction: readIntroduction,
+    ...capabilities,
   }
   const restore = vi.fn<CurrentSessionDependencies["restore"]>().mockResolvedValue({
     membershipId: randomUUID(),
@@ -162,6 +174,40 @@ describe("get()", () => {
       expect(await response.text()).toBe("")
       expect(readIntroduction).not.toHaveBeenCalled()
     })
+  })
+
+  it("shares one permission read between deletion and sharing per prototype request", async () => {
+    const getVerifiedRepositoryPermission = vi
+      .fn<NonNullable<ProductRouteDependencies["getVerifiedRepositoryPermission"]>>()
+      .mockResolvedValue("write")
+    async function authorize(input: Parameters<Hosted["authorize"]>[0]) {
+      expect(await input.getRepositoryPermission()).toBe("write")
+      return approval
+    }
+    async function canDeletePrototype(
+      ...[, , , readPermission]: Parameters<
+        NonNullable<ProductRouteDependencies["canDeletePrototype"]>
+      >
+    ) {
+      return (await readPermission?.()) === "write"
+    }
+
+    await withDetailRoute(
+      async (url) => {
+        for (let request = 1; request <= 2; request += 1) {
+          const response = await fetch(url, { headers: { cookie: "hub_session=member-session" } })
+          expect(response.status).toBe(200)
+          expect(await response.json()).toMatchObject({
+            prototype: { canDelete: true, canManageShareLinks: true },
+          })
+          expect(getVerifiedRepositoryPermission).toHaveBeenCalledTimes(request)
+        }
+      },
+      {
+        hosted: { authorize },
+        capabilities: { canDeletePrototype, getVerifiedRepositoryPermission },
+      },
+    )
   })
 
   it.each([
