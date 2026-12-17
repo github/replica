@@ -4,6 +4,8 @@ Storybook is the workbench for retained Hub and prototype canvas presentation. I
 
 From `hub/`, run `npm run storybook` and open <http://localhost:6006>. Build the static catalogue with `npm run storybook:build`.
 
+The **Welcome** group shows the separate [local startup page](../../welcome/README.md#preview-in-storybook) that `npm start` opens. Its stories reuse the Welcome page in a separate frame with simulated actions. They are not examples of Hub's `/welcome` route.
+
 ## Interface layers
 
 Stories follow `Pages -> Features -> Components`. Components are reusable interface elements, Features compose one responsibility, and Pages accept typed presentation data. Keep application requests, access checks, persistence, and external services out of stories.
