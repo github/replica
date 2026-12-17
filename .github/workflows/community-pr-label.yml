@@ -35,17 +35,16 @@ jobs:
             else
               .role_name
             end
-          ' 2>/dev/null)"; then
+          ' 2>&1)"; then
             :
           else
-            response="$(gh api --include --silent "$permission_endpoint" 2>&1)" || true
-            status="$(printf '%s\n' "$response" | awk '$1 ~ /^HTTP\// { status = $2 } END { print status }')"
-            if [ "$status" != "404" ]; then
-              printf 'Could not check repository permissions for %s (HTTP %s).\n' \
-                "$PR_AUTHOR" "${status:-unknown}" >&2
+            if [[ "$role" == *"(HTTP 404)" ]]; then
+              role=none
+            else
+              printf 'Could not check repository permissions for %s: %s\n' \
+                "$PR_AUTHOR" "$role" >&2
               exit 1
             fi
-            role=none
           fi
           case "$role" in
             admin | maintain | write | triage)
