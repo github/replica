@@ -4,7 +4,7 @@ Replica's own code is licensed under the [MIT License](LICENSE). Replica also in
 
 ## Fonts
 
-Hub and the Replica prototype canvas include this font file, unchanged, from the [Mona Sans v2.0.27 release](https://github.com/github/mona-sans/releases/tag/v2.0.27). It is `fonts/webfonts/variable/MonaSansVF[opsz,wght].woff2` from that release's webfonts archive, renamed for URLs. Its license, copied from that release's `LICENSE` file, ships beside each copy as `MonaSans-LICENSE.txt`: in `hub/client/tokens/fonts/`, in the Hub client build, and in `.github/extensions/replica-prototype/assets/`.
+Hub and the Replica prototype canvas include this font file, unchanged, from the [Mona Sans v2.0.27 release](https://github.com/github/mona-sans/releases/tag/v2.0.27). It is `fonts/webfonts/variable/MonaSansVF[opsz,wght].woff2` from that release's webfonts archive, renamed for URLs. Its license, the `OFL.txt` that accompanies the font in that archive, ships unchanged beside each copy as `MonaSans-LICENSE.txt`: in `hub/client/tokens/fonts/`, in the Hub client build, and in `.github/extensions/replica-prototype/assets/`.
 
 | Font | Files | Source | License |
 | --- | --- | --- | --- |
@@ -13,8 +13,7 @@ Hub and the Replica prototype canvas include this font file, unchanged, from the
 Copyright notice:
 
 ```text
-Copyright (c) 2023, GitHub https://github.com/github/mona-sans
-with Reserved Font Name "Mona Sans"
+Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona"
 ```
 
 ## SIL Open Font License 1.1
@@ -22,7 +21,8 @@ with Reserved Font Name "Mona Sans"
 ```text
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
+https://openfontlicense.org
+
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
@@ -56,7 +56,7 @@ copyright statement(s).
 distributed by the Copyright Holder(s).
 
 "Modified Version" refers to any derivative made by adding to, deleting,
-or substituting — in part or in whole — any of the components of the
+or substituting -- in part or in whole -- any of the components of the
 Original Version, by changing formats or by porting the Font Software to a
 new environment.
 
