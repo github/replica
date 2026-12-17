@@ -40,7 +40,15 @@ When consolidating tests, map every removed case to retained evidence. Do not lo
 
 When overlapping requests or callbacks can update the same browser or client state, test response order as well as request order. A delayed denial or restore response must not clear or overwrite newer successful state.
 
-For a bug fix, reproduce the failure before the fix when feasible. For new behavior, establish an expected-result failure before implementation when the interface allows it. A missing dependency, syntax error, or test setup failure is not evidence that the test catches the regression. If the implementation already exists, explain the plausible incorrect behavior the test would reject; report red-phase evidence as unavailable unless it was actually observed.
+For new behavior, establish an expected-result failure before implementation when the interface allows it. If the implementation already exists, explain what incorrect behavior the test would reject. Report a failing run only if you observed it.
+
+### Regression tests for bug fixes
+
+Every bug fix must include a focused automated test. Add or update a case that checks the intended behavior. Run the same case and assertions against the code without and with the fix. If the fix is already written, use an isolated checkout of the code before the fix and bring over the test and any test-only fixtures it needs.
+
+The test must fail before the fix because it observes the reported defect, then pass with the fix. A failure to install dependencies, compile, load an interface, or set up the test does not count. Record the test command, the code revisions tested, and the relevant result from each run for the reviewer. Keep sensitive evidence in a private location the reviewer can access.
+
+If a focused test or either run is not practical, explain the specific blocker, what you tried, and what other evidence verifies the fix, if any. For example, a defect may require hardware or a service the test environment cannot access. State what remains unverified. Record the exception request in the review discussion and obtain explicit approval from a human reviewer before merging. Passing CI or an agent verdict does not approve an exception.
 
 ### Independent test writing
 
