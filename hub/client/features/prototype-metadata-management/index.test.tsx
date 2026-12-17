@@ -23,6 +23,7 @@ const data: PrototypeMetadataManagementData = {
   editLabel: "Edit details",
   deleteLabel: "Delete prototype",
   deleteConfirmLabel: "Delete prototype and branch",
+  deletePendingLabel: "Deleting…",
   deleteDialogHeading: "Delete",
   deleteConsequences: [
     "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
@@ -105,6 +106,7 @@ describe("PrototypeMetadataManagement()", () => {
     const deleteButton = screen.getByRole("button", {
       name: "Delete prototype: prototype/welcome",
     })
+
     const form = deleteButton.closest("form")
     expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/registration")
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
@@ -126,6 +128,36 @@ describe("PrototypeMetadataManagement()", () => {
       }),
     )
     expect(submitted).toHaveBeenCalledOnce()
+  })
+
+  it("keeps an in-flight deletion open and shows a refusal before allowing dismissal", () => {
+    function listing(saving: boolean, saveError?: string) {
+      return (
+        <div onSubmit={(event) => event.preventDefault()}>
+          <PrototypeMetadataManagement data={data} saving={saving} saveError={saveError} />
+        </div>
+      )
+    }
+    const { rerender } = render(listing(false))
+    fireEvent.click(screen.getByRole("button", { name: "Delete prototype: prototype/welcome" }))
+    const dialog = screen.getByRole("dialog", { name: "Delete Welcome?" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete prototype and branch" }))
+
+    rerender(listing(true))
+    expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBeDisabled()
+    for (const cancel of within(dialog).getAllByRole("button", { name: "Cancel" })) {
+      expect(cancel).toBeDisabled()
+      fireEvent.click(cancel)
+    }
+    fireEvent(dialog, new Event("cancel", { cancelable: true }))
+    expect(dialog).toBeVisible()
+
+    rerender(listing(false, "Git refused to delete the checked-out branch."))
+    expect(within(dialog).getByText("Git refused to delete the checked-out branch.")).toBeVisible()
+    const cancel = within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!
+    expect(cancel).toBeEnabled()
+    fireEvent.click(cancel)
+    expect(dialog).not.toBeInTheDocument()
   })
 
   it("offers an explicit retry when the async branch request fails", () => {

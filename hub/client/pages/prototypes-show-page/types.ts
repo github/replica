@@ -39,6 +39,7 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
     branch: string
     consequences: string[]
     confirmLabel: string
+    pendingLabel: string
     cancelLabel: string
   }
   editDetailsHeading?: string

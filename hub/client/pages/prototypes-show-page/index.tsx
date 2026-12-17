@@ -592,6 +592,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         <HubConfirmDialog
           title={deletion.heading}
           confirmLabel={deletion.confirmLabel}
+          pendingLabel={deletingPrototype ? deletion.pendingLabel : undefined}
           cancelLabel={deletion.cancelLabel}
           onConfirm={() => {
             if (!deletingPrototype) onDeletePrototype()

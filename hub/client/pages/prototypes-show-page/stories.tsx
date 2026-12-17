@@ -531,6 +531,7 @@ export const DeletePrototype: Story = {
           "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
         ],
         confirmLabel: "Delete prototype and branch",
+        pendingLabel: "Deleting…",
         cancelLabel: "Cancel",
       },
     },
@@ -542,6 +543,11 @@ export const DeletePrototype: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
     await userEvent.click(canvas.getByRole("menuitem", { name: "Delete prototype" }))
   },
+}
+
+export const DeleteInProgress: Story = {
+  ...DeletePrototype,
+  args: { ...DeletePrototype.args, deletingPrototype: true, deletePrototypeError: null },
 }
 
 export const AppliedLearningsWithoutScreenshots: Story = {

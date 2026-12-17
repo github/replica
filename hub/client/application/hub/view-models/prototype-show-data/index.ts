@@ -46,6 +46,7 @@ export function prototypeShowData(
               "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
             ],
             confirmLabel: "Delete prototype and branch",
+            pendingLabel: "Deleting…",
             cancelLabel: "Cancel",
           },
         }

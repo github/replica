@@ -427,6 +427,7 @@ function TestPage({
   privatePreviewBuildId,
   privateReviewLink,
   onDeletePrototype,
+  deletingPrototype,
   deletePrototypeError,
 }: {
   alert?: string
@@ -444,6 +445,7 @@ function TestPage({
   privatePreviewBuildId?: string
   privateReviewLink?: string
   onDeletePrototype?: () => void
+  deletingPrototype?: boolean
   deletePrototypeError?: string
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
@@ -489,10 +491,12 @@ function TestPage({
             "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
           ],
           confirmLabel: "Delete prototype and branch",
+          pendingLabel: "Deleting…",
           cancelLabel: "Cancel",
         },
       }}
       onDeletePrototype={onDeletePrototype}
+      deletingPrototype={deletingPrototype}
       deletePrototypeError={deletePrototypeError}
       iframeRef={iframeRef}
       previewTheme={previewTheme}
@@ -1656,6 +1660,16 @@ describe("PrototypesShowPage()", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete prototype and branch" }))
     expect(onDeletePrototype).toHaveBeenCalledOnce()
+
+    rerender(
+      <HubThemeProvider>
+        <TestPage onDeletePrototype={onDeletePrototype} deletingPrototype />
+      </HubThemeProvider>,
+    )
+    expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBeDisabled()
+    for (const cancel of within(dialog).getAllByRole("button", { name: "Cancel" })) {
+      expect(cancel).toBeDisabled()
+    }
 
     rerender(
       <HubThemeProvider>

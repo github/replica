@@ -5,14 +5,14 @@
   gap: var(--hub-space-8);
 }
 
-.hub-confirm-dialog .hub-confirm-dialog__confirm {
+.hub-confirm-dialog .hub-confirm-dialog__confirm:not(:disabled) {
   border-color: var(--hub-danger-emphasis);
   background: var(--hub-danger-emphasis);
   color: var(--hub-fg-on-danger);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .hub-confirm-dialog .hub-confirm-dialog__confirm:hover {
+  .hub-confirm-dialog .hub-confirm-dialog__confirm:not(:disabled):hover {
     border-color: color-mix(in srgb, var(--hub-danger-emphasis) 85%, var(--hub-fg-default));
     background: color-mix(in srgb, var(--hub-danger-emphasis) 85%, var(--hub-fg-default));
   }

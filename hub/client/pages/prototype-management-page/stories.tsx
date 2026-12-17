@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
+import { within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
@@ -65,6 +67,7 @@ const data: PrototypeManagementPageData = {
     editLabel: "Edit details",
     deleteLabel: "Delete prototype",
     deleteConfirmLabel: "Delete prototype and branch",
+    deletePendingLabel: "Deleting…",
     deleteDialogHeading: "Delete",
     deleteConsequences: [
       "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
@@ -197,6 +200,30 @@ export const RevocationPending: Story = {
       title: "Prototype deleted. Share link revocation is pending.",
       description: "Exported share links may still work while Hub retries. No action is needed.",
     },
+  },
+}
+
+export const DeleteInProgress: Story = {
+  render: function PendingDeletion(args) {
+    const [saving, setSaving] = useState(false)
+    return (
+      <div
+        onSubmit={(event) => {
+          // The first submit comes from the row button; confirmation submits the form directly.
+          if (event.nativeEvent.submitter === null) setSaving(true)
+          event.preventDefault()
+        }}
+      >
+        <PrototypeManagementPage {...args} saving={saving} />
+      </div>
+    )
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Delete prototype: prototype/welcome" }),
+    )
+    const dialog = within(canvas.getByRole("dialog", { name: "Delete Welcome?" }))
+    await userEvent.click(dialog.getByRole("button", { name: "Delete prototype and branch" }))
   },
 }
 

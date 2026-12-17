@@ -19,15 +19,21 @@ function DeletePrototypeButton({
   entry,
   data,
   disabled,
+  saving,
+  saveError,
 }: {
   entry: PrototypeMetadataEntry
   data: PrototypeMetadataManagementData
   disabled: boolean
+  saving: boolean
+  saveError?: string | null
 }) {
   const form = useRef<HTMLFormElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const confirmed = useRef(false)
   const [confirming, setConfirming] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const pending = submitted && saving
   return (
     <>
       <form
@@ -40,6 +46,7 @@ function DeletePrototypeButton({
             return
           }
           event.preventDefault()
+          setSubmitted(false)
           setConfirming(true)
         }}
       >
@@ -59,11 +66,12 @@ function DeletePrototypeButton({
         <HubConfirmDialog
           title={`${data.deleteDialogHeading} ${entry.name}?`}
           confirmLabel={data.deleteConfirmLabel}
+          pendingLabel={pending ? data.deletePendingLabel : undefined}
           cancelLabel={data.cancelLabel}
           returnFocusRef={button}
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
-            setConfirming(false)
+            setSubmitted(true)
             confirmed.current = true
             form.current?.requestSubmit()
           }}
@@ -73,6 +81,9 @@ function DeletePrototypeButton({
             className="prototype-metadata__consequences"
             consequences={data.deleteConsequences}
           />
+          {submitted && !pending && saveError ? (
+            <HubAlert title={saveError} variant="critical" layout="compact" />
+          ) : null}
         </HubConfirmDialog>
       ) : null}
     </>
@@ -229,6 +240,8 @@ export function PrototypeMetadataManagement({
                     entry={entry}
                     data={data}
                     disabled={saving || readOnly || Boolean(entry.readOnly)}
+                    saving={saving}
+                    saveError={saveError}
                   />
                 </span>
               </li>
