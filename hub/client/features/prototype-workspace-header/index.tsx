@@ -9,6 +9,7 @@ import {
   PencilIcon,
   RepoForkedIcon,
   SunIcon,
+  TrashIcon,
   XIcon,
 } from "@primer/octicons-react"
 import { ActionMenu, Tooltip } from "@primer/react-brand"
@@ -35,6 +36,7 @@ export function PrototypeWorkspaceHeader({
   reviewControls,
   onControlsToolbarMount,
   onShowAgentReportedUse,
+  deletePrototype,
 }: PrototypeWorkspaceHeaderProps) {
   const { resolvedColorMode, setColorMode } = useHubTheme()
   const controls = useControlQuery()
@@ -225,7 +227,9 @@ export function PrototypeWorkspaceHeader({
       ) : null}
 
       {!data.browseReplica &&
-      (menuLinks.length > 0 || (data.agentReportedUseLabel && onShowAgentReportedUse)) ? (
+      (menuLinks.length > 0 ||
+        (data.agentReportedUseLabel && onShowAgentReportedUse) ||
+        deletePrototype) ? (
         <Tooltip text={data.moreActionsLabel} type="description">
           <div className="review-shell__more-menu">
             <ActionMenu selectionVariant="none" size="small" menuAlignment="end">
@@ -258,6 +262,16 @@ export function PrototypeWorkspaceHeader({
                     onClick={onShowAgentReportedUse}
                   >
                     {data.agentReportedUseLabel}
+                  </ActionMenu.Item>
+                ) : null}
+                {deletePrototype ? (
+                  <ActionMenu.Item
+                    className="review-shell__more-action"
+                    value="delete-prototype"
+                    leadingVisual={<TrashIcon size={16} />}
+                    onClick={deletePrototype.onClick}
+                  >
+                    {deletePrototype.label}
                   </ActionMenu.Item>
                 ) : null}
               </ActionMenu.Overlay>

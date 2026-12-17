@@ -35,6 +35,22 @@ export function prototypeShowData(
     startPage: data.prototype.startPage ?? "/",
     editDetailsLabel: "Edit details",
     editDetailsHeading: "Edit prototype details",
+    ...(data.prototype.canDelete
+      ? {
+          deletePrototype: {
+            label: "Delete prototype",
+            heading: `Delete ${data.prototype.name}?`,
+            branch: `Branch: ${data.prototype.branchName}`,
+            consequences: [
+              "Hub deletes this branch from the repository.",
+              "The prototype leaves the gallery and its share links stop working.",
+              "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
+            ],
+            confirmLabel: "Delete prototype and branch",
+            cancelLabel: "Cancel",
+          },
+        }
+      : {}),
     nameLabel: "Name",
     startPageLabel: "Start page (optional)",
     startPageHint: data.prototype.startPageImported

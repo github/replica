@@ -46,6 +46,7 @@ import { createInboxHandlers } from "./api/notifications/index.ts"
 import { get as handleBuildPreviewAccessGet } from "./api/repositories/prototypes/builds/access/get/index.ts"
 import { get as handleBuildScreenshotGet } from "./api/repositories/prototypes/builds/screenshots/get/index.ts"
 import { get as handlePrototypeManagementGet } from "./api/repositories/prototype-management/get/index.ts"
+import { delete_ as handlePrototypeDelete } from "./api/repositories/prototype-management/delete/index.ts"
 import { get as handleBuildPreviewAuthorizeGet } from "./build-preview/authorize/get/index.ts"
 import { get as handleBuildPreviewServeGet } from "./build-preview/serve/get/index.ts"
 import { get as handleSharePreviewAuthorizeGet } from "./build-preview/share-authorize/get/index.ts"
@@ -306,6 +307,16 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           express.json({ limit: "32kb", strict: true }),
           handlePrototypePatch(authentication.currentSession, product, true),
         )
+        if (product.deletePrototype) {
+          app.delete(
+            "/api/repositories/:repositoryId/prototype-management/:prototypeId",
+            requireOrigin(authentication.signOut.applicationOrigin),
+            handlePrototypeDelete(
+              authentication.currentSession,
+              product.deletePrototype.bind(product),
+            ),
+          )
+        }
       }
       app.get(
         "/api/repositories/:repositoryId/prototypes/:prototypeId",

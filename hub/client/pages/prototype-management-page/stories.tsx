@@ -62,6 +62,14 @@ const data: PrototypeManagementPageData = {
     startPageImportedHint: "From .prototype; editing here overrides it.",
     addLabel: "Add to Hub",
     editLabel: "Edit details",
+    deleteLabel: "Delete prototype",
+    deleteConfirmLabel: "Delete prototype and branch",
+    deleteDialogHeading: "Delete",
+    deleteConsequences: [
+      "Hub deletes this branch from the repository.",
+      "The prototype leaves the gallery and its share links stop working.",
+      "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
+    ],
     saveLabel: "Save details",
     cancelLabel: "Cancel",
     addDialogHeading: "Add branch to Hub",
@@ -162,6 +170,14 @@ export const Retry: Story = {
 export const EditStartPage: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details: prototype/welcome" }))
+  },
+}
+
+export const DeleteConfirmation: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Delete prototype: prototype/welcome" }),
+    )
   },
 }
 

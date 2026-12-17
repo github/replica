@@ -1,5 +1,5 @@
 import { Button } from "@primer/react-brand"
-import { useEffect, useRef, type RefObject } from "react"
+import { useEffect, useRef, type ReactNode, type RefObject } from "react"
 
 import { CanvasDialog } from "../prototype-canvas-dialog"
 
@@ -16,8 +16,11 @@ export function HubConfirmDialog({
   onConfirm,
   onCancel,
   returnFocusRef,
+  children,
 }: {
   title: string
+  /** Explains the consequences before someone confirms. */
+  children?: ReactNode
   confirmLabel: string
   cancelLabel: string
   onConfirm: () => void
@@ -35,6 +38,7 @@ export function HubConfirmDialog({
       returnFocusRef={returnFocusRef}
       className="hub-confirm-dialog"
     >
+      {children}
       <div className="hub-confirm-dialog__actions">
         <Button ref={cancel} type="button" variant="secondary" onClick={onCancel}>
           {cancelLabel}

@@ -65,6 +65,36 @@ describe("product management clientAction()", () => {
     ])
   })
 
+  it("deletes a listed prototype and reports Hub's refusal without a generic message", async () => {
+    const prototypeId = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    const refusal =
+      "GitHub did not delete the prototype/welcome branch: Cannot delete this protected branch."
+    let response = Response.json({ notice: "Deleted Welcome and its prototype/welcome branch." })
+    stubHubFetch(
+      http.delete(`/api/repositories/2001/prototype-management/${prototypeId}`, () => response),
+    )
+    function deleteForm() {
+      return new Request(new URL("/repositories/2001/prototypes/manage", window.location.origin), {
+        method: "POST",
+        body: new URLSearchParams({
+          _action: `/repositories/2001/prototypes/${prototypeId}/registration`,
+          _method: "delete",
+        }),
+      })
+    }
+
+    const deleted = await clientAction({ request: deleteForm(), params: { repositoryId: "2001" } })
+    expect(deleted.data).toEqual({
+      saved: true,
+      notice: "Deleted Welcome and its prototype/welcome branch.",
+    })
+
+    response = Response.json({ error: refusal }, { status: 409 })
+    const refused = await clientAction({ request: deleteForm(), params: { repositoryId: "2001" } })
+    expect(refused.init?.status).toBe(409)
+    expect(refused.data).toEqual({ saved: false, error: refusal })
+  })
+
   it("rejects an invalid prototype ID and the retired candidate action before sending a request", async () => {
     const send = vi.fn().mockResolvedValue(Response.json({ notice: "Saved." }))
     vi.stubGlobal("fetch", send)

@@ -1,16 +1,83 @@
 import { useEffect, useId, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 
-import { XIcon } from "@primer/octicons-react"
+import { TrashIcon, XIcon } from "@primer/octicons-react"
 import { Button, FormControl, Heading, Pagination, Text, TextInput } from "@primer/react-brand"
 
 import { HubAlert } from "@components/hub-alert"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubSpinner } from "@components/hub-spinner"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
 
 import "./styles.css"
+
+/** Asks before deleting, because deletion also removes the prototype's branch. */
+function DeletePrototypeButton({
+  entry,
+  data,
+  disabled,
+}: {
+  entry: PrototypeMetadataEntry
+  data: PrototypeMetadataManagementData
+  disabled: boolean
+}) {
+  const form = useRef<HTMLFormElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const confirmed = useRef(false)
+  const [confirming, setConfirming] = useState(false)
+  return (
+    <>
+      <form
+        ref={form}
+        action={entry.path}
+        method="post"
+        onSubmit={(event) => {
+          if (confirmed.current) {
+            confirmed.current = false
+            return
+          }
+          event.preventDefault()
+          setConfirming(true)
+        }}
+      >
+        <input type="hidden" name="_method" value="delete" />
+        <HubIconButton
+          ref={button}
+          type="submit"
+          icon={TrashIcon}
+          size="small"
+          variant="danger"
+          aria-label={`${data.deleteLabel}: ${entry.branchName}`}
+          title={data.deleteLabel}
+          disabled={disabled}
+        />
+      </form>
+      {confirming ? (
+        <HubConfirmDialog
+          title={`${data.deleteDialogHeading} ${entry.name}?`}
+          confirmLabel={data.deleteConfirmLabel}
+          cancelLabel={data.cancelLabel}
+          returnFocusRef={button}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            confirmed.current = true
+            form.current?.requestSubmit()
+          }}
+        >
+          <Text as="p">{entry.branchName}</Text>
+          <ul className="prototype-metadata__consequences">
+            {data.deleteConsequences.map((consequence) => (
+              <li key={consequence}>{consequence}</li>
+            ))}
+          </ul>
+        </HubConfirmDialog>
+      ) : null}
+    </>
+  )
+}
 
 /** Opens one branch's details in a dialog without changing Build or gallery state. */
 export function PrototypeMetadataManagement({
@@ -147,16 +214,23 @@ export function PrototypeMetadataManagement({
                   {entry.name}
                   <small>{entry.branchName}</small>
                 </span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="small"
-                  disabled={saving || readOnly || entry.readOnly}
-                  aria-label={`${data.editLabel}: ${entry.branchName}`}
-                  onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, true, event)}
-                >
-                  {data.editLabel}
-                </Button>
+                <span className="prototype-metadata__actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="small"
+                    disabled={saving || readOnly || entry.readOnly}
+                    aria-label={`${data.editLabel}: ${entry.branchName}`}
+                    onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, true, event)}
+                  >
+                    {data.editLabel}
+                  </Button>
+                  <DeletePrototypeButton
+                    entry={entry}
+                    data={data}
+                    disabled={saving || readOnly || Boolean(entry.readOnly)}
+                  />
+                </span>
               </li>
             ))}
           </ul>

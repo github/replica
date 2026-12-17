@@ -81,6 +81,7 @@ function actorFor(record: SecurityAuditListRecord) {
       return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
     }
     case "prototype.registered":
+    case "prototype.deleted":
     case "share_link.created":
     case "canvas_pairing.create":
     case "canvas_pairing.approve":

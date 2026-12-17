@@ -4,7 +4,10 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 import { PrototypeManagementPage } from "@pages/prototype-management-page"
 import { prototypeEditSchema, recordIdentifierSchema } from "@application/hub/contracts"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
-import { productManagementResponseSchema } from "@application/hub/product-contracts"
+import {
+  productManagementResponseSchema,
+  productMutationResponseSchema,
+} from "@application/hub/product-contracts"
 import type {
   ProductActionResult,
   ProductManagementResponse,
@@ -46,6 +49,24 @@ export async function clientAction({
   const match = action?.match(
     new RegExp(`^/repositories/${repositoryId}/prototypes/([^/]+)/registration$`),
   )
+  if (
+    match &&
+    recordIdentifierSchema.safeParse(match[1]).success &&
+    form.get("_method") === "delete"
+  ) {
+    try {
+      const prototypeId = readRecordIdentifier(match[1], "prototype")
+      const response = await requestProductJson(
+        request,
+        `/api/repositories/${repositoryId}/prototype-management/${prototypeId}`,
+        productMutationResponseSchema,
+        { method: "DELETE" },
+      )
+      return data<ProductActionResult>({ saved: true, notice: response.notice })
+    } catch (error) {
+      return productActionError(error)
+    }
+  }
   if (
     !match ||
     !recordIdentifierSchema.safeParse(match[1]).success ||

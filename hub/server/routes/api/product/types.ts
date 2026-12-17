@@ -132,6 +132,18 @@ export interface ProductRouteDependencies {
     repositoryId: string
     sessionDigest: string
   }): Promise<NonNullable<Awaited<ReturnType<typeof findPrototypeDetail>>>>
+  /** Whether this viewer may delete the prototype: it is listed and they can write the repository. */
+  canDeletePrototype?(
+    viewer: ProductViewer,
+    repositoryId: string,
+    prototypeId: string,
+  ): Promise<boolean>
+  /** Deletes a listed prototype's branch and retires the prototype in Hub. */
+  deletePrototype?(input: {
+    prototypeId: string
+    repositoryId: string
+    sessionDigest: string
+  }): Promise<{ name: string | null; branchName: string }>
   findBuildPreviewTarget(
     repositoryId: string,
     prototypeId: string,

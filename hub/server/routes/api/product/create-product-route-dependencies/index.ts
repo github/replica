@@ -10,7 +10,11 @@ import { createCanvasAuthorization } from "../../../../domains/canvas/authorizat
 import { authorizeCanvasReviewMutation } from "../../../../domains/canvas/authorize-canvas-review-mutation/index.ts"
 import { createBuildPreviewOrigin } from "../../../../domains/build-preview/create-build-preview-origin/index.ts"
 import { editPrototypeMetadata } from "../../../../domains/prototypes/edit-prototype-metadata/index.ts"
-import { PrototypeMetadataError } from "../../../../domains/prototypes/errors.ts"
+import { deletePrototype } from "../../../../domains/prototypes/delete-prototype/index.ts"
+import {
+  PrototypeDeletionError,
+  PrototypeMetadataError,
+} from "../../../../domains/prototypes/errors.ts"
 import { readPrototypeWithIntroduction } from "../../../../domains/prototypes/read-prototype-with-introduction/index.ts"
 import { createReviewSharingDirectory } from "../../../../domains/public-sharing/create-review-sharing-directory/index.ts"
 import { authorizeRepositoryReview } from "../../../../domains/review-comments/authorize-repository-review/index.ts"
@@ -49,6 +53,7 @@ import {
 import { recordPrototypeIntroduction } from "../../../../repositories/prototype-introductions/record-prototype-introduction/index.ts"
 import { lockEditablePrototype } from "../../../../repositories/prototypes/lock-editable-prototype/index.ts"
 import { lockVisiblePrototype } from "../../../../repositories/prototypes/lock-visible-prototype/index.ts"
+import { retirePrototypeBranch } from "../../../../repositories/prototypes/retire-prototype-branch/index.ts"
 import { findRepositoryReviewAccess } from "../../../../repositories/review-comments/find-repository-review-access/index.ts"
 import { findReviewRepository } from "../../../../repositories/review-comments/collaboration-queries/index.ts"
 import { findSessionGitHubSubject } from "../../../../repositories/review-comments/inbox-queries/index.ts"
@@ -759,6 +764,113 @@ export function createProductRouteDependencies({
     },
     findBuildPreviewTarget: (repositoryId, prototypeId, buildNumber, target) =>
       findBuildPreviewTarget(prisma, { repositoryId, prototypeId, buildNumber, target }),
+    canDeletePrototype: async (viewer, repositoryId, prototypeId) => {
+      if (!(await repositoryIsVisible(prisma, repositoryId, viewer))) return false
+      const prototype = await prisma.prototype.findFirst({
+        where: {
+          id: prototypeId,
+          repositoryId,
+          registeredAt: { not: null },
+          branchDeletedAt: null,
+          replica: false,
+          repository: { removedAt: null },
+        },
+        select: {
+          branchName: true,
+          repository: {
+            select: { defaultBranch: true, githubRepositoryId: true, localPath: true },
+          },
+        },
+      })
+      if (
+        !prototype ||
+        [prototype.repository.defaultBranch, "replica/install-workflow"].includes(
+          prototype.branchName,
+        )
+      )
+        return false
+      if (prototype.repository.localPath !== null)
+        return viewer.sessionProvider === "local" && viewer.role === "ADMINISTRATOR"
+      if (prototype.repository.githubRepositoryId === null) return false
+      return canWriteRepository(await getRepositoryPermission(viewer, repositoryId))
+    },
+    deletePrototype: async (input) => {
+      const hostedTarget = await prisma.prototype.findFirst({
+        where: {
+          id: input.prototypeId,
+          repository: {
+            id: input.repositoryId,
+            githubRepositoryId: { not: null },
+            localPath: null,
+          },
+        },
+        select: { id: true },
+      })
+      const initial = hostedTarget
+        ? await restoreSession(prisma, prisma, input.sessionDigest)
+        : null
+      const permission =
+        hostedTarget && initial
+          ? await getRepositoryPermissionEvidence(initial, input.repositoryId)
+          : null
+      const target = await deletePrototype({
+        githubCredentials: githubRepositoryCredentials,
+        requestGitHub,
+        authorize: () =>
+          prisma.$transaction(
+            async (transaction) => {
+              const { revision } = await lockAuthority(transaction)
+              const viewer = await restoreSession(
+                transaction,
+                joinTransaction(transaction),
+                input.sessionDigest,
+              )
+              if (!viewer) throw new PrototypeDeletionError("not_signed_in", "Sign in to continue.")
+              if (!(await repositoryIsVisible(transaction, input.repositoryId, viewer))) return null
+              const prototype = await lockEditablePrototype(
+                transaction,
+                input.repositoryId,
+                input.prototypeId,
+                true,
+              )
+              if (!prototype?.registeredAt) return null
+              // Deleting needs the same authority as editing listings, rechecked for this session.
+              const authorized = prototype.local
+                ? viewer.sessionProvider === "local" && viewer.role === "ADMINISTRATOR"
+                : prototype.hosted &&
+                  canWriteRepository(permission?.permission ?? "none") &&
+                  permission?.accessRevision === revision &&
+                  initial?.externalIdentityId === viewer.externalIdentityId &&
+                  initial?.role === viewer.role
+              if (!authorized) return null
+              const repository = await transaction.repository.findUniqueOrThrow({
+                where: { id: input.repositoryId },
+                select: { githubRepositoryId: true, localPath: true },
+              })
+              return {
+                prototypeId: prototype.id,
+                repositoryId: input.repositoryId,
+                branchName: prototype.branchName,
+                name: prototype.name,
+                actorMembershipId: viewer.membershipId,
+                ...repository,
+              }
+            },
+            { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+          ),
+        retire: (deleted) =>
+          prisma.$transaction(async (transaction) => {
+            await retirePrototypeBranch(transaction, deleted)
+            await recordRepositoryAudit(transaction, {
+              action: "prototype.deleted",
+              actorMembershipId: deleted.actorMembershipId,
+              repositoryId: deleted.repositoryId,
+              targetId: deleted.prototypeId,
+            })
+          }),
+      })
+      return { name: target.name, branchName: target.branchName }
+    },
     ...(artifactStorage
       ? {
           readBuildArtifact: async (

@@ -1,0 +1,290 @@
+import { createHash, generateKeyPairSync, randomBytes, randomInt, randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
+import { describe, expect, it, onTestFinished } from "vitest"
+
+import { createApp } from "../../../../../create-app"
+import { prisma } from "../../../../../integrations/prisma"
+import { createAuthenticationRouteDependencies } from "../../../auth/create-authentication-route-dependencies"
+import { createProductRouteDependencies } from "../../../product/create-product-route-dependencies"
+
+const origin = "http://127.0.0.1:5173"
+const installationId = "456"
+const githubRepositoryId = 1001
+const nameWithOwner = "team/design"
+
+interface GitHubState {
+  permissions: Map<string, { githubUserId: number; permission: string }>
+  deleteResponse: () => Response
+  contentsTokenStatus: number
+  deletedPaths: string[]
+}
+
+async function openServer() {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
+  const github: GitHubState = {
+    permissions: new Map(),
+    deleteResponse: () => new Response(null, { status: 204 }),
+    contentsTokenStatus: 201,
+    deletedPaths: [],
+  }
+
+  function requestGitHub(input: Parameters<typeof fetch>[0], init?: RequestInit) {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (
+      init?.method === "POST" &&
+      url.pathname === `/app/installations/${installationId}/access_tokens`
+    ) {
+      const payload = JSON.parse(typeof init.body === "string" ? init.body : "{}") as {
+        permissions?: unknown
+      }
+      if (payload.permissions) {
+        expect(payload).toEqual({
+          repository_ids: [githubRepositoryId],
+          permissions: { contents: "write" },
+        })
+        if (github.contentsTokenStatus !== 201) {
+          return Promise.resolve(
+            Response.json(
+              { message: "The permissions requested are not granted to this installation." },
+              { status: github.contentsTokenStatus },
+            ),
+          )
+        }
+        return Promise.resolve(Response.json({ token: "synthetic-contents-write" }))
+      }
+      return Promise.resolve(Response.json({ token: "synthetic-permission-read" }))
+    }
+    if (url.pathname === `/repositories/${githubRepositoryId}`) {
+      return Promise.resolve(Response.json({ id: githubRepositoryId, full_name: nameWithOwner }))
+    }
+    const collaborator = url.pathname.match(
+      new RegExp(`^/repos/${nameWithOwner}/collaborators/([^/]+)/permission$`),
+    )
+    const grant = collaborator ? github.permissions.get(collaborator[1]!) : undefined
+    if (grant) {
+      return Promise.resolve(
+        Response.json({ permission: grant.permission, user: { id: grant.githubUserId } }),
+      )
+    }
+    if (init?.method === "DELETE") {
+      expect(new Headers(init.headers).get("authorization")).toBe("Bearer synthetic-contents-write")
+      github.deletedPaths.push(url.pathname)
+      return Promise.resolve(github.deleteResponse())
+    }
+    return Promise.resolve(new Response(null, { status: 404 }))
+  }
+
+  const authentication = await createAuthenticationRouteDependencies({
+    GITHUB_CLIENT_ID: "test-client",
+    GITHUB_CLIENT_SECRET: "test-secret",
+    GITHUB_PROVIDER_REVISION: "1",
+    GITHUB_APP_ID: "123",
+    GITHUB_APP_INSTALLATION_ID: installationId,
+    GITHUB_APP_PRIVATE_KEY_BASE64: Buffer.from(
+      privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    ).toString("base64"),
+    GITHUB_WEBHOOK_SECRET: "test-webhook-secret-at-least-20-characters",
+    HUB_APPLICATION_ORIGIN: origin,
+    HUB_AUTHENTICATION_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    HUB_BOOTSTRAP_SECRET: "test-bootstrap-secret-at-least-32-characters",
+  })
+  const server = createServer(
+    createApp({
+      authentication,
+      product: createProductRouteDependencies({
+        githubRepositoryCredentials: { appId: "123", installationId, privateKey },
+        requestGitHub,
+      }),
+    }),
+  )
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+      }),
+  )
+  const { port } = server.address() as AddressInfo
+  return { github, url: `http://127.0.0.1:${port}` }
+}
+
+async function createMember(github: GitHubState, permission: string) {
+  const provider = await prisma.authenticationProvider.findUniqueOrThrow({
+    where: { key: "github" },
+  })
+  const login = `member-${randomInt(1, 2 ** 30)}`
+  const githubUserId = randomInt(1, 2 ** 47)
+  github.permissions.set(login, { githubUserId, permission })
+  const user = await prisma.user.create({
+    data: { profile: { create: { provider: "github", login } } },
+  })
+  const identity = await prisma.externalIdentity.create({
+    data: {
+      userId: user.id,
+      provider: "github",
+      issuer: "https://github.com",
+      subject: String(githubUserId),
+    },
+  })
+  const membership = await prisma.membership.create({ data: { userId: user.id } })
+  await prisma.membershipAssignment.create({
+    data: {
+      membershipId: membership.id,
+      externalIdentityId: identity.id,
+      providerRevisionId: provider.selectedRevisionId,
+      providerAssignmentSubject: identity.subject,
+      source: "AUTHENTICATION_PROVIDER",
+      role: "MEMBER",
+    },
+  })
+  const token = randomUUID()
+  await prisma.hubSession.create({
+    data: {
+      membershipId: membership.id,
+      externalIdentityId: identity.id,
+      providerRevisionId: provider.selectedRevisionId,
+      digest: createHash("sha256").update(token).digest("hex"),
+      revocationRevision: 0,
+      expiresAt: new Date("2099-01-01T00:00:00Z"),
+    },
+  })
+  return { membership, token }
+}
+
+async function createPrototypes(serverUrl: string, ...branchNames: string[]) {
+  const repository = await prisma.repository.create({
+    data: { githubRepositoryId, nameWithOwner, defaultBranch: "main" },
+  })
+  const memberships = await prisma.membership.findMany({ select: { id: true } })
+  await prisma.repositoryAccessGrant.createMany({
+    data: memberships.map(({ id }) => ({
+      membershipId: id,
+      repositoryId: repository.id,
+      observedAt: new Date(),
+    })),
+  })
+  const prototypes = []
+  for (const branchName of branchNames) {
+    prototypes.push(
+      await prisma.prototype.create({
+        data: {
+          repositoryId: repository.id,
+          branchName,
+          name: branchName,
+          registeredAt: new Date("2026-10-01T00:00:00Z"),
+        },
+      }),
+    )
+  }
+  function url(prototypeId: string) {
+    return `${serverUrl}/api/repositories/${repository.id}/prototype-management/${prototypeId}`
+  }
+  return { repository, prototypes, url }
+}
+
+async function canDelete(url: string, token: string) {
+  const response = await fetch(url.replace("/prototype-management/", "/prototypes/"), {
+    headers: { cookie: `hub_session=${token}` },
+  })
+  expect(response.status).toBe(200)
+  const body = (await response.json()) as { prototype: { canDelete?: boolean } }
+  return body.prototype.canDelete ?? false
+}
+
+function remove(url: string, token: string) {
+  return fetch(url, { method: "DELETE", headers: { origin, cookie: `hub_session=${token}` } })
+}
+
+describe("prototype DELETE API", () => {
+  it("deletes only the chosen branch and retires that prototype for a repository writer", async () => {
+    const server = await openServer()
+    const reader = await createMember(server.github, "read")
+    const writer = await createMember(server.github, "write")
+    const {
+      prototypes: [outdated, followUp],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated", "prototype/outdated-follow-up")
+
+    expect(await canDelete(url(outdated!.id), reader.token)).toBe(false)
+    expect(await canDelete(url(outdated!.id), writer.token)).toBe(true)
+
+    const denied = await remove(url(outdated!.id), reader.token)
+    expect(denied.status).toBe(404)
+    expect(server.github.deletedPaths).toEqual([])
+
+    const response = await remove(url(outdated!.id), writer.token)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      notice: "Deleted prototype/outdated and its prototype/outdated branch.",
+    })
+    expect(server.github.deletedPaths).toEqual([
+      `/repos/${nameWithOwner}/git/refs/heads/prototype/outdated`,
+    ])
+    const retired = await prisma.prototype.findUniqueOrThrow({ where: { id: outdated!.id } })
+    expect(retired.branchDeletedAt).toBeInstanceOf(Date)
+    expect(retired.branchPresenceRevision).toBe(1)
+    expect(await prisma.prototype.findUniqueOrThrow({ where: { id: followUp!.id } })).toEqual(
+      followUp,
+    )
+    expect(
+      await prisma.securityAudit.findMany({
+        where: { action: "prototype.deleted" },
+        select: { targetId: true, context: true },
+      }),
+    ).toEqual([{ targetId: outdated!.id, context: { actorMembershipId: writer.membership.id } }])
+
+    expect((await remove(url(outdated!.id), writer.token)).status).toBe(404)
+    expect(await canDelete(url(outdated!.id), writer.token)).toBe(false)
+  })
+
+  it("keeps the prototype listed when GitHub refuses to delete its branch", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "maintain")
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/protected")
+
+    server.github.contentsTokenStatus = 422
+    const missingPermission = await remove(url(prototype!.id), writer.token)
+    expect(missingPermission.status).toBe(403)
+    expect(await missingPermission.json()).toEqual({
+      error:
+        "Hub's GitHub App cannot delete branches in this repository. Ask an organization owner to approve Contents read and write access for the App, then try again.",
+    })
+
+    server.github.contentsTokenStatus = 201
+    server.github.deleteResponse = () =>
+      Response.json({ message: "Cannot delete this protected branch." }, { status: 422 })
+    const protectedBranch = await remove(url(prototype!.id), writer.token)
+    expect(protectedBranch.status).toBe(409)
+    expect(await protectedBranch.json()).toEqual({
+      error:
+        "GitHub did not delete the prototype/protected branch: Cannot delete this protected branch.",
+    })
+
+    expect(await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })).toEqual(
+      prototype,
+    )
+    expect(await prisma.securityAudit.count({ where: { action: "prototype.deleted" } })).toBe(0)
+  })
+
+  it("retires the prototype when its branch was already deleted on GitHub", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "admin")
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/gone")
+    server.github.deleteResponse = () =>
+      Response.json({ message: "Reference does not exist" }, { status: 422 })
+
+    expect((await remove(url(prototype!.id), writer.token)).status).toBe(200)
+    expect(
+      (await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })).branchDeletedAt,
+    ).toBeInstanceOf(Date)
+  })
+})

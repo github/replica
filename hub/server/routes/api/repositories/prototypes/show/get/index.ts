@@ -23,10 +23,16 @@ function responseBody(
   showPrototypeInfo: boolean,
   branch: { canBranch?: true },
   sharing: { canManageShareLinks?: boolean },
+  canDelete = false,
 ) {
   return {
     ...detail,
-    prototype: { ...detail.prototype, canEdit: true, ...sharing },
+    prototype: {
+      ...detail.prototype,
+      canEdit: true,
+      ...sharing,
+      ...(canDelete ? { canDelete } : {}),
+    },
     showPrototypeInfo,
     ...branch,
   }
@@ -150,7 +156,7 @@ export function get(
 
       // The share-link check waits on GitHub, so it runs beside the reads. The response still waits
       // for it, and an error from it still wins, as when it ran first.
-      const [shared, read] = await Promise.allSettled([
+      const [shared, read, deletable] = await Promise.allSettled([
         readHostedSharingCapability({
           cookie,
           initial,
@@ -161,9 +167,17 @@ export function get(
           prototypeId: prototypeId.data,
         }),
         readPrototype(initial, cookie, repositoryId.data, prototypeId.data, query.data),
+        // Offering deletion is a hint; the delete request rechecks authority itself.
+        product
+          .canDeletePrototype?.(initial, repositoryId.data, prototypeId.data)
+          .catch((error: unknown) => {
+            if (error instanceof GitHubProviderRequestError) return false
+            throw error
+          }) ?? false,
       ])
       if (shared.status === "rejected") throw shared.reason
       if (read.status === "rejected") throw read.reason
+      if (deletable.status === "rejected") throw deletable.reason
       const outcome = read.value
       if ("error" in outcome) {
         response.status(outcome.status).json({ error: outcome.error })
@@ -187,6 +201,7 @@ export function get(
         outcome.showPrototypeInfo,
         outcome.branch,
         shared.value,
+        deletable.value,
       )
       if (!outcome.recorded) {
         response.json(body)
