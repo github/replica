@@ -9,71 +9,40 @@ permissions:
   contents: read
 
 jobs:
-  produce:
+  publish-handoff:
     if: >-
       github.repository == 'github/replica' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref == 'lukasoppermann-inline-media-scratch-pr' &&
-      github.event.pull_request.draft &&
-      github.run_attempt == '1'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Install FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg
-
-      - name: Generate synthetic media
-        run: |
-          mkdir -p "$RUNNER_TEMP/inline-media"
-          ffmpeg -v error -f lavfi -i color=c=blue:s=320x180 \
-            -frames:v 1 -threads:v 1 -update 1 "$RUNNER_TEMP/inline-media/color-swatch.png"
-          ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=24 \
-            -t 2 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart \
-            "$RUNNER_TEMP/inline-media/test-pattern.mp4"
-
-      - name: Upload swatch unzipped
-        id: swatch
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ runner.temp }}/inline-media/color-swatch.png
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload video unzipped
-        id: video
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ runner.temp }}/inline-media/test-pattern.mp4
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
-    outputs:
-      swatch-url: ${{ steps.swatch.outputs.artifact-url }}
-      video-url: ${{ steps.video.outputs.artifact-url }}
-
-  comment:
-    needs: produce
+      github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: write
     steps:
-      - name: Post artifact and inline media links
+      - name: Read handoff file and post inline media
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          SWATCH_URL: ${{ needs.produce.outputs.swatch-url }}
-          VIDEO_URL: ${{ needs.produce.outputs.video-url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACTOR: ${{ github.actor }}
         run: |
-          body=$(printf 'Synthetic artifact files (sign-in required, expire in 7 days):\n\n- [color-swatch.png](%s)\n- [test-pattern.mp4](%s)\n\nGitHub Actions text-only inline-media test:\n\n![Synthetic blue swatch](%s)\n\n%s\n' \
-            "$SWATCH_URL" \
-            "$VIDEO_URL" \
-            "https://github.com/user-attachments/assets/e3f7820c-bcd8-4820-bd0c-3a99d1f7bb92" \
-            "https://github.com/user-attachments/assets/716a0c78-b44e-4841-955a-b0bd2cc45e77")
+          set -euo pipefail
+          echo "Triggered by $ACTOR at $HEAD_SHA"
+          if ! gh api "repos/github/replica/contents/.github/journey-evidence-handoff.json?ref=$HEAD_SHA" \
+            --jq .content > "$RUNNER_TEMP/encoded.txt"; then
+            echo "No handoff file at this commit."
+            exit 0
+          fi
+          base64 --decode "$RUNNER_TEMP/encoded.txt" > "$RUNNER_TEMP/handoff.json"
+          image=$(jq -er '.image' "$RUNNER_TEMP/handoff.json")
+          video=$(jq -er '.video' "$RUNNER_TEMP/handoff.json")
+          pattern='^https://github\.com/user-attachments/assets/[0-9a-f-]{36}$'
+          if [[ ! "$image" =~ $pattern || ! "$video" =~ $pattern ]]; then
+            echo "Handoff links are not GitHub attachment URLs." >&2
+            exit 1
+          fi
+          body=$(printf 'Automatic handoff test: the hosted agent uploaded these files and this workflow posted them.\n\nRecorded at commit %s, triggered by %s.\n\n![Synthetic handoff image](%s)\n\n%s\n' \
+            "$HEAD_SHA" "$ACTOR" "$image" "$video")
           gh pr comment "$PR_NUMBER" --repo github/replica --body "$body"
