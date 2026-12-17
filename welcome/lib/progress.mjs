@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { mkdir, open, readFile, rename, unlink, writeFile } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
 import path from "node:path"
 
 export const HUB_HEALTH_URL = "http://127.0.0.1:5173/api/health"
@@ -17,12 +18,46 @@ async function readMarks(file) {
 }
 
 export async function setStepDone(file, id, done) {
-  const marks = await readMarks(file)
-  marks[id] = Boolean(done)
   await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
-  const temporary = `${file}.${process.pid}.tmp`
-  await writeFile(temporary, `${JSON.stringify(marks, null, 2)}\n`, { mode: 0o600 })
-  await rename(temporary, file)
+  const release = await acquireProgressLock(file)
+  try {
+    const marks = await readMarks(file)
+    marks[id] = Boolean(done)
+    const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporary, `${JSON.stringify(marks, null, 2)}\n`, {
+        flag: "wx",
+        mode: 0o600,
+      })
+      await rename(temporary, file)
+    } finally {
+      await unlink(temporary).catch((error) => {
+        if (error.code !== "ENOENT") throw error
+      })
+    }
+  } finally {
+    await release()
+  }
+}
+
+async function acquireProgressLock(file) {
+  const lockFile = `${file}.lock`
+  const timeout = Date.now() + 30_000
+  while (true) {
+    try {
+      const handle = await open(lockFile, "wx", 0o600)
+      return async () => {
+        await handle.close()
+        await unlink(lockFile)
+      }
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error
+      if (Date.now() >= timeout) {
+        throw new Error(`Timed out waiting for the progress file lock: ${lockFile}`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
 }
 
 export async function isHubRunning(fetchImpl = fetch) {

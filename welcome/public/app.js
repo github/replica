@@ -1,6 +1,19 @@
 const STORAGE_KEY = "replica-welcome-agent"
+const AUTHORIZATION_KEY = "replica-welcome-authorization"
+const fragmentAuthorization = new URLSearchParams(window.location.hash.slice(1)).get(
+  "authorization",
+)
+if (fragmentAuthorization) {
+  sessionStorage.setItem(AUTHORIZATION_KEY, fragmentAuthorization)
+  window.history.replaceState(null, "", window.location.pathname + window.location.search)
+}
+const authorization = fragmentAuthorization || sessionStorage.getItem(AUTHORIZATION_KEY)
 const browserEffects = {
-  request: (...args) => fetch(...args),
+  request: (input, init = {}) => {
+    const headers = new Headers(init.headers)
+    if (authorization) headers.set("Authorization", `Bearer ${authorization}`)
+    return fetch(input, { ...init, headers })
+  },
   readAgent: () => localStorage.getItem(STORAGE_KEY),
   saveAgent: (agent) => localStorage.setItem(STORAGE_KEY, agent),
   writeClipboard: (text) => navigator.clipboard.writeText(text),

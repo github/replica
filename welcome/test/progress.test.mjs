@@ -1,16 +1,30 @@
-import { execFileSync } from "node:child_process"
-import { mkdtemp, readFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { execFile, execFileSync } from "node:child_process"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import path from "node:path"
-import { test } from "node:test"
+import { afterEach, test } from "node:test"
 import assert from "node:assert/strict"
 import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 
 import { readProgress, setStepDone } from "../lib/progress.mjs"
 
 const ids = ["create-prototype", "launch-hub"]
-const tempFile = async () =>
-  path.join(await mkdtemp(path.join(tmpdir(), "welcome-")), "progress.json")
+const temporaryDirectories = []
+const tempFile = async () => {
+  const directory = await mkdtemp(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), ".progress-test-"),
+  )
+  temporaryDirectories.push(directory)
+  return path.join(directory, "progress.json")
+}
+
+afterEach(async () => {
+  await Promise.all(
+    temporaryDirectories
+      .splice(0)
+      .map((directory) => rm(directory, { recursive: true, force: true })),
+  )
+})
 
 test("evidence marks a step done once and keeps it done after the evidence goes away", async () => {
   const file = await tempFile()
@@ -30,6 +44,25 @@ test("marking a step not done overrides evidence", async () => {
   await setStepDone(file, "launch-hub", false)
   const done = await readProgress(file, ids, { "launch-hub": async () => true })
   assert.equal(done["launch-hub"], false)
+})
+
+test("overlapping progress writes from the server and another process preserve every mark", async () => {
+  const file = await tempFile()
+  const localIds = Array.from({ length: 12 }, (_, index) => `page-${index}`)
+  const script = `import { setStepDone } from ${JSON.stringify(new URL("../lib/progress.mjs", import.meta.url).href)}; await setStepDone(process.argv[1], process.argv[2], true)`
+  const run = promisify(execFile)
+
+  await Promise.all([
+    ...localIds.map((id) => setStepDone(file, id, true)),
+    ...Array.from({ length: 6 }, (_, index) =>
+      run(process.execPath, ["--input-type=module", "-e", script, file, `agent-${index}`]),
+    ),
+  ])
+
+  assert.deepEqual(
+    Object.keys(JSON.parse(await readFile(file, "utf8"))).sort(),
+    [...localIds, ...Array.from({ length: 6 }, (_, index) => `agent-${index}`)].sort(),
+  )
 })
 
 test("mark-done.mjs records an agent's report and rejects unknown steps", async () => {

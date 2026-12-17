@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { access, mkdir, readFile, writeFile } from "node:fs/promises"
+import { access, lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 // The shared /setup-skills intake questions, keyed as in the skill's source workflow.
@@ -130,6 +130,50 @@ function isWithin(root, target) {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
 }
 
+async function validatePhysicalDestination(destination, home, repoRoot) {
+  const resolvedHome = path.resolve(home)
+  if (!isWithin(resolvedHome, destination)) {
+    throw new ValidationError(
+      "Create the prototype in a new folder inside your home folder.",
+      "destination",
+    )
+  }
+
+  const relative = path.relative(resolvedHome, destination)
+  let ancestor = resolvedHome
+  for (const part of relative.split(path.sep)) {
+    ancestor = path.join(ancestor, part)
+    let details
+    try {
+      details = await lstat(ancestor)
+    } catch (error) {
+      if (error.code === "ENOENT") break
+      throw new ValidationError("Can't verify this location. Choose another folder.", "destination")
+    }
+    if (details.isSymbolicLink()) {
+      throw new ValidationError("Choose a location without linked folders.", "destination")
+    }
+    if (ancestor !== destination && !details.isDirectory()) {
+      throw new ValidationError("Can't use a file as a parent folder.", "destination")
+    }
+  }
+
+  const physicalHome = await realpath(resolvedHome)
+  const physicalDestination = path.resolve(physicalHome, relative)
+  const physicalRepoRoot = await realpath(repoRoot)
+  if (!isWithin(physicalHome, physicalDestination)) {
+    throw new ValidationError(
+      "Create the prototype in a new folder inside your home folder.",
+      "destination",
+    )
+  }
+  if (physicalDestination === physicalRepoRoot || isWithin(physicalRepoRoot, physicalDestination)) {
+    throw new ValidationError("Create the prototype outside the Replica checkout.", "destination")
+  }
+
+  return { home: physicalHome, destination: physicalDestination }
+}
+
 export function parsePackages(answer) {
   return answer.split(/[\s,]+/).filter(Boolean)
 }
@@ -149,17 +193,17 @@ export async function validateSetupRequest(body, { repoRoot, home, starters, exi
 
   const rawDestination = text(body.destination, "destination", "Location")
   if (!rawDestination) throw new ValidationError("Choose where to create it.", "destination")
-  const destination = path.resolve(expandHome(rawDestination, home))
-  if (!path.isAbsolute(expandHome(rawDestination, home)) || !isWithin(home, destination)) {
+  const expandedDestination = expandHome(rawDestination, home)
+  const destination = path.resolve(expandedDestination)
+  if (!path.isAbsolute(expandedDestination) || !isWithin(path.resolve(home), destination)) {
     throw new ValidationError(
       "Create the prototype in a new folder inside your home folder, such as ~/Prototypes/my-prototype.",
       "destination",
     )
   }
-  if (destination === repoRoot || isWithin(repoRoot, destination)) {
-    throw new ValidationError("Create the prototype outside the Replica checkout.", "destination")
-  }
-  if (await exists(destination)) {
+  const physicalLocation = await validatePhysicalDestination(destination, home, repoRoot)
+  const physicalDestination = physicalLocation.destination
+  if (await exists(physicalDestination)) {
     throw new ValidationError(
       `${rawDestination} already exists. Choose a new folder.`,
       "destination",
@@ -217,7 +261,8 @@ export async function validateSetupRequest(body, { repoRoot, home, starters, exi
   return {
     starter,
     name,
-    destination,
+    destination: physicalDestination,
+    home: physicalLocation.home,
     intake,
     packages,
     page: { url: pageUrl, description: pageDescription, reuse, screenshots },
@@ -365,6 +410,7 @@ export async function runPrototypeSetup(request, { repoRoot, run = defaultRunner
 
   set("create", "running")
   try {
+    await validatePhysicalDestination(request.destination, request.home, repoRoot)
     await mkdir(path.dirname(request.destination), { recursive: true })
     await run(
       "bash",

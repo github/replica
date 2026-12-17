@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises"
-import os from "node:os"
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, unlink } from "node:fs/promises"
 import path from "node:path"
 import { after, test } from "node:test"
 import assert from "node:assert/strict"
@@ -17,12 +16,19 @@ import { createPrototypeKickoff } from "../lib/prompts.mjs"
 import { createWelcomeServer } from "../lib/server.mjs"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
-const home = await realpath(await mkdtemp(path.join(os.tmpdir(), "welcome-home-")))
-after(() => rm(home, { recursive: true, force: true }))
+const fixtureDirectory = await mkdtemp(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), ".prototype-test-"),
+)
+const home = path.join(fixtureDirectory, "home")
+const serverRepoRoot = path.join(fixtureDirectory, "repo")
+await Promise.all([mkdir(home), mkdir(serverRepoRoot)])
+await symlink(path.join(repoRoot, "starters"), path.join(serverRepoRoot, "starters"), "dir")
+after(() => rm(fixtureDirectory, { recursive: true, force: true }))
 
 const starters = await readStarters(repoRoot)
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])
-const context = { repoRoot, home, starters, exists: defaultSystem.exists }
+const context = { repoRoot: serverRepoRoot, home, starters, exists: defaultSystem.exists }
+const authorizationToken = "prototype-test-authorization"
 
 function form(overrides = {}) {
   return {
@@ -40,10 +46,10 @@ function form(overrides = {}) {
 }
 
 // Stands in for the starter script and npm: records calls, creates the folder, fails on request.
-function fakeRunner(failOn) {
+function fakeRunner(failOn, sourceRoot = repoRoot) {
   const calls = []
   const run = async (command, args, { cwd }) => {
-    calls.push([command, ...args.map((arg) => arg.replace(repoRoot, "<repo>")), `in ${cwd}`])
+    calls.push([command, ...args.map((arg) => arg.replace(sourceRoot, "<repo>")), `in ${cwd}`])
     if (failOn && `${command} ${args[0]}` === failOn) throw new Error("npm ERR! 403 Forbidden")
     if (command === "bash") await mkdir(args.at(-1), { recursive: true })
   }
@@ -68,6 +74,7 @@ test("the form can't create prototypes outside home, inside Replica, over a fold
     rejection(
       validateSetupRequest(form({ destination: path.join(repoRoot, "proto") }), {
         ...context,
+        repoRoot,
         home: path.dirname(repoRoot),
       }),
     ),
@@ -95,6 +102,40 @@ test("the form can't create prototypes outside home, inside Replica, over a fold
   ])
 })
 
+test("setup rejects a linked destination inside Replica before creating its parent", async () => {
+  const link = path.join(home, "linked-replica")
+  const parentName = `.welcome-symlink-parent-${process.pid}-${Date.now()}`
+  const destination = path.join(link, parentName, "prototype")
+  const physicalParent = path.join(repoRoot, parentName)
+  await symlink(await realpath(repoRoot), link, process.platform === "win32" ? "junction" : "dir")
+
+  let request
+  let error
+  try {
+    request = await validateSetupRequest(form({ destination }), context)
+  } catch (caught) {
+    error = caught
+  }
+
+  try {
+    if (request) {
+      await runPrototypeSetup(request, {
+        repoRoot,
+        run: async () => {
+          throw new Error("The creator rejected the Replica checkout.")
+        },
+        update: () => {},
+      })
+    }
+
+    assert.equal(error?.field, "destination")
+    assert.equal(await context.exists(physicalParent), false)
+  } finally {
+    await rm(physicalParent, { recursive: true, force: true })
+    await unlink(link)
+  }
+})
+
 test("unchecking install keeps the package answer but installs nothing", async () => {
   const request = await validateSetupRequest(form({ installPackages: false }), context)
   assert.deepEqual(request.packages, [])
@@ -114,8 +155,12 @@ test("setup creates the repo, saves answers and the brief, then installs without
     }),
     context,
   )
-  const { run, calls } = fakeRunner()
-  const result = await runPrototypeSetup(request, { repoRoot, run, update: () => {} })
+  const { run, calls } = fakeRunner(undefined, serverRepoRoot)
+  const result = await runPrototypeSetup(request, {
+    repoRoot: serverRepoRoot,
+    run,
+    update: () => {},
+  })
   const destination = path.join(home, "Prototypes", "ok")
 
   assert.equal(result.ok, true)
@@ -126,7 +171,7 @@ test("setup creates the repo, saves answers and the brief, then installs without
       "--starter",
       "minimal",
       destination,
-      `in ${repoRoot}`,
+      `in ${serverRepoRoot}`,
     ],
     ["npm", "ci", `in ${destination}`],
     ["npm", "install", "--save", "@primer/react@37", `in ${destination}`],
@@ -168,7 +213,7 @@ test("failed starter creation leaves no first-run marker in the incomplete folde
   )
   const agentsDirectory = path.join(request.destination, ".agents")
   const result = await runPrototypeSetup(request, {
-    repoRoot,
+    repoRoot: serverRepoRoot,
     run: async () => {
       await mkdir(agentsDirectory, { recursive: true })
       throw new Error("Starter creation failed")
@@ -185,8 +230,12 @@ test("failed starter creation leaves no first-run marker in the incomplete folde
 
 test("a failed npm ci skips the package install and still hands off to the agent", async () => {
   const request = await validateSetupRequest(form({ destination: "~/Prototypes/offline" }), context)
-  const { run, calls } = fakeRunner("npm ci")
-  const result = await runPrototypeSetup(request, { repoRoot, run, update: () => {} })
+  const { run, calls } = fakeRunner("npm ci", serverRepoRoot)
+  const result = await runPrototypeSetup(request, {
+    repoRoot: serverRepoRoot,
+    run,
+    update: () => {},
+  })
   const states = Object.fromEntries(result.steps.map(({ id, state }) => [id, state]))
 
   assert.equal(result.ok, true)
@@ -353,7 +402,7 @@ test("the server runs setup once, then opens VS Code in the prototype and the Co
   const runs = []
   const { run } = fakeRunner()
   const server = createWelcomeServer({
-    repoRoot,
+    repoRoot: serverRepoRoot,
     system: {
       ...defaultSystem,
       home,
@@ -363,6 +412,7 @@ test("the server runs setup once, then opens VS Code in the prototype and the Co
       writeFile: async () => {},
       chmod: async () => {},
     },
+    authorizationToken,
     runner: run,
     progressPath: path.join(home, "progress.json"),
     prototypeRecord: path.join(home, "prototype.json"),
@@ -373,7 +423,11 @@ test("the server runs setup once, then opens VS Code in the prototype and the Co
   const post = (pathname, body) =>
     fetch(`${origin}${pathname}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: origin },
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        Authorization: `Bearer ${authorizationToken}`,
+      },
       body: JSON.stringify(body),
     })
 
@@ -402,4 +456,71 @@ test("the server runs setup once, then opens VS Code in the prototype and the Co
 
   await rm(destination, { recursive: true })
   assert.equal((await (await fetch(`${origin}/api/prototype`)).json()).job, null)
+})
+
+test("overlapping setup submissions start only one setup after both requests validate", async () => {
+  let validations = 0
+  let releaseValidations
+  const bothValidations = new Promise((resolve) => (releaseValidations = resolve))
+  let releaseRunner
+  const runnerGate = new Promise((resolve) => (releaseRunner = resolve))
+  let runnerStarted
+  const setupStarted = new Promise((resolve) => (runnerStarted = resolve))
+  let runnerCalls = 0
+  const server = createWelcomeServer({
+    repoRoot: serverRepoRoot,
+    authorizationToken,
+    system: {
+      ...defaultSystem,
+      home,
+      platform: "darwin",
+      exists: async () => {
+        validations += 1
+        if (validations === 2) releaseValidations()
+        await bothValidations
+        return false
+      },
+    },
+    runner: async (command, args) => {
+      runnerCalls += 1
+      if (runnerCalls === 1) {
+        runnerStarted()
+        await runnerGate
+      }
+      if (command === "bash") await mkdir(args.at(-1), { recursive: true })
+    },
+    progressPath: path.join(home, "progress-concurrent.json"),
+    prototypeRecord: path.join(home, "prototype-concurrent.json"),
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  after(() => server.close())
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const submit = () =>
+    fetch(`${origin}/api/prototype`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: origin,
+        Authorization: `Bearer ${authorizationToken}`,
+      },
+      body: JSON.stringify(form({ destination: "~/Prototypes/concurrent" })),
+    })
+
+  const responses = await Promise.all([submit(), submit()])
+  await setupStarted
+  const statuses = responses.map(({ status }) => status).sort()
+  const destination = path.join(home, "Prototypes", "concurrent")
+
+  assert.deepEqual(statuses, [202, 409])
+  assert.equal(runnerCalls, 1)
+  releaseRunner()
+  let job
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    job = (await (await fetch(`${origin}/api/prototype`)).json()).job
+    if (job?.status !== "running") break
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.equal(job.status, "finished")
+  assert.equal(runnerCalls, 3)
+  await rm(destination, { recursive: true, force: true })
 })

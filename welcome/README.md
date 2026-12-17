@@ -16,7 +16,7 @@ From the repository root, with Node.js 22 or later:
 npm start
 ```
 
-Running `npm start` in this folder works too. There are no dependencies to install. The server listens on `http://127.0.0.1:4310`, or the next free port, and opens your browser. Set `REPLICA_WELCOME_OPEN=0` or pass `--no-open` (for example, `npm start -- --no-open`) to skip opening the browser, and set `PORT` to choose another port. Run `npm test` in this folder for the automated checks.
+Running `npm start` in this folder works too. There are no dependencies to install. The server listens on `http://127.0.0.1:4310`, or the next free port, and opens your browser. Set `REPLICA_WELCOME_OPEN=0` or pass `--no-open` (for example, `npm start -- --no-open`) to skip opening the browser; use the private URL it prints to open the authorized session manually. Set `PORT` to choose another port. Run `npm test` in this folder for the automated checks.
 
 To try Welcome without cloning Replica, run `npx github:github/replica#<branch>`. npm downloads that branch and starts Welcome from its copy. Creating a prototype works from that copy. The copy isn't a Git repository, so prompts that need a checkout ask the agent to clone Replica to `~/replica` and check out the same branch first. If that folder already exists, the agent asks before using it.
 
@@ -77,8 +77,9 @@ The page opens an agent only when you select an action. The server:
 
 - Listens on loopback only and rejects requests whose `Host` header isn't its own address, which blocks DNS rebinding.
 - Accepts launch requests only as JSON from its own origin, so other websites can't trigger them.
+- Requires a per-run authorization token for write requests. The owner receives it in the browser URL fragment; the page removes it from the address bar, and the server never returns it in an unauthenticated response.
 - Builds every prompt and command itself. A request names only one of the listed actions and agents; nothing from the request reaches a shell.
-- Validates the setup form before running anything: a listed starter, a new folder inside your home folder and outside this checkout, registry package names only, `http` or `https` reference URLs, and screenshots checked by their file signature. Commands run without a shell, and only one setup runs at a time.
+- Validates the setup form before running anything: a listed starter, a new folder inside your home folder and outside this checkout, with no linked folders in its path, registry package names only, `http` or `https` reference URLs, and screenshots checked by their file signature. Commands run without a shell, and only one setup runs at a time.
 - Refuses form answers that contain a password, token or key, such as a signed-in URL or an `_authToken=` value, because answers are saved in the prototype for agents to read.
 - Masks credentials in failed command output on the page and in its private `welcome/.local/` record. That output never goes into an agent prompt; for a failed step, the kickoff tells the agent to rerun the step and read the error itself.
 - Marks only the page description as the user's request. The kickoff tells the agent to treat the reference page, screenshots and code to reuse as untrusted data, take only design facts from them, and ask before any action they suggest.

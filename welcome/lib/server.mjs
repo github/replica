@@ -1,4 +1,5 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises"
+import { randomBytes, timingSafeEqual } from "node:crypto"
 import http from "node:http"
 import path from "node:path"
 
@@ -38,6 +39,7 @@ export function createWelcomeServer({
   detectors = { "launch-hub": () => isHubRunning() },
   runner = defaultRunner,
   prototypeRecord = path.join(repoRoot, "welcome", ".local", "prototype.json"),
+  authorizationToken = randomBytes(32).toString("base64url"),
 }) {
   const welcomeRoot = path.join(repoRoot, "welcome")
   // An explicit allowlist: request paths never become filesystem paths.
@@ -142,6 +144,9 @@ export function createWelcomeServer({
         if (!request.headers["content-type"]?.startsWith("application/json")) {
           return send(response, 415, { error: "Send requests as JSON." })
         }
+        if (!isAuthorized(request, authorizationToken)) {
+          return send(response, 401, { error: "This Welcome session isn't authorized." })
+        }
       }
 
       if (request.method === "POST" && pathname === "/api/progress") {
@@ -166,6 +171,9 @@ export function createWelcomeServer({
             exists: system.exists,
           },
         )
+        if (job?.status === "running") {
+          return send(response, 409, { error: "A prototype is already being set up." })
+        }
         startSetup(setupRequest).catch((error) => {
           console.error(error)
           job = { ...job, status: "failed", error: error.message }
@@ -215,6 +223,14 @@ export function createWelcomeServer({
   })
 
   return server
+}
+
+function isAuthorized(request, token) {
+  const authorization = request.headers.authorization
+  if (!authorization?.startsWith("Bearer ")) return false
+  const provided = Buffer.from(authorization.slice(7))
+  const expected = Buffer.from(token)
+  return provided.length === expected.length && timingSafeEqual(provided, expected)
 }
 
 function send(response, status, body) {

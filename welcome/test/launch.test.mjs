@@ -28,8 +28,10 @@ async function temporaryDirectory() {
 
 function fakeSystem(overrides = {}) {
   const runs = []
+  const detachedRuns = []
   return {
     runs,
+    detachedRuns,
     system: {
       ...defaultSystem,
       platform: "darwin",
@@ -37,6 +39,9 @@ function fakeSystem(overrides = {}) {
       env: { PATH: "" },
       run: async (command, args) => {
         runs.push([command, ...args])
+      },
+      runDetached: async (command, args) => {
+        detachedRuns.push([command, ...args])
       },
       ...overrides,
     },
@@ -104,4 +109,57 @@ test("VS Code opens the checkout before sending the prompt to agent chat", async
     [code, "/repo"],
     [code, "chat", "--reuse-window", "--mode", "agent", PROMPT],
   ])
+})
+
+test("Linux Copilot CLI launches xterm through the detached terminal path", async () => {
+  for (const terminal of ["x-terminal-emulator", "xterm"]) {
+    const bin = await temporaryDirectory()
+    await writeFile(path.join(bin, "copilot"), "")
+    const executable = path.join(bin, terminal)
+    await writeFile(executable, "")
+    const { runs, detachedRuns, system } = fakeSystem({
+      platform: "linux",
+      env: { PATH: bin },
+    })
+
+    await launchAgent({ agent: "copilot-cli", prompt: PROMPT, repoRoot: "/repo" }, system)
+
+    assert.deepEqual(runs, [])
+    assert.equal(detachedRuns.length, 1)
+    assert.equal(detachedRuns[0][0], executable)
+    assert.equal(detachedRuns[0][1], "-e")
+    temporaryDirectories.push(path.dirname(detachedRuns[0][2]))
+  }
+})
+
+test("detached commands resolve while the spawned process is still running", async () => {
+  const directory = await temporaryDirectory()
+  const marker = path.join(directory, "pid")
+  const child = [
+    `require("node:fs").writeFileSync(${JSON.stringify(marker)}, String(process.pid))`,
+    "setTimeout(() => process.exit(0), 5000)",
+    "setInterval(() => {}, 1000)",
+  ].join("; ")
+  let pid
+
+  try {
+    await defaultSystem.runDetached(process.execPath, ["-e", child])
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      try {
+        pid = Number(await readFile(marker, "utf8"))
+        break
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+
+    assert.ok(pid)
+    assert.equal(process.kill(pid, 0), true)
+  } finally {
+    if (pid) {
+      try {
+        process.kill(pid, "SIGTERM")
+      } catch {}
+    }
+  }
 })

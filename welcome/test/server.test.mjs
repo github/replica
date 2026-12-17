@@ -8,9 +8,13 @@ import { createWelcomeServer } from "../lib/server.mjs"
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
 const runs = []
+const setupRuns = []
+const authorizationToken = "test-run-authorization"
 const server = createWelcomeServer({
   repoRoot,
+  authorizationToken,
   system: { ...defaultSystem, platform: "darwin", run: async (...call) => runs.push(call) },
+  runner: async (...call) => setupRuns.push(call),
 })
 let origin
 
@@ -23,7 +27,12 @@ after(() => server.close())
 function launch(body, headers = {}) {
   return fetch(`${origin}/api/launch`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Origin: origin, ...headers },
+    headers: {
+      "Content-Type": "application/json",
+      Origin: origin,
+      Authorization: `Bearer ${authorizationToken}`,
+      ...headers,
+    },
     body: JSON.stringify(body),
   })
 }
@@ -54,4 +63,29 @@ test("launches from another site, unknown actions, and foreign hosts are refused
 
   assert.deepEqual([crossSite.status, unknown.status, rebound.statusCode], [403, 400, 403])
   assert.equal(runs.length, 0)
+})
+
+test("unauthorized requests cannot launch an agent or start setup", async () => {
+  runs.length = 0
+  setupRuns.length = 0
+  const headers = { "Content-Type": "application/json", Origin: origin }
+  const [launchResponse, setupResponse] = await Promise.all([
+    fetch(`${origin}/api/launch`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ actionId: "launch-hub", agent: "copilot-app" }),
+    }),
+    fetch(`${origin}/api/prototype`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({}),
+    }),
+  ])
+  const responses = await Promise.all([launchResponse.json(), setupResponse.json()])
+  const stateResponse = await fetch(`${origin}/api/state`)
+  const state = await stateResponse.text()
+
+  assert.deepEqual([launchResponse.status, setupResponse.status], [401, 401])
+  assert.equal(runs.length + setupRuns.length, 0)
+  assert.doesNotMatch(JSON.stringify(responses) + state, new RegExp(authorizationToken))
 })

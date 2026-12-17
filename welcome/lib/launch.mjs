@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
 import { access, chmod, mkdtemp, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -26,6 +26,15 @@ export const defaultSystem = {
       execFile(command, args, { timeout: 15_000 }, (error, _stdout, stderr) => {
         if (error) reject(new Error(stderr.trim() || error.message))
         else resolve()
+      })
+    }),
+  runDetached: (command, args) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(command, args, { detached: true, stdio: "ignore" })
+      child.once("error", reject)
+      child.once("spawn", () => {
+        child.unref()
+        resolve()
       })
     }),
   makeTempDir: () => mkdtemp(path.join(os.tmpdir(), "replica-welcome-")),
@@ -133,7 +142,7 @@ async function launchCopilotCli(prompt, repoRoot, system) {
     ["xterm", ["-e", script]],
   ]) {
     const executable = await findExecutable(terminal, system)
-    if (executable) return system.run(executable, args)
+    if (executable) return system.runDetached(executable, args)
   }
   throw new LaunchError(
     "No supported terminal was found. Copy the prompt and run copilot yourself.",
