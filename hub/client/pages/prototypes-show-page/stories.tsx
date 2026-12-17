@@ -527,7 +527,6 @@ export const DeletePrototype: Story = {
         heading: `Delete ${data.prototypeName}?`,
         branch: "Branch: prototype/welcome",
         consequences: [
-          "Hub deletes this branch from the repository.",
           "The prototype leaves the gallery and its share links stop working.",
           "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
         ],

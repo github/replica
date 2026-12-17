@@ -8,6 +8,7 @@ import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubIconButton } from "@components/hub-icon-button"
 import { HubSpinner } from "@components/hub-spinner"
+import { PrototypeDeletionConsequences } from "@components/prototype-deletion-consequences"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
 
@@ -68,11 +69,10 @@ function DeletePrototypeButton({
           }}
         >
           <Text as="p">{entry.branchName}</Text>
-          <ul className="prototype-metadata__consequences">
-            {data.deleteConsequences.map((consequence) => (
-              <li key={consequence}>{consequence}</li>
-            ))}
-          </ul>
+          <PrototypeDeletionConsequences
+            className="prototype-metadata__consequences"
+            consequences={data.deleteConsequences}
+          />
         </HubConfirmDialog>
       ) : null}
     </>

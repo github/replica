@@ -25,7 +25,6 @@ const data: PrototypeMetadataManagementData = {
   deleteConfirmLabel: "Delete prototype and branch",
   deleteDialogHeading: "Delete",
   deleteConsequences: [
-    "Hub deletes this branch from the repository.",
     "The prototype leaves the gallery and its share links stop working.",
     "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
   ],
@@ -113,6 +112,7 @@ describe("PrototypeMetadataManagement()", () => {
     fireEvent.click(deleteButton)
     const dialog = screen.getByRole("dialog", { name: "Delete Welcome?" })
     expect(within(dialog).getByText("prototype/welcome")).toBeVisible()
+    expect(within(dialog).getByText("deletes this branch", { selector: "strong" })).toBeVisible()
     for (const consequence of data.deleteConsequences) {
       expect(within(dialog).getByText(consequence)).toBeVisible()
     }

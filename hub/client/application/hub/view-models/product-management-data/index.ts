@@ -50,7 +50,6 @@ export function productManagementData(
       deleteConfirmLabel: "Delete prototype and branch",
       deleteDialogHeading: "Delete",
       deleteConsequences: [
-        "Hub deletes this branch from the repository.",
         "The prototype leaves the gallery and its share links stop working.",
         "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
       ],

@@ -485,7 +485,7 @@ function TestPage({
           label: "Delete prototype",
           heading: "Delete Welcome prototype?",
           branch: "Branch: prototype/welcome",
-          consequences: ["Hub deletes this branch from the repository."],
+          consequences: ["The prototype leaves the gallery and its share links stop working."],
           confirmLabel: "Delete prototype and branch",
           cancelLabel: "Cancel",
         },
@@ -1653,7 +1653,7 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(deleteItem)
     const dialog = screen.getByRole("dialog", { name: "Delete Welcome prototype?" })
     expect(within(dialog).getByText("Branch: prototype/welcome")).toBeVisible()
-    expect(within(dialog).getByText("Hub deletes this branch from the repository.")).toBeVisible()
+    expect(within(dialog).getByText("deletes this branch", { selector: "strong" })).toBeVisible()
     expect(onDeletePrototype).not.toHaveBeenCalled()
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete prototype and branch" }))

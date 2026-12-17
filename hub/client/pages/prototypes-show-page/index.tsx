@@ -13,6 +13,7 @@ import { HubIconButton } from "@components/hub-icon-button"
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
+import { PrototypeDeletionConsequences } from "@components/prototype-deletion-consequences"
 import { PrototypePreview } from "@features/prototype-preview"
 import { PreviewUnavailable } from "@features/preview-unavailable"
 import { MinimizedReviewToolbar } from "@features/minimized-review-toolbar"
@@ -598,11 +599,10 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           onCancel={() => setDeleteOpen(false)}
         >
           <p>{deletion.branch}</p>
-          <ul className="review-page__delete-consequences">
-            {deletion.consequences.map((consequence) => (
-              <li key={consequence}>{consequence}</li>
-            ))}
-          </ul>
+          <PrototypeDeletionConsequences
+            className="review-page__delete-consequences"
+            consequences={deletion.consequences}
+          />
           {deletePrototypeError ? (
             <HubAlert title={deletePrototypeError} variant="critical" layout="compact" />
           ) : null}

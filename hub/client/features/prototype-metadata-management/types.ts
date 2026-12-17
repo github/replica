@@ -29,7 +29,7 @@ export interface PrototypeMetadataManagementData {
   deleteConfirmLabel: string
   /** Prefixes the prototype name in the confirmation title. */
   deleteDialogHeading: string
-  /** States what deleting changes, including the branch, before someone confirms. */
+  /** Consequences in addition to deleting the branch. */
   deleteConsequences: string[]
   saveLabel: string
   cancelLabel: string
