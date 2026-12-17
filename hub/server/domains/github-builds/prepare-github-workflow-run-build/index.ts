@@ -1,11 +1,30 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { GitHubWorkflowRun } from "../../../integrations/github/create-github-actions-client/types.ts"
 import { GitHubProviderRequestError } from "../../../integrations/github/errors.ts"
+import { classifyPrismaTransactionError } from "../../../integrations/prisma/classify-transaction-error/index.ts"
 import { findGitHubBuildAuthor } from "../../../repositories/github-builds/find-github-build-author/index.ts"
 import { prepareGitHubBuild } from "../../../repositories/github-builds/prepare-github-build/index.ts"
 import { recordGitHubBuildAuthor } from "../../../repositories/github-builds/record-github-build-author/index.ts"
 import type { createGitHubActionsClient } from "../../../integrations/github/create-github-actions-client/index.ts"
 import { isGitHubWorkflowBranchPush } from "../is-github-workflow-branch-push/index.ts"
+import type {
+  PrepareGitHubBuildInput,
+  PreparedGitHubBuild,
+} from "../../../repositories/github-builds/prepare-github-build/types.ts"
+
+export async function prepareGitHubBuildWithRetry(
+  database: PrismaClient,
+  input: PrepareGitHubBuildInput,
+): Promise<PreparedGitHubBuild> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prepareGitHubBuild(database, input)
+    } catch (error) {
+      if (attempt < 2 && classifyPrismaTransactionError(error) === "retryable") continue
+      throw error
+    }
+  }
+}
 
 /**
  * Finds or creates the Build for a Replica workflow branch push run, using GitHub's
@@ -30,7 +49,7 @@ export async function prepareGitHubWorkflowRunBuild(
     workflowUrl: run.htmlUrl,
     createdAt: run.createdAt,
   }
-  const prepared = await prepareGitHubBuild(database, {
+  const prepared = await prepareGitHubBuildWithRetry(database, {
     githubRepositoryId,
     branchName: run.headBranch,
     commitSha: run.headSha,

@@ -6,6 +6,7 @@ import { describe, expect, it, onTestFinished } from "vitest"
 
 import { createApp } from "../../../../../create-app"
 import { prisma } from "../../../../../integrations/prisma"
+import { prepareGitHubBuildWithRetry } from "../../../../../domains/github-builds/prepare-github-workflow-run-build"
 import { createAuthenticationRouteDependencies } from "../../../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../../../product/create-product-route-dependencies"
 
@@ -185,6 +186,25 @@ async function createPrototypes(serverUrl: string, ...branchNames: string[]) {
   return { repository, prototypes, url }
 }
 
+async function waitForLockWait(queryFragment: string) {
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    const [activity] = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity
+        WHERE pid <> pg_backend_pid()
+          AND datname = current_database()
+          AND state = 'active'
+          AND wait_event_type = 'Lock'
+          AND query LIKE ${`%${queryFragment}%`}
+      ) AS waiting
+    `
+    if (activity?.waiting) return
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error(`Timed out waiting for a PostgreSQL lock on ${queryFragment}.`)
+}
+
 async function canDelete(url: string, token: string) {
   const response = await fetch(url.replace("/prototype-management/", "/prototypes/"), {
     headers: { cookie: `hub_session=${token}` },
@@ -239,6 +259,89 @@ describe("prototype DELETE API", () => {
     expect((await remove(url(outdated!.id), writer.token)).status).toBe(404)
     expect(await canDelete(url(outdated!.id), writer.token)).toBe(false)
   })
+
+  it("retries an older serializable Build import after branch retirement", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "write")
+    const {
+      repository,
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated")
+    const latestRunAt = new Date("2026-10-10T00:00:00Z")
+    const currentBuild = await prisma.build.create({
+      data: {
+        prototypeId: prototype!.id,
+        number: 1,
+        state: "successful",
+        commitSha: "a".repeat(40),
+        githubWorkflowRunId: 2000n,
+        workflowCreatedAt: latestRunAt,
+      },
+    })
+    await prisma.prototype.update({
+      where: { id: prototype!.id },
+      data: {
+        currentBuildId: currentBuild.id,
+        currentBuildRunCreatedAt: latestRunAt,
+        currentBuildRunId: 2000n,
+      },
+    })
+
+    let releaseAuditLock!: () => void
+    let signalAuditLock!: () => void
+    const auditLockReleased = new Promise<void>((resolve) => {
+      releaseAuditLock = resolve
+    })
+    const auditLockAcquired = new Promise<void>((resolve) => {
+      signalAuditLock = resolve
+    })
+    const auditLock = prisma.$transaction(async (transaction) => {
+      await transaction.$executeRaw`LOCK TABLE "security_audits" IN SHARE MODE`
+      signalAuditLock()
+      await auditLockReleased
+    })
+    onTestFinished(async () => {
+      releaseAuditLock()
+      await auditLock
+    })
+    await auditLockAcquired
+
+    const deletion = remove(url(prototype!.id), writer.token)
+    await waitForLockWait("security_audits")
+
+    const staleImport = prepareGitHubBuildWithRetry(prisma, {
+      githubRepositoryId,
+      branchName: prototype!.branchName,
+      commitSha: "b".repeat(40),
+      run: {
+        runId: 1999n,
+        runAttempt: 1,
+        workflowUrl: "https://github.com/team/design/actions/runs/1999",
+        createdAt: new Date("2026-10-09T00:00:00Z"),
+      },
+      author: null,
+    })
+    await waitForLockWait("FOR SHARE")
+
+    releaseAuditLock()
+    await expect(auditLock).resolves.toBeUndefined()
+    await expect(deletion).resolves.toMatchObject({ status: 200 })
+    await expect(staleImport).resolves.toEqual({ status: "deleted-branch" })
+
+    const retired = await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })
+    expect(retired.branchDeletedAt).toBeInstanceOf(Date)
+    expect(retired.branchPresenceRevision).toBe(1)
+    expect(retired.currentBuildId).toBe(currentBuild.id)
+    expect(
+      await prisma.prototype.findMany({
+        where: { repositoryId: repository.id, branchName: prototype!.branchName },
+      }),
+    ).toEqual([retired])
+    expect(await prisma.build.findMany({ where: { prototypeId: prototype!.id } })).toEqual([
+      currentBuild,
+    ])
+  }, 20_000)
 
   it("keeps the prototype listed when GitHub refuses to delete its branch", async () => {
     const server = await openServer()

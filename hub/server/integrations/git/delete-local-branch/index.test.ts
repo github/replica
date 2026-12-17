@@ -59,4 +59,15 @@ describe("deleteLocalBranch()", () => {
       /cannot delete branch 'prototype\/outdated'/i,
     )
   })
+
+  it("reports when the local path is not a Git repository", async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), "replica-delete-branch-"))
+    onTestFinished(() => rm(directory, { recursive: true, force: true }))
+
+    const failure = await deleteLocalBranch(directory, "prototype/outdated").catch(
+      (error: unknown) => error,
+    )
+    expect(failure).toBeInstanceOf(LocalBranchDeletionError)
+    expect((failure as LocalBranchDeletionError).reason).toMatch(/not a git repository/i)
+  })
 })
