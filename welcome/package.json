@@ -1,0 +1,13 @@
+{
+  "name": "@replica/welcome",
+  "private": true,
+  "description": "A local welcome page that sends Replica getting-started prompts to your agent.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}

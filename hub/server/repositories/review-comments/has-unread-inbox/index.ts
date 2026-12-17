@@ -1,4 +1,5 @@
 import { Prisma } from "../../../generated/prisma/client.ts"
+import { branchExclusionProposalBranchPrefix } from "../../../utils/is-hub-generated-branch/index.ts"
 
 export async function hasUnreadInbox(
   database: Pick<Prisma.TransactionClient, "$queryRaw">,
@@ -35,6 +36,7 @@ export async function hasUnreadInbox(
         AND p.branch_deleted_at IS NULL
         AND NOT p.replica
         AND p.branch_name NOT IN (r.default_branch, 'replica/install-workflow')
+        AND p.branch_name NOT LIKE ${`${branchExclusionProposalBranchPrefix}%`}
         AND EXISTS (
           SELECT 1 FROM builds b WHERE b.prototype_id = p.id AND b.state = 'successful'
         )

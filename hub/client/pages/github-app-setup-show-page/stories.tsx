@@ -93,6 +93,11 @@ export const ConnectionVerified: Story = {
           settingsUrl: "https://github.com/organizations/octo/settings/installations/123",
         },
         {
+          name: "permissions",
+          result: "pass",
+          detail: "The installation grants every permission Hub needs.",
+        },
+        {
           name: "callback_url",
           result: "unknown",
           detail: "GitHub does not expose callback URLs. Confirm it in the App settings.",
@@ -102,6 +107,43 @@ export const ConnectionVerified: Story = {
           result: "pass",
           detail:
             "Hub can read 12 repositories: octo/checkout-flow, octo/design-review, and 10 more.",
+        },
+      ],
+      testing: false,
+      error: null,
+      onTest: () => {},
+    },
+  },
+}
+
+export const ConnectionMissingPermissions: Story = {
+  args: {
+    status: status("configured", () => "present"),
+    connection: {
+      checks: [
+        {
+          name: "private_key",
+          result: "pass",
+          detail: "The private key signs tokens GitHub accepts.",
+        },
+        { name: "app_identity", result: "pass", detail: "The App ID and client ID match." },
+        {
+          name: "installation",
+          result: "pass",
+          detail: "The App is installed and active.",
+          settingsUrl: "https://github.com/organizations/octo/settings/installations/123",
+        },
+        {
+          name: "permissions",
+          result: "fail",
+          detail:
+            "The installation is missing Contents: write, Pull requests: write. Add them in the App's permission settings, then approve the updated permissions in the installation settings.",
+          settingsUrl: "https://github.com/organizations/octo/settings/installations/123",
+        },
+        {
+          name: "callback_url",
+          result: "unknown",
+          detail: "GitHub does not expose callback URLs. Confirm it in the App settings.",
         },
       ],
       testing: false,

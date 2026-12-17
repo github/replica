@@ -25,6 +25,7 @@ import { createPrototypeSubmission } from "@utils/create-prototype-submission"
 import { createPreviewPrototypePrompt } from "@utils/create-preview-prototype-prompt"
 import { previewLogicalPathname } from "@utils/preview-logical-pathname"
 import { readPreviewReturnPath } from "@utils/read-preview-return-path"
+import { reviewCommentVisibilityCopy } from "@utils/review-comment/en"
 
 import { PrototypeDescriptionDialog } from "./prototype-description-dialog"
 import type { PrototypePreviewOnlyPageProps, PrototypesShowPageProps } from "./types"
@@ -89,21 +90,41 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       : data.narrowScreenshotUrl
   const savedScreenshot = desktopScreenshot ?? narrowScreenshot
   const selectedThread = review?.selectedThread
+  const reviewDraftOpen = bridge.selectedAnchor !== null || Boolean(review?.conversationDraftActive)
+  const canToggleCommentVisibility = Boolean(review?.threads.length)
+  const commentsVisible = review?.showPins || review?.sidebarOpen || Boolean(selectedThread)
   const reviewControls: PrototypeWorkspaceHeaderProps["reviewControls"] = review
     ? {
         bridgeReady: bridge.ready && Boolean(data.selectedBuild),
+        canCreateComment: !data.reviewReadOnly,
+        menuLabel: reviewCommentVisibilityCopy.menuLabel,
         selectionBlocked:
-          Boolean(data.reviewReadOnly) ||
-          bridge.selectedAnchor !== null ||
-          review.conversationDraftActive,
+          reviewDraftOpen || (Boolean(data.reviewReadOnly) && !canToggleCommentVisibility),
         selecting: bridge.selecting,
+        shortcuts: !data.reviewReadOnly,
+        visibilityAction: canToggleCommentVisibility
+          ? {
+              label: commentsVisible
+                ? reviewCommentVisibilityCopy.hideLabel
+                : reviewCommentVisibilityCopy.showLabel,
+              onToggle: () => {
+                if (reviewDraftOpen) return
+
+                review.setShowPins(!commentsVisible)
+                if (commentsVisible) {
+                  review.setSidebarOpen(false)
+                  if (selectedThread) review.closeThread()
+                }
+              },
+            }
+          : undefined,
         onCancelSelection: bridge.cancelSelection,
         onStartSelection: review.startSelection,
         commentCount: review.threads.length,
         hasUnreadComments:
           Boolean(data.reviewComments.supportsReadState) &&
           review.threads.some((thread) => thread.unread),
-        sidebarToggleBlocked: bridge.selectedAnchor !== null || review.conversationDraftActive,
+        sidebarToggleBlocked: reviewDraftOpen,
         sidebarOpen: review.sidebarOpen,
         onToggleSidebar: review.toggleSidebar,
         copy: data.reviewComments.copy,

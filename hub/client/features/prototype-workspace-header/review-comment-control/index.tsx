@@ -12,6 +12,7 @@ export function ReviewCommentControl({
   bridgeReady,
   canCreateComment = true,
   copy,
+  menuLabel = copy.commentMenuLabel,
   selectionBlocked,
   selecting,
   shortcuts = true,
@@ -22,12 +23,16 @@ export function ReviewCommentControl({
 }: ReviewCommentControlProps) {
   const descriptionId = useId()
   const commentLabelId = useId()
-  const unavailable = !bridgeReady || selectionBlocked || (!canCreateComment && !visibilityAction)
-  const actionDescription = !bridgeReady
-    ? copy.bridgeUnavailableLabel
-    : selectionBlocked
-      ? copy.selectionBlockedLabel
-      : copy.commentMenuLabel
+  const canStartSelection = bridgeReady && canCreateComment
+  const unavailable = selectionBlocked || (!canStartSelection && !visibilityAction)
+  const commentShortcut = shortcuts && bridgeReady ? "C" : undefined
+  const triggerShortcut = menuLabel === copy.commentMenuLabel ? commentShortcut : undefined
+  const actionDescription = selectionBlocked
+    ? copy.selectionBlockedLabel
+    : unavailable && !bridgeReady
+      ? copy.bridgeUnavailableLabel
+      : menuLabel
+
   if (selecting) {
     return (
       <ShortcutTooltip
@@ -53,31 +58,31 @@ export function ReviewCommentControl({
       <ActionMenu.Anchor>
         <IconButton
           className="review-comment-control__trigger"
-          aria-label={copy.commentMenuLabel}
+          aria-label={menuLabel}
           aria-describedby={unavailable ? descriptionId : undefined}
           description={actionDescription}
-          keybindingHint={shortcuts ? "C" : undefined}
+          keybindingHint={triggerShortcut}
           unsafeDisableTooltip={unavailable}
-          aria-keyshortcuts={shortcuts ? "C" : undefined}
+          aria-keyshortcuts={triggerShortcut}
           icon={ChatIcon}
           variant="default"
           disabled={unavailable}
           size={size}
         />
       </ActionMenu.Anchor>
-      <ActionMenu.Overlay aria-label={copy.commentMenuLabel} align="start">
+      <ActionMenu.Overlay aria-label={menuLabel} align="start">
         <ActionList>
           <ActionList.Item
             aria-labelledby={commentLabelId}
-            aria-keyshortcuts={shortcuts ? "C" : undefined}
-            disabled={!canCreateComment}
+            aria-keyshortcuts={commentShortcut}
+            disabled={!canStartSelection}
             onSelect={onStartSelection}
           >
             <ActionList.LeadingVisual>{<CommentIcon size={16} />}</ActionList.LeadingVisual>
             <span id={commentLabelId}>{copy.commentMenuLabel}</span>
-            {shortcuts ? (
+            {commentShortcut ? (
               <ActionList.TrailingVisual>
-                <KeybindingHint keys="C" />
+                <KeybindingHint keys={commentShortcut} />
               </ActionList.TrailingVisual>
             ) : null}
           </ActionList.Item>

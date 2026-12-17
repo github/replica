@@ -1,4 +1,5 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import { branchExclusionProposalBranchPrefix } from "../../../utils/is-hub-generated-branch/index.ts"
 
 /** Keeps repository eligibility and saved metadata fixed through registration. */
 export async function lockImportedPrototype(
@@ -27,6 +28,7 @@ export async function lockImportedPrototype(
       AND prototype."branch_deleted_at" IS NULL
       AND NOT prototype."replica"
       AND prototype."branch_name" NOT IN (repository."default_branch", 'replica/install-workflow')
+      AND prototype."branch_name" NOT LIKE ${`${branchExclusionProposalBranchPrefix}%`}
     FOR SHARE OF repository
     FOR UPDATE OF prototype
   `

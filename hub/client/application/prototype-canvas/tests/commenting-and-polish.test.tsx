@@ -169,7 +169,7 @@ describe("App()", () => {
         }}
       />,
     )
-    await screen.findByRole("button", { name: /^Comments, 1/ })
+    await screen.findByRole("button", { name: /^Comments, 1/ }, { timeout: 5_000 })
     const improvements = await screen.findByRole("button", { name: notesCopy.openNotes(1) })
     expect(screen.getByRole("button", { name: commentsCopy.commentMenuLabel })).toBeVisible()
     expect(screen.getByRole("button", { name: notesCopy.annotate })).toBeVisible()

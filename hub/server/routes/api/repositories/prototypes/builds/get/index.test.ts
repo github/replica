@@ -26,6 +26,7 @@ type ProductMocks = {
       | "searchReviewMentions"
       | "reviewInbox"
       | "readBuildArtifact"
+      | "branchExclusions"
     >
   ]: Mock<ProductRouteDependencies[Key]>
 }

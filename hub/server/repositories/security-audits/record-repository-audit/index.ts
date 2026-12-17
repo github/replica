@@ -10,6 +10,9 @@ export async function recordRepositoryAudit(
       | "share_link.created"
       | "share_link.revoked"
       | "share_link.password_changed"
+      | "repository.branch_exclusions.created"
+      | "repository.branch_exclusions.partial"
+      | "repository.branch_exclusions.uncertain"
     targetId: string
   },
 ) {
@@ -18,9 +21,17 @@ export async function recordRepositoryAudit(
       repositoryId: input.repositoryId,
       action: input.action,
       context: { actorMembershipId: input.actorMembershipId },
-      outcome: "SUCCESS",
+      outcome:
+        input.action === "repository.branch_exclusions.partial" ||
+        input.action === "repository.branch_exclusions.uncertain"
+          ? "FAILURE"
+          : "SUCCESS",
       targetId: input.targetId,
-      targetType: input.action.startsWith("prototype.") ? "prototype" : "share_link",
+      targetType: input.action.startsWith("prototype.")
+        ? "prototype"
+        : input.action.startsWith("repository.")
+          ? "repository_settings"
+          : "share_link",
     },
   })
 }

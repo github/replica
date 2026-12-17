@@ -7,8 +7,12 @@ import {
   type BuildScreenshotSize,
 } from "../../build-artifacts/types.ts"
 import { type RepositoryScope, visibleRepositoryWhere } from "../visible-repository-where/index.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../../../utils/is-hub-generated-branch/index.ts"
 
-const hiddenBranches = ["replica/install-workflow"]
+const hiddenBranches = [workflowInstallBranch]
 
 export async function findPrototypeDetail(
   database: {
@@ -46,7 +50,10 @@ export async function findPrototypeDetail(
           id: prototypeId,
           repositoryId,
           replica: false,
-          branchName: { notIn: [repository.defaultBranch, ...hiddenBranches] },
+          branchName: {
+            notIn: [repository.defaultBranch, ...hiddenBranches],
+            not: { startsWith: branchExclusionProposalBranchPrefix },
+          },
         },
         select: {
           id: true,
