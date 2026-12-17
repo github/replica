@@ -1,8 +1,8 @@
 {
   "id": "canvas-controls",
   "paths": [
-    ".github/extensions/replica-prototype/",
     "hub/client/application/prototype-canvas/",
+    ".github/extensions/replica-prototype/",
     "hub/client/hooks/use-prototype-controls-connection/",
     "hub/client/utils/prototype-canvas/",
     "hub/client/utils/prototype-controls/",
