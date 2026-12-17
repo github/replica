@@ -96,10 +96,12 @@ If your host offers an attachment upload tool, use it for each reviewed PNG and 
 
 ### Local or remote Copilot session with a signed-in GitHub CLI
 
-Once the PR is open, prepare each successful run for it from `hub/`:
+If all selected journeys passed in the **Journey evidence** check for the current PR head, download and extract its media artifact. Inspect the extracted media before posting it. Use the extracted directory containing `run.json` as `RUN`; you do not need to record the journeys again. Otherwise, use a successful on-demand run.
+
+Once the PR is open, prepare the run from `hub/`:
 
 ```sh
-npm run flows:prepare-upload -- https://github.com/OWNER/REPOSITORY/pull/NUMBER .local/flow-evidence/RUN
+npm run flows:prepare-upload -- https://github.com/OWNER/REPOSITORY/pull/NUMBER "$RUN"
 ```
 
 Preparation does not upload. It checks access and the evidence, then writes `comment.md` and `upload.json`. With a GitHub CLI version supporting `--attach`, post from the run directory so the body's relative image paths match the attachments:
@@ -115,6 +117,6 @@ Attach every file listed in `upload.json`. Videos are appended as standalone URL
 
 ### Download fallback
 
-If inline publication cannot be completed, link the matching PR head's **Journey evidence** run and say why the inline media is missing. No publishing credential is added to CI. Before finishing, confirm the screenshots render and videos play where access permits; report any missing media or unverified playback.
+If inline publication cannot be completed, link the matching PR head's **Journey evidence** run and say why the inline media is missing. CI records the media but does not publish an inline comment: the Actions token can post links but cannot upload GitHub attachments. Before finishing, confirm the screenshots render and videos play where access permits; report any missing media or unverified playback.
 
 Publish only reviewed synthetic MP4/PNG media. Never attach traces, logs, copied prompt contents, browser storage, or private issue text. Traces can contain temporary session data even when the visible content is synthetic. Public-repository attachments are publicly accessible.
