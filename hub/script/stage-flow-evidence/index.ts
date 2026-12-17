@@ -58,11 +58,32 @@ export async function stageFlowEvidence(
       continue
     }
     const manifest = `${id}/journey.json`
-    const journey = flowJourneySchema.parse(await readManifest(manifest))
-    if (journey.id !== id) throw new Error(`Journey manifest does not match ${id}.`)
-    if (journey.status !== "passed") {
+    let hasManifest = false
+    let media: string[] = []
+    try {
+      const journey = flowJourneySchema.parse(await readManifest(manifest))
+      if (journey.id !== id) throw new Error(`Journey manifest does not match ${id}.`)
+      hasManifest = true
+      if (journey.status === "passed") {
+        if (
+          journey.video !== "media/flow.mp4" ||
+          !journey.duration ||
+          !journey.screenshots.length ||
+          journey.screenshots.some(({ file }) => !/^media\/[a-z0-9-]+\.png$/.test(file))
+        ) {
+          throw new Error(`Incomplete or invalid media for ${id}.`)
+        }
+        const files = [journey.video, ...journey.screenshots.map(({ file }) => file)]
+        await Promise.all(files.map((file) => regularFile(`${id}/${file}`)))
+        media = files
+      }
+    } catch (error) {
+      console.error(`Cannot stage passing evidence for ${id}:`, error)
+    }
+
+    if (!media.length) {
       failed.push(id)
-      await stage("diagnostics", manifest)
+      if (hasManifest) await stage("diagnostics", manifest)
       const directory = await readdir(join(root, id), { withFileTypes: true })
       if (directory.some((entry) => entry.name === "diagnostics" && entry.isDirectory())) {
         const diagnostics = await readdir(join(root, id, "diagnostics"))
@@ -72,15 +93,7 @@ export async function stageFlowEvidence(
       }
       continue
     }
-    if (
-      journey.video !== "media/flow.mp4" ||
-      !journey.duration ||
-      !journey.screenshots.length ||
-      journey.screenshots.some(({ file }) => !/^media\/[a-z0-9-]+\.png$/.test(file))
-    ) {
-      throw new Error(`Incomplete or invalid media for ${id}.`)
-    }
-    for (const path of [journey.video, ...journey.screenshots.map(({ file }) => file)]) {
+    for (const path of media) {
       await stage("passed", `${id}/${path}`)
     }
     await stage("passed", manifest)

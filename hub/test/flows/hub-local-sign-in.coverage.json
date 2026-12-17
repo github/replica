@@ -4,6 +4,7 @@
     "hub/server/domains/authentication/",
     "hub/server/domains/build-preview/",
     "hub/server/domains/local-development/",
+    "hub/server/routes/api/auth/",
     "hub/server/routes/api/workspace/",
     "hub/server/routes/build-preview/",
     "hub/client/application/hub/routes/sign-in/",

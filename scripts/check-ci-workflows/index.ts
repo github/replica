@@ -184,8 +184,8 @@ export function checkWorkflows(root: string): void {
   assert.deepEqual(hub.changes.outputs, {
     hub: "${{ steps.changes.outputs.hub }}",
     canvas: "${{ steps.changes.outputs.canvas }}",
-    journeys: "${{ steps.changes.outputs.journeys }}",
-    journey_gaps: "${{ steps.changes.outputs.journey_gaps }}",
+    journeys: "${{ steps.journeys.outputs.journeys }}",
+    journey_gaps: "${{ steps.journeys.outputs.journey_gaps }}",
   })
   const changesCheckout = hub.changes.steps?.find((step) =>
     step.uses?.startsWith("actions/checkout@"),
@@ -203,12 +203,18 @@ export function checkWorkflows(root: string): void {
     detect?.run?.trim(),
     [
       'if [ "$EVENT_NAME" = pull_request ]; then',
-      '  node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" --include-journeys >> "$GITHUB_OUTPUT"',
+      '  node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"',
       "else",
       "  printf 'hub=true\\ncanvas=true\\n' >> \"$GITHUB_OUTPUT\"",
       "fi",
     ].join("\n"),
     "Change detection must compare the PR commits and run everything on pushes",
+  )
+  const journeys = hub.changes.steps?.find((step) => step.id === "journeys")
+  assert.equal(
+    journeys?.["continue-on-error"],
+    true,
+    "Journey selection must not fail the required check selector",
   )
   assert.deepEqual(hub.check.strategy?.matrix.command, [
     "lint",

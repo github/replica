@@ -3,6 +3,7 @@ export interface Step {
   name?: string
   uses?: string
   if?: string
+  "continue-on-error"?: boolean
   run?: string
   env?: Record<string, string>
   with?: Record<string, string | number | boolean>

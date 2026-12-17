@@ -1,14 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
 import { afterEach, describe, expect, it } from "vitest"
@@ -70,6 +62,32 @@ function writeJourney(
   )
 }
 
+function workflowChangeRunner(repository: ReturnType<typeof fixture>) {
+  const script = "scripts/detect-hub-ci-changes/index.ts"
+  repository.write(script, readFileSync(join(root, script), "utf8"))
+  const workflow = parse(
+    readFileSync(join(root, ".github/workflows/hub-ci.yml"), "utf8"),
+  ) as Workflow
+
+  return (id: string, event: "push" | "pull_request", head: string) => {
+    const run = workflow.jobs.changes.steps?.find((step) => step.id === id)?.run
+    assert(run)
+    const outputFile = join(repository.directory, `${event}-${id}-output`)
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", run], {
+      cwd: repository.directory,
+      env: {
+        ...process.env,
+        EVENT_NAME: event,
+        BASE_SHA: event === "pull_request" ? repository.base : "",
+        HEAD_SHA: event === "pull_request" ? head : "",
+        GITHUB_OUTPUT: outputFile,
+      },
+      stdio: "pipe",
+    })
+    return readFileSync(outputFile, "utf8")
+  }
+}
+
 describe("detectHubCiChanges()", () => {
   it.each([
     ["hub/server/routes/example.ts", true, false],
@@ -118,6 +136,27 @@ describe("detectHubCiChanges()", () => {
   })
 
   describe("selectJourneys()", () => {
+    it.each([
+      ["hub/client/application/prototype-canvas/index.tsx", "canvas-controls"],
+      ["hub/client/hooks/use-prototype-controls-connection/index.ts", "canvas-controls"],
+      ["hub/server/routes/api/auth/start/post/index.ts", "hub-local-sign-in"],
+    ])("selects the registered pilot for %s", (path, id) => {
+      const repository = fixture()
+      const files = execFileSync(
+        "git",
+        ["ls-files", "-z", "--", "hub/test/flows/*.flow.ts", "hub/test/flows/*.coverage.json"],
+        { cwd: root, encoding: "utf8" },
+      )
+      for (const file of files.split("\0").filter(Boolean)) {
+        repository.write(file, readFileSync(join(root, file), "utf8"))
+      }
+
+      expect(selectJourneys([path], repository.commit(), repository.directory)).toEqual({
+        selected: [id],
+        gaps: { hub: [], canvas: [] },
+      })
+    })
+
     it("selects the matching journey and reports an uncovered Hub path", () => {
       const repository = fixture()
       writeJourney(repository, "workspace-permissions", ["hub/server/features/permissions/"])
@@ -279,38 +318,26 @@ describe("detectHubCiChanges()", () => {
     expect(() => run("", head)).toThrow(/base and head commit SHAs/)
   })
 
-  it("runs both job sets on pushes and detects PR changes through the workflow step", () => {
+  it("runs both job sets on pushes and skips unaffected job steps on pull requests", () => {
     const repository = fixture()
     repository.write("docs/guide.md")
     const head = repository.commit()
-    const script = "scripts/detect-hub-ci-changes/index.ts"
-    mkdirSync(dirname(join(repository.directory, script)), { recursive: true })
-    copyFileSync(join(root, script), join(repository.directory, script))
-    const workflow = parse(
-      readFileSync(join(root, ".github/workflows/hub-ci.yml"), "utf8"),
-    ) as Workflow
-    const run = workflow.jobs.changes.steps?.find((step) => step.id === "changes")?.run
-    assert(run)
-    for (const [event, output] of [
-      ["push", "hub=true\ncanvas=true\n"],
-      [
-        "pull_request",
-        'hub=false\ncanvas=false\njourneys=[]\njourney_gaps={"hub":[],"canvas":[]}\n',
-      ],
-    ]) {
-      const outputFile = join(repository.directory, `${event}-output`)
-      execFileSync("bash", ["-e", "-o", "pipefail", "-c", run], {
-        cwd: repository.directory,
-        env: {
-          ...process.env,
-          EVENT_NAME: event,
-          BASE_SHA: event === "pull_request" ? repository.base : "",
-          HEAD_SHA: event === "pull_request" ? head : "",
-          GITHUB_OUTPUT: outputFile,
-        },
-        stdio: "pipe",
-      })
-      expect(readFileSync(outputFile, "utf8")).toBe(output)
-    }
+    const run = workflowChangeRunner(repository)
+
+    expect(run("changes", "push", head)).toBe("hub=true\ncanvas=true\n")
+    expect(run("changes", "pull_request", head)).toBe("hub=false\ncanvas=false\n")
+    expect(run("journeys", "pull_request", head)).toContain(
+      'journeys=[]\njourney_gaps={"hub":[],"canvas":[]}\n',
+    )
+  })
+
+  it("reports invalid journey coverage without changing required job selection", () => {
+    const repository = fixture()
+    repository.write("hub/test/flows/broken.coverage.json", "{not json")
+    const head = repository.commit()
+    const run = workflowChangeRunner(repository)
+
+    expect(run("changes", "pull_request", head)).toBe("hub=true\ncanvas=false\n")
+    expect(() => run("journeys", "pull_request", head)).toThrow(/Invalid JSON in journey coverage/)
   })
 })

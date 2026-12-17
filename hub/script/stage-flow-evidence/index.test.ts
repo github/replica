@@ -91,6 +91,35 @@ describe("stageFlowEvidence()", () => {
     })
   })
 
+  it.each(["journey.json", "media/outcome.png"])(
+    "keeps other media and failure diagnostics when a journey is missing %s",
+    async (missing) => {
+      const { run, destination, journey } = await fixture()
+      await journey("canvas-controls", "passed")
+      await journey("hub-local-sign-in", "passed")
+      await rm(join(run, "canvas-controls", missing))
+
+      await expect(
+        stageFlowEvidence(run, destination, head, ["canvas-controls", "hub-local-sign-in"]),
+      ).resolves.toEqual({ passed: ["hub-local-sign-in"], failed: ["canvas-controls"] })
+
+      const passed = join(destination, "passed")
+      expect((await readdir(passed)).toSorted()).toEqual(["hub-local-sign-in", "run.json"])
+      expect(await readFile(join(passed, "hub-local-sign-in/media/outcome.png"), "utf8")).toBe(
+        "hub-local-sign-in image",
+      )
+      expect(await readFile(join(passed, "hub-local-sign-in/media/flow.mp4"), "utf8")).toBe(
+        "hub-local-sign-in video",
+      )
+      expect(
+        await readFile(
+          join(destination, "diagnostics/canvas-controls/diagnostics/trace.zip"),
+          "utf8",
+        ),
+      ).toBe("canvas-controls trace")
+    },
+  )
+
   it("rejects a checkout from another revision even when the requested head matches", async () => {
     const { run, destination, journey } = await fixture("c".repeat(40))
     await journey("hub-local-sign-in", "passed")

@@ -20,8 +20,8 @@ jobs:
     outputs:
       hub: ${{ steps.changes.outputs.hub }}
       canvas: ${{ steps.changes.outputs.canvas }}
-      journeys: ${{ steps.changes.outputs.journeys }}
-      journey_gaps: ${{ steps.changes.outputs.journey_gaps }}
+      journeys: ${{ steps.journeys.outputs.journeys }}
+      journey_gaps: ${{ steps.journeys.outputs.journey_gaps }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,10 +38,18 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ "$EVENT_NAME" = pull_request ]; then
-            node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" --include-journeys >> "$GITHUB_OUTPUT"
+            node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
           else
             printf 'hub=true\ncanvas=true\n' >> "$GITHUB_OUTPUT"
           fi
+      - id: journeys
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/detect-hub-ci-changes/index.ts "$BASE_SHA" "$HEAD_SHA" --include-journeys >> "$GITHUB_OUTPUT"
 
   journey-evidence:
     name: Journey evidence
@@ -86,7 +94,7 @@ jobs:
           print("## Journey evidence")
           print(f"\nPR head: `{os.environ['FLOW_HEAD_SHA']}`")
           if not os.environ["JOURNEYS"]:
-              raise SystemExit("Journey selection failed. See the change detection job.")
+              raise SystemExit("Journey selection failed. See the journeys step in Hub and Canvas changes.")
           selected = json.loads(os.environ["JOURNEYS"])
           gaps = json.loads(os.environ["JOURNEY_GAPS"])
           print("\nSelected: " + (", ".join(selected) or "none"))

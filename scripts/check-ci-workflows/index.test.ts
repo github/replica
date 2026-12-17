@@ -178,6 +178,14 @@ describe("checkWorkflows()", () => {
       },
     },
     {
+      name: "required checks affected by journey selection errors",
+      mutate(workflow: Workflow) {
+        const journeys = workflow.jobs.changes.steps?.find((step) => step.id === "journeys")
+        assert(journeys)
+        delete journeys["continue-on-error"]
+      },
+    },
+    {
       name: "pushes reporting no changes",
       mutate(workflow: Workflow) {
         const detection = workflow.jobs.changes.steps?.find((step) => step.id === "changes")
