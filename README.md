@@ -7,11 +7,9 @@
 > [!NOTE]
 > `main` is now the TypeScript Hub. The Rails Hub is retired and preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag. Existing clones only need `git pull`. See [branch migration](docs/branch-migration.md).
 
-Replica helps your entire product team prototype with your design system. It's an open-source tool that uses AI to turn ideas into interactive prototypes, guided by your components, patterns, and documentation.
+Replica helps product teams turn ideas into interactive prototypes using their own components, patterns, and tools. People across design, product, and engineering can describe a change in the GitHub Copilot app, try it locally, and review it with their team and users.
 
-Designers create and approve the guidance. People across design, product, and engineering can then describe a change in the GitHub Copilot app, try the result, and refine it with their team and users.
-
-Use prototypes to test assumptions and work through questions together. Your team still decides what should ship and how to build it.
+Replica learning can suggest guidance based on feedback from those reviews. Once your team approves a suggestion, Copilot can use it in future prototypes, so you spend less time repeating the same corrections. That leaves more time to test assumptions and work through questions together, so each prototype builds on what the last one taught you. Your team still decides what should ship and how to build it.
 
 Replica is MIT-licensed. You can prototype locally without a server. Hub adds an optional shared service for sign-in, saved Builds, previews, reviews, and deployment.
 
@@ -25,27 +23,23 @@ Catch up with the December 2026 [live webinar recording](https://www.youtube.com
 
 ## Get started with Replica
 
-Replica has five parts:
-
-| Part | What it does |
-| --- | --- |
-| **Starter** | Creates a local prototype project with agent skills and a working app you can adapt. |
-| **Copilot canvas extension** | Opens your local prototype alongside your Copilot conversation. |
-| **Replica Hub** | Stores repository, Build, preview, and review data behind an Express API and routed React frontend. Run it locally for development or use the configured deployment path described in [Hub deployment](hub/docs/deployment.md). |
-| **GitHub build action** | Builds prototype files and screenshots for a connected Hub to import from GitHub Actions. It is not needed for local prototyping. |
-| **Replica learning (preview)** | Turns the feedback you give agents into guidance you approve, so later prototypes follow it. It works locally without Hub and is not published to npm yet. |
+Choose the path that fits. Local prototyping works without Hub.
 
 **Not sure where to start?** Run `npm start` from the repository root. A local page offers each path below and sends step-by-step instructions to your agent.
 
-**Trying Replica on your own?** Follow [Create your first local prototype](docs/local-prototyping.md) to create a repository from the starter, preview it in the canvas, and build with your team's guidance. No Hub or GitHub repository is required.
+### Prototype locally
 
-**Joining your team's prototypes?** Follow [Get started with Replica](docs/getting-started.md) to install the GitHub Copilot app, add your team's prototyping repository, install the canvas, and create your first local prototype with controls.
+Follow [Create your first local prototype](docs/local-prototyping.md) to try Replica on your own, or [Get started with Replica](docs/getting-started.md) to join your team's repository. Both paths use a local preview and do not require Hub. [Replica learning](packages/learning/README.md#try-it) can suggest guidance from your chats and Pick & polish notes for you to review. It also works without Hub.
 
-**Creating a prototyping repository?** Point your agent at [prototype repository setup](processes/prototype-repository-setup.md). It covers new and existing repositories, getting the starter running locally, and continuing with product guidance or a shared team baseline. Local prototyping needs no Hub.
+### Set up shared team guidance
 
-**Want agents to learn from your feedback?** Try [Replica learning](packages/learning/README.md#try-it) on a prototype you're working on. One command connects it, and the agent then suggests learnings from your chats and Pick & polish notes. It runs locally and needs no Hub.
+Follow [environment setup](docs/prototype-environment.md) to add your team's design system and tools, including accessibility checks, to a shared prototype repository. This local team setup does not require Hub. For help creating a new repository or adapting an existing one, point your agent at [prototype repository setup](processes/prototype-repository-setup.md).
 
-**Setting up Replica for your organization?** Follow [environment setup](docs/prototype-environment.md) to add shared guidance and starting pages. This local team baseline does not require Hub. Operators who want a shared service can review [Hub architecture](hub/docs/architecture.md) and the [Azure installation](infrastructure/README.md).
+### Use Hub with an existing repository
+
+Connect an existing GitHub repository to Hub and configure a compatible [GitHub Actions workflow](hub/docs/github-actions-builds.md). You do not need the Replica starter or canvas. Your team operates Hub; Replica does not provide managed hosting. See [Hub deployment](hub/docs/deployment.md).
+
+With Hub, teammates with repository access can open the latest Build, choose an older one in History, and comment. Public links are view-only and available when Hub is configured to allow them. Hub also supports optional analytics integrations. See [Hub sharing](hub/docs/share-links.md#internal-and-external-links) and [Hub analytics](hub/docs/analytics.md).
 
 **How did setup go?** [Share your feedback](https://survey.alchemer.com/s3/9055055/Replica-feedback). It helps us make Replica easier to start.
 
@@ -61,7 +55,7 @@ Read the Replica README at https://github.com/github/replica. Ask which getting-
 
 **Local prototyping** uses the GitHub Copilot app, Git, and Node.js with npm. The canvas preview runs on macOS, Linux, and Windows; Windows has [startup and policy limitations](.github/extensions/replica-prototype/README.md#start-a-dev-server). Each guide lists its exact requirements.
 
-**A shared Hub** also needs an operator to run its container image with PostgreSQL, artifact storage, a sign-in provider, and a GitHub App. See [Hub deployment](hub/docs/deployment.md).
+**A shared Hub** is a service your team deploys and configures. It requires PostgreSQL, artifact storage, a sign-in provider, and a GitHub App. See [Hub deployment](hub/docs/deployment.md).
 
 ### Copilot requirements
 
