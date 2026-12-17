@@ -2705,6 +2705,59 @@ esac
     })
   })
 
+  it("restores a running saved preview on the current branch after a switch", async () => {
+    await withContext(async (context) => {
+      const prototypeUrl = "http://localhost:5173/#/cli/cli/actions"
+      const commitSha = "a".repeat(40)
+      const canvas = await register(context, [])
+      const original = {
+        instanceId: "original-branch-preview",
+        sessionId: "test-session",
+        session: { workingDirectory: context.repositoryPath },
+      }
+      const reopening = { ...original, instanceId: "current-branch-preview" }
+      try {
+        await canvas.open({ ...original, input: { branch: "prototype", commitSha } })
+        const connect = canvas.actions.find((action) => action.name === "connect_prototype")
+        await connect.handler({ ...original, input: { prototypeUrl } })
+        await canvas.onClose(original)
+
+        execFileSync("git", ["switch", "-qc", "replacement"], { cwd: context.repositoryPath })
+        const opened = await canvas.open(reopening)
+        assert.equal(opened.status, "Prototype connected")
+        assert.equal((await readRenderer(opened.url)).config.prototypeUrl, prototypeUrl)
+        const { stats } = await readRendererState(opened.url)
+        assert.equal(stats.branch, "replacement")
+        assert.notEqual(stats.commitSha, commitSha)
+      } finally {
+        await canvas.onClose(original)
+        await canvas.onClose(reopening)
+      }
+    })
+  })
+
+  it("rejects a current branch hint that conflicts with the checkout when restoring a preview", async () => {
+    await withContext(async (context) => {
+      const connection = prototypeConnection(context.sessionWorkspacePath, context.repositoryPath)
+      await connection.save({ prototypeUrl: "http://localhost:5173/" })
+      const canvas = await register(context, [])
+      const ctx = {
+        instanceId: "conflicting-branch-preview",
+        sessionId: "test-session",
+        session: { workingDirectory: context.repositoryPath },
+        input: { branch: "previous-branch" },
+      }
+      try {
+        await assert.rejects(canvas.open(ctx), {
+          code: "connect_failed",
+          message: "branch does not match the current checkout.",
+        })
+      } finally {
+        await canvas.onClose(ctx)
+      }
+    })
+  })
+
   for (const [label, savedRepository, savedDiscovered, expectedRepository] of [
     [
       "keeps the matching local repository when discovery rejects a saved preview",
