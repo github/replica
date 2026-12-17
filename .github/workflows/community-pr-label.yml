@@ -27,7 +27,15 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           permission_endpoint="repos/$GITHUB_REPOSITORY/collaborators/$PR_AUTHOR/permission"
-          if role="$(gh api "$permission_endpoint" --jq '.role_name' 2>/dev/null)"; then
+          if role="$(gh api "$permission_endpoint" --jq '
+            if .permission == "write" or .permission == "admin" then
+              .permission
+            elif .user.permissions.triage == true then
+              "triage"
+            else
+              .role_name
+            end
+          ' 2>/dev/null)"; then
             :
           else
             response="$(gh api --include --silent "$permission_endpoint" 2>&1)" || true
