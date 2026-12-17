@@ -1,4 +1,13 @@
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises"
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  truncate,
+  writeFile,
+} from "node:fs/promises"
 import { join } from "node:path"
 
 import { describe, expect, it, onTestFinished, vi } from "vitest"
@@ -132,7 +141,6 @@ describe("prepareFlowUpload()", () => {
 
   it("accepts a clean exact-head run with PNG and MP4 signatures in strict mode", async () => {
     const root = await prepareStrictFixture()
-    readPullRequest.mockClear()
 
     await expect(
       prepareFlowUpload("https://github.com/team/app/pull/12", root, {
@@ -143,6 +151,16 @@ describe("prepareFlowUpload()", () => {
       attachments: [join(root, "create/media/outcome.png"), join(root, "create/media/flow.mp4")],
     })
     expect(readPullRequest).not.toHaveBeenCalled()
+    expect(limit).not.toHaveBeenCalled()
+  })
+
+  it("rejects an automatic PR Artifact video one byte over 10 MB", async () => {
+    const root = await prepareStrictFixture()
+    await truncate(join(root, "create/media/flow.mp4"), 10_000_001)
+
+    await expect(
+      prepareFlowUpload("https://github.com/team/app/pull/12", root, { expectedHead: headSha }),
+    ).rejects.toThrow("flow.mp4 is 10000001 bytes; limit 10000000")
   })
 
   it.each([
