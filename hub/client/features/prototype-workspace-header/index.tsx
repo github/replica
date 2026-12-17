@@ -266,7 +266,7 @@ export function PrototypeWorkspaceHeader({
                 ) : null}
                 {deletePrototype ? (
                   <ActionMenu.Item
-                    className="review-shell__more-action"
+                    className="review-shell__more-action review-shell__more-action--danger"
                     value="delete-prototype"
                     leadingVisual={<TrashIcon size={16} />}
                     onClick={deletePrototype.onClick}
