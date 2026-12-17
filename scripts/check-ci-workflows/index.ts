@@ -24,6 +24,115 @@ function readStarterCatalog(root: string) {
     })
 }
 
+function checkJourneyArtifactWorkflow(workflow: Workflow): void {
+  assert.equal(workflow.name, "Journey evidence CI", "Publisher needs a PR-visible name")
+  assert.deepEqual(workflow.on, {
+    workflow_run: { workflows: ["Hub CI"], types: ["completed"] },
+  })
+  assert.deepEqual(workflow.permissions, {}, "Publisher workflow must deny permissions by default")
+  assert.deepEqual(Object.keys(workflow.jobs).sort(), ["publish", "resolve"])
+
+  const { resolve: preflight, publish } = workflow.jobs
+  assert(preflight && publish, "Publisher needs separate preflight and write jobs")
+  assert.equal(preflight.if, "github.event.workflow_run.event == 'pull_request'")
+  assert.deepEqual(preflight.permissions, {
+    actions: "read",
+    contents: "read",
+    "pull-requests": "read",
+  })
+  assert.equal(publish.needs, "resolve")
+  assert.equal(publish.if, "needs.resolve.outputs.should_publish == 'true'")
+  assert.deepEqual(publish.permissions, {
+    actions: "read",
+    contents: "write",
+    "pull-requests": "write",
+    statuses: "write",
+  })
+  assert.equal(publish.concurrency?.["cancel-in-progress"], false)
+  assert(
+    publish.concurrency?.group?.includes("head_sha"),
+    "Serialize publication for a shared commit status context",
+  )
+  assert(!publish.strategy, "Share one commit status across pull requests with the same head")
+
+  const jobs = [preflight, publish]
+  let checkoutCount = 0
+  for (const job of jobs) {
+    const checkouts = (job.steps ?? []).filter((step) => step.uses?.startsWith("actions/checkout@"))
+    checkoutCount += checkouts.length
+    for (const checkout of checkouts) {
+      assert(
+        checkout.uses && /@[a-f0-9]{40}(?:\s|$)/.test(checkout.uses),
+        "Publisher checkout must use a pinned action",
+      )
+      assert.equal(
+        checkout.with?.ref,
+        "${{ github.event.repository.default_branch }}",
+        "Publisher must check out trusted default-branch code",
+      )
+      assert.equal(checkout.with?.["persist-credentials"], false)
+    }
+    for (const step of job.steps ?? []) {
+      assert(
+        !step.uses || step.uses.startsWith("./") || /@[a-f0-9]{40}(?:\s|$)/.test(step.uses),
+        "Publisher actions must use immutable commit SHAs",
+      )
+    }
+  }
+  assert(checkoutCount >= jobs.length, "Each publisher job must check out trusted code")
+  assert(
+    preflight.steps?.some((step) => step.run === "node scripts/resolve-hub-flow-artifact/index.ts"),
+    "Preflight must resolve the exact run's journey artifact and PRs",
+  )
+
+  const publishSteps = publish.steps ?? []
+  const pending = publishSteps.find((step) => step.id === "mark-pr-publication")
+  assert(pending?.run?.includes("state=pending"), "Publisher must set a pending PR status")
+  const download = publishSteps.find((step) => step.uses?.startsWith("actions/download-artifact@"))
+  assert(download, "Publisher must download the selected run artifact")
+  assert.equal(download.with?.["artifact-ids"], "${{ env.ARTIFACT_ID }}")
+  assert.equal(download.with?.["run-id"], "${{ env.RUN_ID }}")
+  assert.equal(
+    download.with?.["github-token"],
+    "${{ secrets.GITHUB_TOKEN }}",
+    "Cross-run artifact download must use the scoped workflow token",
+  )
+  assert.equal(
+    download.with?.path,
+    "${{ runner.temp }}/journey-evidence-media",
+    "Keep untrusted evidence outside the checkout",
+  )
+  const install = publishSteps.find((step) =>
+    step.run?.startsWith("gh extension install github/gh-pr-artifact --pin "),
+  )
+  assert(
+    install?.run?.match(/gh extension install github\/gh-pr-artifact --pin [a-f0-9]{40}/),
+    "Publisher must install a pinned PR Artifact extension",
+  )
+  const publishStep = publishSteps.find((step) => step.id === "publish")
+  assert(
+    publishStep?.run?.includes("hub/script/publish-flow-artifact/index.ts") &&
+      publishStep.run.includes('"$PR_NUMBERS"') &&
+      publishStep.run.includes('"$RUNNER_TEMP/journey-evidence-media"') &&
+      publishStep.run.includes('"$HEAD_SHA"'),
+    "Publisher must validate and publish media using the selected PRs and exact head",
+  )
+  const finalStatus = publishSteps.find((step) => step.name === "Report PR publication status")
+  assert.equal(finalStatus?.if, "always()")
+  assert(
+    finalStatus?.run?.includes('context="Journey evidence CI"') &&
+      finalStatus.run.includes("state=failure") &&
+      finalStatus.run.includes("state=success"),
+    "Publisher must report the final result under its visible status context",
+  )
+  assert(
+    !publishSteps.some((step) =>
+      step.run?.match(/(?:node|npm|bash|sh)\s+\$RUNNER_TEMP\/journey-evidence-media(?:\/|\s)/),
+    ),
+    "Publisher must not execute downloaded evidence",
+  )
+}
+
 export function checkWorkflows(root: string): void {
   const starters = readStarterCatalog(root)
   const workflow = (name: string): Workflow =>
@@ -447,6 +556,7 @@ export function checkWorkflows(root: string): void {
     "Deployment must use the serialized Hub release path and recheck the settings it kept",
   )
 
+  checkJourneyArtifactWorkflow(workflow("hub-flow-artifacts"))
   checkReleaseWorkflow(workflow("hub-release"))
 }
 

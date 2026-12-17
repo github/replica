@@ -1,6 +1,14 @@
 # Record Hub and canvas flow evidence
 
-When preparing a pull request, put passing journey screenshots and videos inline so reviewers do not need to download them. Hub CI records matching journeys independently. Its **Journey evidence** check is the download fallback, not an inline publisher. For an on-demand recording, use the journey requested and publish only when asked. See [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows) for prerequisites and limits.
+Hub CI records matching journeys independently. After the full Hub CI workflow completes, a trusted publisher adds successful, exact-head screenshots and videos to eligible pull requests as a GitHub pull request Artifact named **Journey evidence CI**. GitHub explains [pull request Artifacts](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request). The separate **Journey evidence CI** status reports publication and does not gate the other checks. The Artifact is attached to the PR, not rendered inline in a comment. Fork and Dependabot pull requests are not eligible. For an on-demand recording, use the journey requested and publish only when asked. See [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows) for prerequisites and limits.
+
+## Automatic PR Artifacts
+
+The publisher starts only after Hub CI completes, so its Artifact may appear later than the other checks. It publishes only when the Journey evidence job and media upload succeeded, an unexpired media bundle exists for that run attempt, and an open same-repository pull request still has the recorded head. It rechecks each pull request before publishing.
+
+The publisher runs trusted code from the repository's default branch. It does not run code from the pull request or execute downloaded media. It validates the run and media files, but does not judge what the screenshots show; reviewers should inspect the Artifact. A failed publication gets a failing **Journey evidence CI** status; it does not cancel or change the result of Hub CI's other checks. Rerunning Hub CI creates a new run attempt and media bundle.
+
+The pull request Artifact is associated with the exact commit and can be opened from the pull request's Artifacts area. Use the Journey evidence run's Actions artifact as the download fallback when no PR Artifact was published. Reviewers can still inspect the screenshots and videos there; the publisher does not create an inline comment.
 
 ## Select journeys for a pull request
 
@@ -88,17 +96,19 @@ An interrupted or crashed run may lack finalized video and is not successful evi
 
 If CI fails before the page opens, the journey manifest in the diagnostics download identifies the failed setup stage: target startup, browser launch, or browser setup. See the recording step log for details. Raw failure reports stay out of artifacts.
 
-## 4. Attach inline to the pull request
+## 4. Publish on-demand evidence
 
-Use only reviewed media from passing journeys. For PR evidence, `run.json` must show a finished, stable run, with the before and after commits matching the PR head and both checkouts clean. Set `FLOW_BASE_SHA` and `FLOW_HEAD_SHA` on the recorder command. Check the target head again before posting; if it moved, record the new head. Include the recorded SHA in the PR text so reviewers can spot stale evidence. Label a dirty run or a different revision as tooling verification, not as evidence for the PR head.
+Use only reviewed media from passing journeys. For exact-head evidence, `run.json` must show a finished, stable run, with the before and after commits matching the PR head and both checkouts clean. Set `FLOW_BASE_SHA` and `FLOW_HEAD_SHA` on the recorder command. Check the target head again before publishing; if it moved, record the new head. Include the recorded SHA in the PR text so reviewers can spot stale evidence. Label a dirty run or a different revision as tooling verification, not as evidence for the PR head.
+
+Automatic CI publication uses PR Artifacts as described above. The following routes are for on-demand media only; they do not retry an automatic publication or replace its status.
 
 ### GitHub-hosted Copilot cloud agent
 
-If your host offers an attachment upload tool, use it for each reviewed PNG and MP4. Put the returned GitHub asset URLs in the PR description you are preparing: use image Markdown with the checkpoint label as alt text, and put each MP4 URL alone in its own paragraph. Use the host's PR publishing tools where supported. Uploading an asset does not put it on the PR; confirm the target PR actually contains every asset URL. If the host can upload but cannot edit the target PR, hand the prepared Markdown and asset URLs to the session or contributor that owns publication. Do not create a second PR to deliver the media. Direct cloud-agent posting to an existing PR is not verified.
+If your host offers an attachment upload tool and inline media is requested, use it for each reviewed PNG and MP4. Put the returned GitHub asset URLs in the PR description you are preparing: use image Markdown with the checkpoint label as alt text, and put each MP4 URL alone in its own paragraph. Use the host's PR publishing tools where supported. Uploading an asset does not put it on the PR; confirm the target PR actually contains every asset URL. If the host can upload but cannot edit the target PR, hand the prepared Markdown and asset URLs to the session or contributor that owns publication. Do not create a second PR to deliver the media. Direct cloud-agent posting to an existing PR is not verified.
 
 ### Local or remote Copilot session with a signed-in GitHub CLI
 
-If all selected journeys passed in the **Journey evidence** check for the current PR head, download and extract its media artifact. Inspect the extracted media before posting it. Use the extracted directory containing `run.json` as `RUN`; you do not need to record the journeys again. Otherwise, use a successful on-demand run.
+If all selected journeys passed in the **Journey evidence** check for the current PR head, download and extract its media artifact. Inspect the extracted media before an on-demand publication. Use the extracted directory containing `run.json` as `RUN`; you do not need to record the journeys again. Otherwise, use a successful on-demand run.
 
 Once the PR is open, prepare the run from `hub/`:
 
@@ -119,6 +129,6 @@ Attach every file listed in `upload.json`. Videos are appended as standalone URL
 
 ### Download fallback
 
-If inline publication cannot be completed, link the matching PR head's **Journey evidence** run and say why the inline media is missing. CI records the media but does not publish an inline comment: the Actions token can post links but cannot upload GitHub attachments. Before finishing, confirm the screenshots render and videos play where access permits; report any missing media or unverified playback.
+If an on-demand inline attachment cannot be completed, link the matching PR head's **Journey evidence** run and say why the inline media is missing. Automatic CI uses PR Artifacts and does not create inline comments; its token cannot upload inline comment attachments. Before finishing, confirm the screenshots render and videos play where access permits; report any missing media or unverified playback.
 
-Publish only reviewed synthetic MP4/PNG media. Never attach traces, logs, copied prompt contents, browser storage, or private issue text. Traces can contain temporary session data even when the visible content is synthetic. Public-repository attachments are publicly accessible.
+For on-demand publication, use only reviewed synthetic MP4/PNG media. Automatic CI publishes validated media from successful journeys; PR reviewers should inspect it. Never attach traces, logs, copied prompt contents, browser storage, or private issue text. Traces can contain temporary session data even when the visible content is synthetic. Public-repository attachments are publicly accessible.

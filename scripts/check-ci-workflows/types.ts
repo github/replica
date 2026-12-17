@@ -33,11 +33,13 @@ export interface Job {
 }
 
 export interface Workflow {
+  name?: string
   on?: {
     pull_request?: null | Record<string, unknown>
     push?: Record<string, unknown>
     workflow_dispatch?: null | Record<string, unknown>
     release?: Record<string, unknown>
+    workflow_run?: { workflows?: string[]; types?: string[] }
   }
   permissions?: Record<string, string>
   concurrency?: {
