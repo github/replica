@@ -60,7 +60,7 @@ describe("checkWorkflows()", () => {
     expect(() => checkWorkflows(directory)).toThrow(/learning runtime/)
   })
 
-  it("rejects automatic flow recording in Hub CI", () => {
+  it("rejects automatic flow recording outside the evidence job", () => {
     const directory = fixture()
     const path = join(directory, ".github/workflows/hub-ci.yml")
     const workflow = parse(readFileSync(path, "utf8")) as Workflow
@@ -70,7 +70,7 @@ describe("checkWorkflows()", () => {
       run: "npm run test:flows -- -t changed journey",
     })
     writeFileSync(path, stringify(workflow))
-    expect(() => checkWorkflows(directory)).toThrow(/on demand, not in CI/)
+    expect(() => checkWorkflows(directory)).toThrow(/only in the read-only evidence job/)
   })
 
   it.each(["windows-extension", "windows-hub-setup"])(

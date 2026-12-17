@@ -105,7 +105,7 @@ The test seeds a small SQL fixture and saved preview bytes, not a Git history. U
 
 ## Recorded Hub flows
 
-Use recorded flows to show a requested Hub or canvas journey and its outcome. Replica ships the recorder, not journeys; contributors write a `.flow.ts` for the journey they are asked to record. By default a flow runs the built client and API against a fresh PostgreSQL database and synthetic preview files. It does not use a developer database, an existing browser session, or mocked product responses. Canvas flows instead start the packaged canvas server against a synthetic prototype page; a stand-in session captures prompts sent to Copilot, so recordings cannot show Copilot acting on them. Local Hub does not cover hosted sign-in. Existing jsdom route tests remain the fast contract checks. Build-action screenshots still capture prototype Builds, not Hub journeys.
+Use recorded flows to show a Hub or canvas journey and its outcome. Replica registers a local Hub sign-in journey and a canvas Controls journey. Contributors can add a `.flow.ts` to cover another journey. By default a flow runs the built client and API against a fresh PostgreSQL database and synthetic preview files. It does not use a developer database, an existing browser session, or mocked product responses. Canvas flows instead start the packaged canvas server against a synthetic prototype page; a stand-in session captures prompts sent to Copilot, so recordings cannot show Copilot acting on them. Local Hub does not cover hosted sign-in. Existing jsdom route tests remain the fast contract checks. Build-action screenshots still capture prototype Builds, not Hub journeys.
 
 For recording, inspection, and explicitly requested publication, follow the [Hub flow evidence process](../../processes/record-hub-flow-evidence.md).
 
@@ -119,7 +119,7 @@ Failed journeys retain a Playwright trace, failure screenshot, available video a
 
 Upload preparation checks the recorded result, file paths and sizes. GitHub allows 10 MB images and 10 MB videos for free plans, or 100 MB videos for eligible paid-plan uploads. The command detects the owner plan and uploader eligibility. If that information is unavailable, it reports why it uses 10 MB. Oversized evidence fails preparation without clipping or silently degrading the video.
 
-Hub CI does not run or publish recorded journeys. Record a journey only when asked, following the [flow evidence process](../../processes/record-hub-flow-evidence.md). Native Windows recording is not validated.
+Hub CI's optional **Journey evidence** check compares the pull request with its merge base and records matching registered journeys at the exact pull request head. It reports relevant paths with no matching journey as coverage gaps; it does not run unrelated journeys to fill them. Open the check's run summary to download successful recordings and screenshots (14 days), or separate failure diagnostics (3 days). GitHub requires sign-in for artifact downloads and may require approval before running fork workflows. Artifacts on this public repository are not private storage; use synthetic data only. Reruns produce new evidence for that run; use the check for the revision you're reviewing. Failed or missing recordings fail the check, which is not required for merging. CI does not post inline attachments. Native Windows recording is not validated.
 
 ## Shared code
 

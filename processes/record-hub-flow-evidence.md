@@ -1,10 +1,10 @@
 # Record Hub and canvas flow evidence
 
-Follow this process when asked to record a Hub or canvas journey. The request names the journey; this process does not decide what or when to record, and it does not authorize an upload. For recorder behavior, prerequisites, and limits, see [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows).
+Hub CI's **Journey evidence** check records matching registered journeys on pull requests. Find the downloadable media and separate failure diagnostics in the check's run summary. Follow this process to record a journey locally or publish reviewed media inline when requested. For the check, prerequisites, and limits, see [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows).
 
 ## 1. Write the flow
 
-Replica ships the recorder, not journeys. Add a `.flow.ts` file under `hub/test/flows/` for the requested journey. Do not commit it unless asked.
+Reuse a registered journey in `hub/test/flows/` or write a `.flow.ts` there for the requested journey. Do not commit an on-demand flow unless asked. For permanent CI coverage, name the file after its journey ID and register it with its affected paths in the [change detector](../scripts/detect-hub-ci-changes/index.ts). Include the production paths the behavior depends on, including shared inputs where they affect the journey.
 
 Call `recordFlow` with a journey ID and title. Drive the real UI, assert the outcome, and call `checkpoint` after each meaningful state. Use `step` to caption the next action, `pause` once a state is ready, `click` for mouse actions, and `press` only for deliberate keyboard behavior. Assert outcomes and accessible names, not decorative styling. Do not add arbitrary waits.
 
