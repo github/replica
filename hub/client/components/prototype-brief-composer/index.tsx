@@ -142,9 +142,10 @@ export function PrototypeBriefComposer({
                 <Button
                   type="button"
                   className="prototype-brief-composer__branch-source"
+                  leadingVisual={GitBranchIcon}
+                  title={branchFrom}
                   onClick={() => field.current?.focus()}
                 >
-                  <GitBranchIcon size={16} aria-hidden="true" />
                   {branchFrom}
                 </Button>
               ) : null}
