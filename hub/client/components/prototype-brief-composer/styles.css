@@ -7,19 +7,24 @@
   overflow-y: hidden;
 }
 
-.prototype-brief-composer--new .prototype-brief-composer__expanded-inner {
-  padding: var(--base-size-12);
+.prototype-brief-composer--new .prototype-brief-composer__expanded-inner,
+.prototype-brief-composer--branch {
   border: var(--borderWidth-thin) solid var(--control-borderColor-rest);
   border-radius: var(--borderRadius-large);
   background: var(--bgColor-default);
 }
 
-.prototype-brief-composer--new .prototype-brief-composer__expanded-inner:has(textarea:focus) {
+.prototype-brief-composer__expanded-inner {
+  padding: var(--base-size-12);
+}
+
+.prototype-brief-composer--new .prototype-brief-composer__expanded-inner:has(textarea:focus),
+.prototype-brief-composer--branch:has(textarea:focus) {
   outline: var(--borderWidth-thick) solid var(--focus-outlineColor);
   outline-offset: var(--base-size-2);
 }
 
-.prototype-brief-composer--new .prototype-brief-composer__brief[data-component="TextInput"] {
+.prototype-brief-composer__brief[data-component="TextInput"] {
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -46,7 +51,8 @@
 
 .prototype-brief-composer__compact {
   position: absolute;
-  inset: 0;
+  inset: auto 0 0;
+  transition: opacity 90ms ease-out;
 }
 
 .prototype-brief-composer__expand {
@@ -56,9 +62,11 @@
 
 .prototype-brief-composer .prototype-brief-composer__expand,
 .prototype-brief-composer .prototype-brief-composer__expand:is(:hover, :active) {
-  border-color: var(--control-borderColor-rest);
-  background-color: var(--bgColor-default);
-  box-shadow: var(--shadow-inset);
+  min-block-size: var(--base-size-48);
+  padding-inline: var(--base-size-16);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--fgColor-default);
   font-weight: var(--base-text-weight-normal);
   cursor: text;
@@ -76,26 +84,35 @@
 
 .prototype-brief-composer--branch {
   display: grid;
-  grid-template-rows: 0fr;
-  min-height: 4rem;
+  grid-template-rows: minmax(var(--base-size-48), 0fr);
+  transition: grid-template-rows 180ms ease-in-out;
 }
 
 .prototype-brief-composer--branch.prototype-brief-composer--expanded {
-  grid-template-rows: 1fr;
+  grid-template-rows: minmax(var(--base-size-48), 1fr);
 }
 
 .prototype-brief-composer--expanded .prototype-brief-composer__compact {
-  visibility: hidden;
+  opacity: 0;
   pointer-events: none;
 }
 
 .prototype-brief-composer--branch .prototype-brief-composer__expanded {
   min-height: 0;
-  overflow: hidden;
-  visibility: hidden;
+  overflow: clip;
+  opacity: 0;
+  transition: opacity 90ms ease-out;
 }
 
 .prototype-brief-composer--branch.prototype-brief-composer--expanded
   .prototype-brief-composer__expanded {
-  visibility: visible;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prototype-brief-composer--branch,
+  .prototype-brief-composer__compact,
+  .prototype-brief-composer--branch .prototype-brief-composer__expanded {
+    transition: none;
+  }
 }

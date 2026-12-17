@@ -1137,7 +1137,7 @@ describe("PrototypesShowPage()", () => {
     expect(onOpenApp).not.toHaveBeenCalled()
   })
 
-  it("reopens the handoff when submitting the retained draft from the compact input", () => {
+  it("reopens the handoff after expanding and submitting the retained draft", () => {
     render(
       <HubThemeProvider>
         <TestPage />
@@ -1150,7 +1150,7 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
     fireEvent.click(screen.getByRole("button", { name: "Close Copilot app dialog" }))
     fireEvent.blur(brief, { relatedTarget: document.body })
-    expect(screen.getByRole("button", { name: "Keep the prototype brief" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Keep the prototype brief" }))
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
     expect(screen.getByRole("dialog", { name: "Continue in Copilot app" })).toBeInTheDocument()
   })

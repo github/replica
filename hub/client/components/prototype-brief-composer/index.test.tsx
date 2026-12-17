@@ -33,7 +33,7 @@ describe("PrototypeBriefComposer()", () => {
     }
 
     render(<BranchStory />)
-    expect(screen.getByRole("button", { name: "Create branch" })).toBeDisabled()
+    expect(screen.queryByRole("button", { name: "Create branch" })).not.toBeInTheDocument()
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
     const compact = screen.getByRole("button", { name: LABEL })
     compact.focus()
@@ -89,11 +89,12 @@ describe("PrototypeBriefComposer()", () => {
     })
     expect(screen.queryByRole("textbox", { name: LABEL })).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Keep my draft" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Create branch" })).toBeEnabled()
+    expect(screen.queryByRole("button", { name: "Create branch" })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole("button", { name: "Keep my draft" }))
     expect(screen.getByRole("textbox", { name: LABEL })).toHaveValue("Keep my draft")
     expect(screen.getByRole("textbox", { name: LABEL })).toHaveFocus()
+    expect(screen.getByRole("button", { name: "Create branch" })).toBeEnabled()
   })
 
   it("exits the expanded composer on Escape without losing the draft", () => {

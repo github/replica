@@ -62,7 +62,7 @@ export function PrototypeBriefComposer({
   }, [isExpanded, value, field])
 
   useLayoutEffect(() => {
-    if (variant === "branch" && expanded) field.current?.focus()
+    if (variant === "branch" && expanded) field.current?.focus({ preventScroll: true })
   }, [variant, expanded, field])
 
   return (
@@ -92,7 +92,11 @@ export function PrototypeBriefComposer({
       }}
     >
       {variant === "branch" && branchFrom ? (
-        <div className="prototype-brief-composer__compact">
+        <div
+          className="prototype-brief-composer__compact"
+          aria-hidden={isExpanded}
+          inert={isExpanded}
+        >
           <Button
             type="button"
             className={`prototype-brief-composer__expand${value ? "" : " prototype-brief-composer__expand--empty"}`}
@@ -103,14 +107,6 @@ export function PrototypeBriefComposer({
           >
             {value || placeholder}
           </Button>
-          <IconButton
-            className="prototype-brief-composer__submit"
-            type="submit"
-            disabled={isExpanded || !value.trim()}
-            aria-label={submitLabel}
-            icon={ArrowUpIcon}
-            variant="primary"
-          />
         </div>
       ) : null}
       <div
