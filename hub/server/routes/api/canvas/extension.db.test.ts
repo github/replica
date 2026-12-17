@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { once } from "node:events"
-import { mkdir, readFile, rm } from "node:fs/promises"
+import { mkdir, readFile, realpath, rm } from "node:fs/promises"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { join } from "node:path"
@@ -348,7 +348,9 @@ it("pairs, reopens, and renews a local Canvas connection", { timeout }, async ()
     const credentialPath = join(
       root,
       "canvas-store",
-      `${createHash("sha256").update(`${origin}\nlocal/example`).digest("hex")}.json`,
+      `${createHash("sha256")
+        .update(`${origin}\nlocal/example\n${await realpath(repositoryPath)}`)
+        .digest("hex")}.json`,
     )
     const replacedRefresh = z
       .object({ refreshToken: z.string() })
