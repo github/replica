@@ -1,7 +1,12 @@
+import { execFile } from "node:child_process"
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto"
 import { once } from "node:events"
+import { mkdtemp, rm } from "node:fs/promises"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { promisify } from "node:util"
 import { describe, expect, it, onTestFinished } from "vitest"
 
 import { createApp } from "../../../../../create-app"
@@ -18,6 +23,67 @@ function signInCookie(response: Response, name: string) {
   if (!cookie) throw new Error(`Local sign-in did not set ${name}.`)
   return cookie
 }
+
+const execute = promisify(execFile)
+
+describe("local prototype deletion", () => {
+  it("requires a signed-in local administrator and preserves a checked-out branch", async () => {
+    const localPath = await mkdtemp(join(tmpdir(), "replica-prototype-delete-"))
+    onTestFinished(() => rm(localPath, { force: true, recursive: true }))
+    function git(...args: string[]) {
+      return execute("git", ["-C", localPath, ...args])
+    }
+    const branchName = "prototype/outdated"
+    await git("init", "--quiet", "--initial-branch=main")
+    await git(
+      "-c",
+      "user.name=Local",
+      "-c",
+      "user.email=local@example.com",
+      "commit",
+      "--quiet",
+      "--allow-empty",
+      "--message=Initial",
+    )
+    await git("switch", "--quiet", "-c", branchName)
+    const repository = await prisma.repository.create({
+      data: { nameWithOwner: "local/example", localPath, defaultBranch: "main" },
+    })
+    const prototype = await prisma.prototype.create({
+      data: { repositoryId: repository.id, branchName, name: "Outdated", registeredAt: new Date() },
+    })
+    const { origin, headers } = await signInAsLocalAdministrator()
+    const url = `${origin}/api/repositories/${repository.id}`
+    const deleteUrl = `${url}/prototype-management/${prototype.id}`
+    function deleteBranch() {
+      return fetch(deleteUrl, { method: "DELETE", headers: { ...headers, origin } })
+    }
+    const detail = await fetch(`${url}/prototypes/${prototype.id}`, { headers })
+    expect(detail.status).toBe(200)
+    expect(await detail.json()).toMatchObject({ prototype: { canDelete: true } })
+    expect((await fetch(deleteUrl, { method: "DELETE", headers: { origin } })).status).toBe(401)
+
+    const refused = await deleteBranch()
+    expect(refused.status).toBe(409)
+    const refusal = (await refused.json()) as { error: string }
+    expect(refusal.error).toMatch(/cannot delete branch 'prototype\/outdated'/i)
+    expect(
+      (await git("branch", "--list", "--format=%(refname:short)", branchName)).stdout.trim(),
+    ).toBe(branchName)
+    expect(await prisma.prototype.findUniqueOrThrow({ where: { id: prototype.id } })).toEqual(
+      prototype,
+    )
+
+    await git("switch", "--quiet", "main")
+    expect((await deleteBranch()).status).toBe(200)
+    expect(
+      (await git("branch", "--list", "--format=%(refname:short)", branchName)).stdout.trim(),
+    ).toBe("")
+    expect(
+      (await prisma.prototype.findUniqueOrThrow({ where: { id: prototype.id } })).branchDeletedAt,
+    ).toBeInstanceOf(Date)
+  })
+})
 
 async function signInAsLocalAdministrator() {
   const server = createServer()
