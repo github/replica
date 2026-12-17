@@ -159,18 +159,23 @@ function commentsToggle() {
 describe("App()", () => {
   it("keeps both review surfaces available and resolves only the active surface's saved pins", async () => {
     const { fetch, note, saved } = reviewFixture()
-    const view = render(
-      <App
-        config={{
-          name: "Demo",
-          prototypeUrl: "http://localhost:4321/",
-          token: "local",
-          pickAndPolish: true,
-        }}
-      />,
-    )
-    await screen.findByRole("button", { name: /^Comments, 1/ }, { timeout: 5_000 })
-    const improvements = await screen.findByRole("button", { name: notesCopy.openNotes(1) })
+    // Let the lazy surface and mocked startup requests settle before querying the toolbar.
+    const view = await act(async () => {
+      const view = render(
+        <App
+          config={{
+            name: "Demo",
+            prototypeUrl: "http://localhost:4321/",
+            token: "local",
+            pickAndPolish: true,
+          }}
+        />,
+      )
+      await vi.dynamicImportSettled()
+      return view
+    })
+    expect(screen.getByRole("button", { name: /^Comments, 1/ })).toBeVisible()
+    const improvements = screen.getByRole("button", { name: notesCopy.openNotes(1) })
     expect(screen.getByRole("button", { name: commentsCopy.commentMenuLabel })).toBeVisible()
     expect(screen.getByRole("button", { name: notesCopy.annotate })).toBeVisible()
     const bridge = previewBridge()
