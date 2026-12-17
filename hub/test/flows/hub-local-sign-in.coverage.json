@@ -11,13 +11,17 @@
     "hub/client/application/hub/routes/sign-in/",
     "hub/client/application/hub/routes/home/",
     "hub/client/application/hub/routes/repositories/",
+    "hub/client/application/hub/routes/repository/",
     "hub/client/application/hub/routes/prototype/",
+    "hub/client/application/hub/screens/repository-screen/",
+    "hub/client/application/hub/screens/prototype-screen/",
     "hub/client/application/hub/root.tsx",
     "hub/client/application/hub/routes.ts",
     "hub/client/features/prototype-preview/",
     "hub/client/features/repository-workspace/",
     "hub/client/pages/home-index-page/index.tsx",
     "hub/client/pages/home-index-page/styles.css",
+    "hub/client/pages/prototypes-show-page/",
     "hub/test/with-local-hub/"
   ]
 }
