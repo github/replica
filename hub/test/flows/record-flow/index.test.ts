@@ -98,7 +98,9 @@ vi.mock("playwright", () => ({
                     if (isDestination && !destinationAttached)
                       return Promise.reject(new Error("Drop zone is no longer in the DOM."))
                     if (name === "Save" && pointsInside(bounds))
-                      return Promise.reject(new Error("The button is named Save draft after pointer entry."))
+                      return Promise.reject(
+                        new Error("The button is named Save draft after pointer entry."),
+                      )
                     return Promise.resolve()
                   }
                   function readShape() {
