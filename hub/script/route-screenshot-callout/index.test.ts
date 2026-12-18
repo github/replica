@@ -31,7 +31,7 @@ describe("routeScreenshotCallout()", () => {
     )
 
     expect(route).toMatchObject({ direction: "up", turns: 1 })
-    expect(route.path).toContain("Q 80 100 80 90")
+    expect(route.path).toMatch(/^M 100 114 L \d+ 114 Q 80 114 80 104 /)
     expect(route.arrowhead.startsWith("M 80 60 ")).toBe(true)
   })
 
@@ -42,8 +42,30 @@ describe("routeScreenshotCallout()", () => {
     )
 
     expect(route).toMatchObject({ direction: "down", turns: 1 })
-    expect(route.path.startsWith("M 160 128 ")).toBe(true)
+    expect(route.path).toMatch(/^M 220 114 L \d+ 114 Q 270 114 270 124 /)
     expect(route.arrowhead.startsWith("M 270 200 ")).toBe(true)
+  })
+
+  it("leaves the top of the label before turning left toward Canvas options", () => {
+    const route = routeScreenshotCallout(
+      { x: 1005, y: 116, width: 110, height: 28 },
+      { x: 870, y: 24, width: 76, height: 78 },
+    )
+
+    expect(route).toMatchObject({ direction: "left", turns: 1 })
+    expect(route.path).toMatch(/^M 1060 116 L 1060 [\d.]+ Q 1060 102 /)
+    expect(route.arrowhead.startsWith("M 946 102 ")).toBe(true)
+  })
+
+  it("approaches an adjacent target edge when the target aligns only with a rounded corner", () => {
+    const route = routeScreenshotCallout(
+      { x: 100, y: 100, width: 120, height: 28 },
+      { x: 10, y: 101, width: 40, height: 4 },
+    )
+
+    expect(route).toMatchObject({ direction: "up", turns: 1 })
+    expect(route.path).toMatch(/^M 100 114 L [\d.]+ 114 Q /)
+    expect(route.arrowhead.startsWith("M 30 105 ")).toBe(true)
   })
 
   it("rejects a target inside the label", () => {
