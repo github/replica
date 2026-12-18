@@ -13,7 +13,7 @@ import { flowJourneySchema } from "../schemas"
 
 type RecordedInteractionHelpers = Pick<
   ReturnType<typeof createRecordedInteractions>,
-  "pause" | "step" | "click" | "press"
+  "pause" | "step" | "hover" | "click" | "drag" | "press"
 >
 
 type FlowEnvironment = (
@@ -90,7 +90,9 @@ export async function recordFlow(
             artifactDirectory,
             pause: () => interactions.pause(),
             step: (label) => interactions.step(label),
+            hover: (target) => interactions.hover(target),
             click: (target) => interactions.click(target),
+            drag: (source, destination) => interactions.drag(source, destination),
             press: (key) => interactions.press(key),
             async checkpoint(name, label) {
               if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {

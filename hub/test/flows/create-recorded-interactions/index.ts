@@ -1,15 +1,51 @@
+import { readFileSync } from "node:fs"
 import { setTimeout as delay } from "node:timers/promises"
 
 import type { Frame, Locator, Page } from "playwright"
 
+import { readCursorShape, type CursorShape } from "../read-cursor-shape"
+
 type Overlay = Awaited<ReturnType<Page["screencast"]["showOverlay"]>>
 
 const initialPosition = { x: 70, y: 70 }
-const cursorSvg = encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="44" viewBox="0 0 36 44">' +
-    '<path d="M2 2 L2 33 L10 25 L17 40 L24 37 L17 22 L30 22 Z" fill="#171717" stroke="white" stroke-width="2" stroke-linejoin="round"/>' +
-    "</svg>",
-)
+
+// The SVGs use native macOS cursor sizes; scaling the vectors keeps them sharp at 1280 by 720.
+const cursorScale = 1.75
+
+// Hotspots are the click point in each SVG's own coordinates.
+const hotspots: Record<CursorShape, { x: number; y: number }> = {
+  default: { x: 1, y: 2 },
+  pointer: { x: 4.5, y: 1 },
+  text: { x: 4.5, y: 8.5 },
+  grab: { x: 8, y: 8.5 },
+  grabbing: { x: 7.5, y: 7 },
+  "not-allowed": { x: 1, y: 2.4 },
+}
+
+const cursors = Object.fromEntries(
+  Object.entries(hotspots).map(([shape, hotspot]) => {
+    const source = readFileSync(new URL(`./cursors/${shape}.svg`, import.meta.url), "utf8")
+    const size = /<svg[^>]*\swidth="([\d.]+)"[^>]*\sheight="([\d.]+)"/.exec(source)
+    if (!size) throw new Error(`Cursor ${shape} needs width and height attributes.`)
+    return [
+      shape,
+      {
+        image: encodeURIComponent(source.trim()),
+        width: Number(size[1]) * cursorScale,
+        height: Number(size[2]) * cursorScale,
+        hotspot: { x: hotspot.x * cursorScale, y: hotspot.y * cursorScale },
+      },
+    ]
+  }),
+) as Record<
+  CursorShape,
+  { image: string; width: number; height: number; hotspot: { x: number; y: number } }
+>
+
+function cursorStyle(shape: CursorShape) {
+  const { image, width, height } = cursors[shape]
+  return `width:${width}px;height:${height}px;background-image:url('data:image/svg+xml,${image}');background-size:100% 100%;filter:drop-shadow(0 1px 1px #0006)`
+}
 
 export function createRecordedInteractions(page: Page) {
   let position = initialPosition
@@ -36,9 +72,10 @@ export function createRecordedInteractions(page: Page) {
     return value.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`)
   }
 
-  async function showCursor(point: { x: number; y: number }) {
+  async function showCursor(point: { x: number; y: number }, shape: CursorShape) {
+    const { hotspot } = cursors[shape]
     return page.screencast.showOverlay(
-      `<div style="position:fixed;left:${point.x - 1.5}px;top:${point.y - 1.5}px;width:27px;height:33px;background-image:url('data:image/svg+xml,${cursorSvg}');background-size:100% 100%;filter:drop-shadow(0 1px 1px #0006)"></div>`,
+      `<div style="position:fixed;left:${point.x - hotspot.x}px;top:${point.y - hotspot.y}px;${cursorStyle(shape)}"></div>`,
     )
   }
 
@@ -56,11 +93,81 @@ export function createRecordedInteractions(page: Page) {
         const previousCursor = cursor
         cursor = undefined
         await previousCursor?.dispose()
-        if (!disposed && version === navigationVersion) cursor = await showCursor(position)
+        if (!disposed && version === navigationVersion)
+          cursor = await showCursor(position, "default")
       })(),
     )
     navigationTasks.add(navigationTask)
     void navigationTask.finally(() => navigationTasks.delete(navigationTask))
+  }
+
+  async function locate(target: Locator) {
+    await target.waitFor({ state: "visible" })
+    await target.scrollIntoViewIfNeeded()
+    const bounds = await target.boundingBox()
+    if (!bounds) throw new Error("Cannot reach a target without a visible box.")
+    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+  }
+
+  async function swapCursor(point: { x: number; y: number }, shape: CursorShape) {
+    const previousCursor = cursor
+    cursor = await showCursor(point, shape)
+    position = point
+    await previousCursor?.dispose()
+  }
+
+  async function animateCursor(
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    shape: CursorShape,
+    duration: number,
+    onStep?: (progress: number) => Promise<void>,
+  ) {
+    const { hotspot } = cursors[shape]
+    const previousCursor = cursor
+    cursor = await page.screencast.showOverlay(`
+        <style>
+          @keyframes recorded-pointer {
+            from { transform: translate(${from.x}px, ${from.y}px); }
+            to { transform: translate(${to.x}px, ${to.y}px); }
+          }
+        </style>
+        <div style="position:fixed;left:-${hotspot.x}px;top:-${hotspot.y}px;${cursorStyle(shape)};animation:recorded-pointer ${duration}ms ${onStep ? "linear" : "ease-in-out"} both"></div>`)
+    await previousCursor?.dispose()
+    const startedAt = Date.now()
+    if (onStep) {
+      const steps = 12
+      for (let step = 1; step <= steps; step++) {
+        await delay(Math.max(0, startedAt + (duration * step) / steps - Date.now()))
+        await onStep(step / steps)
+      }
+    } else {
+      await delay(Math.max(0, startedAt + duration + 40 - Date.now()))
+    }
+  }
+
+  // Travels as an arrow, then shows the target's cursor on arrival like a browser hover.
+  async function moveTo(next: { x: number; y: number }, shape: CursorShape) {
+    if (readyAt !== undefined) {
+      await delay(Math.max(0, readyAt + 300 - Date.now()))
+      readyAt = undefined
+    }
+    await animateCursor(position, next, "default", 450)
+    await page.mouse.move(next.x, next.y)
+    await swapCursor(next, shape)
+  }
+
+  async function showRipple(point: { x: number; y: number }) {
+    const ripple = await page.screencast.showOverlay(`
+        <style>
+          @keyframes recorded-ripple {
+            from { transform:translate(-50%,-50%) scale(.3);opacity:1; }
+            to { transform:translate(-50%,-50%) scale(1);opacity:0; }
+          }
+        </style>
+        ${[0, 50, 100].map((offset) => `<div style="position:fixed;left:${point.x}px;top:${point.y}px;width:100px;height:100px;border:4px solid #a855f7;border-radius:50%;box-sizing:border-box;box-shadow:0 0 0 1px #fff9;opacity:0;animation:recorded-ripple 300ms ${offset}ms ease-out both"></div>`).join("")}`)
+    ripples.add(ripple)
+    return ripple
   }
 
   page.on("framenavigated", onFrameNavigated)
@@ -79,56 +186,45 @@ export function createRecordedInteractions(page: Page) {
       )
     },
 
+    async hover(target: Locator) {
+      const next = await locate(target)
+      await moveTo(next, await target.evaluate(readCursorShape))
+    },
+
     async click(target: Locator) {
-      await target.waitFor({ state: "visible" })
-      await target.scrollIntoViewIfNeeded()
+      const next = await locate(target)
       if (!(await target.isEnabled())) throw new Error("Cannot click a disabled target.")
-      const bounds = await target.boundingBox()
-      if (!bounds) throw new Error("Cannot click a target without a visible box.")
-      const next = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
-
-      if (readyAt !== undefined) {
-        await delay(Math.max(0, readyAt + 300 - Date.now()))
-        readyAt = undefined
-      }
-
-      const previousCursor = cursor
-      cursor = await page.screencast.showOverlay(`
-        <style>
-          @keyframes recorded-pointer {
-            from { transform: translate(${position.x}px, ${position.y}px); }
-            to { transform: translate(${next.x}px, ${next.y}px); }
-          }
-        </style>
-        <div style="position:fixed;left:-1.5px;top:-1.5px;width:27px;height:33px;background-image:url('data:image/svg+xml,${cursorSvg}');background-size:100% 100%;filter:drop-shadow(0 1px 1px #0006);animation:recorded-pointer 450ms ease-in-out both"></div>`)
-      await previousCursor?.dispose()
-      const movementStartedAt = Date.now()
-      await delay(Math.max(0, movementStartedAt + 490 - Date.now()))
-      await page.mouse.move(next.x, next.y)
-
-      const restingCursor = await showCursor(next)
+      await moveTo(next, await target.evaluate(readCursorShape))
       await delay(300)
-      const ripple = await page.screencast.showOverlay(`
-        <style>
-          @keyframes recorded-ripple {
-            from { transform:translate(-50%,-50%) scale(.3);opacity:1; }
-            to { transform:translate(-50%,-50%) scale(1);opacity:0; }
-          }
-        </style>
-        ${[0, 50, 100].map((offset) => `<div style="position:fixed;left:${next.x}px;top:${next.y}px;width:100px;height:100px;border:4px solid #a855f7;border-radius:50%;box-sizing:border-box;box-shadow:0 0 0 1px #fff9;opacity:0;animation:recorded-ripple 300ms ${offset}ms ease-out both"></div>`).join("")}`)
-      ripples.add(ripple)
-
+      const ripple = await showRipple(next)
       const rippleStartedAt = Date.now()
       await delay(40)
       await page.mouse.down()
       await delay(Math.max(0, rippleStartedAt + 300 - Date.now()))
-      const movingCursor = cursor
-      cursor = restingCursor
-      position = next
-      await movingCursor?.dispose()
       await page.mouse.up()
 
       void track(delay(400).then(() => disposeRipple(ripple)))
+    },
+
+    async drag(source: Locator, destination: Locator) {
+      const start = await locate(source)
+      await moveTo(start, "grab")
+      await delay(300)
+      await page.mouse.down()
+      await swapCursor(start, "grabbing")
+      await delay(200)
+      const end = await locate(destination)
+      await animateCursor(start, end, "grabbing", 600, async (progress) => {
+        await page.mouse.move(
+          start.x + (end.x - start.x) * progress,
+          start.y + (end.y - start.y) * progress,
+        )
+      })
+      await swapCursor(end, "grabbing")
+      await delay(200)
+      await page.mouse.up()
+      const shape = await destination.evaluate(readCursorShape)
+      await swapCursor(end, shape === "grabbing" ? "grab" : shape)
     },
 
     async press(key: string) {
