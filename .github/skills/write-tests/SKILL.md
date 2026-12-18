@@ -29,7 +29,7 @@ When behavior is unclear, resolve it with the user before asking the writer to e
 
 ## Write and verify
 
-Use the existing runner and repository test patterns. Establish a meaningful failing case where feasible, then run the smallest command covering the completed change. Preserve unrelated work when checking pre-fix behavior; prefer an isolated reproduction over reverting a dirty worktree.
+Use the existing runner and repository test patterns. Follow the shared [regression test rule](../../../docs/testing-and-review.md#regression-tests-for-bug-fixes) for bug fixes. For new behavior, establish a meaningful failing case where the interface allows it. Run the smallest command covering the completed change.
 
 Review the resulting tests against the shared criteria. Ensure mocks leave the behavior under test real, expectations come from the contract, and every added case protects a distinct regression. Resolve reported production defects in the implementation agent, then rerun affected tests and follow the project's final-check requirements.
 

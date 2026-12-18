@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react"
 
-import { useDarkPrimerTheme } from "@hooks/use-dark-primer-theme"
+import { useScreenshotSrc } from "@hooks/use-screenshot-src"
 
 /** Selects a retained screenshot using the nearest Primer theme, including explicit overrides. */
 export function ScreenshotImage({
@@ -8,6 +8,6 @@ export function ScreenshotImage({
   darkSrc,
   ...props
 }: ComponentProps<"img"> & { alt: string; darkSrc?: string }) {
-  const dark = useDarkPrimerTheme()
-  return <img {...props} src={dark && darkSrc ? darkSrc : src} />
+  const screenshotSrc = useScreenshotSrc(src, darkSrc)
+  return <img {...props} src={screenshotSrc} />
 }

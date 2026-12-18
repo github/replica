@@ -615,9 +615,7 @@ describe("real prototype index", () => {
     const router = await renderHubFlow(api, galleryPath)
     const gallery = screen.getByRole("region", { name: "Prototypes" })
     function galleryImage() {
-      return within(gallery).getByRole("img", {
-        name: `${prototype.name}, Build ${current.number}`,
-      })
+      return within(gallery).getByAltText(`${prototype.name}, Build ${current.number}`)
     }
     expect(galleryImage()).toHaveAttribute("src", current.desktopScreenshotUrl)
     fireEvent.click(screen.getByRole("button", { name: "Account menu for @octocat" }))

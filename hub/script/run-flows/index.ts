@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process"
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises"
+import { appendFile, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
@@ -12,6 +12,9 @@ export async function runFlows(args: string[]) {
   const parent = join(root, ".local/flow-evidence")
   await mkdir(parent, { recursive: true })
   const output = await mkdtemp(join(parent, "run-"))
+  if (process.env.GITHUB_OUTPUT) {
+    await appendFile(process.env.GITHUB_OUTPUT, `run_directory=${output}\n`)
+  }
   const before = await readFlowRevision(root)
   const manifest = flowRunSchema.parse({
     version: 1,

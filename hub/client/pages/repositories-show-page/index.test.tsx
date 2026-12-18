@@ -313,7 +313,7 @@ describe("RepositoriesShowPage()", () => {
     expect(expandButton.querySelector("svg")).toHaveClass("octicon-sidebar-collapse")
     expect(screen.getByRole("link", { name: "Prototypes" })).not.toHaveAttribute("aria-label")
     expect(screen.queryByRole("link", { name: "2 builds" })).not.toBeInTheDocument()
-    expect(screen.getByRole("img")).toHaveAttribute(
+    expect(screen.getByAltText("Desktop screenshot of prototype/welcome, build 1")).toHaveAttribute(
       "src",
       "/repositories/2001/prototypes/1/builds/1/screenshots/desktop",
     )

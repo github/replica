@@ -38,6 +38,8 @@ model Build {
   distDigest               String?    @map("dist_digest") @db.VarChar(71)
   privatePreviewState      PrivatePreviewState? @map("private_preview_state")
 
+  supersededByBranchExclusion Boolean @default(false) @map("superseded_by_branch_exclusion")
+
   // Timestamp columns
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
