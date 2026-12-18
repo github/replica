@@ -57,6 +57,11 @@ export function HubConnectionDialog({
   const showInput = editing && !transactionPending
   const previousEditing = useRef(showInput)
   const selectedOrigin = transactionPending ? approvalOrigin : status?.hubOrigin
+  const discoveryError =
+    !status?.hubOrigin && ["invalid", "unreachable"].includes(status?.discovery?.state || "")
+      ? status?.discovery?.message || ""
+      : ""
+  const alert = selectionError || error || discoveryError
 
   useEffect(() => {
     if (transactionPending) return
@@ -131,11 +136,11 @@ export function HubConnectionDialog({
       returnFocusRef={hubButtonRef}
     >
       <p>{copy.connectionDescription}</p>
-      {selectionError || error ? (
+      {alert ? (
         <HubAlert
           variant="warning"
           layout="compact"
-          title={selectionError || error}
+          title={alert}
           className="hub-connection-error"
         />
       ) : null}

@@ -83,6 +83,18 @@ export const Editing: Story = {
 export const ChooseHub: Story = {
   args: { status: { state: "unconfigured", repository: "github/prototype" } },
 }
+export const InvalidRepositoryConfiguration: Story = {
+  args: {
+    status: {
+      state: "unconfigured",
+      repository: "github/prototype",
+      discovery: {
+        state: "invalid",
+        message: "Invalid .github/replica.json: hub must be an object with the URL in hub.origin.",
+      },
+    },
+  },
+}
 export const OpeningBrowser: Story = { args: { connecting: true } }
 export const ConnectingChosenUrl: Story = {
   args: {
