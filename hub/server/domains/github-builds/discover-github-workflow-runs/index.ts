@@ -32,7 +32,14 @@ export interface DiscoverGitHubWorkflowRunsDependencies {
 function settled(run: GitHubWorkflowRun, saved: SavedRun[]) {
   return saved.some((build) => {
     if (build.branchName !== run.headBranch || build.commitSha !== run.headSha) return false
-    if (build.state === "superseded" || build.branchDeletedAt !== null) return true
+    if (build.branchDeletedAt !== null) return true
+    if (build.state === "superseded") {
+      return (
+        !build.supersededByBranchExclusion ||
+        (build.runId !== null &&
+          (build.runId > run.id || (build.runId === run.id && build.runAttempt >= run.runAttempt)))
+      )
+    }
     if (build.runId !== run.id) {
       if (build.state === "successful") {
         return build.runCompletions.some(
@@ -94,18 +101,27 @@ export async function discoverGitHubWorkflowRuns(
         runs,
       })
       for (const run of runs) {
-        if (
-          run.branchExcluded &&
-          !saved.some(
-            (build) =>
-              build.runId === run.id &&
-              build.branchName === run.headBranch &&
-              build.commitSha === run.headSha &&
-              build.runAttempt <= run.runAttempt &&
-              (build.state === "queued" || build.state === "running"),
+        if (run.branchExcluded) {
+          if (
+            saved.some(
+              (build) =>
+                build.runId === run.id &&
+                build.branchName === run.headBranch &&
+                build.commitSha === run.headSha &&
+                build.runAttempt <= run.runAttempt &&
+                (build.state === "queued" ||
+                  build.state === "running" ||
+                  (build.state === "superseded" &&
+                    build.supersededByBranchExclusion &&
+                    build.runAttempt < run.runAttempt) ||
+                  (run.status === "completed" &&
+                    (build.state === "successful" || build.state === "failed") &&
+                    (build.workflowCompletedAt === null || build.runAttempt < run.runAttempt))),
+            )
           )
-        )
+            jobs.push({ githubRepositoryId, runId: run.id })
           continue
+        }
         if (!settled(run, saved)) jobs.push({ githubRepositoryId, runId: run.id })
       }
     } catch (error) {

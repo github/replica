@@ -1403,6 +1403,121 @@ describe("importGitHubWorkflowRun", () => {
     },
   )
 
+  it.each(["successful", "failed"] as const)(
+    "completes the excluded owning run of a %s Build without changing its result",
+    async (state) => {
+      const fixture = await createFixture()
+      if (state === "successful") {
+        const archive = distPackage()
+        fixture.packages.set(distArtifactName, archive)
+        fixture.packages.set(
+          screenshotArtifactName,
+          screenshotPackage(extractDistPackage(archive).distDigest),
+        )
+        await fixture.importRun()
+      } else {
+        Object.assign(fixture.run, { status: "completed", conclusion: "failure" })
+        fixture.client.getCommitAuthor.mockRejectedValueOnce(new GitHubCommitLookupError(503))
+        await expect(fixture.importRun()).rejects.toThrow("GitHub commit lookup failed (HTTP 503).")
+      }
+      const before = await fixture.findBuild()
+      expect(before).toMatchObject({ state, workflowCompletedAt: null })
+      const events = await fixture.findAnalyticsEvents()
+      const listArtifacts = vi.spyOn(fixture.client, "listRunArtifacts")
+      fixture.branchPolicy.excludedBranches.push("prototype/")
+      Object.assign(fixture.run, {
+        status: "completed",
+        conclusion: state === "successful" ? "success" : "failure",
+        updatedAt: new Date("2026-01-01T00:05:00Z"),
+      })
+
+      await expect(fixture.importRun()).resolves.toEqual({ dist: "ignored", screenshots: "absent" })
+
+      const settled = await fixture.findBuild()
+      expect(settled).toEqual({
+        ...before,
+        updatedAt: settled.updatedAt,
+        workflowCompletedAt: fixture.run.updatedAt,
+      })
+      expect(await fixture.findAnalyticsEvents()).toEqual(events)
+      expect(listArtifacts).not.toHaveBeenCalled()
+      await expect(
+        listGitHubBuildsAwaitingImport(prisma, { createdAfter: new Date(0) }),
+      ).resolves.toEqual([])
+    },
+  )
+
+  it.each([
+    { initialStatus: "queued", newer: "attempt" },
+    { initialStatus: "in_progress", newer: "run" },
+  ])(
+    "keeps an excluded $initialStatus Build neutral until a newer $newer imports the commit",
+    async ({ initialStatus, newer }) => {
+      const fixture = await createFixture()
+      fixture.run.status = initialStatus
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "pending" })
+      const before = await fixture.findBuild()
+      fixture.branchPolicy.excludedBranches.push("prototype/")
+      Object.assign(fixture.run, {
+        status: "completed",
+        conclusion: "success",
+        updatedAt: new Date("2026-01-01T00:05:00Z"),
+      })
+      fixture.packages.set(distArtifactName, distPackage())
+      const download = vi.spyOn(fixture.client, "downloadArtifact")
+      const staleRun = { ...fixture.run }
+
+      await expect(fixture.importRun()).resolves.toEqual({ dist: "ignored", screenshots: "absent" })
+      const settled = await fixture.findBuild()
+      expect(settled).toMatchObject({
+        id: before.id,
+        state: "superseded",
+        startedAt: null,
+        finishedAt: staleRun.updatedAt,
+        failureSummary: null,
+        workflowCompletedAt: staleRun.updatedAt,
+        githubWorkflowRunId: before.githubWorkflowRunId,
+        githubWorkflowRunAttempt: before.githubWorkflowRunAttempt,
+        artifacts: [],
+        prototype: before.prototype,
+      })
+
+      fixture.branchPolicy.excludedBranches.splice(0)
+      await fixture.importRun()
+      expect(await fixture.findBuild()).toEqual(settled)
+      expect(download).not.toHaveBeenCalled()
+
+      if (newer === "attempt") {
+        fixture.run.runAttempt += 1
+      } else {
+        fixture.run.id += 1
+        fixture.run.createdAt = new Date("2026-01-01T00:10:00Z")
+      }
+      fixture.run.updatedAt = new Date("2026-01-01T00:11:00Z")
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+      const imported = await fixture.findBuild()
+      expect(imported).toMatchObject({
+        id: before.id,
+        state: "successful",
+        failureSummary: null,
+        commitSha: staleRun.headSha,
+        githubWorkflowRunId: BigInt(fixture.run.id),
+        githubWorkflowRunAttempt: fixture.run.runAttempt,
+      })
+
+      Object.assign(fixture.run, staleRun)
+      await fixture.importRun()
+      expect(await fixture.findBuild()).toMatchObject({
+        state: imported.state,
+        githubWorkflowRunId: imported.githubWorkflowRunId,
+        githubWorkflowRunAttempt: imported.githubWorkflowRunAttempt,
+        distDigest: imported.distDigest,
+        artifacts: imported.artifacts,
+      })
+      expect(download).toHaveBeenCalledTimes(1)
+    },
+  )
+
   it("serves the dist preview after a completed job while the workflow is still running", async () => {
     const fixture = await createFixture()
     fixture.run.headBranch = "fix-preview/welcome/nested"
@@ -2321,39 +2436,72 @@ describe("importGitHubWorkflowRun", () => {
     })
   })
 
-  it("recovers registration on repeated imports without rewriting a successful Build", async () => {
+  it("rolls back dist completion when prototype registration fails", async () => {
     const fixture = await createFixture()
-    fixture.run.headBranch = "feature/recovered-registration"
+    await fixture.importRun()
+    const before = await fixture.findBuild()
     fixture.packages.set(distArtifactName, distPackage())
+    await prisma.$executeRaw`
+      CREATE FUNCTION fail_prototype_registration()
+      RETURNS trigger AS $$
+      BEGIN
+        RAISE EXCEPTION 'prototype registration unavailable';
+      END;
+      $$ LANGUAGE plpgsql
+    `
+    onTestFinished(async () => {
+      await prisma.$executeRaw`DROP FUNCTION fail_prototype_registration() CASCADE`
+    })
+    await prisma.$executeRaw`
+      CREATE TRIGGER fail_prototype_registration
+      BEFORE UPDATE OF registered_at ON prototypes
+      FOR EACH ROW EXECUTE FUNCTION fail_prototype_registration()
+    `
+
+    await expect(fixture.importRun()).rejects.toThrow("prototype registration unavailable")
+
+    expect(await fixture.findBuild()).toMatchObject({
+      id: before.id,
+      state: before.state,
+      distDigest: null,
+      artifacts: [],
+      prototype: { registeredAt: null },
+    })
+    expect(await fixture.findAnalyticsEvents()).toEqual([])
+
+    await prisma.$executeRaw`DROP TRIGGER fail_prototype_registration ON prototypes`
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+    const imported = await fixture.findBuild()
+    expect(imported.state).toBe("successful")
+    expect(imported.artifacts.length).toBeGreaterThan(0)
+    expect(imported.prototype.registeredAt).toBeInstanceOf(Date)
+  })
+
+  it("registers on dist import without changing saved metadata or rewriting on redelivery", async () => {
+    const fixture = await createFixture()
     await fixture.importRun()
     const before = await fixture.findBuild()
     await prisma.prototype.update({
       where: { id: before.prototypeId },
-      data: { registeredAt: null, name: "Saved title", description: "Saved description" },
+      data: { name: "Saved title", description: "Saved description" },
     })
-    const write = vi.spyOn(fixture.storage, "write")
+    fixture.packages.set(distArtifactName, distPackage())
 
-    await expect(fixture.importRun()).resolves.toEqual({
-      dist: "unchanged",
-      screenshots: "absent",
-    })
-    const recovered = await fixture.findBuild()
-    expect(recovered.prototype).toMatchObject({
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+    const imported = await fixture.findBuild()
+    expect(imported.prototype).toMatchObject({
       name: "Saved title",
       description: "Saved description",
     })
-    expect(recovered.prototype.registeredAt).toBeInstanceOf(Date)
-    expect(recovered.distDigest).toBe(before.distDigest)
-    expect(recovered.artifacts).toEqual(before.artifacts)
-    expect(write).not.toHaveBeenCalled()
+    expect(imported.prototype.registeredAt).toBeInstanceOf(Date)
 
-    await fixture.importRun()
-    expect((await fixture.findBuild()).prototype.registeredAt).toEqual(
-      recovered.prototype.registeredAt,
-    )
+    const write = vi.spyOn(fixture.storage, "write")
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "unchanged" })
+    expect(await fixture.findBuild()).toEqual(imported)
+    expect(write).not.toHaveBeenCalled()
   })
 
-  it("does not backfill registration when a completed Build is delivered again", async () => {
+  it("does not backfill an unregistered historical Build on redelivery or a newer attempt", async () => {
     const fixture = await createFixture()
     Object.assign(fixture.run, { status: "completed", conclusion: "success" })
     fixture.packages.set(distArtifactName, distPackage())
@@ -2365,23 +2513,41 @@ describe("importGitHubWorkflowRun", () => {
       data: { registeredAt: null },
     })
 
-    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "unchanged" })
-    expect((await fixture.findBuild()).prototype.registeredAt).toBeNull()
+    const write = vi.spyOn(fixture.storage, "write")
+    for (const [runAttempt, status] of [
+      [1, "completed"],
+      [2, "in_progress"],
+      [2, "in_progress"],
+      [2, "completed"],
+    ] as const) {
+      Object.assign(fixture.run, {
+        runAttempt,
+        status,
+        conclusion: status === "completed" ? "success" : null,
+      })
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "unchanged" })
+      const current = await fixture.findBuild()
+      expect(current).toMatchObject({
+        id: build.id,
+        state: "successful",
+        githubWorkflowRunAttempt: runAttempt,
+        distDigest: build.distDigest,
+        artifacts: build.artifacts,
+        prototype: { registeredAt: null },
+      })
+    }
+    expect(write).not.toHaveBeenCalled()
   })
 
-  it("recovers registration when a concurrent importer completes the dist first", async () => {
+  it("registers once when a concurrent importer completes the dist first", async () => {
     const fixture = await createFixture()
     fixture.run.headBranch = "proto/concurrent"
     await fixture.importRun()
     fixture.packages.set(distArtifactName, distPackage())
     fixture.hooks.beforeDownload = async () => {
       fixture.hooks.beforeDownload = undefined
-      await fixture.importRun()
-      const build = await fixture.findBuild()
-      await prisma.prototype.update({
-        where: { id: build.prototypeId },
-        data: { registeredAt: null, name: "Saved title", description: "Saved description" },
-      })
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: "imported" })
+      expect((await fixture.findBuild()).prototype.registeredAt).toBeInstanceOf(Date)
     }
 
     await expect(fixture.importRun()).resolves.toEqual({
@@ -2391,12 +2557,14 @@ describe("importGitHubWorkflowRun", () => {
     const build = await fixture.findBuild()
     expect(build).toMatchObject({
       state: "successful",
-      prototype: {
-        name: "Saved title",
-        description: "Saved description",
-      },
+      prototype: { name: "proto/concurrent" },
     })
     expect(build.prototype.registeredAt).toBeInstanceOf(Date)
+    expect(
+      (await fixture.findAnalyticsEvents()).filter(
+        ({ eventName }) => eventName === "prototype_registered",
+      ),
+    ).toHaveLength(1)
   })
 
   it("does not read .prototype before the Build has a successful dist", async () => {

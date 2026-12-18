@@ -1,20 +1,4 @@
-import { z } from "zod"
-
-export const branchPrefixesSchema = z
-  .array(
-    z
-      .string()
-      .min(1)
-      .max(100)
-      .regex(/^[^\s\p{Cc}]+$/u),
-  )
-  .max(50)
-  .refine((prefixes) => new Set(prefixes).size === prefixes.length)
-
-const branchPolicySchema = z.object({
-  version: z.literal(1),
-  hub: z.record(z.string(), z.unknown()).optional(),
-})
+import { branchPolicySchema, branchPrefixesSchema } from "../github-build-policy/schemas.ts"
 
 export function readExcludedBuildBranches(configuration: unknown): string[] {
   const parsed = branchPolicySchema.safeParse(configuration)
@@ -37,8 +21,4 @@ export function readExcludedBuildBranches(configuration: unknown): string[] {
     )
   }
   return prefixes.data
-}
-
-export function isExcludedBuildBranch(branch: string, prefixes: readonly string[]): boolean {
-  return prefixes.some((prefix) => branch.startsWith(prefix))
 }

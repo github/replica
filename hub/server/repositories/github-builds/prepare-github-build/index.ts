@@ -13,14 +13,19 @@ function ownsExistingBuild(
     state: BuildState
     githubWorkflowRunId: bigint | null
     githubWorkflowRunAttempt: number | null
+    supersededByBranchExclusion: boolean
   },
   run: PrepareGitHubBuildInput["run"],
 ) {
-  if (existing.state === "successful" || existing.state === "superseded") return false
+  if (existing.state === "successful") return false
+  const excluded = existing.state === "superseded" && existing.supersededByBranchExclusion
+  if (existing.state === "superseded" && !excluded) return false
   if (existing.githubWorkflowRunId === null) return true
   if (existing.githubWorkflowRunId !== run.runId) return run.runId > existing.githubWorkflowRunId
   const attempt = existing.githubWorkflowRunAttempt ?? 0
-  return existing.state === "failed" ? run.runAttempt > attempt : run.runAttempt >= attempt
+  return existing.state === "failed" || excluded
+    ? run.runAttempt > attempt
+    : run.runAttempt >= attempt
 }
 
 /**
@@ -146,7 +151,7 @@ export async function prepareGitHubBuild(
               distDigest: true,
               githubWorkflowRunId: true,
               githubWorkflowRunAttempt: true,
-              workflowCompletedAt: true,
+              supersededByBranchExclusion: true,
             },
           })
           let build: { id: string; state: BuildState; distDigest: string | null }
@@ -164,9 +169,10 @@ export async function prepareGitHubBuild(
                 data: {
                   ...runFields,
                   ...(retryingSuccessfulRun ? { workflowCompletedAt: null } : {}),
-                  ...(existing.state === "failed"
+                  ...(existing.state === "failed" || existing.state === "superseded"
                     ? {
                         state: "queued",
+                        supersededByBranchExclusion: false,
                         failureSummary: null,
                         finishedAt: null,
                         startedAt: null,
@@ -243,10 +249,6 @@ export async function prepareGitHubBuild(
             state: build.state,
             distDigest: build.distDigest,
             ownsBuild,
-            registrationPending:
-              existing?.state === "successful" &&
-              existing.githubWorkflowRunId === run.runId &&
-              existing.workflowCompletedAt === null,
           }
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

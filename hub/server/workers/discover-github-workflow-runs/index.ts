@@ -2,7 +2,7 @@ import { readGitHubAppConfiguration } from "../../domains/authentication/read-gi
 import { readAuthenticationConfigurationState } from "../../domains/authentication/read-authentication-configuration-state/index.ts"
 import { githubBuildRecoveryWindowMs } from "../../domains/github-builds/constants.ts"
 import { logger } from "../../integrations/pino/index.ts"
-import { isExcludedBuildBranch } from "../../utils/read-build-branch-policy/index.ts"
+import { isExcludedBuildBranch } from "../../utils/is-excluded-build-branch/index.ts"
 
 /** Polls GitHub so Builds still import when webhooks cannot reach the Hub. */
 export async function discoverGitHubWorkflowRunsJob(): Promise<void> {

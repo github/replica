@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 
-import { branchPrefixesSchema } from "../../../utils/read-build-branch-policy/index.ts"
+import { branchPrefixesSchema } from "../../../utils/github-build-policy/schemas.ts"
 import { readBuildWorkflowPaths } from "../../../utils/read-build-workflow-paths/index.ts"
 import { BranchExclusionsError } from "../errors.ts"
 import { configurationSchema } from "../schemas.ts"

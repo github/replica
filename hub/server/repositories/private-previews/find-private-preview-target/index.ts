@@ -1,7 +1,7 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { PrivatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
 import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
-import { isExcludedBuildBranch } from "../../../utils/read-build-branch-policy/index.ts"
+import { isExcludedBuildBranch } from "../../../utils/is-excluded-build-branch/index.ts"
 
 interface PrivatePreviewTargetFilter {
   /** Require this recorded retained dist digest. */

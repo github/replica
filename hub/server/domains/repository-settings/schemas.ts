@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { branchPrefixesSchema } from "../../utils/read-build-branch-policy/index.ts"
+import { branchPrefixesSchema } from "../../utils/github-build-policy/schemas.ts"
 
 export const branchExclusionsInputSchema = z.strictObject({
   prefixes: branchPrefixesSchema.refine((prefixes) =>

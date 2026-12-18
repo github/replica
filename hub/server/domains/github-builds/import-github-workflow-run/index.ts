@@ -5,11 +5,10 @@ import { settleDeselectedGitHubBuild } from "../../../repositories/github-builds
 import { settleExcludedGitHubBuild } from "../../../repositories/github-builds/settle-excluded-github-build/index.ts"
 import { findConnectedGitHubRepository } from "../../../repositories/repository-access/find-connected-github-repository/index.ts"
 import { privatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
-import { isExcludedBuildBranch } from "../../../utils/read-build-branch-policy/index.ts"
+import { isExcludedBuildBranch } from "../../../utils/is-excluded-build-branch/index.ts"
 import { BuildPackageError } from "../../build-artifacts/errors.ts"
 import { extractScreenshotPackage } from "../../build-artifacts/extract-screenshot-package/index.ts"
 import { publishGitHubBuildPreview } from "../../private-preview/publish-github-build-preview/index.ts"
-import { registerImportedPrototype } from "../../prototypes/register-imported-prototype/index.ts"
 import type {
   GitHubWorkflowArtifact,
   GitHubWorkflowRun,
@@ -212,6 +211,7 @@ export async function importGitHubWorkflowRun(
         completedAt: authorError ? null : completedAt,
         expectedDistDigest,
         privatePreviewAddress: previewAddress ?? undefined,
+        registerPrototype: isNonDefaultBranch,
       },
       downloaded.bytes,
     )
@@ -259,13 +259,6 @@ export async function importGitHubWorkflowRun(
   }
 
   const dist = await importDist()
-  const shouldRegister =
-    dist === "imported" ||
-    (dist === "unchanged" &&
-      (prepared.registrationPending || (ownsBuild && state !== "successful")))
-  if (isNonDefaultBranch && shouldRegister) {
-    await registerImportedPrototype(database, buildId)
-  }
   // Only a successful Build's preview can open the imported start page.
   const startPageRead = dist === "imported" || dist === "unchanged" ? await importStartPage() : true
   const screenshots = await importScreenshots()

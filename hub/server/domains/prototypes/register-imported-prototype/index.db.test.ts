@@ -20,6 +20,10 @@ interface FixtureOptions {
   build?: { state?: BuildState; githubWorkflowRunId?: bigint | null }
 }
 
+function register(buildId: string) {
+  return prisma.$transaction((transaction) => registerImportedPrototype(transaction, buildId))
+}
+
 async function createFixture(options: FixtureOptions = {}) {
   const repository = await prisma.repository.create({
     data: {
@@ -58,15 +62,12 @@ describe("registerImportedPrototype()", () => {
       prototype: { branchName: "feature/team/welcome" },
     })
 
-    await Promise.all([
-      registerImportedPrototype(prisma, fixture.build.id),
-      registerImportedPrototype(prisma, fixture.build.id),
-    ])
+    await Promise.all([register(fixture.build.id), register(fixture.build.id)])
     const registered = await fixture.findPrototype()
     expect(registered.registeredAt).toBeInstanceOf(Date)
     expect(registered.name).toBe("feature/team/welcome")
 
-    await registerImportedPrototype(prisma, fixture.build.id)
+    await register(fixture.build.id)
     expect(await fixture.findPrototype()).toEqual(registered)
   })
 
@@ -75,7 +76,7 @@ describe("registerImportedPrototype()", () => {
       prototype: { name: "Saved title", description: "A manually saved description" },
     })
 
-    await registerImportedPrototype(prisma, fixture.build.id)
+    await register(fixture.build.id)
 
     const prototype = await fixture.findPrototype()
     expect(prototype).toMatchObject({
@@ -94,10 +95,7 @@ describe("registerImportedPrototype()", () => {
       },
     })
 
-    await Promise.all([
-      registerImportedPrototype(prisma, fixture.build.id),
-      registerImportedPrototype(prisma, fixture.build.id),
-    ])
+    await Promise.all([register(fixture.build.id), register(fixture.build.id)])
 
     expect(await fixture.findPrototype()).toEqual(fixture.prototype)
   })
@@ -126,7 +124,7 @@ describe("registerImportedPrototype()", () => {
             fixture.prototype.id,
           ])
         }
-        registration = registerImportedPrototype(prisma, fixture.build.id).then(
+        registration = register(fixture.build.id).then(
           () => null,
           (error: unknown) => error,
         )
@@ -163,7 +161,7 @@ describe("registerImportedPrototype()", () => {
   ] satisfies FixtureOptions[])("leaves an ineligible prototype unchanged: %j", async (options) => {
     const fixture = await createFixture(options)
 
-    await registerImportedPrototype(prisma, fixture.build.id)
+    await register(fixture.build.id)
 
     expect(await fixture.findPrototype()).toEqual(fixture.prototype)
   })
@@ -173,7 +171,7 @@ describe("registerImportedPrototype()", () => {
     async (state) => {
       const fixture = await createFixture({ build: { state } })
 
-      await registerImportedPrototype(prisma, fixture.build.id)
+      await register(fixture.build.id)
 
       expect(await fixture.findPrototype()).toEqual(fixture.prototype)
     },

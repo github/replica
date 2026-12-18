@@ -28,7 +28,9 @@ Hub skips new Build imports for matching branches, even if an older workflow sti
 It reads the configuration from the default branch and matches case-sensitive, literal prefixes:
 `fix/` matches `fix/header` and `fix/team/header`, but not `fix-header`. A missing file or list
 excludes nothing. An unreadable or invalid configuration stops import until it is fixed. Existing
-Builds and registered prototypes stay available.
+successful Builds and registered prototypes stay available. If exclusion stops an unfinished
+import, a newer workflow run or attempt can import the same commit once the branch is eligible
+again.
 
 To skip compilation, artifact uploads, and screenshots in GitHub Actions, add the
 [Replica branch gate](github-actions-builds.md#skip-build-jobs-for-excluded-branches) to each
