@@ -85,7 +85,7 @@ describe("App()", () => {
     )
     expect(screen.getByRole("dialog", { name: "Preparing your prototype" })).toBeInTheDocument()
     expect(
-      screen.queryByRole("alertdialog", { name: "Sharing status unavailable" }),
+      screen.queryByRole("dialog", { name: "Sharing status unavailable" }),
     ).not.toBeInTheDocument()
     view.unmount()
   })

@@ -1,4 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { ReviewCommentsCopy } from "@utils/review-comment/types"
@@ -302,6 +304,51 @@ describe("ReviewCommentComposer()", () => {
     expect(onDiscard).toHaveBeenCalledOnce()
   })
 
+  it("keeps keyboard focus on the draft decision when the pointer clicks outside again", async () => {
+    const user = userEvent.setup()
+    const { backdrop } = renderComposer()
+    await user.type(screen.getByRole("textbox", { name: COPY.composerLabel }), "Keep this.")
+    await user.click(backdrop)
+    const keep = screen.getByRole("button", { name: COPY.keepLabel })
+    expect(keep).toHaveFocus()
+
+    await user.click(backdrop)
+    expect(keep).toHaveFocus()
+  })
+
+  it("returns focus to the opener after confirming Discard", async () => {
+    const user = userEvent.setup()
+    function Preview() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Add comment
+          </button>
+          {open ? (
+            <ReviewCommentComposer
+              anchorPoint={ANCHOR}
+              bodyMaximumBytes={10_000}
+              copy={COPY}
+              creating={false}
+              onSubmit={vi.fn()}
+              onDiscard={() => setOpen(false)}
+            />
+          ) : null}
+        </>
+      )
+    }
+
+    render(<Preview />)
+    const opener = screen.getByRole("button", { name: "Add comment" })
+    await user.click(opener)
+    await user.type(screen.getByRole("textbox", { name: COPY.composerLabel }), "A draft.")
+    await user.keyboard("{Escape}")
+    await user.click(screen.getByRole("button", { name: COPY.discardButtonLabel }))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+  })
+
   it("retains the draft when submission fails inline", async () => {
     const submitError = "The review service is temporarily unavailable."
     const onSubmit = vi.fn().mockResolvedValue(false)
@@ -317,6 +364,21 @@ describe("ReviewCommentComposer()", () => {
       expect(screen.getByText(submitError)).toBeInTheDocument()
     })
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Keep my comment.")
+    expect(input).toHaveValue("Keep my comment.")
+  })
+
+  it("holds the draft instead of submitting when its original page is unavailable", () => {
+    const unavailableReason = "The preview moved to a different page."
+    const { onSubmit } = renderComposer({ unavailableReason })
+    const input = screen.getByRole("textbox", { name: COPY.composerLabel })
+    fireEvent.change(input, { target: { value: "Keep my comment." } })
+    expect(screen.getByRole("status")).toHaveTextContent(unavailableReason)
+    expect(screen.getByRole("button", { name: COPY.submitLabel })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    )
+    fireEvent.submit(input.closest("form")!)
+    expect(onSubmit).not.toHaveBeenCalled()
     expect(input).toHaveValue("Keep my comment.")
   })
 

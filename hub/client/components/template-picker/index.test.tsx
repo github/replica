@@ -1,11 +1,45 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { describe, it, vi } from "vitest"
 
+import { CanvasThemeProvider } from "@components/canvas-theme-provider"
 import { HubThemeProvider } from "@components/hub-theme-provider"
+import { ScreenshotImage } from "@components/screenshot-image"
 
 import { TemplatePicker } from "."
 
 describe("TemplatePicker()", () => {
+  it("uses dark images for System appearance when the OS is dark", () => {
+    const preference = window.matchMedia("(prefers-color-scheme: dark)")
+    vi.spyOn(window, "matchMedia").mockReturnValue(Object.assign(preference, { matches: true }))
+    render(
+      <CanvasThemeProvider colorMode="auto">
+        <ScreenshotImage alt="Saved preview" src="/light.png" darkSrc="/dark.png" />
+        <TemplatePicker
+          templates={[
+            {
+              id: "default",
+              name: "Default",
+              route: "/",
+              screenshotSrc: "/template-light.png",
+              darkScreenshotSrc: "/template-dark.png",
+            },
+          ]}
+          selectedId="default"
+          onChange={vi.fn()}
+          label="Template"
+          unavailableLabel="Preview unavailable"
+        />
+      </CanvasThemeProvider>,
+    )
+
+    expect(screen.getByRole("img", { name: "Saved preview" })).toHaveAttribute("src", "/dark.png")
+    fireEvent.click(screen.getByRole("button", { name: "Template: Default" }))
+    expect(screen.getByRole("option").querySelector("img")).toHaveAttribute(
+      "src",
+      "/template-dark.png",
+    )
+  })
+
   it("uses Hub's dark thumbnail and does not hide a working light image after a dark failure", () => {
     const picker = (
       <TemplatePicker

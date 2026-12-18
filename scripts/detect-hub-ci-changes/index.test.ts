@@ -84,6 +84,7 @@ describe("detectHubCiChanges()", () => {
     ["hub/test/setup.ts", true, true],
     ["hub/vite-aliases.ts", true, true],
     ["hub/vite.prototype-canvas.config.mjs", true, true],
+    ["hub/font-license-plugin.ts", true, true],
     ["hub/tsconfig.json", true, true],
     ["hub/.prettierrc.json", true, true],
     ["hub/.npmrc", true, true],

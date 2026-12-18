@@ -46,7 +46,7 @@ Creation requires a paired Hub connection. Missing connections, empty catalogs a
 
 The response contains `templates`, starting with `{ id: "default", name: "Default", route: "/" }`, followed by the entries from the latest successful default-branch Build's `templates.json`. Each entry exposes only `id`, `name`, and `route` (the manifest's `path`). The catalog also contains creation-form `copy`. It carries no prompt instructions: the Canvas extension owns the fixed instructions it sends to Copilot, so catalog text never reaches the conversation as guidance. Canvas creation works in the current Copilot session's branch, as Hub's Create page does when it sends to a session.
 
-The `copy` fields are `heading`, `descriptionPlaceholder`, `templateLabel`, `previewUnavailable`, `addDetails`, `editDetails`, `detailsHeading`, `detailsDescription`, `changeLabel`, `changePlaceholder`, `audienceLabel`, `audiencePlaceholder`, `outcomeLabel`, `outcomePlaceholder`, `closeDetails`, `saveDetails`, and `submitLabel`. The response type is `CanvasTemplateCatalog` in [`contracts.ts`](../server/routes/api/canvas/contracts.ts).
+The `copy` fields are `heading`, `descriptionPlaceholder`, `templateLabel`, `previewUnavailable`, `addDetails`, `editDetails`, `detailsHeading`, `detailsDescription`, `changeLabel`, `changePlaceholder`, `audienceLabel`, `audiencePlaceholder`, `outcomeLabel`, `outcomePlaceholder`, `closeDetails`, `saveDetails`, and `submitLabel`. The response type is `CanvasTemplateCatalog` in [`contracts.ts`](../server/routes/api/canvas/contracts.ts). **Save details** applies the changes; closing the dialog or pressing Escape leaves previously saved details unchanged.
 
 No successful Build or no manifest returns the Default template alone. A saved manifest that cannot be read or fails validation returns `503`, not an empty catalog. Invalid or inactive credentials return `401`, denied repository permission returns `403`, and a mismatched repository returns `404`. Hub rechecks the connection and stored repository access after loading the manifest and sends `Cache-Control: private, no-store`. This endpoint does not change local preview or require Hub for local prototyping.
 
@@ -180,6 +180,8 @@ The [publish skill](../../.github/extensions/replica-prototype/skills/replica-pu
 ## Local preview comments
 
 Comments on unpublished changes stay on the user's device until a matching Build is available. The composer says so before saving, and each such thread is labeled **Only on this device**. When Hub hasn't discovered the current branch, the Comments sidebar also explains that comments stay local until the branch is published, with the **Publish** action when publishing is available. Comments on an already-published source can be sent to a compatible Hub after checking access and the current target. A failed check must preserve the draft and report the problem.
+
+Post or discard a new comment before using the canvas navigation controls to change or reload the preview. If the prototype changes pages on its own, the canvas keeps the draft but won't submit it against a different page.
 
 If comments can't load, the Comments sidebar shows the failure with Retry and the Hub panel shows the reason; the notification doesn't repeat it. Other comment failures, such as a failed save, reply or reaction, appear in one dismissible notification outside the sidebar, conversations and composers. It stays visible and reachable while a composer or confirmation dialog is open. Failed saves keep their text. Hub pages keep their inline errors.
 

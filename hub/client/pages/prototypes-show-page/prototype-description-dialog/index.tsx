@@ -34,6 +34,12 @@ export function PrototypeDescriptionDialog({
   const descriptionId = useId()
   const dialog = useRef<HTMLDivElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
+  const [returnFocusRef] = useState(() => ({
+    current:
+      typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null,
+  }))
   const requiredNameRef = useNativeRequired(true, nameInput)
   const wasEditing = useRef(false)
   const wasSaving = useRef(savingDetails)
@@ -129,7 +135,6 @@ export function PrototypeDescriptionDialog({
         method={onSaveDetails ? undefined : "post"}
         className="prototype-description-dialog__form"
         aria-busy={savingDetails}
-        noValidate={Boolean(onSaveDetails)}
         onSubmit={submitDetails}
       >
         {!onSaveDetails ? (
@@ -245,6 +250,7 @@ export function PrototypeDescriptionDialog({
         onCancel={() => onEditingChange(false)}
         onClose={onClose}
         onEscape={() => onEditingChange(false)}
+        returnFocusRef={returnFocusRef}
         dialogRef={dialog}
         initialFocusRef={nameInput}
         className="prototype-description-dialog"
@@ -259,6 +265,7 @@ export function PrototypeDescriptionDialog({
     <CanvasDialog
       title={title}
       role="dialog"
+      returnFocusRef={returnFocusRef}
       closeLabel={data.closeInfoLabel}
       onClose={onClose}
       dialogRef={dialog}

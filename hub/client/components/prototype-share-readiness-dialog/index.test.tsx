@@ -43,7 +43,7 @@ describe("ShareReadinessDialog()", () => {
     ["retry", "Retry status", "onRetry"],
   ] as const)("offers one %s action after Cancel", (kind, label, handler) => {
     const handlers = renderDialog({ kind, title: "Sharing", detail: "Details" })
-    const dialog = screen.getByRole("alertdialog", { name: "Sharing" })
+    const dialog = screen.getByRole("dialog", { name: "Sharing" })
     const action = within(dialog).getByRole("button", { name: label })
     const footer = action.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
     expect(within(footer).getAllByRole("button")).toEqual([
@@ -59,7 +59,7 @@ describe("ShareReadinessDialog()", () => {
     const readiness = example("Unpublished branch")
     expect(readiness.kind).toBe("publish")
     const handlers = renderDialog(readiness)
-    const dialog = screen.getByRole("alertdialog", { name: readiness.title })
+    const dialog = screen.getByRole("dialog", { name: readiness.title })
     const publish = within(dialog).getAllByRole("button", { name: "Publish" })
     expect(publish).toHaveLength(1)
     const footer = publish[0]!.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
@@ -82,7 +82,6 @@ describe("ShareReadinessDialog()", () => {
         ...(kind === "progress" ? { publication: progress.publication } : {}),
       })
       const dialog = screen.getByRole("dialog", { name: "Sharing" })
-      expect(screen.queryByRole("alertdialog", { name: "Sharing" })).not.toBeInTheDocument()
       const close = within(dialog).getByRole("button", { name: "Close" })
       const footer = close.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
       expect(within(footer).getAllByRole("button")).toEqual([close])
@@ -96,7 +95,7 @@ describe("ShareReadinessDialog()", () => {
 
   it("locks the primary action while busy", () => {
     const handlers = renderDialog({ kind: "connect", title: "Sharing", detail: "Details" }, true)
-    const action = within(screen.getByRole("alertdialog")).getByRole("button", {
+    const action = within(screen.getByRole("dialog")).getByRole("button", {
       name: "Connect to Hub",
     })
     expect(action).toBeDisabled()

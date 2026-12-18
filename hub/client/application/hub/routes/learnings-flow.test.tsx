@@ -857,12 +857,12 @@ describe("Learnings frontend integration", () => {
     const submit = await prepareDecisionDialog(
       "Accept learning",
       { "Why accept it now?": "External links only." },
-      { role: "alertdialog" },
+      { role: "dialog" },
     )
     await router.settle(() => fireEvent.click(submit))
 
     expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
-    expect(screen.getByRole("alertdialog", { name: "Accept learning" })).toBeVisible()
+    expect(screen.getByRole("dialog", { name: "Accept learning" })).toBeVisible()
     expect(bodies).toEqual([{ decision: "reinstate", digest, reason: "External links only." }])
   })
 

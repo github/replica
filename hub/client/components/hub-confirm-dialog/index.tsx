@@ -15,7 +15,6 @@ export function HubConfirmDialog({
   returnFocusRef,
   initialFocusRef,
   dialogRef,
-  cancelRef,
   descriptionId,
   confirmVariant = "danger",
   confirmDisabled = false,
@@ -40,7 +39,6 @@ export function HubConfirmDialog({
   returnFocusRef?: RefObject<HTMLElement | null>
   initialFocusRef?: RefObject<HTMLElement | null>
   dialogRef?: RefObject<HTMLDivElement | null>
-  cancelRef?: RefObject<HTMLButtonElement | null>
   descriptionId?: string
   confirmVariant?: "primary" | "danger"
   confirmDisabled?: boolean
@@ -77,7 +75,6 @@ export function HubConfirmDialog({
           type: "button",
           disabled: closeDisabled,
           autoFocus: !initialFocusRef && focusCancel,
-          ref: cancelRef,
           onClick: onCancel,
         },
         {

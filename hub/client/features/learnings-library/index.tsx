@@ -703,6 +703,7 @@ function LearningDecisionDialog({
   const requiredReasonRef = useNativeRequired(true, reasonRef)
   const copy = dialogCopy[dialog.kind]
   const editing = dialog.kind === "edit" || dialog.kind === "apply_update"
+  const discarding = ["reject", "retire", "dismiss_update"].includes(dialog.kind)
   const content = (
     <div className="learning-library__dialog-content">
       <p id={descriptionId}>{copy.description}</p>
@@ -763,7 +764,7 @@ function LearningDecisionDialog({
 
   return (
     <HubConfirmDialog
-      role={editing ? "dialog" : "alertdialog"}
+      role={discarding ? "alertdialog" : "dialog"}
       title={copy.title}
       descriptionId={descriptionId}
       initialFocusRef={editing ? titleRef : reasonRef}

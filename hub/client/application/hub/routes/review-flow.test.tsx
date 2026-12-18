@@ -4,7 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { deferred } from "@/test/deferred"
 import { http, stubHubFetch } from "@/test/stub-hub-fetch"
 import { privateReviewLink } from "@utils/private-review-link"
-import type { PreviewBridgeCommand } from "@utils/preview-bridge/types"
+import type { PreviewBridgeCommand, PreviewBridgeMessage } from "@utils/preview-bridge/types"
 import type { ReviewRoute } from "@utils/review-anchor/types"
 import type { ReviewComment, ReviewRootComment } from "@utils/review-comment/types"
 
@@ -74,27 +74,93 @@ function loadPinnedPreview(frame: HTMLIFrameElement) {
   const ready = commands().find(({ type }) => type === "replica:bridge:request-navigation-ready")
   if (!ready) throw new Error("Expected Hub to request Build preview readiness.")
   const navigationId = ready.requestId
-  function reportReady(requestId: string, route: ReviewRoute) {
+  function receive(message: PreviewBridgeMessage) {
     fireEvent(
       window,
       new MessageEvent("message", {
         ...messageSource,
-        data: {
-          type: "replica:bridge:ready",
-          protocolVersion: 1,
-          requestId,
-          navigationId,
-          payload: { route },
-        },
+        data: { ...message, navigationId },
       }),
     )
+  }
+  function reportReady(requestId: string, route: ReviewRoute) {
+    receive({
+      type: "replica:bridge:ready",
+      protocolVersion: 1,
+      requestId,
+      payload: { route },
+    })
   }
   reportReady(navigationId, { pathname: loaded.pathname, search: loaded.search, hash: loaded.hash })
   const restore = commands().find((command) => command.type === "replica:bridge:restore-fragment")
   if (restore) reportReady(restore.requestId, restore.payload.route)
+  return { commands, receive }
 }
 
 describe("Hub prototype review flow", () => {
+  it("protects an anchored comment draft when switching Builds or leaving for the gallery", async () => {
+    const preview = pinnedReviewPreview({ canReview: true })
+    const { api, path, galleryPath, repository, historical, latest, root } = reviewFixture(
+      preview,
+      preview.historical.number,
+    )
+    api.use(
+      http.get(`/api${galleryPath}`, () =>
+        Response.json({
+          repository,
+          prototypes: [],
+          authors: [],
+          pagination: { page: 1, pageSize: 24, pageCount: 1, totalCount: 0 },
+        }),
+      ),
+    )
+    const buildPath = `${path}?build=${historical.number}`
+    const router = await renderHubFlow(api, buildPath)
+    const frame = screen.getByTitle<HTMLIFrameElement>("Welcome, Build 1 preview")
+    const { commands, receive } = loadPinnedPreview(frame)
+    fireEvent.click(screen.getByRole("button", { name: "Comment actions" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add a comment" }))
+    const selection = commands().find(({ type }) => type === "replica:bridge:select-element")
+    if (!selection) throw new Error("Expected Hub to request an element selection.")
+    if (root.anchor.kind !== "element") throw new Error("Expected an element anchor fixture.")
+    receive({
+      type: "replica:bridge:element-selected",
+      protocolVersion: 1,
+      requestId: selection.requestId,
+      payload: { anchor: { ...root.anchor, route: { pathname: "/", search: "", hash: "" } } },
+    })
+    const newComment = { name: "New comment" }
+    function composer() {
+      return within(screen.getByRole("dialog", newComment))
+    }
+    function input() {
+      return composer().getByRole("textbox", { name: "Comment" })
+    }
+    const draft = "Make this heading clearer."
+    fireEvent.change(input(), { target: { value: draft } })
+
+    await router.settle(() => router.navigate(`${path}?build=${latest.number}`))
+    expect(router.state.location.pathname + router.state.location.search).toBe(buildPath)
+    const keep = await composer().findByRole("button", { name: "Keep" })
+    await router.settle(() => fireEvent.click(keep))
+    expect(router.state.location.pathname + router.state.location.search).toBe(buildPath)
+    expect(screen.getByTitle("Welcome, Build 1 preview")).toBeVisible()
+    expect(input()).toHaveValue(draft)
+    expect(composer().queryByRole("button", { name: "Discard" })).not.toBeInTheDocument()
+
+    await router.settle(() =>
+      fireEvent.click(
+        screen.getByRole("link", { name: "Close and return to the prototype gallery" }),
+      ),
+    )
+    expect(router.state.location.pathname + router.state.location.search).toBe(buildPath)
+    const discard = await composer().findByRole("button", { name: "Discard" })
+    await router.settle(() => fireEvent.click(discard))
+    expect(router.state.location.pathname).toBe(galleryPath)
+    expect(screen.getByRole("region", { name: "Prototypes" })).toBeVisible()
+    expect(screen.queryByRole("dialog", newComment)).not.toBeInTheDocument()
+  }, 15_000)
+
   it("shows a saved reaction and resolved conversation after leaving and reopening review", async () => {
     const { api, root, path, commentsPath } = reviewFixture()
     const add = vi.fn()

@@ -131,6 +131,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
   const [hubOpen, setHubOpen] = useState(false)
   const [reviewSurface, setReviewSurface] = useState<"comments" | "improvements">("comments")
   const [commentInteraction, setCommentInteraction] = useState(false)
+  const [commentComposerOpen, setCommentComposerOpen] = useState(false)
   const [improvementInteraction, setImprovementInteraction] = useState(false)
   const activateComments = useCallback(() => setReviewSurface("comments"), [])
   const [improvementControls, setImprovementControls] = useState<HTMLDivElement | null>(null)
@@ -177,7 +178,10 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     navigation,
     liveRoute,
     cancelClick,
-    reload,
+    reload: () => {
+      if (commentComposerOpen) throw new Error(copy.commentNavigationBlocked)
+      reload()
+    },
     controlsConnection: controls.connection,
   })
   const { state, error, setError, refresh } = usePrototypeState(config.token)
@@ -338,6 +342,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
           <BrowserBar
             address={address}
             addressRef={addressRef}
+            navigationBlocked={commentComposerOpen}
             canGoBack={navigation.index > 0}
             canGoForward={navigation.index < navigation.entries.length - 1}
             appearance={appearance}
@@ -424,6 +429,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
             onActivate={activateComments}
             selectionDisabled={improvementInteraction}
             onInteractionChange={setCommentInteraction}
+            onComposerOpenChange={setCommentComposerOpen}
           />
 
           {config.improvementThreadsSample ? (

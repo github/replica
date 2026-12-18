@@ -30,7 +30,7 @@ export function CanvasPrototypeCreation({
   const [brief, setBrief] = useState("")
   const [templateId, setTemplateId] = useState("default")
   const [details, setDetails] = useState({ change: "", audience: "", outcome: "" })
-  // Edits stay in this draft until Save details; closing the dialog any other way discards them.
+  // Only form submission applies the draft; closing the dialog discards it.
   const [detailsDraft, setDetailsDraft] = useState<typeof details | null>(null)
   const data = catalog.kind === "ready" ? catalog.data : null
   // After a catalog refresh, a removed template falls back without losing the brief or details.

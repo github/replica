@@ -128,7 +128,7 @@ describe("CanvasDialog dismissal in a real browser", () => {
     expect(await audience.inputValue()).toBe("Pet owners")
 
     await page.evaluate(() => window.setCreationBusy(false))
-    await page.getByRole("button", { name: "Done" }).click()
+    await page.getByRole("button", { name: "Save details" }).click()
     await details.waitFor({ state: "detached" })
     await page.getByRole("button", { name: "Create prototype" }).click()
     await expect.poll(events).toEqual(["submit:Pet owners"])

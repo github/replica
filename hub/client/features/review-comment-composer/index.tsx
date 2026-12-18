@@ -23,7 +23,11 @@ export function ReviewCommentComposer({
   copy,
   creating,
   submitError,
+  unavailableReason,
   notice,
+  returnFocusRef,
+  onDraftChange,
+  pendingNavigation,
   onSubmit,
   onDiscard,
 }: ReviewCommentComposerProps) {
@@ -31,12 +35,19 @@ export function ReviewCommentComposer({
   const noticeId = useId()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const [draft, setDraft] = useState("")
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  const [discardRequested, setDiscardRequested] = useState(false)
+  const confirmingDiscard = discardRequested || Boolean(pendingNavigation && !creating)
   const [createFailed, setCreateFailed] = useState(false)
   const wasConfirmingDiscard = useRef(false)
+  const restoreFocus = useRef(false)
+  const [opener] = useState(() => {
+    if (typeof document === "undefined") return null
+    const active = document.activeElement
+    return active instanceof HTMLElement && active !== document.body ? active : null
+  })
   const { cardRef, position } = useReviewCardPosition({
     anchorPoint,
-    layoutKey: `${confirmingDiscard}:${createFailed}:${submitError ?? ""}`,
+    layoutKey: `${confirmingDiscard}:${createFailed}:${submitError ?? ""}:${unavailableReason ?? ""}`,
     preserveVerticalSide: true,
   })
   const bodyBytes = TEXT_ENCODER.encode(draft).length
@@ -45,7 +56,9 @@ export function ReviewCommentComposer({
   const showCreateError = useReviewError(
     createFailed && [copy.createErrorLabel, submitError].filter(Boolean).join(" "),
   )
-  const canSubmit = draft.trim() !== "" && !bodyTooLong && !creating && !confirmingDiscard
+  const hasDraft = draft.trim() !== ""
+  const canSubmit =
+    hasDraft && !bodyTooLong && !creating && !confirmingDiscard && !unavailableReason
   const submitTooltip = isMacPlatform() ? copy.submitTooltipMacLabel : copy.submitTooltipOtherLabel
 
   useEffect(() => {
@@ -59,13 +72,40 @@ export function ReviewCommentComposer({
     wasConfirmingDiscard.current = confirmingDiscard
   }, [cardRef, confirmingDiscard])
 
+  useEffect(() => {
+    onDraftChange?.(hasDraft)
+  }, [hasDraft, onDraftChange])
+
+  useEffect(
+    () => () => {
+      // Only a dismissal returns focus; saving may open and focus a conversation instead.
+      if (!restoreFocus.current || document.activeElement !== document.body) return
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      if (document.activeElement === document.body)
+        returnFocusRef?.current?.focus({ preventScroll: true })
+    },
+    [opener, returnFocusRef],
+  )
+
+  function keepDraft() {
+    pendingNavigation?.onKeep()
+    setDiscardRequested(false)
+  }
+
+  function discardDraft() {
+    restoreFocus.current = !pendingNavigation
+    onDraftChange?.(false)
+    onDiscard()
+    pendingNavigation?.onDiscard()
+  }
+
   function requestDismissal() {
     if (creating) return
-    if (draft.trim() === "") {
-      onDiscard()
+    if (!hasDraft) {
+      discardDraft()
       return
     }
-    setConfirmingDiscard(true)
+    setDiscardRequested(true)
   }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -82,6 +122,7 @@ export function ReviewCommentComposer({
         tabIndex={-1}
         aria-hidden="true"
         className="review-comment-composer-backdrop"
+        onMouseDown={(event) => event.preventDefault()}
         onClick={requestDismissal}
       />
 
@@ -100,7 +141,7 @@ export function ReviewCommentComposer({
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return
             event.preventDefault()
-            if (confirmingDiscard) setConfirmingDiscard(false)
+            if (confirmingDiscard) keepDraft()
             else requestDismissal()
           }}
         >
@@ -135,7 +176,7 @@ export function ReviewCommentComposer({
             rows={4}
             onValueChange={(value) => {
               setDraft(value)
-              setConfirmingDiscard(false)
+              setDiscardRequested(false)
               setCreateFailed(false)
             }}
             onKeyDown={(event) => {
@@ -160,6 +201,12 @@ export function ReviewCommentComposer({
             />
           ) : null}
 
+          {unavailableReason ? (
+            <p className="review-comment-composer__notice" role="status">
+              {unavailableReason}
+            </p>
+          ) : null}
+
           {confirmingDiscard ? (
             <ReviewConfirmationPanel
               heading={copy.discardHeading}
@@ -167,8 +214,8 @@ export function ReviewCommentComposer({
               cancelLabel={copy.keepLabel}
               confirmLabel={copy.discardButtonLabel}
               condensed
-              onCancel={() => setConfirmingDiscard(false)}
-              onConfirm={onDiscard}
+              onCancel={keepDraft}
+              onConfirm={discardDraft}
             />
           ) : (
             <footer className="review-comment-composer__actions">

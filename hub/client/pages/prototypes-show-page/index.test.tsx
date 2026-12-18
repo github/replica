@@ -636,7 +636,9 @@ describe("PrototypesShowPage()", () => {
       </HubThemeProvider>,
     )
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
+    const editTrigger = screen.getByRole("button", { name: "Edit details" })
+    act(() => editTrigger.focus())
+    fireEvent.click(editTrigger)
     const edit = screen.getByRole("dialog", { name: "Edit prototype details" })
     expect(edit).toHaveAttribute("aria-modal", "true")
     const name = within(edit).getByRole("textbox", { name: /^Name/ })
@@ -696,6 +698,10 @@ describe("PrototypesShowPage()", () => {
         name: "Edit details",
       }),
     ).toHaveFocus()
+    fireEvent.click(
+      screen.getByRole("button", { name: PROTOTYPES_SHOW_PAGE_DATA.dismissInfoLabel }),
+    )
+    expect(editTrigger).toHaveFocus()
   })
 
   it.each([null, "", "   "])(
@@ -762,6 +768,32 @@ describe("PrototypesShowPage()", () => {
     expect(new FormData(form).get("prototype[start_page]")).toBe("/#/activity?filter=mine")
     fireEvent.change(startPage, { target: { value: "" } })
     expect(new FormData(form).get("prototype[start_page]")).toBe("")
+  })
+
+  it("blocks an empty name before calling the live details save", () => {
+    const onSaveDetails = vi.fn()
+    render(
+      <PrototypeDescriptionDialog
+        data={PROTOTYPES_SHOW_PAGE_DATA}
+        editing
+        onEditingChange={vi.fn()}
+        onBranch={vi.fn()}
+        onClose={vi.fn()}
+        onSaveDetails={onSaveDetails}
+      />,
+      { wrapper: HubThemeProvider },
+    )
+    const name = screen.getByRole("textbox", { name: /^Name/ })
+    const save = screen.getByRole("button", { name: "Save details" })
+    fireEvent.change(name, { target: { value: "" } })
+    fireEvent.click(save)
+    expect(onSaveDetails).not.toHaveBeenCalled()
+
+    fireEvent.change(name, { target: { value: "Updated prototype" } })
+    fireEvent.click(save)
+    expect(onSaveDetails).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: "Updated prototype" }),
+    )
   })
 
   it("allows an immediate retry after a failed details save without duplicating a pending save", () => {

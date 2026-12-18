@@ -261,7 +261,7 @@ it("coordinates the publishing choice with sharing readiness without stacking di
   await screen.findByRole("button", { name: "Publish" })
   const share = screen.getByRole("button", { name: "Share prototype" })
   fireEvent.click(share)
-  const sharingDialog = screen.getByRole("alertdialog", { name: "Publish before sharing" })
+  const sharingDialog = screen.getByRole("dialog", { name: "Publish before sharing" })
   const publish = within(sharingDialog).getByRole("button", { name: "Publish" })
   fireEvent.click(publish)
   const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
@@ -269,13 +269,11 @@ it("coordinates the publishing choice with sharing readiness without stacking di
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole("button", { name: "Close publishing dialog" }))
   expect(dialog).not.toBeInTheDocument()
-  expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
-  expect(screen.getByRole("alertdialog", { name: "Publish before sharing" })).toBeInTheDocument()
+  expect(screen.getAllByRole("dialog")).toHaveLength(1)
   expect(
-    within(screen.getByRole("alertdialog", { name: "Publish before sharing" })).getByRole(
-      "button",
-      { name: "Publish" },
-    ),
+    within(screen.getByRole("dialog", { name: "Publish before sharing" })).getByRole("button", {
+      name: "Publish",
+    }),
   ).toHaveFocus()
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   view.unmount()
@@ -375,7 +373,7 @@ it.each(["toolbar", "sidebar", "sharing"] as const)(
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     const publish =
       entry === "sharing"
-        ? within(screen.getByRole("alertdialog", { name: "Publish before sharing" })).getByRole(
+        ? within(screen.getByRole("dialog", { name: "Publish before sharing" })).getByRole(
             "button",
             { name: /Publish/ },
           )

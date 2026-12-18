@@ -26,6 +26,7 @@ type Navigation = {
   onReload: () => void
 }
 type Props = Partial<Navigation> & {
+  navigationBlocked?: boolean
   appearance: "light" | "dark"
   onAppearanceChange: (appearance: "light" | "dark") => void
 }
@@ -35,6 +36,7 @@ export function BrowserBar({
   addressRef,
   canGoBack,
   canGoForward,
+  navigationBlocked = false,
   appearance,
   onAppearanceChange,
   onBack,
@@ -50,7 +52,7 @@ export function BrowserBar({
 
   function navigate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!address || !onNavigate) return
+    if (navigationBlocked || !address || !onNavigate) return
     try {
       const url = new URL(draft.trim(), address)
       if (
@@ -71,12 +73,16 @@ export function BrowserBar({
 
   return (
     <ThemeProvider colorMode="auto">
-      <nav className="canvas-browser-bar" aria-label={copy.browserNavigation}>
+      <nav
+        className="canvas-browser-bar"
+        aria-label={copy.browserNavigation}
+        aria-description={navigationBlocked ? copy.commentNavigationBlocked : undefined}
+      >
         <div className="canvas-browser-bar__navigation">
           <IconButton
             type="button"
             aria-label={copy.browserBack}
-            disabled={!canGoBack || !onBack}
+            disabled={navigationBlocked || !canGoBack || !onBack}
             onClick={onBack}
             icon={ArrowLeftIcon}
             size="small"
@@ -85,7 +91,7 @@ export function BrowserBar({
           <IconButton
             type="button"
             aria-label={copy.browserForward}
-            disabled={!canGoForward || !onForward}
+            disabled={navigationBlocked || !canGoForward || !onForward}
             onClick={onForward}
             icon={ArrowRightIcon}
             size="small"
@@ -94,7 +100,7 @@ export function BrowserBar({
           <IconButton
             type="button"
             aria-label={copy.browserReload}
-            disabled={!address || !onReload}
+            disabled={navigationBlocked || !address || !onReload}
             onClick={onReload}
             icon={SyncIcon}
             size="small"
@@ -112,7 +118,7 @@ export function BrowserBar({
             aria-describedby={error ? "canvas-browser-address-error" : undefined}
             spellCheck={false}
             value={draft}
-            disabled={!address || !onNavigate}
+            disabled={navigationBlocked || !address || !onNavigate}
             placeholder={address ? undefined : browserDisconnected}
             onChange={(event) => {
               if (address) setEdit({ address, value: event.target.value, error: "" })

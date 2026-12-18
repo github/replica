@@ -34,6 +34,7 @@ export function detectHubCiChanges(base: string, head: string, cwd = process.cwd
     /^hub\/\.storybook\/preview-fixtures\/build-controls\//,
     /^hub\/server\/assets\/hosted-(preview|review)-bridge\.ts$/,
     /^hub\/package[^/]*\.json$/,
+    /^hub\/font-license-plugin\.ts$/,
     /^hub\/vite-aliases\.ts$/,
     /^hub\/vite\.prototype-canvas\.config\.mjs$/,
     /^hub\/vitest\.config\.ts$/,
