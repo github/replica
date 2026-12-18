@@ -35,8 +35,19 @@ export function readCursorShape(element: Element): CursorShape {
   if (element.closest(textEntry)) return "text"
   if (control) return "pointer"
   if (cursor === "default") return "default"
-  const hasText = Array.from(element.childNodes).some(
-    (node) => node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()),
-  )
-  return hasText && style.userSelect !== "none" ? "text" : "default"
+  const textNodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  let textNode = textNodes.nextNode()
+  while (textNode) {
+    const parent = textNode.parentElement
+    if (
+      parent &&
+      textNode.textContent?.trim() &&
+      !parent.closest(`${textEntry}, ${clickable}`) &&
+      getComputedStyle(parent).userSelect !== "none"
+    ) {
+      return "text"
+    }
+    textNode = textNodes.nextNode()
+  }
+  return "default"
 }

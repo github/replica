@@ -28,6 +28,10 @@ describe("readCursorShape()", () => {
     ["a text area", "<textarea data-target></textarea>"],
     ["an editable region", '<div contenteditable="true" data-target></div>'],
     ["plain text", "<p data-target>Recent walks</p>"],
+    [
+      "text nested inside inline elements",
+      "<p data-target><span><strong>Recent walks</strong></span></p>",
+    ],
     ["an element styled with a text cursor", '<div style="cursor: text" data-target></div>'],
   ])("uses the text cursor over %s", (_, html) => {
     expect(readCursorShape(render(html))).toBe("text")
