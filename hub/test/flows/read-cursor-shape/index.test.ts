@@ -65,10 +65,19 @@ describe("readCursorShape()", () => {
     )
   })
 
+  it("uses the arrow after the hovered element is removed", () => {
+    const target = render('<div style="cursor: grabbing" data-target></div>')
+    target.remove()
+    expect(readCursorShape(target)).toBe("default")
+  })
+
   it.each([
     ["a disabled button", '<button disabled style="cursor: default" data-target>Save</button>'],
     ["text inside a disabled button", "<button disabled><span data-target>Save</span></button>"],
-    ["a disabled text input", "<input disabled data-target>"],
+    [
+      "a disabled text input styled with a text cursor",
+      '<input disabled style="cursor: text" data-target>',
+    ],
     ["an ARIA-disabled link", '<a href="/next" aria-disabled="true" data-target>Next</a>'],
     ["an element styled as unavailable", '<div style="cursor: not-allowed" data-target></div>'],
   ])("uses the not-allowed cursor over %s", (_, html) => {

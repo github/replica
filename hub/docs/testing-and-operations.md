@@ -115,6 +115,8 @@ The recorder builds the application before recording and prints a unique `.local
 
 Flows receive `pause`, `step`, `hover`, `click`, `drag`, and `press` helpers from `recordFlow`. Call `pause` once a page or interaction state is ready; the next cursor movement waits 300 ms. Use `step` to caption the next action. `hover`, `click`, and `drag` move an arrow cursor over 450 ms and move the real mouse only after it arrives. On arrival the cursor changes to the one shown for the target, as listed below. `click` then waits 300 ms and shows three purple rings. The mouse presses 40 ms after the rings begin and releases at 300 ms to trigger the action. `click` refuses disabled targets; use `hover` to show that a control is unavailable. `drag` shows the open hand on the source, presses, moves a closed hand to the destination over 600 ms, and releases. Main-page navigation restores the arrow in place instead of replaying its movement. `press` shows the key or shortcut in the recording; use it for deliberate keyboard behavior, not routine navigation. Native Playwright action decorations are hidden so they do not add a second cursor or slow the video.
 
+Hover and click read the target's cursor after moving the real mouse, so hover styles apply. If a drop removes its destination, the recording restores the arrow.
+
 Cursor images live in `test/flows/create-recorded-interactions/cursors/`, one SVG per CSS cursor name, drawn at native macOS sizes and scaled 1.75 times. Each image needs `width` and `height` attributes, and its hotspot is set in the recorder. The recorder chooses the cursor in this order:
 
 | Cursor        | Shown when                                                                                                                        |

@@ -22,6 +22,7 @@ function cursorSize(shape: string) {
 }
 
 const convert = vi.hoisted(() => vi.fn<(source: string, destination: string) => Promise<number>>())
+const dropBounds = { x: 600, y: 460, width: 100, height: 40 }
 const interactionEvents = vi.hoisted(
   () =>
     [] as Array<{
@@ -64,18 +65,21 @@ vi.mock("playwright", () => ({
               }
               const frame = {}
               const frameNavigatedListeners = new Set<(navigatedFrame: object) => void>()
+              let pointer = { x: 0, y: 0 }
+              let destinationAttached = true
               let overlayId = 0
+              function pointsInside(bounds: typeof dropBounds) {
+                return (
+                  pointer.x >= bounds.x &&
+                  pointer.x <= bounds.x + bounds.width &&
+                  pointer.y >= bounds.y &&
+                  pointer.y <= bounds.y + bounds.height
+                )
+              }
               function navigate(url: string) {
                 record("navigation", { url, id: overlayId })
                 for (const listener of frameNavigatedListeners) listener(frame)
                 return Promise.resolve()
-              }
-              const locator = {
-                waitFor: () => Promise.resolve(),
-                scrollIntoViewIfNeeded: () => Promise.resolve(),
-                isEnabled: () => Promise.resolve(true),
-                boundingBox: () => Promise.resolve({ x: 200, y: 300, width: 100, height: 40 }),
-                evaluate: () => Promise.resolve("pointer"),
               }
               return Promise.resolve({
                 setDefaultTimeout() {},
@@ -84,17 +88,38 @@ vi.mock("playwright", () => ({
                 screenshot: ({ path }: { path: string }) => writeFile(path, "image"),
                 video: () => ({ path: () => Promise.resolve(source) }),
                 goto: navigate,
-                getByRole: (role: string, options?: { name?: string }) => ({
-                  ...locator,
-                  evaluate: () =>
-                    Promise.resolve(
-                      role === "textbox"
-                        ? "text"
-                        : options?.name === "Unavailable"
-                          ? "not-allowed"
-                          : "pointer",
-                    ),
-                }),
+                getByRole: (role: string, options?: { name?: string }) => {
+                  const name = options?.name
+                  const isDestination = name === "Drop zone"
+                  const bounds = isDestination
+                    ? dropBounds
+                    : { x: 200, y: 300, width: 100, height: 40 }
+                  function waitForAttached() {
+                    if (isDestination && !destinationAttached)
+                      return Promise.reject(new Error("Drop zone is no longer in the DOM."))
+                    return Promise.resolve()
+                  }
+                  return {
+                    waitFor: waitForAttached,
+                    scrollIntoViewIfNeeded: () => Promise.resolve(),
+                    isEnabled: () => Promise.resolve(true),
+                    boundingBox: () => Promise.resolve(bounds),
+                    evaluate: () =>
+                      waitForAttached().then(() => {
+                        if (name === "Unavailable") return "not-allowed"
+                        if (!pointsInside(bounds)) return "default"
+                        return role === "textbox" ? "text" : "pointer"
+                      }),
+                    elementHandle: () =>
+                      waitForAttached().then(() => ({
+                        evaluate: () =>
+                          Promise.resolve(
+                            isDestination && !destinationAttached ? "default" : "pointer",
+                          ),
+                        dispose: () => Promise.resolve(),
+                      })),
+                  }
+                },
                 waitForLoadState: () => Promise.resolve(),
                 waitForTimeout: (milliseconds: number) =>
                   new Promise((resolve) => setTimeout(resolve, milliseconds)),
@@ -119,6 +144,7 @@ vi.mock("playwright", () => ({
                 },
                 mouse: {
                   move: (x: number, y: number) => {
+                    pointer = { x, y }
                     record("mouse-move", { x, y })
                     return Promise.resolve()
                   },
@@ -128,6 +154,10 @@ vi.mock("playwright", () => ({
                   },
                   up: () => {
                     record("mouse-up")
+                    if (pointsInside(dropBounds)) {
+                      destinationAttached = false
+                      return Promise.resolve()
+                    }
                     return navigate("http://localhost:1234/saved")
                   },
                 },
@@ -161,7 +191,7 @@ async function fixture() {
 }
 
 describe("recordFlow()", () => {
-  it("uses the interaction API and waits for the drawn cursor before clicking", async () => {
+  it("shows the cursor after entering the button and waits before clicking", async () => {
     const { evidence } = await fixture()
     await recordFlow(
       { id: "interact", title: "Interact" },
@@ -211,9 +241,9 @@ describe("recordFlow()", () => {
       .at(-1)
     expect(cursorAnimation).toBeDefined()
     expect(ripple).toBeDefined()
-    const arrivalCursor = interactionEvents.find(
-      (item) => item.type === "overlay-created" && item.at >= move.at,
-    )
+    const arrivalCursor = interactionEvents
+      .slice(interactionEvents.indexOf(move) + 1)
+      .find((item) => item.type === "overlay-created")
     expect(cursorAnimation!.content).toContain(cursorImage("default"))
     expect(arrivalCursor?.content).toContain(cursorImage("pointer"))
     expect(
@@ -250,12 +280,14 @@ describe("recordFlow()", () => {
     expect(await readFile(join(directory, "journey.json"), "utf8")).toContain('"status": "passed"')
   })
 
-  it("drags with the open hand, then moves the closed hand while the mouse is held", async () => {
+  it("drags with a held mouse to a destination that disappears on release", async () => {
     await fixture()
     await recordFlow({ id: "drag", title: "Drag" }, async ({ page, url, drag, checkpoint }) => {
       await page.goto(url)
-      const card = page.getByRole("button", { name: "Card" })
-      await drag(card, card)
+      await drag(
+        page.getByRole("button", { name: "Card" }),
+        page.getByRole("button", { name: "Drop zone" }),
+      )
       await checkpoint("dropped", "Card dropped")
     })
 
@@ -270,13 +302,21 @@ describe("recordFlow()", () => {
     }
     expect(cursorAt("grab").some((at) => at <= down.at)).toBe(true)
     expect(cursorAt("grabbing").some((at) => at >= down.at && at <= up.at)).toBe(true)
-    const heldMoves = interactionEvents.filter(
-      (item) => item.type === "mouse-move" && item.at >= down.at && item.at <= up.at,
-    )
+    const heldMoves = interactionEvents
+      .slice(interactionEvents.indexOf(down) + 1, interactionEvents.indexOf(up))
+      .filter((item) => item.type === "mouse-move")
     expect(heldMoves.length).toBeGreaterThan(1)
+    expect(heldMoves.at(-1)).toMatchObject({
+      x: dropBounds.x + dropBounds.width / 2,
+      y: dropBounds.y + dropBounds.height / 2,
+    })
+    const releasedCursor = interactionEvents
+      .slice(interactionEvents.indexOf(up) + 1)
+      .find((item) => item.type === "overlay-created")
+    expect(releasedCursor?.content).toContain(cursorImage("default"))
   })
 
-  it("shows text and unavailable cursors on hover at 1.75 times their SVG size", async () => {
+  it("shows the textbox cursor after entering it and the unavailable cursor at 1.75 times their SVG size", async () => {
     await fixture()
     await recordFlow({ id: "hover", title: "Hover" }, async ({ page, url, hover, checkpoint }) => {
       await page.goto(url)

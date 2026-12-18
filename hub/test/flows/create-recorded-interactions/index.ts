@@ -147,14 +147,17 @@ export function createRecordedInteractions(page: Page) {
   }
 
   // Travels as an arrow, then shows the target's cursor on arrival like a browser hover.
-  async function moveTo(next: { x: number; y: number }, shape: CursorShape) {
+  async function moveTo(
+    next: { x: number; y: number },
+    arrived: () => CursorShape | Promise<CursorShape>,
+  ) {
     if (readyAt !== undefined) {
       await delay(Math.max(0, readyAt + 300 - Date.now()))
       readyAt = undefined
     }
     await animateCursor(position, next, "default", 450)
     await page.mouse.move(next.x, next.y)
-    await swapCursor(next, shape)
+    await swapCursor(next, await arrived())
   }
 
   async function showRipple(point: { x: number; y: number }) {
@@ -188,13 +191,13 @@ export function createRecordedInteractions(page: Page) {
 
     async hover(target: Locator) {
       const next = await locate(target)
-      await moveTo(next, await target.evaluate(readCursorShape))
+      await moveTo(next, () => target.evaluate(readCursorShape))
     },
 
     async click(target: Locator) {
       const next = await locate(target)
       if (!(await target.isEnabled())) throw new Error("Cannot click a disabled target.")
-      await moveTo(next, await target.evaluate(readCursorShape))
+      await moveTo(next, () => target.evaluate(readCursorShape))
       await delay(300)
       const ripple = await showRipple(next)
       const rippleStartedAt = Date.now()
@@ -208,23 +211,31 @@ export function createRecordedInteractions(page: Page) {
 
     async drag(source: Locator, destination: Locator) {
       const start = await locate(source)
-      await moveTo(start, "grab")
+      await moveTo(start, () => "grab")
       await delay(300)
       await page.mouse.down()
       await swapCursor(start, "grabbing")
       await delay(200)
       const end = await locate(destination)
-      await animateCursor(start, end, "grabbing", 600, async (progress) => {
-        await page.mouse.move(
-          start.x + (end.x - start.x) * progress,
-          start.y + (end.y - start.y) * progress,
-        )
-      })
-      await swapCursor(end, "grabbing")
-      await delay(200)
-      await page.mouse.up()
-      const shape = await destination.evaluate(readCursorShape)
-      await swapCursor(end, shape === "grabbing" ? "grab" : shape)
+      const dropTarget = await destination.elementHandle()
+      try {
+        await animateCursor(start, end, "grabbing", 600, async (progress) => {
+          await page.mouse.move(
+            start.x + (end.x - start.x) * progress,
+            start.y + (end.y - start.y) * progress,
+          )
+        })
+        await swapCursor(end, "grabbing")
+        await delay(200)
+        const version = navigationVersion
+        await page.mouse.up()
+        if (version === navigationVersion) {
+          const shape = await dropTarget.evaluate(readCursorShape)
+          await swapCursor(end, shape === "grabbing" ? "grab" : shape)
+        }
+      } finally {
+        await dropTarget.dispose()
+      }
     },
 
     async press(key: string) {

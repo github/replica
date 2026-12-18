@@ -5,6 +5,7 @@ export type CursorShape = "default" | "pointer" | "text" | "grab" | "grabbing" |
  * Playwright serializes this function into the page, so it must stay self-contained.
  */
 export function readCursorShape(element: Element): CursorShape {
+  if (!element.isConnected) return "default"
   const textEntry =
     "textarea, [contenteditable]:not([contenteditable='false']), [role='textbox'], [role='searchbox'], " +
     "input:not([type='button'], [type='submit'], [type='reset'], [type='checkbox'], [type='radio'], " +
@@ -29,7 +30,7 @@ export function readCursorShape(element: Element): CursorShape {
   const control = element.closest(`${textEntry}, ${clickable}`)
   // Browsers give buttons an arrow and disabled links a hand; recordings show intent instead.
   const disabled = control?.matches(":disabled, [aria-disabled='true']")
-  if (disabled && ["auto", "default", "pointer"].includes(cursor)) return "not-allowed"
+  if (disabled) return "not-allowed"
   if (cursor !== "auto" && cursor !== "default") return cssShapes[cursor] ?? "default"
   if (element.closest("[draggable='true']")) return "grab"
   if (element.closest(textEntry)) return "text"
