@@ -7,7 +7,7 @@
 > [!NOTE]
 > `main` is now the TypeScript Hub. The Rails Hub is retired and preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag. Existing clones only need `git pull`. See [branch migration](docs/branch-migration.md).
 
-Replica helps product teams turn ideas into interactive prototypes using their own components, patterns, and tools. People across design, product, and engineering can describe a change in the GitHub Copilot app, try it locally, and review it with their team and users.
+Replica helps product teams turn ideas into interactive prototypes using their own components, patterns, and tools. Together, these give Copilot a design harness, so prototypes look and behave like your product. People across design, product, and engineering can describe a change in the GitHub Copilot app, try it locally, and review it with their team and users.
 
 With consent, [Replica learning (preview)](packages/learning/README.md#what-the-first-loop-does) can suggest guidance from agent chats, Hub review comments, and Pick & polish notes. A person reviews and approves each suggestion before a connected agent can recall it in future prototypes. That gives teams a way to build on earlier work and spend more time testing assumptions and working through new questions. Your team still decides what should ship and how to build it.
 
