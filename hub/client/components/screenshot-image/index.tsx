@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react"
 
-import { useOptionalHubTheme } from "@hooks/use-optional-hub-theme"
+import { useScreenshotSrc } from "@hooks/use-screenshot-src"
 
 /** Selects a retained screenshot using Hub's resolved theme, including explicit overrides. */
 export function ScreenshotImage({
@@ -8,6 +8,6 @@ export function ScreenshotImage({
   darkSrc,
   ...props
 }: ComponentProps<"img"> & { alt: string; darkSrc?: string }) {
-  const theme = useOptionalHubTheme()
-  return <img {...props} src={theme?.resolvedColorMode === "dark" && darkSrc ? darkSrc : src} />
+  const screenshotSrc = useScreenshotSrc(src, darkSrc)
+  return <img {...props} src={screenshotSrc} />
 }

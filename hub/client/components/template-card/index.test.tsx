@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
 import { templatesData } from "@/storybook/fixtures/templates"
@@ -24,6 +24,7 @@ describe("TemplateCard()", () => {
     expect(preview).toHaveClass("scrolling-screenshot")
     expect(preview.closest("a")).toBeNull()
     expect(preview).toHaveAttribute("tabindex", "0")
+    fireEvent.load(within(preview).getByAltText("Preview of Welcome"))
     expect(within(preview).getByRole("img", { name: "Preview of Welcome" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Welcome", level: 3 })).toHaveClass(
       "prototype-card__branch-name",
