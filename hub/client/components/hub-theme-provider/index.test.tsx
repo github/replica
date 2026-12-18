@@ -74,6 +74,53 @@ describe("HubThemeProvider()", () => {
     expect(portal).toHaveFocus()
   })
 
+  it("keeps a reviewer's color mode after Hub reloads", () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue(
+      Object.assign(window.matchMedia("(prefers-color-scheme: dark)"), { matches: false }),
+    )
+    const first = render(
+      <HubThemeProvider>
+        <ThemeProbe />
+      </HubThemeProvider>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Use dark" }))
+    first.unmount()
+
+    render(
+      <HubThemeProvider>
+        <ThemeProbe />
+      </HubThemeProvider>,
+    )
+    expect(screen.getByText("dark")).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute("data-color-mode", "dark")
+  })
+
+  it("restores a saved color mode after hydrating a prerendered page", () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue(
+      Object.assign(window.matchMedia("(prefers-color-scheme: dark)"), { matches: false }),
+    )
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(<HubThemeProvider />)
+    document.body.append(container)
+    localStorage.setItem("replica:color-mode:v1", "dark")
+    const onRecoverableError = vi.fn()
+
+    render(<HubThemeProvider />, { container, hydrate: true, onRecoverableError })
+
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    expect(document.documentElement).toHaveAttribute("data-color-mode", "dark")
+  })
+
+  it("lets an explicit color mode override a saved choice", () => {
+    localStorage.setItem("replica:color-mode:v1", "dark")
+    render(
+      <HubThemeProvider colorMode="light">
+        <ThemeProbe />
+      </HubThemeProvider>,
+    )
+    expect(screen.getByText("light")).toBeInTheDocument()
+  })
+
   it("updates when the Storybook toolbar selects a color mode", () => {
     const { rerender } = render(
       <HubThemeProvider colorMode="light">
