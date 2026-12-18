@@ -25,7 +25,7 @@ For improvements, explain the problem you want to solve and who would benefit. D
 
 ## Set up the development environment
 
-Each Node.js project's `engines.node` declares its supported versions. Hub, Starter, build-action, and Learning CI checks run on both supported Node majors. The composite build action retains its pinned runtime default.
+Each Node.js project's `engines.node` declares its supported versions. Hub, Starter, build-action, Learning, and Review CI checks run on both supported Node majors. The composite build action retains its pinned runtime default.
 
 ### Replica Hub
 
@@ -101,6 +101,19 @@ npm test
 ```
 
 `npm ci` also installs the optional Copilot SDK, which labels review comments; the tests replace it with a stand-in, so they need no Copilot access. After changing a schema in `contracts/v1`, run `npm run schema:generate` and commit the regenerated `src/contracts-validators.cjs`. Hub's `npm run lint` lints and checks the formatting of this package. A new memory provider must pass the conformance suite described in [the package guide](packages/learning/README.md).
+
+### Replica review
+
+The review package requires npm, Git, and a Node.js version matching `engines.node` in [packages/review/package.json](packages/review/package.json):
+
+```sh
+cd packages/review
+npm ci
+npm run typecheck
+npm test
+```
+
+The tests need no Copilot access unless `REVIEW_GITHUB_TOKEN` is set; [the package guide](packages/review/README.md) explains that check and how to review a change locally.
 
 ## Make a change
 

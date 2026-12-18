@@ -34,7 +34,14 @@ function fixture() {
     .split("\n")
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => line.split("\t")[1])
-  for (const project of ["hub", ...starters, "actions/build", "packages/learning", "scripts"]) {
+  for (const project of [
+    "hub",
+    ...starters,
+    "actions/build",
+    "packages/learning",
+    "packages/review",
+    "scripts",
+  ]) {
     mkdirSync(join(directory, project), { recursive: true })
     for (const name of ["package.json", "package-lock.json"]) {
       cpSync(join(root, project, name), join(directory, project, name))
@@ -81,9 +88,9 @@ function publisherFixture() {
     .map((name) => join(workflowsDirectory, name))
   const matches = paths.filter((path) => {
     const workflow = parse(readFileSync(path, "utf8")) as TrustedWorkflow
-    return workflow.on && "workflow_run" in workflow.on
+    return workflow.on && "workflow_run" in workflow.on && workflow.name === "Journey evidence CI"
   })
-  assert.equal(matches.length, 1, "Expected one trusted workflow_run publisher")
+  assert.equal(matches.length, 1, "Expected one trusted journey evidence publisher")
   const path = matches[0]!
   const workflow = parse(readFileSync(path, "utf8")) as TrustedWorkflow
   return { directory, path, workflow }

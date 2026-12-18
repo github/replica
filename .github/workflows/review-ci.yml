@@ -1,0 +1,35 @@
+name: Review CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Review checks${{ matrix.node == 26 && ' (Node 26)' || '' }}
+    runs-on: ubuntu-latest
+    # A stuck test otherwise holds the job until GitHub's six-hour limit.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    defaults:
+      run:
+        working-directory: packages/review
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: packages/review/package-lock.json
+      - run: npm ci --ignore-scripts --engine-strict
+      - run: npm run typecheck
+      - run: npm test

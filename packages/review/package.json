@@ -1,0 +1,23 @@
+{
+  "name": "@github/replica-review",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Replica's advisory AI review: the reviewers, their settings and the runner that reviews a pull request in GitHub Actions.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": "^24.15.0 || ^26.0.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@github/copilot-sdk": "1.0.34"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.4",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vitest": "5.0.3"
+  }
+}

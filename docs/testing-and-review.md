@@ -94,7 +94,9 @@ Maintainers must update branch rules when required checks change. Editing a work
 
 [Scripts CI](../.github/workflows/scripts-ci.yml) runs type checks, tests, and workflow checks for the maintenance scripts under `scripts/`. Use the [contributor commands](../CONTRIBUTING.md#verify-the-change) to run them locally. The workflow checker rejects jobs that combine results, workflow-level path filters, and missing required commands. It permits conditional steps only for the Hub/Canvas change detector described above. Keep TypeScript checks in function directories with colocated Vitest tests. Check changed workflows with `actionlint` when available, then inspect their check results on GitHub after publishing.
 
-Hub, Starter, build-action, and Learning CI test both Node.js majors supported by each project's `engines.node`. The workflow matrices define the versions and distinguish their check names. A failure on one version does not cancel checks on the other. npm installation enforces dependency engines. The workflow checker verifies that the manifests, lockfiles, and matrices agree.
+[Review CI](../.github/workflows/review-ci.yml) runs the review package's type checks and tests. The [AI review workflows](../packages/review/README.md#how-a-review-runs) are advisory and aren't required checks. The workflow checker keeps their triggers, job permissions, token use and default-branch checkouts as documented, so loosening them fails Scripts CI.
+
+Hub, Starter, build-action, Learning, and Review CI test both Node.js majors supported by each project's `engines.node`. The workflow matrices define the versions and distinguish their check names. A failure on one version does not cancel checks on the other. npm installation enforces dependency engines. The workflow checker verifies that the manifests, lockfiles, and matrices agree.
 
 Starter CI creates a repository from each app in the [starter catalog](../starters/catalog.tsv) with `scripts/check-starter.sh`, then installs and checks it there. The workflow checker requires the matrix to match the catalog. Starter CI also tests the creator, installer, and Windows npm launch on native Windows with Git for Windows and one supported Node.js version. This job does not duplicate the Linux Starter build or verify Startup or canvas availability in the Copilot app.
 
@@ -104,11 +106,11 @@ Scripts CI and dependency-age checks use the Node.js version specified in their 
 
 ## Update dependencies
 
-Hub, the shared build action, Learning, infrastructure setup and repository tooling wait seven days before resolving newly published dependencies. npm enforces the delay through each project's committed `.npmrc`. Starter apps don't set a resolver delay, because copied prototypes manage their own dependency resolution.
+Hub, the shared build action, Learning, Review, infrastructure setup and repository tooling wait seven days before resolving newly published dependencies. npm enforces the delay through each project's committed `.npmrc`. Starter apps don't set a resolver delay, because copied prototypes manage their own dependency resolution.
 
 [Dependabot](../.github/dependabot.yml) proposes weekly updates with the same seven-day cooldown, using the default public registries, for:
 
-- npm in Hub, the build action, Learning, infrastructure setup, repository tooling and each starter app;
+- npm in Hub, the build action, Learning, Review, infrastructure setup, repository tooling and each starter app;
 - GitHub Actions in workflows and the build action's action definitions;
 - the Hub and Hub devcontainer Docker base images;
 - the Azure Terraform providers;
@@ -117,7 +119,7 @@ npm minor and patch updates arrive as one development-dependency pull request an
 
 Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
 
-From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except the starter apps and installed dependencies, including Hub, the build action, Learning, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
+From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except the starter apps and installed dependencies, including Hub, the build action, Learning, Review, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
 
 CI does not run `npm audit`: a newly published security fix could otherwise make the audit fail while the age check rejects the fixed version. Dependabot checks dependencies for known vulnerabilities. Organization-managed CodeQL scans application code on GitHub.
 
