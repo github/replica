@@ -527,6 +527,7 @@ describe("runLearningCommand()", () => {
         process.stdout.write(JSON.stringify({
           replicaVersion: "replica.learning-config/v1",
           details: [diagnostic, databaseUrl, "before-" + token + "-after"],
+          "replica--learning": "replica\\u7248\\u672c",
           [password]: "password=" + password + ".",
         }))
         process.stderr.write("error (invalid_request): " + diagnostic +
@@ -554,8 +555,37 @@ describe("runLearningCommand()", () => {
           "[redacted]",
           "before-[redacted]-after",
         ],
+        "replica--learning": "replica\u7248\u672c",
         "[redacted]": "password=[redacted].",
       },
+    })
+  })
+
+  it("redacts an entire database URL even when a password match overlaps it", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        const diagnostic = "prefix-" + process.env.REPLICA_LEARNING_DATABASE_URL
+        process.stdout.write(JSON.stringify({ diagnostic }))
+        process.stderr.write("error (learning_failed): " + diagnostic)
+        process.exitCode = 1
+      `,
+    )
+
+    await expect(
+      runLearningCommand(["label", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl: "postgresql://fixture:prefix-postgresql@127.0.0.1:5432/learning",
+        environment: { PATH: process.env.PATH },
+      }),
+    ).rejects.toMatchObject({
+      code: "learning_failed",
+      message: "[redacted]",
+      result: { diagnostic: "[redacted]" },
     })
   })
 

@@ -242,20 +242,48 @@ export async function runLearningCommand(
     const passwordPattern = passwordAlternatives
       ? new RegExp(`(?<![\\w./-])(?:${passwordAlternatives})(?![\\w./-])`, "u")
       : null
-    const redactionSources = literalSecrets.sort(longestFirst).map(escapePattern)
-    // Keep public names intact, but treat a sentence-ending period as punctuation.
-    if (passwordAlternatives)
-      redactionSources.push(`(?<!\\w[./-]?)(?:${passwordAlternatives})(?![./-]?\\w)`)
-    const redactionPattern = redactionSources.length
-      ? new RegExp(redactionSources.join("|"), "gu")
-      : null
+    const redactionSecrets = [
+      ...literalSecrets.map((secret) => ({ secret, standalone: false })),
+      ...Array.from(new Set(passwords), (secret) => ({ secret, standalone: true })),
+    ]
     function containsCredential(text: string) {
       if (githubToken && text.includes(githubToken)) return true
       if (learningDatabaseUrl && text.includes(learningDatabaseUrl)) return true
       return passwordPattern?.test(text) ?? false
     }
     function redact(value: string) {
-      return redactionPattern ? value.replace(redactionPattern, "[redacted]") : value
+      const matches = redactionSecrets
+        .map(({ secret, standalone }) => ({ secret, standalone, index: value.indexOf(secret) }))
+        .filter(({ index }) => index !== -1)
+      if (!matches.length) return value
+
+      let insideIdentifier: Uint8Array | undefined
+      if (matches.some(({ standalone }) => standalone)) {
+        insideIdentifier = new Uint8Array(value.length)
+        // Separators join parts of a name but can also be punctuation at its edges.
+        for (const { 0: name, index } of value.matchAll(
+          /\p{ID_Continue}+(?:[./-]+\p{ID_Continue}+)*/gu,
+        ))
+          insideIdentifier.fill(1, index + 1, index + name.length)
+      }
+
+      let redacted = ""
+      let redactedThrough = 0
+      // Find every match in the original text so overlapping credentials are fully removed.
+      while (true) {
+        let next
+        for (const match of matches) {
+          if (match.index !== -1 && (!next || match.index < next.index)) next = match
+        }
+        if (!next) return redacted + value.slice(redactedThrough)
+
+        const start = next.index
+        const end = start + next.secret.length
+        next.index = value.indexOf(next.secret, start + 1)
+        if (next.standalone && (insideIdentifier?.[start] || insideIdentifier?.[end])) continue
+        if (start >= redactedThrough) redacted += `${value.slice(redactedThrough, start)}[redacted]`
+        redactedThrough = Math.max(redactedThrough, end)
+      }
     }
     function redactResult(value: unknown): unknown {
       if (typeof value === "string") return redact(value)
