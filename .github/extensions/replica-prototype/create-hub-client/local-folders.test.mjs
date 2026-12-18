@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { existsSync } from "node:fs"
 import { mkdir, rm, symlink } from "node:fs/promises"
 import { createServer } from "node:http"
 import path from "node:path"
 import { it } from "node:test"
 
+import { createPrivateStore } from "../private-store/index.mjs"
 import { createWindowsTestDirectory } from "../private-store/windows-test-directory.mjs"
 import { createHubClient } from "./index.mjs"
 
@@ -85,6 +86,34 @@ it("keeps a separate Hub connection for each local prototype folder with the sam
   assert.equal((await second.poll()).status, "approved")
   assert.ok(await second.connectionKey("local/demo"))
   assert.equal(await first.connectionKey("local/demo"), firstKey)
+})
+
+it("asks a local prototype folder to connect again instead of reusing a connection saved under its shared name", async (t) => {
+  const workspace = await createWorkspace(t)
+  const origin = await startHub(t)
+  const directory = path.join(workspace, "credentials")
+  // Earlier versions named the file from the Hub origin and local name only.
+  const shared = `${createHash("sha256").update(`${origin}\nlocal/demo`).digest("hex")}.json`
+  const store = createPrivateStore(directory)
+  const expiresAt = new Date(Date.now() + 60 * 60_000).toISOString()
+  await store.write(shared, { origin, repository: "local/demo", token: "other-folder", expiresAt })
+  await store.write(`${shared}.pairing`, {
+    origin,
+    repository: "local/demo",
+    deviceCode: "other-folder-device",
+    userCode: "OTHER",
+    verificationUrl: `${origin}/canvas/pair/OTHER`,
+    expiresAt,
+  })
+  const client = createHubClient(
+    { repositoryPath: await createPrototype(workspace, "checkout"), target },
+    { origin, directory },
+  )
+
+  assert.equal(await client.connectionKey("local/demo"), null)
+  assert.equal((await client.pair()).userCode, "CODE1")
+  assert.equal((await client.poll()).status, "approved")
+  assert.ok(await client.connectionKey("local/demo"))
 })
 
 it("finds a local prototype's saved Hub connection when its folder is opened through a linked path", async (t) => {
