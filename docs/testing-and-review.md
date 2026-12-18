@@ -40,7 +40,19 @@ When consolidating tests, map every removed case to retained evidence. Do not lo
 
 When overlapping requests or callbacks can update the same browser or client state, test response order as well as request order. A delayed denial or restore response must not clear or overwrite newer successful state.
 
-For a bug fix, reproduce the failure before the fix when feasible. For new behavior, establish an expected-result failure before implementation when the interface allows it. A missing dependency, syntax error, or test setup failure is not evidence that the test catches the regression. If the implementation already exists, explain the plausible incorrect behavior the test would reject; report red-phase evidence as unavailable unless it was actually observed.
+For new behavior, establish an expected-result failure before implementation when the interface allows it. If the implementation already exists, explain what incorrect behavior the test would reject. Report a failing run only if you observed it.
+
+### Regression tests for bug fixes
+
+Apply this rule to any change that corrects existing behavior, regardless of its label or project. This includes runtime, accessibility, tooling, workflow, and test-reliability fixes. An intentional behavior change is not a bug fix; an unintended change that breaks existing behavior is.
+
+Regression evidence is not needed for changes that do not correct existing behavior. Examples include spelling or link fixes, non-semantic copy edits, presentation-only changes that do not affect functionality or accessibility, and routine dependency updates that do not fix a Replica defect. A typo-only or clearly non-semantic copy or style edit needs no N/A note. When it is unclear whether a change corrects behavior, such as a change to an accessible name, machine-parsed output, agent instruction, or workflow, the author explains why the rule does not apply and a reviewer checks that reason. If a text or style change fixes a behavior or accessibility defect, or a dependency update fixes a defect in Replica, the rule applies.
+
+Add or update a focused automated test that checks the intended behavior. Run the same test and assertions against the code without and with the fix. A test-first change counts only when the test was run before applying the fix and failed because of the reported defect. An existing test counts only when it is run against the code without the fix and demonstrates that defect. If the fix is already written, use an isolated checkout of the pre-fix code and bring over the test and any test-only fixtures it needs.
+
+The test must fail before the fix because it observes the reported defect, then pass with the fix. A failure to install dependencies, compile, load an interface, or set up the test does not count. For intermittent defects, repeat the same test against both revisions enough to compare failure rates. Report the runs and failures for each revision and explain why the results support the fix; there is no fixed run count. Record the test command, the code revisions tested, and the relevant results for the reviewer. Keep sensitive evidence in a private location the reviewer can access.
+
+If a focused test or either run is not practical, request an exception in the PR review. Explain the specific blocker, what you tried, what other evidence supports the fix, and what remains unverified. A human reviewer must explicitly approve that exception in the review discussion; a general PR approval, passing CI, or an agent verdict alone does not approve it.
 
 ### Independent test writing
 
