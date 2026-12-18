@@ -268,6 +268,16 @@ export async function runLearningCommand(
           const character = value[index] ?? ""
           kinds[index] = /\w/.test(character) ? 2 : /[./-]/.test(character) ? 1 : 0
         }
+        // A full URL or token is a credential, not part of a name, so it can't shield a password.
+        for (const { secret, standalone } of matches) {
+          if (standalone) continue
+          for (
+            let index = value.indexOf(secret);
+            index !== -1;
+            index = value.indexOf(secret, index + 1)
+          )
+            kinds.fill(0, index, index + secret.length)
+        }
         nameBefore = new Uint8Array(value.length + 1)
         nameAfter = new Uint8Array(value.length + 1)
         for (let index = 1; index <= value.length; index += 1)
@@ -278,8 +288,15 @@ export async function runLearningCommand(
             kinds[index] === 2 || (kinds[index] === 1 && nameAfter[index + 1]) ? 1 : 0
       }
       function isPartOfName(start: number, end: number) {
-        // A labeled value such as "password=replica.Retrying" is always a credential.
-        if (/password[\s=:]*$/i.test(value.slice(Math.max(0, start - 16), start))) return false
+        // A labeled value such as `password=replica.Retrying` or `"password": "replica"` is
+        // always a credential. The label needs a separator so `passwordHash` stays a name.
+        let labelEnd = start
+        while (labelEnd > 0 && /[\s=:"']/.test(value[labelEnd - 1] ?? "")) labelEnd -= 1
+        if (
+          labelEnd < start &&
+          value.slice(Math.max(0, labelEnd - 8), labelEnd).toLowerCase() === "password"
+        )
+          return false
         return Boolean(
           (nameBefore?.[start] && nameAfter?.[start]) || (nameBefore?.[end] && nameAfter?.[end]),
         )

@@ -595,6 +595,56 @@ describe("runLearningCommand()", () => {
     })
   })
 
+  it.each([
+    [
+      "a password joined to the full database URL",
+      "postgresql://learning:prefix@127.0.0.1:5432/learning",
+      '"prefix-" + databaseUrl',
+      "[redacted]-[redacted]",
+    ],
+    [
+      "a padded password label",
+      "postgresql://learning:replica@127.0.0.1:5432/learning",
+      '"password=        replica.Retrying"',
+      "password=        [redacted].Retrying",
+    ],
+    [
+      "a quoted password label",
+      "postgresql://learning:replica@127.0.0.1:5432/learning",
+      'JSON.stringify({ password: "replica.Retrying" })',
+      '{"password":"[redacted].Retrying"}',
+    ],
+    [
+      "a public name that starts with password",
+      "postgresql://learning:Hash@127.0.0.1:5432/learning",
+      '"passwordHash"',
+      "passwordHash",
+    ],
+  ])("handles %s in failure diagnostics", async (_case, learningDatabaseUrl, text, expected) => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        const databaseUrl = process.env.REPLICA_LEARNING_DATABASE_URL
+        const diagnostic = ${text}
+        process.stdout.write(JSON.stringify({ diagnostic }))
+        process.stderr.write("error (learning_failed): " + diagnostic)
+        process.exitCode = 1
+      `,
+    )
+
+    await expect(
+      runLearningCommand(["label", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl,
+        environment: { PATH: process.env.PATH },
+      }),
+    ).rejects.toMatchObject({ message: expected, result: { diagnostic: expected } })
+  })
+
   it("keeps a large failed result when redacting a common-word password", async () => {
     const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
     await mkdir(directory)
