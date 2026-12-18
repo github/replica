@@ -117,7 +117,9 @@ Flows receive `pause`, `step`, `hover`, `click`, `drag`, and `press` helpers fro
 
 Hover and click read the target's cursor after moving the real mouse, so hover styles apply. If a drop removes its destination, the recording restores the arrow.
 
-Cursor images live in `test/flows/create-recorded-interactions/cursors/`, one SVG per CSS cursor name, drawn at native macOS sizes and scaled 1.75 times. Each image needs `width` and `height` attributes, and its hotspot is set in the recorder. The recorder chooses the cursor in this order:
+Cursor images live in `test/flows/create-recorded-interactions/cursors/`, one SVG per CSS cursor name, drawn at native macOS sizes and scaled 1.75 times. Each image needs `width` and `height` attributes, and its hotspot is set in the recorder.
+
+Outside the drag animation, disabled controls take precedence. Next, the recorder uses an explicit CSS cursor other than `auto` or `default`; unsupported values show the arrow. Otherwise, it infers the cursor from the target, checking draggable elements first, then text inputs, clickable controls, and selectable text. CSS `default` suppresses the selectable-text fallback.
 
 | Cursor        | Shown when                                                                                                                        |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |

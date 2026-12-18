@@ -160,6 +160,15 @@ export function createRecordedInteractions(page: Page) {
     await swapCursor(next, await arrived())
   }
 
+  async function moveToTarget(target: Locator, next: { x: number; y: number }) {
+    const handle = await target.elementHandle()
+    try {
+      await moveTo(next, () => handle.evaluate(readCursorShape))
+    } finally {
+      await handle.dispose()
+    }
+  }
+
   async function showRipple(point: { x: number; y: number }) {
     const ripple = await page.screencast.showOverlay(`
         <style>
@@ -191,13 +200,13 @@ export function createRecordedInteractions(page: Page) {
 
     async hover(target: Locator) {
       const next = await locate(target)
-      await moveTo(next, () => target.evaluate(readCursorShape))
+      await moveToTarget(target, next)
     },
 
     async click(target: Locator) {
       const next = await locate(target)
       if (!(await target.isEnabled())) throw new Error("Cannot click a disabled target.")
-      await moveTo(next, () => target.evaluate(readCursorShape))
+      await moveToTarget(target, next)
       await delay(300)
       const ripple = await showRipple(next)
       const rippleStartedAt = Date.now()

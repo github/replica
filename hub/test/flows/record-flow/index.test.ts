@@ -97,24 +97,26 @@ vi.mock("playwright", () => ({
                   function waitForAttached() {
                     if (isDestination && !destinationAttached)
                       return Promise.reject(new Error("Drop zone is no longer in the DOM."))
+                    if (name === "Save" && pointsInside(bounds))
+                      return Promise.reject(new Error("The button is named Save draft after pointer entry."))
                     return Promise.resolve()
+                  }
+                  function readShape() {
+                    if (name === "Unavailable") return "not-allowed"
+                    if (!pointsInside(bounds)) return "default"
+                    return role === "textbox" ? "text" : "pointer"
                   }
                   return {
                     waitFor: waitForAttached,
                     scrollIntoViewIfNeeded: () => Promise.resolve(),
                     isEnabled: () => Promise.resolve(true),
                     boundingBox: () => Promise.resolve(bounds),
-                    evaluate: () =>
-                      waitForAttached().then(() => {
-                        if (name === "Unavailable") return "not-allowed"
-                        if (!pointsInside(bounds)) return "default"
-                        return role === "textbox" ? "text" : "pointer"
-                      }),
+                    evaluate: () => waitForAttached().then(readShape),
                     elementHandle: () =>
                       waitForAttached().then(() => ({
                         evaluate: () =>
                           Promise.resolve(
-                            isDestination && !destinationAttached ? "default" : "pointer",
+                            isDestination && !destinationAttached ? "default" : readShape(),
                           ),
                         dispose: () => Promise.resolve(),
                       })),
@@ -191,7 +193,7 @@ async function fixture() {
 }
 
 describe("recordFlow()", () => {
-  it("shows the cursor after entering the button and waits before clicking", async () => {
+  it("shows the cursor and clicks even if pointer entry renames the button", async () => {
     const { evidence } = await fixture()
     await recordFlow(
       { id: "interact", title: "Interact" },
