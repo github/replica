@@ -232,13 +232,13 @@ export async function runLearningCommand(
         hideDiagnostics = true
       }
     }
-    function longestFirst(first: string, second: string) {
-      return second.length - first.length
-    }
-    function escapePattern(value: string) {
-      return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    }
-    const passwordAlternatives = passwords.sort(longestFirst).map(escapePattern).join("|")
+    // Local installs can use "replica" as their password, so a password that is only part of
+    // a public name like "replica.learning-config/v1" is not a credential. Successful output
+    // keeps this stricter refusal rule; failure redaction below uses the same name boundaries.
+    const passwordAlternatives = passwords
+      .sort((first, second) => second.length - first.length)
+      .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|")
     const passwordPattern = passwordAlternatives
       ? new RegExp(`(?<![\\w./-])(?:${passwordAlternatives})(?![\\w./-])`, "u")
       : null
@@ -257,14 +257,32 @@ export async function runLearningCommand(
         .filter(({ index }) => index !== -1)
       if (!matches.length) return value
 
-      let insideIdentifier: Uint8Array | undefined
+      // A boundary is inside a name when ASCII word characters surround it, possibly joined
+      // by separators; separators at a name's edge are punctuation. Linear scans keep large
+      // results within the stack. Non-ASCII neighbors fail closed.
+      let nameBefore: Uint8Array | undefined
+      let nameAfter: Uint8Array | undefined
       if (matches.some(({ standalone }) => standalone)) {
-        insideIdentifier = new Uint8Array(value.length)
-        // Separators join parts of a name but can also be punctuation at its edges.
-        for (const { 0: name, index } of value.matchAll(
-          /\p{ID_Continue}+(?:[./-]+\p{ID_Continue}+)*/gu,
-        ))
-          insideIdentifier.fill(1, index + 1, index + name.length)
+        const kinds = new Uint8Array(value.length)
+        for (let index = 0; index < value.length; index += 1) {
+          const character = value[index] ?? ""
+          kinds[index] = /\w/.test(character) ? 2 : /[./-]/.test(character) ? 1 : 0
+        }
+        nameBefore = new Uint8Array(value.length + 1)
+        nameAfter = new Uint8Array(value.length + 1)
+        for (let index = 1; index <= value.length; index += 1)
+          nameBefore[index] =
+            kinds[index - 1] === 2 || (kinds[index - 1] === 1 && nameBefore[index - 1]) ? 1 : 0
+        for (let index = value.length - 1; index >= 0; index -= 1)
+          nameAfter[index] =
+            kinds[index] === 2 || (kinds[index] === 1 && nameAfter[index + 1]) ? 1 : 0
+      }
+      function isPartOfName(start: number, end: number) {
+        // A labeled value such as "password=replica.Retrying" is always a credential.
+        if (/password[\s=:]*$/i.test(value.slice(Math.max(0, start - 16), start))) return false
+        return Boolean(
+          (nameBefore?.[start] && nameAfter?.[start]) || (nameBefore?.[end] && nameAfter?.[end]),
+        )
       }
 
       let redacted = ""
@@ -280,7 +298,7 @@ export async function runLearningCommand(
         const start = next.index
         const end = start + next.secret.length
         next.index = value.indexOf(next.secret, start + 1)
-        if (next.standalone && (insideIdentifier?.[start] || insideIdentifier?.[end])) continue
+        if (next.standalone && isPartOfName(start, end)) continue
         if (start >= redactedThrough) redacted += `${value.slice(redactedThrough, start)}[redacted]`
         redactedThrough = Math.max(redactedThrough, end)
       }

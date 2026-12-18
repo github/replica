@@ -527,7 +527,10 @@ describe("runLearningCommand()", () => {
         process.stdout.write(JSON.stringify({
           replicaVersion: "replica.learning-config/v1",
           details: [diagnostic, databaseUrl, "before-" + token + "-after"],
-          "replica--learning": "replica\\u7248\\u672c",
+          "replica--learning": "my.replica",
+          "learning-config/replica": "my-replica-name",
+          labeled: "password=" + password + ".Retrying",
+          localized: "\\u30d1\\u30b9\\u30ef\\u30fc\\u30c9" + password + "\\u306f",
           [password]: "password=" + password + ".",
         }))
         process.stderr.write("error (invalid_request): " + diagnostic +
@@ -555,7 +558,10 @@ describe("runLearningCommand()", () => {
           "[redacted]",
           "before-[redacted]-after",
         ],
-        "replica--learning": "replica\u7248\u672c",
+        "replica--learning": "my.replica",
+        "learning-config/replica": "my-replica-name",
+        labeled: "password=[redacted].Retrying",
+        localized: "\u30d1\u30b9\u30ef\u30fc\u30c9[redacted]\u306f",
         "[redacted]": "password=[redacted].",
       },
     })
@@ -587,6 +593,36 @@ describe("runLearningCommand()", () => {
       message: "[redacted]",
       result: { diagnostic: "[redacted]" },
     })
+  })
+
+  it("keeps a large failed result when redacting a common-word password", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        process.stdout.write(JSON.stringify({ considered: 3, log: "replica " + "a-".repeat(4_000_000) }))
+        process.stderr.write("error (learning_failed): Labeling stopped.")
+        process.exitCode = 1
+      `,
+    )
+
+    const error: unknown = await runLearningCommand(
+      ["label", "--dir", resolve(directory, "store")],
+      {
+        cliPath,
+        learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+        environment: { PATH: process.env.PATH },
+      },
+    ).catch((failure: unknown) => failure)
+
+    if (!(error instanceof LearningCommandError)) throw new Error("Expected a command failure.")
+    const result = error.result as { considered: number; log: string }
+    expect(result.considered).toBe(3)
+    expect(result.log.startsWith("[redacted] a-a-")).toBe(true)
+    expect(result.log).toHaveLength("[redacted] ".length + 8_000_000)
   })
 
   it("keeps the database URL and password out of command errors", async () => {
