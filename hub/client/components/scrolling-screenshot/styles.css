@@ -24,8 +24,8 @@
   gap: 0.25rem;
   place-content: center;
   justify-items: center;
-  background: var(--brand-color-canvas-subtle);
-  color: var(--brand-color-text-muted);
+  background: var(--bgColor-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   line-height: 1.2;
   text-align: center;
