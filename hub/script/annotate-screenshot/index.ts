@@ -113,7 +113,7 @@ export async function annotateScreenshot({
     <div id="frame">
       <img id="source" src="data:image/png;base64,${image.toString("base64")}" />
       <svg id="annotation" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">
-        <path d="${route.path}" fill="none" stroke="#580A82" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${route.path}" fill="none" stroke="#580A82" stroke-width="2" stroke-linecap="butt" stroke-linejoin="round" />
         <path d="${route.arrowhead}" fill="#580A82" />
         <rect x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}" rx="8" fill="#580A82" />
         <text x="${box.x + box.width / 2}" y="${box.y + box.height / 2}" dominant-baseline="central" text-anchor="middle" fill="#fff" font-family="system-ui, sans-serif" font-size="${fontSize}" font-weight="500">${escapedLabel}</text>
