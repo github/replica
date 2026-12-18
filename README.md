@@ -7,7 +7,7 @@
 > [!NOTE]
 > `main` is now the TypeScript Hub. The Rails Hub is retired and preserved at the [`rails-final`](https://github.com/github/replica/tree/rails-final) tag. Existing clones only need `git pull`. See [branch migration](docs/branch-migration.md).
 
-Replica helps product teams turn ideas into interactive prototypes using their own components, patterns, and tools. Together, these give Copilot a design harness, so prototypes look and behave like your product. People across design, product, and engineering can describe a change in the GitHub Copilot app, try it locally, and review it with their team and users.
+Replica helps product teams turn ideas into interactive prototypes using their own components, patterns, and tools. Replica helps teams bring those resources and approved guidance together into a design harness for Copilot. People across design, product, and engineering can describe a change in the GitHub Copilot app, try it locally, and review it with their team and users.
 
 With consent, [Replica learning (preview)](packages/learning/README.md#what-the-first-loop-does) can suggest guidance from agent chats, Hub review comments, and Pick & polish notes. A person reviews and approves each suggestion before a connected agent can recall it in future prototypes. That gives teams a way to build on earlier work and spend more time testing assumptions and working through new questions. Your team still decides what should ship and how to build it.
 
@@ -31,9 +31,9 @@ Choose the path that fits. Local prototyping works without Hub.
 
 Follow [Create your first local prototype](docs/local-prototyping.md) to try Replica on your own, or [Get started with Replica](docs/getting-started.md) to join your team's repository. Both paths use a local preview and do not require Hub. To try Replica learning on a prototype, follow the [learning setup guide](packages/learning/README.md#try-it); it works without Hub.
 
-### Set up shared team guidance
+### Set up your team's design harness
 
-Follow [environment setup](docs/prototype-environment.md) to add your team's design-system guidance to a shared prototype repository. You can also include accessibility guidance and tools your team already uses. This local team setup does not require Hub. For help creating a new repository or adapting an existing one, point your agent at [prototype repository setup](processes/prototype-repository-setup.md).
+Follow [environment setup](docs/prototype-environment.md) to create a shared prototype repository with your team's components, design-system guidance, and starting pages, then connect it to the Replica canvas. You can also include accessibility guidance and tools your team already uses. This local team setup does not require Hub. For help creating a new repository or adapting an existing one, point your agent at [prototype repository setup](processes/prototype-repository-setup.md).
 
 ### Use Hub with an existing repository
 
