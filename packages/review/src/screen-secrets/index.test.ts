@@ -1,0 +1,93 @@
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+
+import { redactFolder, redactSecrets } from "./index.ts"
+
+// Built at runtime so the repository holds no credential-shaped text.
+const secrets = {
+  "GitHub token": `ghp_${"A1b2".repeat(9)}`,
+  "GitHub Actions token": `ghs_${"x".repeat(40)}`,
+  "fine-grained GitHub token": `github_pat_11ABCDEFG0_${"a".repeat(59)}`,
+  "AWS access key": `AKIA${"IOSFODNN7EXAMPLE"}`,
+  "AWS session key": `ASIA${"Q3EGRWVUKB2X4ZMV"}`,
+  "Slack token": `xoxb-${"1234567890-abcdefghij"}`,
+  JWT: [
+    "eyJhbGciOiJIUzI1NiJ9",
+    "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+    "dozjgNryP4J3jVmNHl0w5N_XgL0n3",
+  ].join("."),
+  "private key": `-----BEGIN RSA ${"PRIVATE KEY"}-----\nMIIEowIBAAKCAQEAx9\nAbCdEf+/=\n-----END RSA ${"PRIVATE KEY"}-----`,
+}
+
+const folders: string[] = []
+
+afterEach(async () => {
+  await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })))
+})
+
+describe("redactSecrets", () => {
+  it.each<[string, string, string]>([
+    ...Object.entries(secrets).map(([kind, secret]): [string, string, string] => [
+      kind,
+      `Before ${secret} after.`,
+      "Before [redacted] after.",
+    ]),
+    [
+      "token glued to a variable name",
+      `GITHUB_TOKEN_${secrets["GitHub Actions token"]}=1`,
+      "GITHUB_TOKEN_[redacted]=1",
+    ],
+  ])("replaces a %s and keeps the text around it", (_, input, expected) => {
+    expect(redactSecrets(input)).toEqual({ text: expected, found: 1 })
+  })
+
+  it("keeps a screened JSON file valid, with its commit SHAs, while removing escaped keys", () => {
+    const key = secrets["private key"]
+    const head = "0123456789abcdef0123456789abcdef01234567"
+    const record = {
+      head,
+      base: "f".repeat(64),
+      findings: [{ title: "A key is committed", body: `The file holds:\n${key}\n` }],
+      transcript: JSON.stringify({ content: `${key}\n` }),
+      token: secrets["GitHub token"],
+    }
+
+    const { text, found } = redactSecrets(JSON.stringify(record, null, 2))
+
+    expect(found).toBe(3)
+    expect(text).not.toMatch(/PRIVATE KEY|MIIEow|AbCdEf/)
+    const screened = JSON.parse(text)
+    expect(screened).toMatchObject({ head, base: record.base, token: "[redacted]" })
+    expect(screened.findings[0].body).toBe("The file holds:\n[redacted]\n")
+    expect(JSON.parse(screened.transcript)).toEqual({ content: "[redacted]\n" })
+  })
+})
+
+describe("redactFolder", () => {
+  it("screens nested files in place and lists only the ones it changed", async () => {
+    const folder = await realpath(await mkdtemp(join(tmpdir(), "screen-secrets-")))
+    folders.push(folder)
+    await mkdir(join(folder, "transcripts"))
+    const clean = '{ "head": "0123456789abcdef0123456789abcdef01234567" }\n'
+    await writeFile(join(folder, "review.md"), `Token: ${secrets["GitHub token"]}\n`)
+    await writeFile(
+      join(folder, "transcripts", "replica-1.jsonl"),
+      `${JSON.stringify({ text: secrets["AWS access key"] })}\n${JSON.stringify({ text: secrets.JWT })}\n`,
+    )
+    await writeFile(join(folder, "review.json"), clean)
+
+    const changed = await redactFolder(folder)
+
+    expect(changed.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+      { path: "review.md", found: 1 },
+      { path: join("transcripts", "replica-1.jsonl"), found: 2 },
+    ])
+    expect(await readFile(join(folder, "review.md"), "utf8")).toBe("Token: [redacted]\n")
+    expect(await readFile(join(folder, "transcripts", "replica-1.jsonl"), "utf8")).toBe(
+      '{"text":"[redacted]"}\n{"text":"[redacted]"}\n',
+    )
+    expect(await readFile(join(folder, "review.json"), "utf8")).toBe(clean)
+  })
+})

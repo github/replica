@@ -1,0 +1,17 @@
+name: AI review request
+
+# Only starts the AI review workflow, which runs the default branch's code. No
+# other pull request workflow runs when a pull request leaves draft.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  request:
+    name: Request AI review
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "The AI review workflow decides whether to review this commit."
