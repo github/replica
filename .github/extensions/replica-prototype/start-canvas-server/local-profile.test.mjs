@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { it } from "node:test"
 
@@ -78,7 +78,8 @@ exit 1
       )
       process.env.PATH = `${workspace}:${originalPath}`
       process.env.TMPDIR = workspace
-      const key = createHash("sha256").update(`${origin}\n${repository}`).digest("hex")
+      const folder = skipProfile ? `\n${await realpath(repositoryPath)}` : ""
+      const key = createHash("sha256").update(`${origin}\n${repository}${folder}`).digest("hex")
       await writeFile(
         path.join(directory, `${key}.json`),
         JSON.stringify({
