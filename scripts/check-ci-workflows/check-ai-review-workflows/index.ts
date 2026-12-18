@@ -47,12 +47,12 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
     "The AI review must start only from the AI review request",
   )
   assert.deepEqual(review.permissions, {}, "The AI review must deny permissions by default")
-  assert(
-    !review.concurrency,
-    "The AI review must cancel an older review only after finding the pull request's current head",
-  )
   assert.deepEqual(Object.keys(review.jobs).sort(), ["publish", "resolve", "review"])
   const { resolve, review: reviewer, publish } = review.jobs
+  assert(
+    !review.concurrency && !resolve.concurrency,
+    "The AI review must cancel an older review only after finding the pull request's current head",
+  )
 
   assert(
     resolve.if?.includes("github.event.workflow_run.event == 'pull_request'") &&

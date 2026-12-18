@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { redactFolder, redactSecrets } from "./index.ts"
+import { redactFolder, redactSecrets, screenLogLine } from "./index.ts"
 
 // Built at runtime so the repository holds no credential-shaped text.
 const secrets = {
@@ -45,6 +45,11 @@ describe("redactSecrets", () => {
       `Key: -----BEGIN ${"PRIVATE KEY"}-----\nMIIEowIBAAKCAQEAx9`,
       "Key: [redacted]",
     ],
+    [
+      "private key with encryption headers",
+      `Before -----BEGIN RSA ${"PRIVATE KEY"}-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,5E0C2C0A4F1B2D3E\n\nMIIEowIBAAKCAQEAx9\n-----END RSA ${"PRIVATE KEY"}----- after.`,
+      "Before [redacted] after.",
+    ],
   ])("replaces a %s and keeps the text around it", (_, input, expected) => {
     expect(redactSecrets(input)).toEqual({ text: expected, found: 1 })
   })
@@ -64,6 +69,62 @@ describe("redactSecrets", () => {
     const nested = redactSecrets(JSON.stringify(JSON.stringify(diff)))
     expect(nested.found).toBe(1)
     expect(JSON.parse(JSON.parse(nested.text))).toBe(screened)
+  })
+
+  it("removes a key shown as context and added lines with Windows line breaks, also inside escaped JSON", () => {
+    const diff = [
+      "@@ -1,3 +1,4 @@\n",
+      ` -----BEGIN ${"PRIVATE KEY"}-----\r\n`,
+      " MIIEowIBAAKCAQEAx9\r\n",
+      "+AbCdEf+/=\r\n",
+      ` -----END ${"PRIVATE KEY"}-----\r\n`,
+    ].join("")
+    const screened = "@@ -1,3 +1,4 @@\n [redacted]\r\n"
+
+    expect(redactSecrets(diff)).toEqual({ text: screened, found: 1 })
+    const escaped = redactSecrets(JSON.stringify(diff))
+    expect(escaped.found).toBe(1)
+    expect(JSON.parse(escaped.text)).toBe(screened)
+  })
+
+  it("removes an npm token after an escaped backslash but keeps an escaped line break before pm_", () => {
+    const token = secrets["npm token"]
+    const record = {
+      afterBackslash: `\\${token}`,
+      // Not a token: after the escaped backslash, the n belongs to an escaped line break.
+      afterLineBreak: `\\\n${token.slice(1)}`,
+    }
+
+    const { text, found } = redactSecrets(JSON.stringify(record))
+
+    expect(found).toBe(1)
+    expect(JSON.parse(text)).toEqual({
+      afterBackslash: "\\[redacted]",
+      afterLineBreak: record.afterLineBreak,
+    })
+  })
+
+  it("removes a JWT after an escaped control character but keeps one whose code ends in the e of eyJ", () => {
+    const record = {
+      afterControl: `\u001e${secrets.JWT}`,
+      // Not a JWT: the e belongs to the escaped control character before it.
+      inControl: `\u001e${secrets.JWT.slice(1)}`,
+    }
+
+    const { text, found } = redactSecrets(JSON.stringify(record))
+
+    expect(found).toBe(1)
+    expect(JSON.parse(text)).toEqual({
+      afterControl: "\u001e[redacted]",
+      inControl: record.inControl,
+    })
+  })
+
+  it("keeps an AWS key shape whose A ends an uppercase JSON character code", () => {
+    // Not a key: the A belongs to the escaped line break before it.
+    const json = `{"text":"\\u000${secrets["AWS access key"]}"}`
+
+    expect(redactSecrets(json)).toEqual({ text: json, found: 0 })
   })
 
   it("keeps a screened JSON file valid, with its commit SHAs, while removing escaped keys", () => {
@@ -92,6 +153,18 @@ describe("redactSecrets", () => {
     })
     expect(screened.findings[0].body).toBe("The file holds:\n[redacted]\n")
     expect(JSON.parse(screened.transcript)).toEqual({ content: "[redacted]\n" })
+  })
+})
+
+describe("screenLogLine", () => {
+  it("keeps a message on one line, and removes a key that spans its lines", () => {
+    const message = `Bad reply:\r\n${secrets["private key"]}\n::add-mask::x\r::error::y\u0085::warning::z\u2028\u001b[31mred`
+
+    const line = screenLogLine(message)
+
+    expect(line).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/)
+    expect(line).not.toMatch(/PRIVATE KEY|MIIEow|AbCdEf/)
+    expect(line).toMatch(/^Bad reply:.*::add-mask::x.*::error::y.*::warning::z.*\[31mred$/)
   })
 })
 

@@ -47,10 +47,34 @@ describe("checkAiReviewWorkflows()", () => {
       },
     },
     {
+      name: "lets the review of an older commit finish",
+      error: /replace the review of an older commit/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.concurrency!["cancel-in-progress"] = false
+      },
+    },
+    {
+      name: "groups reviews by commit rather than by pull request",
+      error: /replace the review of an older commit/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.concurrency!.group = "ai-review-${{ needs.resolve.outputs.head_sha }}"
+      },
+    },
+    {
       name: "cancels before finding the pull request",
       error: /only after finding the pull request's current head/,
       mutate(_request: Workflow, review: Workflow) {
         review.concurrency = {
+          group: "ai-review-${{ github.event.workflow_run.head_branch }}",
+          "cancel-in-progress": true,
+        }
+      },
+    },
+    {
+      name: "cancels while finding the pull request",
+      error: /only after finding the pull request's current head/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.resolve.concurrency = {
           group: "ai-review-${{ github.event.workflow_run.head_branch }}",
           "cancel-in-progress": true,
         }
@@ -98,6 +122,13 @@ describe("checkAiReviewWorkflows()", () => {
       error: /only the reviewers may read the pull request's files/,
       mutate(_request: Workflow, review: Workflow) {
         review.jobs.review.steps!.push({ run: 'npm ci --prefix "${RUNNER_TEMP}/pull-request"' })
+      },
+    },
+    {
+      name: "installs ${{runner.temp}}/pull-request",
+      error: /only the reviewers may read the pull request's files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.steps!.push({ run: 'npm ci --prefix "${{runner.temp}}/pull-request"' })
       },
     },
     {

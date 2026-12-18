@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -8,8 +8,15 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderArtifact } from "../render-artifact/index.ts"
 import type { ReviewSettings } from "../review-config/index.ts"
 import type { ReviewOutput } from "../review-output/index.ts"
+import { makeSnapshot } from "../review-snapshot/index.ts"
 import { emptyUsage, type ReviewRequest, type ReviewRun } from "../run-review/index.ts"
-import { reviewerVersion, reviewPullRequest } from "./index.ts"
+import { reviewerVersion, reviewPullRequest, type PullRequestReviewOptions } from "./index.ts"
+
+// Makes real snapshots unless a test makes one fail.
+vi.mock(import("../review-snapshot/index.ts"), async (importOriginal) => {
+  const snapshots = await importOriginal()
+  return { ...snapshots, makeSnapshot: vi.fn(snapshots.makeSnapshot) }
+})
 
 type Files = Record<string, string | Buffer | null>
 
@@ -185,7 +192,10 @@ function fakeReview(replies: Record<string, Reply[]>) {
 
 // A change that edits code, an image and the repository's own guides, reviewed with
 // guides from a trusted copy.
-async function reviewChange(replies: Record<string, Reply[]>) {
+async function reviewChange(
+  replies: Record<string, Reply[]>,
+  options: Partial<PullRequestReviewOptions> = {},
+) {
   const repository = await newRepository()
   const base = await commit(repository, {
     "AGENTS.md": "Marker: BASE-ROOT\n",
@@ -218,6 +228,7 @@ async function reviewChange(replies: Record<string, Reply[]>) {
     reviewerVersion: "test-version",
     review,
     log: () => {},
+    ...options,
   })
   return { base, head, output, calls, record }
 }
@@ -328,6 +339,58 @@ describe("reviewPullRequest", () => {
     expect(JSON.parse(await readFile(join(output, "review.json"), "utf8"))).toEqual(record)
   })
 
+  it("marks the review incomplete when a reviewer's snapshot can't be made", async () => {
+    vi.mocked(makeSnapshot).mockRejectedValueOnce(new Error("No space left on device"))
+
+    // With one reviewer at a time, the first snapshot is replica's.
+    const { output, record } = await reviewChange(
+      { replica: [], codex: [(root) => ({ output: reviewed(root, 2, "Kept") })] },
+      { settings: { ...settings, concurrency: 1 } },
+    )
+
+    expect(record.complete).toBe(false)
+    expect(record.findings.map(({ reviewer, title }) => [reviewer, title])).toEqual([
+      ["codex", "Kept"],
+    ])
+    expect(record.reviewers.find(({ name }) => name === "replica")).toMatchObject({
+      reviewed: false,
+      error: expect.stringContaining("No space left on device"),
+    })
+    expect(JSON.parse(await readFile(join(output, "review.json"), "utf8"))).toEqual(record)
+  })
+
+  it("keeps the review when a snapshot can't be removed, and logs why", async () => {
+    const snapshots = await vi.importActual<typeof import("../review-snapshot/index.ts")>(
+      "../review-snapshot/index.ts",
+    )
+    vi.mocked(makeSnapshot).mockImplementationOnce(async (...args) => {
+      const snapshot = await snapshots.makeSnapshot(...args)
+      return {
+        ...snapshot,
+        remove: async () => {
+          await snapshot.remove()
+          throw new Error("Snapshot busy")
+        },
+      }
+    })
+    const messages: string[] = []
+
+    const { record } = await reviewChange(
+      {
+        replica: [(root) => ({ output: reviewed(root, 3, "Minor") })],
+        codex: [(root) => ({ output: reviewed(root, 1, "Urgent") })],
+      },
+      { log: (message) => messages.push(message) },
+    )
+
+    expect(record.complete).toBe(true)
+    expect(record.findings.map(({ reviewer, title }) => [reviewer, title])).toEqual([
+      ["codex", "Urgent"],
+      ["replica", "Minor"],
+    ])
+    expect(messages).toContainEqual(expect.stringContaining("Snapshot busy"))
+  })
+
   it("logs file names and replies one screened line at a time", async () => {
     const repository = await newRepository()
     const base = await commit(repository, { "README.md": "# App\n" })
@@ -424,5 +487,23 @@ describe("reviewPullRequest", () => {
     for (const { request } of calls) {
       expect(request.instructions).toMatch(/TRUSTED-DOCS[\s\S]*TRUSTED-HUB/)
     }
+  })
+})
+
+describe("the review command", () => {
+  it("prints the error that stops it on one line, without credentials", () => {
+    const token = `ghp_${"A1b2".repeat(9)}`
+
+    // The command takes no positional arguments, and its error quotes the one it got.
+    const result = spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, "index.ts"), `Bad\n::error::${token}`],
+      { encoding: "utf8" },
+    )
+
+    expect(result.status).toBe(1)
+    expect(result.stderr).toMatch(/^\[review\] .*::error::/m)
+    expect(result.stderr).not.toMatch(/^::/m)
+    expect(result.stderr).not.toContain(token)
   })
 })

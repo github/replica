@@ -2,10 +2,15 @@ import { readdir, readFile, writeFile } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
-// A private key's text up to its end line. In JSON, its line breaks are escaped once or, inside
-// an escaped string, more than once. In a diff, each line starts with -, + or a space.
-const keyText = String.raw`(?:[A-Za-z0-9+/= \t\r]|(?:\n|\\+[nr])-?)`
+// A private key's text up to its end line, including an encrypted key's Proc-Type and DEK-Info
+// lines. In JSON, its line breaks are escaped once or, inside an escaped string, more than once.
+// In a diff, each line starts with -, + or a space.
+const keyText = String.raw`(?:[A-Za-z0-9+/=:, \t\r-]|\n|\\+[nr])`
 const keyEnd = "-----END[A-Z0-9 ]*PRIVATE KEY-----"
+
+// Keeps a match from starting at the last digit of a JSON character code, such as the A of
+// \u000A before KIA… or the e of \u001e before yJ….
+const notInCharacterCode = String.raw`(?<!(?:^|[^\\])(?:\\\\)*\\u[0-9A-Fa-f]{3})`
 
 // Shapes of credentials a reviewer could copy from the code it reads or the runtime it runs in.
 // None of them match a JSON quote or only part of a backslash escape, so a screened JSON file
@@ -16,9 +21,12 @@ const secretPatterns = [
   /github_pat_[A-Za-z0-9_]{22,255}/g,
   // Skips an n that ends a JSON escape, such as a line break followed by pm_….
   /(?<=(?:^|[^\\])(?:\\\\)*)npm_[A-Za-z0-9]{36}/g,
-  /(?:AKIA|ASIA)[A-Z0-9]{16}/g,
+  new RegExp(String.raw`${notInCharacterCode}(?:AKIA|ASIA)[A-Z0-9]{16}`, "g"),
   /xox[abeoprs]-[A-Za-z0-9-]{10,}/g,
-  /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
+  new RegExp(
+    String.raw`${notInCharacterCode}eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`,
+    "g",
+  ),
   // Stops at the key's end line when there is one, and otherwise removes everything that could be key text.
   new RegExp(
     String.raw`-----BEGIN[A-Z0-9 ]*PRIVATE KEY-----(?:${keyText}*?${keyEnd}|${keyText}*)`,

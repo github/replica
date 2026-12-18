@@ -73,4 +73,10 @@ describe("readInstructions", () => {
 
     expect(blocks(instructions)).toEqual([expect.stringContaining("Marker: ROOT")])
   })
+
+  it("fails when a guide in the trusted copy can't be read", async () => {
+    const directory = await folderWith({ "AGENTS.md": "Marker: ROOT", "hub/AGENTS.md/x.md": "" })
+
+    await expect(readInstructions(directory, ["hub/x.ts"])).rejects.toThrow()
+  })
 })
