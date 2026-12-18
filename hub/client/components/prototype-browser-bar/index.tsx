@@ -11,6 +11,7 @@ import { IconButton, SegmentedControl, TextInput } from "@primer/react"
 import { ThemeProvider } from "@primer/react/next"
 
 import { browserDisconnected, copy } from "@utils/prototype-canvas/en"
+import { canvasCommentDraftCopy } from "@utils/review-comment/en"
 
 import "./styles.css"
 
@@ -76,7 +77,7 @@ export function BrowserBar({
       <nav
         className="canvas-browser-bar"
         aria-label={copy.browserNavigation}
-        aria-description={navigationBlocked ? copy.commentNavigationBlocked : undefined}
+        aria-description={navigationBlocked ? canvasCommentDraftCopy.navigationBlocked : undefined}
       >
         <div className="canvas-browser-bar__navigation">
           <IconButton

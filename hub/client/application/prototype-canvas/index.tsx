@@ -17,6 +17,7 @@ import { ControlsPanel } from "@components/prototype-controls-panel"
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
 import { PrototypeCanvasHubPanel } from "@features/prototype-canvas-hub-panel"
 import { copy } from "@utils/prototype-canvas/en"
+import { canvasCommentDraftCopy } from "@utils/review-comment/en"
 import { request } from "@utils/prototype-canvas-request"
 import { resolveShareReadiness } from "@utils/resolve-prototype-share-readiness"
 import { Toolbar } from "@components/prototype-canvas-toolbar"
@@ -179,7 +180,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     liveRoute,
     cancelClick,
     reload: () => {
-      if (commentComposerOpen) throw new Error(copy.commentNavigationBlocked)
+      if (commentComposerOpen) throw new Error(canvasCommentDraftCopy.navigationBlocked)
       reload()
     },
     controlsConnection: controls.connection,

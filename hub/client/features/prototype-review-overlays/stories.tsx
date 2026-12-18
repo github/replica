@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { repliedReviewThread } from "@/storybook/fixtures/review/comments"
-import { copy as canvasCopy } from "@utils/prototype-canvas/en"
-import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { canvasCommentDraftCopy, reviewCommentsCopy } from "@utils/review-comment/en"
 
 import { CanvasReviewOverlays } from "."
 
@@ -97,7 +96,7 @@ export const CommentOnDifferentPage: Story = {
     ...CommentComposer.args,
     composer: {
       ...CommentComposer.args!.composer!,
-      unavailableReason: canvasCopy.commentTargetMoved,
+      unavailableReason: canvasCommentDraftCopy.targetMoved,
     },
   },
   play: async ({ canvas, userEvent }) => {

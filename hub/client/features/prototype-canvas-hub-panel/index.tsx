@@ -28,7 +28,7 @@ import { ReviewCommentMarkers } from "@features/review-comment-markers"
 import { ReviewCommentsSidebar } from "@features/review-comments-sidebar"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
 import { DEFAULT_REVIEW_COMMENT_FILTERS } from "@hooks/use-prototype-review/constants"
-import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { canvasCommentDraftCopy, reviewCommentsCopy } from "@utils/review-comment/en"
 import { dialogRoleSelector } from "@utils/dialog-role-selector"
 import { getSelectedAnchorPoint } from "@utils/get-selected-anchor-point"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
@@ -1961,7 +1961,9 @@ export function PrototypeCanvasHubPanel({
                 copy: reviewCommentsCopy,
                 creating: mutation?.kind === "create",
                 submitError: createError,
-                unavailableReason: commentTargetMoved ? copy.commentTargetMoved : undefined,
+                unavailableReason: commentTargetMoved
+                  ? canvasCommentDraftCopy.targetMoved
+                  : undefined,
                 returnFocusRef: frameRef,
                 notice: selectionRevision?.id
                   ? copy.localCommentNotice(selectionRevision.prototypeId !== null)
