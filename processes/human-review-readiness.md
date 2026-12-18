@@ -68,7 +68,7 @@ You cannot waive a requirement that applies. Only a human reviewer can accept an
 
 - **Acceptance criteria:** Always applies. Meet every criterion and link it to specific evidence, such as a test result, recording, or documented verification.
 - **Required CI:** Always applies. Every check the repository requires for the submitted revision has passed. Checks you ran locally do not count. Pending, missing, or failing required checks are BLOCKED. If you cannot determine which checks are required or what their results are, mark this BLOCKED.
-- **Regression test:** Applies when the change corrects incorrect behavior. Link a focused test. Run the same test against the code before the fix and show that it fails because of the defect, then show that it passes with the fix. Record the command and the relevant output from both runs. A failure caused by setup, a missing dependency, or a missing interface does not prove the defect. If you cannot write such a test, mark this BLOCKED and explain why.
+- **Regression test:** Follow the [regression test rule for bug fixes](../docs/testing-and-review.md#regression-tests-for-bug-fixes). Mark PASS and link the required evidence when the rule is met. Mark N/A with a reason when the rule does not apply. If required evidence is missing, mark BLOCKED and explain why. Proceed without it only with an explicit human reviewer exception under the linked rule.
 - **Changed user journeys:** Applies when the change alters a user-visible path or outcome. Show each changed journey and its outcome: use screenshots and a flow video for UI journeys, or the command or trigger and its captured result for non-UI journeys. If required evidence is unavailable, mark this BLOCKED and explain what is needed.
 
 ### Independent reviews
