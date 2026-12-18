@@ -123,4 +123,21 @@ describe("makeSnapshot", () => {
     await expect(lstat(join(snapshot.root, "escape"))).rejects.toThrow()
     expect((await lstat(join(outside, "link"))).isSymbolicLink()).toBe(true)
   })
+
+  it("keeps every file as committed when made from a checkout with export attributes", async () => {
+    const base = await tempFolder()
+    const files = {
+      ".gitattributes": "hidden.txt export-ignore\nstamp.txt export-subst\n",
+      "hidden.txt": "Hidden from the review.\n",
+      "stamp.txt": "Commit $Format:%H$\n",
+    }
+    const { head } = await commit(base, files, {})
+
+    const snapshot = await makeSnapshot(head, [], join(base, "source"))
+    folders.push(dirname(snapshot.root))
+
+    for (const [path, text] of Object.entries(files)) {
+      expect(await readFile(join(snapshot.root, path), "utf8"), path).toBe(text)
+    }
+  })
 })

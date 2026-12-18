@@ -28,7 +28,7 @@ flowchart LR
 
 The workflows use their own short-lived token, so there's no secret to manage. AI credits are billed to the organization. A newer push cancels an older run for the same pull request. A run fails only when something goes wrong or a reviewer runs out of time.
 
-Every file a review depends on comes from the default branch: the workflow, this package, its reviewers and settings, and the repository's AGENTS.md guides. A pull request's edits to any of them apply only after it merges. The reviewers see the guides at the repository root and in each changed file's folder and its parents. They don't load guides, MCP servers, extensions, hooks, skills or language servers from the pull request's files.
+The workflow, this package, its reviewers and settings, and the repository's AGENTS.md guides come from the default branch, so a pull request's edits to them apply only after it merges. Each reviewer gets the AGENTS.md guides at the repository root and in each changed file's folder and its parents. Any other file a reviewer opens, such as CONTRIBUTING.md or a guide in docs/, is the pull request's version, like the code under review. The reviewers don't load instructions, MCP servers, extensions, hooks, skills or language servers from the pull request's files.
 
 ## Reviewers and settings
 
@@ -55,6 +55,8 @@ node packages/review/src/review-pull-request/index.ts --base "$(git merge-base o
 ```
 
 The command writes review.md, review.json and a `transcripts/` folder to the output folder, and prints where. Pass `--help` for its other options.
+
+The reviewers get the AGENTS.md guides from the checkout the command runs from, so a branch that changes them is reviewed with its own guides. To use the default branch's guides, as the workflow does, pass `--instructions` with a checkout of it, such as one made by `git worktree add --detach <folder> origin/main`.
 
 ## Test it
 

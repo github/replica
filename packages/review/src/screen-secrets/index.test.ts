@@ -10,6 +10,7 @@ const secrets = {
   "GitHub token": `ghp_${"A1b2".repeat(9)}`,
   "GitHub Actions token": `ghs_${"x".repeat(40)}`,
   "fine-grained GitHub token": `github_pat_11ABCDEFG0_${"a".repeat(59)}`,
+  "npm token": `npm_${"A1b2C3".repeat(6)}`,
   "AWS access key": `AKIA${"IOSFODNN7EXAMPLE"}`,
   "AWS session key": `ASIA${"Q3EGRWVUKB2X4ZMV"}`,
   "Slack token": `xoxb-${"1234567890-abcdefghij"}`,
@@ -39,8 +40,30 @@ describe("redactSecrets", () => {
       `GITHUB_TOKEN_${secrets["GitHub Actions token"]}=1`,
       "GITHUB_TOKEN_[redacted]=1",
     ],
+    [
+      "private key without its end line",
+      `Key: -----BEGIN ${"PRIVATE KEY"}-----\nMIIEowIBAAKCAQEAx9`,
+      "Key: [redacted]",
+    ],
   ])("replaces a %s and keeps the text around it", (_, input, expected) => {
     expect(redactSecrets(input)).toEqual({ text: expected, found: 1 })
+  })
+
+  it("removes every line of a key a diff deletes, also inside escaped JSON", () => {
+    const diff = [
+      "@@ -1,4 +0,0 @@",
+      `------BEGIN RSA ${"PRIVATE KEY"}-----`,
+      "-MIIEowIBAAKCAQEAx9",
+      "-AbCdEf+/=",
+      `------END RSA ${"PRIVATE KEY"}-----`,
+      "",
+    ].join("\n")
+    const screened = "@@ -1,4 +0,0 @@\n-[redacted]\n"
+
+    expect(redactSecrets(diff)).toEqual({ text: screened, found: 1 })
+    const nested = redactSecrets(JSON.stringify(JSON.stringify(diff)))
+    expect(nested.found).toBe(1)
+    expect(JSON.parse(JSON.parse(nested.text))).toBe(screened)
   })
 
   it("keeps a screened JSON file valid, with its commit SHAs, while removing escaped keys", () => {
@@ -52,6 +75,8 @@ describe("redactSecrets", () => {
       findings: [{ title: "A key is committed", body: `The file holds:\n${key}\n` }],
       transcript: JSON.stringify({ content: `${key}\n` }),
       token: secrets["GitHub token"],
+      // Not a token: the n belongs to the escaped line break before it.
+      note: `Line\npm_${"A1b2C3".repeat(6)}`,
     }
 
     const { text, found } = redactSecrets(JSON.stringify(record, null, 2))
@@ -59,7 +84,12 @@ describe("redactSecrets", () => {
     expect(found).toBe(3)
     expect(text).not.toMatch(/PRIVATE KEY|MIIEow|AbCdEf/)
     const screened = JSON.parse(text)
-    expect(screened).toMatchObject({ head, base: record.base, token: "[redacted]" })
+    expect(screened).toMatchObject({
+      head,
+      base: record.base,
+      token: "[redacted]",
+      note: record.note,
+    })
     expect(screened.findings[0].body).toBe("The file holds:\n[redacted]\n")
     expect(JSON.parse(screened.transcript)).toEqual({ content: "[redacted]\n" })
   })

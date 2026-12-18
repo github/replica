@@ -6,6 +6,9 @@ import { join } from "node:path"
 
 import { gitSettings, runGit } from "../git/index.ts"
 
+// Git's empty tree, which has no .gitattributes file.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 export interface Snapshot {
   // The repository the reviewer reads, with no Git history.
   root: string
@@ -16,13 +19,14 @@ export interface Snapshot {
 
 // Extracts a commit's or tree's files without its .git folder, so a reviewer can't read history.
 // By default, Git reads export attributes from the archived tree itself, so a change could hide
-// or rewrite its own files. Reading them from the working folder instead keeps every file as
-// committed when that folder is empty, as it is in GitHub Actions.
+// or rewrite its own files. Git 2.41 and later read them from the empty tree instead. Older Git
+// ignores that setting and reads them from the working folder, which keeps every file as
+// committed only when that folder is empty, as it is in GitHub Actions.
 async function extract(repository: string, base: string, root: string) {
   const args = ["-C", repository, "archive", "--worktree-attributes", "--format=tar", base]
   const archive = spawn("git", args, {
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ...gitSettings },
+    env: { ...process.env, ...gitSettings, GIT_ATTR_SOURCE: emptyTree },
   })
   const tar = spawn("tar", ["-x", "-C", root], { stdio: ["pipe", "ignore", "pipe"] })
   const errors: string[] = []

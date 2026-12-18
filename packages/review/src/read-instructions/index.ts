@@ -22,7 +22,9 @@ async function readGuide(file: string) {
   try {
     return await readFile(file, "utf8")
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+    // A folder in the change can be a file in the trusted copy, which then has no guide for it.
+    const missing = ["ENOENT", "ENOTDIR"]
+    if (missing.includes((error as NodeJS.ErrnoException).code ?? "")) return undefined
     throw error
   }
 }

@@ -2,17 +2,28 @@ import { readdir, readFile, writeFile } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+// A private key's text up to its end line. In JSON, its line breaks are escaped once or, inside
+// an escaped string, more than once. In a diff, each line starts with -, + or a space.
+const keyText = String.raw`(?:[A-Za-z0-9+/= \t\r]|(?:\n|\\+[nr])-?)`
+const keyEnd = "-----END[A-Z0-9 ]*PRIVATE KEY-----"
+
 // Shapes of credentials a reviewer could copy from the code it reads or the runtime it runs in.
-// None of them match JSON quotes or backslash escapes, so a screened JSON file stays valid.
-// They don't need a word boundary, since a name such as GITHUB_TOKEN_ghs_… would otherwise hide one.
+// None of them match a JSON quote or only part of a backslash escape, so a screened JSON file
+// stays valid. They don't need a word boundary, since a name such as GITHUB_TOKEN_ghs_… would
+// otherwise hide one.
 const secretPatterns = [
   /gh[pousr]_[A-Za-z0-9]{36,255}/g,
   /github_pat_[A-Za-z0-9_]{22,255}/g,
+  // Skips an n that ends a JSON escape, such as a line break followed by pm_….
+  /(?<=(?:^|[^\\])(?:\\\\)*)npm_[A-Za-z0-9]{36}/g,
   /(?:AKIA|ASIA)[A-Z0-9]{16}/g,
   /xox[abeoprs]-[A-Za-z0-9-]{10,}/g,
   /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  // In JSON, a key's line breaks are escaped once or, inside an escaped string, more than once.
-  /-----BEGIN[A-Z0-9 ]*PRIVATE KEY-----(?:[A-Za-z0-9+/=\s]|\\+[nr])*(?:-----END[A-Z0-9 ]*PRIVATE KEY-----)?/g,
+  // Stops at the key's end line when there is one, and otherwise removes everything that could be key text.
+  new RegExp(
+    String.raw`-----BEGIN[A-Z0-9 ]*PRIVATE KEY-----(?:${keyText}*?${keyEnd}|${keyText}*)`,
+    "g",
+  ),
 ]
 
 export const redaction = "[redacted]"
@@ -28,6 +39,15 @@ export function redactSecrets(text: string) {
     })
   }
   return { text: screened, found }
+}
+
+// Makes text from a change or a reviewer safe for one line of a GitHub Actions log, which nothing
+// screens later. Escaping line breaks keeps the text from starting a workflow command.
+export function screenLogLine(text: string) {
+  return redactSecrets(text).text.replace(
+    /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  )
 }
 
 // Screens every file under a folder in place, and returns the files that had something removed.

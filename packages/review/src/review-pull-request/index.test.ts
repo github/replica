@@ -298,10 +298,23 @@ describe("reviewPullRequest", () => {
     })
   })
 
-  it("marks the review incomplete when a reviewer returns no review", async () => {
+  it.each<[string, Reply, object]>([
+    [
+      "returns no review",
+      () => ({ ok: false, timedOut: true, error: "Timeout after 1000ms" }),
+      { timedOut: true, error: "Timeout after 1000ms" },
+    ],
+    [
+      "throws",
+      () => {
+        throw new Error("The runtime didn't start")
+      },
+      { timedOut: false, error: "The runtime didn't start" },
+    ],
+  ])("marks the review incomplete when a reviewer %s", async (_, reply, expected) => {
     const { output, record } = await reviewChange({
       replica: [(root) => ({ output: reviewed(root, 2, "Kept") })],
-      codex: [() => ({ ok: false, timedOut: true, error: "Timeout after 1000ms" })],
+      codex: [reply],
     })
 
     expect(record.complete).toBe(false)
@@ -310,12 +323,44 @@ describe("reviewPullRequest", () => {
     ])
     expect(record.reviewers.find(({ name }) => name === "codex")).toMatchObject({
       reviewed: false,
-      timedOut: true,
-      error: "Timeout after 1000ms",
+      ...expected,
     })
-    expect(JSON.parse(await readFile(join(output, "review.json"), "utf8"))).toMatchObject({
-      complete: false,
+    expect(JSON.parse(await readFile(join(output, "review.json"), "utf8"))).toEqual(record)
+  })
+
+  it("logs file names and replies one screened line at a time", async () => {
+    const repository = await newRepository()
+    const base = await commit(repository, { "README.md": "# App\n" })
+    const head = await commit(repository, {
+      "hub/server/x.ts": headSource,
+      "hub/logo\n::error::injected.png": image(1),
     })
+    const token = `ghp_${"A1b2".repeat(9)}`
+    const { review } = fakeReview({
+      replica: [(root) => ({ output: reviewed(root, 2, "Kept") })],
+      codex: [() => ({ ok: false, error: `Bad reply:\n::error::${token}` })],
+    })
+    const messages: string[] = []
+
+    await reviewPullRequest({
+      repository,
+      base,
+      head,
+      output: join(await tempFolder(), "output"),
+      instructions: await tempFolder(),
+      settings,
+      gitHubToken: "test-token",
+      reviewerVersion: "test-version",
+      review,
+      log: (message) => messages.push(message),
+    })
+
+    expect(messages.some((message) => message.includes("injected.png"))).toBe(true)
+    expect(messages.some((message) => message.includes("Bad reply"))).toBe(true)
+    for (const message of messages) {
+      expect(message).not.toMatch(/[\r\n]/)
+      expect(message).not.toContain(token)
+    }
   })
 
   it("runs no reviewer when the change touches only binary or generated files", async () => {

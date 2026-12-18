@@ -10,6 +10,10 @@ const workflowToken = "${{ secrets.GITHUB_TOKEN }}"
 const runsTemporaryFile =
   /(?:^|[;&|(])\s*(?:(?:node|npm|npx|bash|sh|source|\.)(?:\s+-\S+)*\s+)?"?\$RUNNER_TEMP\/(?:pull-request|ai-review)/m
 
+// Writes the runner's temporary folder one way, so the checks see every spelling of it.
+const sameTemporaryFolder = (run: string) =>
+  run.replace(/\$\{RUNNER_TEMP\}|\$\{\{\s*runner\.temp\s*\}\}/gi, () => "$RUNNER_TEMP")
+
 function steps(job: Job | undefined): Step[] {
   return job?.steps ?? []
 }
@@ -43,10 +47,9 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
     "The AI review must start only from the AI review request",
   )
   assert.deepEqual(review.permissions, {}, "The AI review must deny permissions by default")
-  assert.equal(
-    review.concurrency?.["cancel-in-progress"],
-    true,
-    "A newer push must replace the review of an older commit",
+  assert(
+    !review.concurrency,
+    "The AI review must cancel an older review only after finding the pull request's current head",
   )
   assert.deepEqual(Object.keys(review.jobs).sort(), ["publish", "resolve", "review"])
   const { resolve, review: reviewer, publish } = review.jobs
@@ -67,6 +70,11 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
 
   assert.equal(reviewer.needs, "resolve")
   assert.equal(reviewer.if, "needs.resolve.outputs.should_review == 'true'")
+  assert(
+    reviewer.concurrency?.group?.includes("needs.resolve.outputs.pull_request_number") &&
+      reviewer.concurrency["cancel-in-progress"] === true,
+    "A newer push must replace the review of an older commit",
+  )
   assert.deepEqual(
     reviewer.permissions,
     { contents: "read", "copilot-requests": "write" },
@@ -115,6 +123,7 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
 
   for (const [id, job] of Object.entries(review.jobs)) {
     for (const step of steps(job)) {
+      const run = step.run && sameTemporaryFolder(step.run)
       assert(
         !step.uses || step.uses.startsWith("./") || pinned.test(step.uses),
         `AI review/${id}: actions must use immutable commit SHAs`,
@@ -124,17 +133,15 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
         assert.equal(step.with?.["persist-credentials"], false)
       }
       assert(
-        !step.run?.match(/\bgit\b[^\n]*\b(?:checkout|switch|worktree|restore)\b/),
+        !run?.match(/\bgit\b[^\n]*\b(?:checkout|switch|worktree|restore)\b/),
         `AI review/${id}: never check out the pull request`,
       )
       assert(
-        step === fetchStep ||
-          step === reviewStep ||
-          !step.run?.includes("$RUNNER_TEMP/pull-request"),
+        step === fetchStep || step === reviewStep || !run?.includes("$RUNNER_TEMP/pull-request"),
         `AI review/${id}: only the reviewers may read the pull request's files`,
       )
       assert(
-        !step.run?.match(runsTemporaryFile),
+        !run?.match(runsTemporaryFile),
         `AI review/${id}: never run fetched or downloaded files`,
       )
     }

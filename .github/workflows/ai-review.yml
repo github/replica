@@ -10,11 +10,6 @@ on:
 
 permissions: {}
 
-# A newer push to the same pull request replaces the review of the older commit.
-concurrency:
-  group: ai-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: true
-
 jobs:
   resolve:
     name: Find the pull request
@@ -51,6 +46,12 @@ jobs:
     name: Review the change
     needs: resolve
     if: needs.resolve.outputs.should_review == 'true'
+    # A newer push to the same pull request replaces the review of the older commit. Only runs
+    # that found the pull request at its current head join the group, so a late request for an
+    # older commit can't cancel the newest review.
+    concurrency:
+      group: ai-review-${{ needs.resolve.outputs.pull_request_number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     # Each reviewer stops after 30 minutes, and a blank reply gets two more tries.
     timeout-minutes: 100

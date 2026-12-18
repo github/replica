@@ -43,7 +43,17 @@ describe("checkAiReviewWorkflows()", () => {
       name: "keeps reviewing an outdated commit",
       error: /replace the review of an older commit/,
       mutate(_request: Workflow, review: Workflow) {
-        delete review.concurrency
+        delete review.jobs.review.concurrency
+      },
+    },
+    {
+      name: "cancels before finding the pull request",
+      error: /only after finding the pull request's current head/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.concurrency = {
+          group: "ai-review-${{ github.event.workflow_run.head_branch }}",
+          "cancel-in-progress": true,
+        }
       },
     },
     {
@@ -84,10 +94,24 @@ describe("checkAiReviewWorkflows()", () => {
       },
     },
     {
+      name: "installs ${RUNNER_TEMP}/pull-request",
+      error: /only the reviewers may read the pull request's files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.steps!.push({ run: 'npm ci --prefix "${RUNNER_TEMP}/pull-request"' })
+      },
+    },
+    {
       name: "runs a downloaded file",
       error: /never run fetched or downloaded files/,
       mutate(_request: Workflow, review: Workflow) {
         review.jobs.publish.steps!.push({ run: 'bash "$RUNNER_TEMP/ai-review/publish.sh"' })
+      },
+    },
+    {
+      name: "runs a file from ${{ runner.temp }}",
+      error: /never run fetched or downloaded files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.publish.steps!.push({ run: 'bash "${{ runner.temp }}/ai-review/publish.sh"' })
       },
     },
     {

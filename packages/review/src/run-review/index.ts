@@ -9,7 +9,7 @@ import {
 } from "@github/copilot-sdk"
 import { execFile } from "node:child_process"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { dirname, join, sep } from "node:path"
+import { dirname, join, resolve, sep } from "node:path"
 import { promisify } from "node:util"
 
 import { count } from "../format/index.ts"
@@ -143,6 +143,13 @@ async function saveTranscript(file: string, session: CopilotSession, seen: Sessi
   await writeFile(file, events.map((event) => `${JSON.stringify(event)}\n`).join(""))
 }
 
+// Whether a path the reviewer asks to read is the snapshot or inside it once .. is resolved.
+// The snapshot has no links, so resolving the path's text is enough.
+function insideSnapshot(root: string, path: string) {
+  const resolved = resolve(root, path)
+  return resolved === root || resolved.startsWith(root + sep)
+}
+
 // Runs one review in its own isolated Copilot runtime. The reviewer can only view,
 // grep and glob files in the snapshot. The snapshot may be untrusted, so the runtime
 // reads no instructions, settings, MCP servers, extensions, skills or hooks from it.
@@ -197,8 +204,9 @@ export async function runReview(request: ReviewRequest): Promise<ReviewRun> {
       infiniteSessions: { enabled: false },
       onPermissionRequest: (permission): PermissionRequestResult => {
         if (permission.kind === "read" && !permission.requestSandboxBypass) {
-          const path = permission.resolvedPath ?? permission.path
-          if (path === root || path.startsWith(root + sep)) return { kind: "approve-once" }
+          if (insideSnapshot(root, permission.resolvedPath ?? permission.path)) {
+            return { kind: "approve-once" }
+          }
         }
         rejected.push(
           permission.kind === "read"

@@ -142,4 +142,15 @@ describe("reviewDiff", () => {
       "hub/tools/run.mjs",
     ])
   })
+
+  it("leaves out the extension's copied skill but shows the skills written for it", () => {
+    const skills = ".github/extensions/replica-prototype/skills"
+    const copied = `${skills}/review-hub-feedback/SKILL.md`
+    const written = `${skills}/replica-publish-prototype/SKILL.md`
+
+    const shown = reviewDiff([copied, written].map(addedFile).join(""), { hasFile: () => false })
+
+    expect(shown.skipped).toEqual([copied])
+    expect(shown.files.map((file) => file.path)).toEqual([written])
+  })
 })

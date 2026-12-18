@@ -108,7 +108,15 @@ describe("runReview", () => {
       const permissions = {
         "a file in the snapshot": { kind: "read", path: join(root, "hub/a.ts") },
         "the snapshot itself": { kind: "read", path: root },
+        "a path that leaves and reenters the snapshot": {
+          kind: "read",
+          path: [root, "hub", "..", "a.ts"].join(sep),
+        },
         "a sibling folder": { kind: "read", path: `${root}-other/a.ts` },
+        "a path that climbs out of the snapshot": {
+          kind: "read",
+          path: [root, "..", "outside.txt"].join(sep),
+        },
         "a link out of the snapshot": {
           kind: "read",
           path: join(root, "link"),
@@ -136,14 +144,16 @@ describe("runReview", () => {
     expect(decisions).toEqual({
       "a file in the snapshot": "approve-once",
       "the snapshot itself": "approve-once",
+      "a path that leaves and reenters the snapshot": "approve-once",
       "a sibling folder": "reject",
+      "a path that climbs out of the snapshot": "reject",
       "a link out of the snapshot": "reject",
       "a read around the sandbox": "reject",
       "a write": "reject",
       "a command": "reject",
     })
     expect(run).toMatchObject({ ok: true, output: review, toolCalls: { view: 1 } })
-    expect(run.rejected).toHaveLength(5)
+    expect(run.rejected).toHaveLength(6)
     const config = createSession.mock.calls[0]![0]
     const tools = config.availableTools
     expect(tools instanceof ToolSet ? tools.toArray().toSorted() : tools).toEqual([

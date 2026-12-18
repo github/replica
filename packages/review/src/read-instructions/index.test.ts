@@ -65,4 +65,12 @@ describe("readInstructions", () => {
     expect(found[0]).toContain("Marker: ROOT")
     expect(instructions).not.toMatch(/PARENT|OUTSIDE/)
   })
+
+  it("reads past a folder of the change that is a file in the trusted copy", async () => {
+    const directory = await folderWith({ "AGENTS.md": "Marker: ROOT", "feature.ts": "" })
+
+    const instructions = await readInstructions(directory, ["feature.ts/index.ts"])
+
+    expect(blocks(instructions)).toEqual([expect.stringContaining("Marker: ROOT")])
+  })
 })

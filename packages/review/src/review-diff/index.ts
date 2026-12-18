@@ -23,9 +23,10 @@ export interface ReviewDiffOptions {
 }
 
 // Files Hub's generators rebuild from other files, so their diffs repeat the source change.
+// The extension's other skills are written by hand.
 const generated = [
   /^\.github\/extensions\/replica-prototype\/assets\//,
-  /^\.github\/extensions\/replica-prototype\/skills\//,
+  /^\.github\/extensions\/replica-prototype\/skills\/review-hub-feedback\//,
   /^hub\/client\/utils\/prototype-controls\/browser\.js$/,
   /^hub\/client\/utils\/prototype-controls\/controls-shape\.cjs$/,
   /^hub\/client\/features\/install-replica-controls-bridge\/bridge\.js$/,

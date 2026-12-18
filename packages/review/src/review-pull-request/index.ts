@@ -14,11 +14,13 @@ import { reviewDiff } from "../review-diff/index.ts"
 import { makeSnapshot } from "../review-snapshot/index.ts"
 import {
   copilotToken,
+  emptyUsage,
   runReview,
   runtimeVersion,
   type ReviewRequest,
   type ReviewRun,
 } from "../run-review/index.ts"
+import { screenLogLine } from "../screen-secrets/index.ts"
 import { summarizeReview, type ReviewerRun } from "../summarize-review/index.ts"
 
 const packageRoot = join(import.meta.dirname, "../..")
@@ -74,6 +76,18 @@ async function resolveCommit(repository: string, ref: string) {
   return sha
 }
 
+// A reviewer that couldn't run, such as when its snapshot fails, so the others' findings still count.
+const failedRun = (error: unknown): ReviewRun => ({
+  ok: false,
+  timedOut: false,
+  error: error instanceof Error ? error.message : String(error),
+  durationMs: 0,
+  root: "",
+  usage: emptyUsage(),
+  toolCalls: {},
+  rejected: [],
+})
+
 function reviewerResult({ reviewer, run }: ReviewerRun): ReviewerResult {
   return {
     name: reviewer,
@@ -122,7 +136,9 @@ export interface PullRequestReviewOptions {
 export async function reviewPullRequest(options: PullRequestReviewOptions): Promise<ReviewRecord> {
   const started = performance.now()
   const { repository, output } = options
-  const log = options.log ?? ((message: string) => console.log(`[review] ${message}`))
+  // Messages can quote the change's file names and the reviewers' replies.
+  const write = options.log ?? ((message: string) => console.log(`[review] ${message}`))
+  const log = (message: string) => write(screenLogLine(message))
   const review = options.review ?? runReview
   const settings = options.settings ?? (await loadReviewConfig())
   const version = options.reviewerVersion ?? (await reviewerVersion())
@@ -156,9 +172,7 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
       (_, lane) => lane,
     )
     await runPool(lanes, reviewers, async (_lane, reviewer) => {
-      let attempt = 0
-      const run = await retryBlankReplies(async () => {
-        attempt++
+      const reviewOnce = async (attempt: number) => {
         const snapshot = await makeSnapshot(head, [], repository)
         try {
           return await review({
@@ -179,9 +193,13 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
             transcript: join(output, "transcripts", `${reviewer.name}-${attempt}.jsonl`),
           })
         } finally {
-          await snapshot.remove()
+          await snapshot.remove().catch((error: Error) => {
+            log(`Couldn't remove ${reviewer.name}'s review snapshot. ${error.message}`)
+          })
         }
-      })
+      }
+      let attempt = 0
+      const run = await retryBlankReplies(() => reviewOnce(++attempt).catch(failedRun))
       runs.push({ reviewer: reviewer.name, run })
       const outcome = run.output ? count(run.output.findings.length, "finding") : "no review"
       log(
@@ -290,5 +308,5 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await main().catch((error: Error) => fail(error.message))
+  await main().catch((error: Error) => fail(screenLogLine(error.message)))
 }
