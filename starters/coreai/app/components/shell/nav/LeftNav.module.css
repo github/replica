@@ -136,6 +136,11 @@
     text-decoration: none;
   }
 
+  &:focus-visible {
+    outline: var(--strokeWidthThick) solid var(--colorStrokeFocus2);
+    outline-offset: calc(-1 * var(--strokeWidthThick));
+  }
+
   & .selectedIcon,
   & .regularIcon {
     flex-shrink: 0;
