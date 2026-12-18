@@ -44,11 +44,15 @@ For new behavior, establish an expected-result failure before implementation whe
 
 ### Regression tests for bug fixes
 
-Every bug fix must include a focused automated test. Add or update a case that checks the intended behavior. Run the same case and assertions against the code without and with the fix. If the fix is already written, use an isolated checkout of the code before the fix and bring over the test and any test-only fixtures it needs.
+Apply this rule to any change that corrects existing behavior, regardless of its label or project. This includes runtime, accessibility, tooling, workflow, and test-reliability fixes. An intentional behavior change is not a bug fix; an unintended change that breaks existing behavior is.
 
-The test must fail before the fix because it observes the reported defect, then pass with the fix. A failure to install dependencies, compile, load an interface, or set up the test does not count. Record the test command, the code revisions tested, and the relevant result from each run for the reviewer. Keep sensitive evidence in a private location the reviewer can access.
+Regression evidence is not needed for changes that do not correct existing behavior. Examples include spelling or link fixes, non-semantic copy edits, presentation-only changes that do not affect functionality or accessibility, and routine dependency updates that do not fix a Replica defect. Copy or style changes to accessible names, machine-parsed output, agent instructions, or workflow behavior are not automatically non-semantic. State why the rule does not apply in the PR and have the rationale reviewed; an N/A label alone is not evidence. If a text or style change fixes a behavior or accessibility defect, or a dependency update fixes a defect in Replica, the rule applies.
 
-If a focused test or either run is not practical, explain the specific blocker, what you tried, and what other evidence verifies the fix, if any. For example, a defect may require hardware or a service the test environment cannot access. State what remains unverified. Record the exception request in the review discussion and obtain explicit approval from a human reviewer before merging. Passing CI or an agent verdict does not approve an exception.
+Add or update a focused automated test that checks the intended behavior. Run the same test and assertions against the code without and with the fix. A test-first change counts only when the test was run before applying the fix and failed because of the reported defect. An existing test counts only when it is run against the code without the fix and demonstrates that defect. If the fix is already written, use an isolated checkout of the pre-fix code and bring over the test and any test-only fixtures it needs.
+
+The test must fail before the fix because it observes the reported defect, then pass with the fix. A failure to install dependencies, compile, load an interface, or set up the test does not count. For intermittent defects, repeat the same test against both revisions and report the number of runs and failures. Record the test command, the code revisions tested, and the relevant results for the reviewer. Keep sensitive evidence in a private location the reviewer can access.
+
+If a focused test or either run is not practical, request an exception in the PR review. Explain the specific blocker, what you tried, what other evidence supports the fix, and what remains unverified. A human reviewer must explicitly approve that exception in the review discussion; a general PR approval, passing CI, or an agent verdict alone does not approve it.
 
 ### Independent test writing
 
