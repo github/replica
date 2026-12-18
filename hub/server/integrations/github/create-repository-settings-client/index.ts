@@ -264,7 +264,7 @@ export function createRepositorySettingsClient(
           title: "chore: update excluded branch prefixes",
           head: branch,
           base,
-          body: "Update hub.excludedBranches in .github/replica.json. Merge this pull request to save the settings. Skipping Builds also requires a workflow that reads these prefixes.",
+          body: "Update hub.excludedBranches in .github/replica.json. Merge this pull request to apply the exclusions to new Hub imports. Skipping Build jobs also requires a workflow that checks these prefixes.",
         },
       )
     },

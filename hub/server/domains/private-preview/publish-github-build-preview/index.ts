@@ -14,7 +14,6 @@ import { digestDistFiles } from "../../build-artifacts/digest-dist-files/index.t
 import { normalizeBuildArtifactPath } from "../../build-artifacts/normalize-build-artifact-path/index.ts"
 import { declaresPreviewMount } from "../../build-preview/declares-preview-mount/index.ts"
 import type { GitHubBuildImportDependencies } from "../../github-builds/types.ts"
-import { automaticPrototypeBranchPrefix } from "../../prototypes/constants.ts"
 import {
   maximumPrivatePreviewFileBytes,
   maximumPrivatePreviewManifestBytes,
@@ -63,10 +62,18 @@ export async function publishGitHubBuildPreview(
   { database, logger, storage, privatePreviewWriter }: GitHubBuildImportDependencies,
   buildId: string,
   address: PrivatePreviewAddress,
-  prepareDistDigest?: string,
+  {
+    prepareDistDigest,
+    excludedBranches,
+    currentDefaultBranch,
+  }: {
+    prepareDistDigest?: string
+    excludedBranches?: readonly string[]
+    currentDefaultBranch?: string
+  } = {},
 ) {
   if (privatePreviewWriter?.repositoryId !== address.repositoryId) return
-  const filter = { branchPrefix: automaticPrototypeBranchPrefix, distDigest: prepareDistDigest }
+  const filter = { excludedBranches, currentDefaultBranch, distDigest: prepareDistDigest }
   let stage: "read-target" | "verify-source" | "prepare" | "copy-files" | "mark-ready" =
     "read-target"
   try {
