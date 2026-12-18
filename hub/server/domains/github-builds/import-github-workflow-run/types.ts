@@ -5,6 +5,7 @@ export interface ImportGitHubWorkflowRunDependencies extends GitHubBuildImportDe
   client: Pick<
     ReturnType<typeof createGitHubActionsClient>,
     | "getBuildWorkflowPaths"
+    | "getBuildBranchPolicy"
     | "getWorkflowRun"
     | "getCommitAuthor"
     | "listRunArtifacts"

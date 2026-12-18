@@ -20,6 +20,10 @@ interface FixtureOptions {
   build?: { state?: BuildState; githubWorkflowRunId?: bigint | null }
 }
 
+function register(buildId: string) {
+  return prisma.$transaction((transaction) => registerImportedPrototype(transaction, buildId))
+}
+
 async function createFixture(options: FixtureOptions = {}) {
   const repository = await prisma.repository.create({
     data: {
@@ -32,7 +36,7 @@ async function createFixture(options: FixtureOptions = {}) {
   const prototype = await prisma.prototype.create({
     data: {
       repositoryId: repository.id,
-      branchName: "proto/welcome",
+      branchName: "feature/welcome",
       ...options.prototype,
     },
   })
@@ -53,20 +57,17 @@ async function createFixture(options: FixtureOptions = {}) {
 }
 
 describe("registerImportedPrototype()", () => {
-  it("registers a nested proto branch once when imports overlap", async () => {
+  it("registers a nested branch once when imports overlap", async () => {
     const fixture = await createFixture({
-      prototype: { branchName: "proto/team/welcome" },
+      prototype: { branchName: "feature/team/welcome" },
     })
 
-    await Promise.all([
-      registerImportedPrototype(prisma, fixture.build.id),
-      registerImportedPrototype(prisma, fixture.build.id),
-    ])
+    await Promise.all([register(fixture.build.id), register(fixture.build.id)])
     const registered = await fixture.findPrototype()
     expect(registered.registeredAt).toBeInstanceOf(Date)
-    expect(registered.name).toBe("proto/team/welcome")
+    expect(registered.name).toBe("feature/team/welcome")
 
-    await registerImportedPrototype(prisma, fixture.build.id)
+    await register(fixture.build.id)
     expect(await fixture.findPrototype()).toEqual(registered)
   })
 
@@ -75,7 +76,7 @@ describe("registerImportedPrototype()", () => {
       prototype: { name: "Saved title", description: "A manually saved description" },
     })
 
-    await registerImportedPrototype(prisma, fixture.build.id)
+    await register(fixture.build.id)
 
     const prototype = await fixture.findPrototype()
     expect(prototype).toMatchObject({
@@ -94,10 +95,7 @@ describe("registerImportedPrototype()", () => {
       },
     })
 
-    await Promise.all([
-      registerImportedPrototype(prisma, fixture.build.id),
-      registerImportedPrototype(prisma, fixture.build.id),
-    ])
+    await Promise.all([register(fixture.build.id), register(fixture.build.id)])
 
     expect(await fixture.findPrototype()).toEqual(fixture.prototype)
   })
@@ -126,7 +124,7 @@ describe("registerImportedPrototype()", () => {
             fixture.prototype.id,
           ])
         }
-        registration = registerImportedPrototype(prisma, fixture.build.id).then(
+        registration = register(fixture.build.id).then(
           () => null,
           (error: unknown) => error,
         )
@@ -153,12 +151,9 @@ describe("registerImportedPrototype()", () => {
   )
 
   it.each([
-    { prototype: { branchName: "prototype/welcome" } },
-    { prototype: { branchName: "Proto/welcome" } },
-    { prototype: { branchName: "feature/proto/welcome" } },
-    { prototype: { branchName: "proto" } },
-    { repository: { defaultBranch: "proto/welcome" } },
+    { repository: { defaultBranch: "feature/welcome" } },
     { prototype: { branchName: "replica/install-workflow" } },
+    { prototype: { branchName: "replica/branch-exclusions/123" } },
     { prototype: { replica: true } },
     { prototype: { branchDeletedAt: new Date("2026-01-01T00:00:00Z") } },
     { repository: { removedAt: new Date("2026-01-01T00:00:00Z") } },
@@ -166,7 +161,7 @@ describe("registerImportedPrototype()", () => {
   ] satisfies FixtureOptions[])("leaves an ineligible prototype unchanged: %j", async (options) => {
     const fixture = await createFixture(options)
 
-    await registerImportedPrototype(prisma, fixture.build.id)
+    await register(fixture.build.id)
 
     expect(await fixture.findPrototype()).toEqual(fixture.prototype)
   })
@@ -176,7 +171,7 @@ describe("registerImportedPrototype()", () => {
     async (state) => {
       const fixture = await createFixture({ build: { state } })
 
-      await registerImportedPrototype(prisma, fixture.build.id)
+      await register(fixture.build.id)
 
       expect(await fixture.findPrototype()).toEqual(fixture.prototype)
     },

@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { readExcludedBuildBranches } from "../../../utils/read-build-branch-policy/index.ts"
 import { readBuildWorkflowPaths } from "../../../utils/read-build-workflow-paths/index.ts"
 import { createGitHubAppJwt } from "../create-github-app-jwt/index.ts"
 import { GitHubCommitLookupError, GitHubProviderRequestError } from "../errors.ts"
@@ -168,7 +169,7 @@ export function createGitHubActionsClient(
   }: GitHubActionsClientOptions = {},
 ) {
   let token: Promise<string> | undefined
-  let workflowPaths: Promise<string[]> | undefined
+  let configurationRead: Promise<{ defaultBranch: string; configuration: unknown }> | undefined
   const repositoryPath = `/repositories/${input.githubRepositoryId}`
 
   async function send(path: string, authorization: string, init: RequestInit = {}) {
@@ -236,11 +237,13 @@ export function createGitHubActionsClient(
     return { status: "ok" as const, entries: tree.data.tree }
   }
 
-  async function getBuildWorkflowPaths(): Promise<string[]> {
-    workflowPaths ??= (async () => {
+  function readConfiguration() {
+    configurationRead ??= (async () => {
       const authorization = await installationToken()
       const repository = await parse(repositorySchema, await send(repositoryPath, authorization))
       if (repository.id !== input.githubRepositoryId) throw new GitHubProviderRequestError()
+      const defaultBranch = repository.default_branch
+      const missing = { defaultBranch, configuration: { version: 1 } }
       const reference = await parse(
         referenceSchema,
         await send(
@@ -266,14 +269,14 @@ export function createGitHubActionsClient(
       const directory = (await readConfigurationTree(reference.object.sha)).find(
         (entry) => entry.path === ".github",
       )
-      if (!directory) return readBuildWorkflowPaths({ version: 1 })
+      if (!directory) return missing
       if (directory.type !== "tree" || directory.mode !== "040000") {
         throw new Error(".github must be a directory without symbolic links.")
       }
       const entry = (await readConfigurationTree(directory.sha)).find(
         (entry) => entry.path === "replica.json",
       )
-      if (!entry) return readBuildWorkflowPaths({ version: 1 })
+      if (!entry) return missing
       if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode)) {
         throw new Error(".github/replica.json must be a regular file without symbolic links.")
       }
@@ -311,13 +314,23 @@ export function createGitHubActionsClient(
           cause: error,
         })
       }
-      return readBuildWorkflowPaths(configuration)
+      return { defaultBranch, configuration }
     })()
-    return workflowPaths
+    return configurationRead
+  }
+
+  async function getBuildWorkflowPaths() {
+    return readBuildWorkflowPaths((await readConfiguration()).configuration)
+  }
+
+  async function getBuildBranchPolicy() {
+    const { defaultBranch, configuration } = await readConfiguration()
+    return { defaultBranch, excludedBranches: readExcludedBuildBranches(configuration) }
   }
 
   return {
     getBuildWorkflowPaths,
+    getBuildBranchPolicy,
 
     /** Resolves the account GitHub associates with this immutable commit, not its pusher. */
     async getCommitAuthor(commitSha: string) {
