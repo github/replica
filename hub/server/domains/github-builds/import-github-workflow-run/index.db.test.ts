@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto"
+import { createHash, generateKeyPairSync, randomBytes, randomInt, randomUUID } from "node:crypto"
 import { once } from "node:events"
 import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises"
 import { createServer, request as httpRequest, type RequestListener } from "node:http"
@@ -111,9 +111,11 @@ async function createFixture() {
   }
   const packages = new Map<string, Buffer>()
   const workflowPaths = [".github/workflows/replica.yml"]
+  const branchPolicy = { defaultBranch: repository.defaultBranch, excludedBranches: [] as string[] }
   const hooks: { beforeDownload?: (id: number) => Promise<void> } = {}
   const client = {
     getBuildWorkflowPaths: () => Promise.resolve([...workflowPaths]),
+    getBuildBranchPolicy: () => Promise.resolve(branchPolicy),
     getWorkflowRun: (): Promise<GitHubWorkflowRun | null> => Promise.resolve({ ...run }),
     getCommitAuthor: vi
       .fn<
@@ -180,6 +182,7 @@ async function createFixture() {
     storage,
     client,
     workflowPaths,
+    branchPolicy,
   }
 }
 
@@ -214,6 +217,7 @@ function createPrivatePreviewDestination(repositoryId: number) {
 
 async function preparePrivatePreviewReplay(source: ArtifactStorage, destination: ArtifactStorage) {
   const originalEnvironment = process.env
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
   process.env = {
     NODE_ENV: originalEnvironment.NODE_ENV,
     DATABASE_URL: originalEnvironment.DATABASE_URL,
@@ -221,7 +225,18 @@ async function preparePrivatePreviewReplay(source: ArtifactStorage, destination:
     AZURE_STORAGE_ACCOUNT: "synthetic",
     AZURE_STORAGE_CONTAINER: "ordinary-artifacts",
     LOG_LEVEL: "info",
+    GITHUB_APP_ID: "123",
+    GITHUB_APP_INSTALLATION_ID: "456",
+    GITHUB_WEBHOOK_SECRET: "synthetic-github-webhook-secret",
+    GITHUB_APP_PRIVATE_KEY_BASE64: Buffer.from(
+      privateKey.export({ type: "pkcs1", format: "pem" }),
+    ).toString("base64"),
   }
+  vi.doMock("../../../integrations/github/create-github-actions-client/index.ts", () => ({
+    createGitHubActionsClient: () => ({
+      getBuildBranchPolicy: () => Promise.resolve({ defaultBranch: "main", excludedBranches: [] }),
+    }),
+  }))
   function monitor(storage: ArtifactStorage) {
     return {
       isReady: vi.fn(() => storage.isReady()),
@@ -245,6 +260,7 @@ async function preparePrivatePreviewReplay(source: ArtifactStorage, destination:
   }))
   onTestFinished(() => {
     vi.doUnmock("../../../integrations/azure-blob/create-azure-blob-artifact-storage")
+    vi.doUnmock("../../../integrations/github/create-github-actions-client/index.ts")
     process.env = originalEnvironment
   })
   vi.spyOn(prisma, "$disconnect").mockResolvedValue(undefined)
@@ -405,8 +421,8 @@ describe("importGitHubWorkflowRun", () => {
       },
     )
 
-    it("serves the owning run's published Build only after a Hub handoff", async () => {
-      const fixture = await createPrototypeFixture()
+    it("serves a standard branch's published Build only after a Hub handoff", async () => {
+      const fixture = await createFixture()
       const { repositoryId, id } = fixture.run
       const address = privatePreviewAddress(String(repositoryId), String(id))!
       const { storage, writer } = createPrivatePreviewDestination(repositoryId)
@@ -715,7 +731,6 @@ describe("importGitHubWorkflowRun", () => {
       { condition: "a missing trailing slash", noTrailingSlash: true },
       { condition: "no marker", noMarker: true },
       { condition: "a local repository", local: true },
-      { condition: "a branch outside proto/", headBranch: "prototype/welcome" },
     ])(
       "does not publish for $condition",
       async ({
@@ -725,10 +740,8 @@ describe("importGitHubWorkflowRun", () => {
         noTrailingSlash,
         noMarker,
         local,
-        headBranch,
       }) => {
         const fixture = await createPrototypeFixture()
-        if (headBranch) fixture.run.headBranch = headBranch
         const { repositoryId, id } = fixture.run
         const address = privatePreviewAddress(String(repositoryId), String(id))!
         const { writer } = createPrivatePreviewDestination(
@@ -1343,9 +1356,57 @@ describe("importGitHubWorkflowRun", () => {
     expect(await prisma.build.count()).toBe(0)
   })
 
+  it("skips an excluded branch even when an older workflow run has importable artifacts", async () => {
+    const fixture = await createFixture()
+    Object.assign(fixture.run, {
+      headBranch: "fix/team/welcome",
+      status: "completed",
+      conclusion: "success",
+    })
+    fixture.branchPolicy.excludedBranches.push("fix/")
+    const archive = distPackage()
+    fixture.packages.set(distArtifactName, archive)
+    fixture.packages.set(
+      screenshotArtifactName,
+      screenshotPackage(extractDistPackage(archive).distDigest),
+    )
+    const listArtifacts = vi.spyOn(fixture.client, "listRunArtifacts")
+
+    await expect(fixture.importRun()).resolves.toEqual({ dist: "ignored", screenshots: "absent" })
+
+    expect(await prisma.build.count()).toBe(0)
+    expect(await prisma.prototype.count()).toBe(0)
+    expect(listArtifacts).not.toHaveBeenCalledWith(fixture.run.id, distArtifactName)
+    expect(listArtifacts).not.toHaveBeenCalledWith(fixture.run.id, screenshotArtifactName)
+  })
+
+  it.each([
+    { markerAttempt: 2, expected: "ignored" },
+    { markerAttempt: 1, expected: "imported" },
+  ])(
+    "returns $expected when attempt 2 sees an exclusion marker for attempt $markerAttempt",
+    async ({ markerAttempt, expected }) => {
+      const fixture = await createFixture()
+      Object.assign(fixture.run, { runAttempt: 2, status: "completed", conclusion: "success" })
+      fixture.packages.set(`replica-build-excluded-v1-${markerAttempt}`, Buffer.from(""))
+      fixture.packages.set(distArtifactName, distPackage())
+      const download = vi.spyOn(fixture.client, "downloadArtifact")
+
+      await expect(fixture.importRun()).resolves.toMatchObject({ dist: expected })
+
+      if (expected === "ignored") {
+        expect(await prisma.build.count()).toBe(0)
+        expect(download).not.toHaveBeenCalled()
+      } else {
+        expect(await fixture.findBuild()).toMatchObject({ state: "successful" })
+      }
+    },
+  )
+
   it("serves the dist preview after a completed job while the workflow is still running", async () => {
     const fixture = await createFixture()
-    fixture.run.headBranch = "proto/welcome/nested"
+    fixture.run.headBranch = "fix-preview/welcome/nested"
+    fixture.branchPolicy.excludedBranches.push("fix/")
 
     await expect(fixture.importRun()).resolves.toEqual({ dist: "pending", screenshots: "absent" })
     expect(await fixture.findBuild()).toMatchObject({
@@ -1394,7 +1455,7 @@ describe("importGitHubWorkflowRun", () => {
       distDigest: extractDistPackage(distPackage()).distDigest,
     })
     expect(build.prototype.currentBuildId).toBe(build.id)
-    expect(build.prototype.name).toBe("proto/welcome/nested")
+    expect(build.prototype.name).toBe("fix-preview/welcome/nested")
     expect(build.prototype.registeredAt).toBeInstanceOf(Date)
     expect(build.artifacts.map((artifact) => artifact.path)).toEqual([
       "dist/assets/app.js",
@@ -1972,7 +2033,6 @@ describe("importGitHubWorkflowRun", () => {
 
     const build = await fixture.findBuild()
     expect(build.state).toBe("successful")
-    expect(build.prototype.registeredAt).toBeNull()
     expect(build.artifacts.map((artifact) => artifact.path)).toEqual([
       "dist/assets/app.js",
       "dist/index.html",
@@ -2263,7 +2323,7 @@ describe("importGitHubWorkflowRun", () => {
 
   it("recovers registration on repeated imports without rewriting a successful Build", async () => {
     const fixture = await createFixture()
-    fixture.run.headBranch = "proto/recovered-registration"
+    fixture.run.headBranch = "feature/recovered-registration"
     fixture.packages.set(distArtifactName, distPackage())
     await fixture.importRun()
     const before = await fixture.findBuild()
@@ -2291,6 +2351,22 @@ describe("importGitHubWorkflowRun", () => {
     expect((await fixture.findBuild()).prototype.registeredAt).toEqual(
       recovered.prototype.registeredAt,
     )
+  })
+
+  it("does not backfill registration when a completed Build is delivered again", async () => {
+    const fixture = await createFixture()
+    Object.assign(fixture.run, { status: "completed", conclusion: "success" })
+    fixture.packages.set(distArtifactName, distPackage())
+    await fixture.importRun()
+    const build = await fixture.findBuild()
+    expect(build.workflowCompletedAt).toEqual(fixture.run.updatedAt)
+    await prisma.prototype.update({
+      where: { id: build.prototypeId },
+      data: { registeredAt: null },
+    })
+
+    await expect(fixture.importRun()).resolves.toMatchObject({ dist: "unchanged" })
+    expect((await fixture.findBuild()).prototype.registeredAt).toBeNull()
   })
 
   it("recovers registration when a concurrent importer completes the dist first", async () => {
@@ -2387,6 +2463,7 @@ describe("importGitHubWorkflowRun", () => {
   it("keeps the default branch owner marked as Replica even when its name starts with proto/", async () => {
     const fixture = await createFixture()
     fixture.run.headBranch = "proto/default"
+    fixture.branchPolicy.defaultBranch = fixture.run.headBranch
     await prisma.repository.update({
       where: { githubRepositoryId: fixture.run.repositoryId },
       data: { defaultBranch: fixture.run.headBranch },
@@ -2478,15 +2555,17 @@ describe("importGitHubWorkflowRun", () => {
                   createdAt: new Date("2026-01-01T00:01:00Z"),
                 },
               ]
-            : [
-                {
-                  id: 2,
-                  name,
-                  sizeInBytes: 1,
-                  expired: false,
-                  createdAt: startedAt,
-                },
-              ],
+            : name === screenshotArtifactName
+              ? [
+                  {
+                    id: 2,
+                    name,
+                    sizeInBytes: 1,
+                    expired: false,
+                    createdAt: startedAt,
+                  },
+                ]
+              : [],
         ),
       )
       vi.spyOn(fixture.client, "downloadArtifact").mockImplementation((id) =>
@@ -2583,15 +2662,19 @@ describe("importGitHubWorkflowRun", () => {
     fixture.run.status = "completed"
     fixture.run.conclusion = "success"
     vi.spyOn(fixture.client, "listRunArtifacts").mockImplementation((_runId, name) =>
-      Promise.resolve([
-        {
-          id: name === distArtifactName ? 999 : 2,
-          name,
-          sizeInBytes: 1,
-          expired: false,
-          createdAt: name === distArtifactName ? new Date(0) : startedAt,
-        },
-      ]),
+      Promise.resolve(
+        name === distArtifactName || name === screenshotArtifactName
+          ? [
+              {
+                id: name === distArtifactName ? 999 : 2,
+                name,
+                sizeInBytes: 1,
+                expired: false,
+                createdAt: name === distArtifactName ? new Date(0) : startedAt,
+              },
+            ]
+          : [],
+      ),
     )
     vi.spyOn(fixture.client, "downloadArtifact").mockImplementation((id) =>
       Promise.resolve({
@@ -2910,9 +2993,14 @@ describe("importGitHubWorkflowRun", () => {
     })
     expect(prototype.currentBuildId).toBe(newer.id)
     expect(prototype.builds.map((build) => build.number)).toEqual([1, 2])
-    expect(prototype.registeredAt).toBeNull()
+    expect(prototype.registeredAt).toEqual(newer.prototype.registeredAt)
     const events = await fixture.findAnalyticsEvents()
-    expect(events).toHaveLength(2)
+    expect(events).toHaveLength(3)
+    expect(events).toContainEqual({
+      eventName: "prototype_registered",
+      prototypeId: prototype.id,
+      buildId: null,
+    })
     expect(events).toContainEqual({
       eventName: "prototype_first_published",
       prototypeId: prototype.id,

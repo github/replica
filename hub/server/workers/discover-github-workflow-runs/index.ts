@@ -2,6 +2,7 @@ import { readGitHubAppConfiguration } from "../../domains/authentication/read-gi
 import { readAuthenticationConfigurationState } from "../../domains/authentication/read-authentication-configuration-state/index.ts"
 import { githubBuildRecoveryWindowMs } from "../../domains/github-builds/constants.ts"
 import { logger } from "../../integrations/pino/index.ts"
+import { isExcludedBuildBranch } from "../../utils/read-build-branch-policy/index.ts"
 
 /** Polls GitHub so Builds still import when webhooks cannot reach the Hub. */
 export async function discoverGitHubWorkflowRunsJob(): Promise<void> {
@@ -40,8 +41,18 @@ export async function discoverGitHubWorkflowRunsJob(): Promise<void> {
       listBranchHeads: (githubRepositoryId) => client(githubRepositoryId).listBranchHeads(),
       isAncestor: (githubRepositoryId, base, head) =>
         client(githubRepositoryId).isAncestor(base, head),
-      listWorkflowRuns: (githubRepositoryId, createdAfter) =>
-        client(githubRepositoryId).listWorkflowRuns(createdAfter),
+      listWorkflowRuns: async (githubRepositoryId, createdAfter) => {
+        const repositoryClient = client(githubRepositoryId)
+        const [{ excludedBranches }, runs] = await Promise.all([
+          repositoryClient.getBuildBranchPolicy(),
+          repositoryClient.listWorkflowRuns(createdAfter),
+        ])
+        return runs.map((run) => ({
+          ...run,
+          branchExcluded:
+            run.headBranch !== null && isExcludedBuildBranch(run.headBranch, excludedBranches),
+        }))
+      },
       logger,
     },
     { createdAfter: new Date(Date.now() - githubBuildRecoveryWindowMs) },

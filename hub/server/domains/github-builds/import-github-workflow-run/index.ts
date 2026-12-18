@@ -2,12 +2,13 @@ import { completeGitHubBuildFailure } from "../../../repositories/github-builds/
 import { markGitHubBuildRunning } from "../../../repositories/github-builds/mark-github-build-running/index.ts"
 import { recordGitHubBuildRunCompletion } from "../../../repositories/github-builds/record-github-build-run-completion/index.ts"
 import { settleDeselectedGitHubBuild } from "../../../repositories/github-builds/settle-deselected-github-build/index.ts"
+import { settleExcludedGitHubBuild } from "../../../repositories/github-builds/settle-excluded-github-build/index.ts"
 import { findConnectedGitHubRepository } from "../../../repositories/repository-access/find-connected-github-repository/index.ts"
 import { privatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
+import { isExcludedBuildBranch } from "../../../utils/read-build-branch-policy/index.ts"
 import { BuildPackageError } from "../../build-artifacts/errors.ts"
 import { extractScreenshotPackage } from "../../build-artifacts/extract-screenshot-package/index.ts"
 import { publishGitHubBuildPreview } from "../../private-preview/publish-github-build-preview/index.ts"
-import { automaticPrototypeBranchPrefix } from "../../prototypes/constants.ts"
 import { registerImportedPrototype } from "../../prototypes/register-imported-prototype/index.ts"
 import type {
   GitHubWorkflowArtifact,
@@ -58,7 +59,15 @@ export async function importGitHubWorkflowRun(
     return { dist: "ignored", screenshots: "absent" }
   }
   const run = found
-  const workflowPaths = await client.getBuildWorkflowPaths()
+  const [workflowPaths, { defaultBranch, excludedBranches }] = await Promise.all([
+    client.getBuildWorkflowPaths(),
+    client.getBuildBranchPolicy(),
+  ])
+  const completed = run.status === "completed"
+  if (isExcludedBuildBranch(run.headBranch, excludedBranches)) {
+    await settleExcludedGitHubBuild(database, run)
+    return { dist: "ignored", screenshots: "absent" }
+  }
   if (!workflowPaths.includes(run.path.split("@")[0] ?? "")) {
     const settled = await settleDeselectedGitHubBuild(database, {
       githubRepositoryId: job.githubRepositoryId,
@@ -67,6 +76,16 @@ export async function importGitHubWorkflowRun(
     if (settled) {
       logger.info({ runId: run.id }, "Settled the Build from a deselected workflow")
     }
+    return { dist: "ignored", screenshots: "absent" }
+  }
+  if (
+    completed &&
+    run.conclusion === "success" &&
+    (await client.listRunArtifacts(run.id, `replica-build-excluded-v1-${run.runAttempt}`)).some(
+      (artifact) => !artifact.expired,
+    )
+  ) {
+    await settleExcludedGitHubBuild(database, run)
     return { dist: "ignored", screenshots: "absent" }
   }
   const prepared = await prepareGitHubWorkflowRunBuild(
@@ -100,11 +119,11 @@ export async function importGitHubWorkflowRun(
       "GitHub commit author lookup failed; artifact import will continue and retry",
     )
   }
-  const completed = run.status === "completed"
   const completedAt = completed ? run.updatedAt : null
+  const isNonDefaultBranch = run.headBranch !== defaultBranch
   const previewAddress =
     dependencies.privatePreviewWriter?.repositoryId === String(job.githubRepositoryId) &&
-    run.headBranch.startsWith(automaticPrototypeBranchPrefix)
+    isNonDefaultBranch
       ? privatePreviewAddress(String(job.githubRepositoryId), String(buildRun.runId))
       : null
 
@@ -240,7 +259,11 @@ export async function importGitHubWorkflowRun(
   }
 
   const dist = await importDist()
-  if (dist === "imported" || dist === "unchanged") {
+  const shouldRegister =
+    dist === "imported" ||
+    (dist === "unchanged" &&
+      (prepared.registrationPending || (ownsBuild && state !== "successful")))
+  if (isNonDefaultBranch && shouldRegister) {
     await registerImportedPrototype(database, buildId)
   }
   // Only a successful Build's preview can open the imported start page.
@@ -255,7 +278,10 @@ export async function importGitHubWorkflowRun(
     await recordGitHubBuildRunCompletion(database, { buildId, run: buildRun, completedAt })
   }
   if (previewAddress && (dist === "imported" || dist === "unchanged")) {
-    await publishGitHubBuildPreview(dependencies, buildId, previewAddress)
+    await publishGitHubBuildPreview(dependencies, buildId, previewAddress, {
+      excludedBranches,
+      currentDefaultBranch: defaultBranch,
+    })
   }
   return { dist, screenshots }
 }

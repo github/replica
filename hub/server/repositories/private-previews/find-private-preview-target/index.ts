@@ -1,19 +1,20 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { PrivatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
 import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
+import { isExcludedBuildBranch } from "../../../utils/read-build-branch-policy/index.ts"
 
 interface PrivatePreviewTargetFilter {
   /** Require this recorded retained dist digest. */
   distDigest?: string
-  /** Require the prototype branch to start with this prefix. */
-  branchPrefix?: string
+  excludedBranches?: readonly string[]
+  currentDefaultBranch?: string
 }
 
 export async function findPrivatePreviewTarget(
   database: Pick<PrismaClient, "build">,
   address: PrivatePreviewAddress,
   publication: "ready" | "pending" | null = "ready",
-  { distDigest, branchPrefix }: PrivatePreviewTargetFilter = {},
+  { distDigest, excludedBranches = [], currentDefaultBranch }: PrivatePreviewTargetFilter = {},
 ) {
   const matches = await database.build.findMany({
     where: {
@@ -55,10 +56,11 @@ export async function findPrivatePreviewTarget(
     return null
   const { prototype } = build
   if (
-    (branchPrefix !== undefined && !prototype.branchName.startsWith(branchPrefix)) ||
+    isExcludedBuildBranch(prototype.branchName, excludedBranches) ||
     prototype.replica ||
     prototype.repository.removedAt ||
     prototype.repository.localPath ||
+    prototype.branchName === currentDefaultBranch ||
     prototype.branchName === prototype.repository.defaultBranch ||
     isHubGeneratedBranch(prototype.branchName)
   )

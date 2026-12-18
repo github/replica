@@ -24,9 +24,16 @@ The corresponding configuration looks like this:
 
 When editing the file manually, preserve its other fields and change only `hub.excludedBranches`.
 
-**This setting does not stop Builds by itself.** Hub checks whether selected Build workflow files
-exist, but it does not inspect their branch filters or verify their behavior. A selected workflow
-must separately exclude pushes to the configured prefixes.
+Hub skips new Build imports for matching branches, even if an older workflow still builds them.
+It reads the configuration from the default branch and matches case-sensitive, literal prefixes:
+`fix/` matches `fix/header` and `fix/team/header`, but not `fix-header`. A missing file or list
+excludes nothing. An unreadable or invalid configuration stops import until it is fixed. Existing
+Builds and registered prototypes stay available.
+
+To skip compilation, artifact uploads, and screenshots in GitHub Actions, add the
+[Replica branch gate](github-actions-builds.md#skip-build-jobs-for-excluded-branches) to each
+selected workflow. GitHub still starts the workflow to run the check. Hub can check whether
+selected workflow files exist, but cannot verify that they honor exclusions.
 
 ## Exclude branch prefixes from workflow runs
 
@@ -66,12 +73,12 @@ selected `push` runs.
 
 After merging the settings pull request and updating the workflow:
 
-1. Push a test commit to a branch matching an excluded prefix and confirm the workflow does not
-   start.
+1. Push a test commit to a branch matching an excluded prefix. With the gate, confirm that only
+   the check runs. With a native `push` filter, confirm the workflow does not start. In either
+   case, confirm Hub does not import a new Build.
 2. Push a test commit to a normal prototype branch and confirm the workflow runs and Hub imports
    its Build.
 
-The Hub page cannot perform this check. There is currently no Replica reusable workflow or action
-that reads `hub.excludedBranches`; workflow filters must be maintained separately. See
+The Hub page cannot perform this check. Native workflow filters must be maintained separately. See
 [GitHub's branch-filter syntax](https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#filtering-for-branch-or-tag-events)
 and [Build workflow selection](github-actions-builds.md#select-build-workflows).

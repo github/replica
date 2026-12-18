@@ -159,7 +159,7 @@ function fixture(
     manifestKey: artifacts.at(-1)!.storageKey,
     mountMarkerKey: artifacts.find(({ path }) => path === privatePreviewManifestPath)!.storageKey,
     publish: () => publishGitHubBuildPreview(dependencies, buildId, address),
-    prepare(digest = target.distDigest) {
+    prepare(digest = target.distDigest, excludedBranches: string[] = []) {
       return publishGitHubBuildPreview(
         {
           ...dependencies,
@@ -167,7 +167,7 @@ function fixture(
         },
         buildId,
         address,
-        digest,
+        { prepareDistDigest: digest, excludedBranches },
       )
     },
     expectFailure,
@@ -233,12 +233,12 @@ describe("publishGitHubBuildPreview()", () => {
     expect(preview.target.privatePreviewState).toBe("ready")
   })
 
-  it("does not prepare a Build outside an automatic prototype branch", async () => {
+  it("does not prepare a retained Build on a currently excluded branch", async () => {
     const preview = fixture()
     preview.target.privatePreviewState = null
     preview.target.prototype.branchName = "feature/demo"
 
-    await preview.prepare()
+    await preview.prepare(undefined, ["feature/"])
 
     expect(preview.storage.read).not.toHaveBeenCalled()
     expect(preview.updateMany).not.toHaveBeenCalled()

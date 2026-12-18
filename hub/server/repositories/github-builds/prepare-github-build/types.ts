@@ -18,4 +18,6 @@ export type PreparedGitHubBuild =
       distDigest: string | null
       /** False when another workflow run owns the Build, so this run must not change it. */
       ownsBuild: boolean
+      /** The same run imported a successful Build but has not finished its import pass. */
+      registrationPending: boolean
     }

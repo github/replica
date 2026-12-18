@@ -146,6 +146,7 @@ export async function prepareGitHubBuild(
               distDigest: true,
               githubWorkflowRunId: true,
               githubWorkflowRunAttempt: true,
+              workflowCompletedAt: true,
             },
           })
           let build: { id: string; state: BuildState; distDigest: string | null }
@@ -242,6 +243,10 @@ export async function prepareGitHubBuild(
             state: build.state,
             distDigest: build.distDigest,
             ownsBuild,
+            registrationPending:
+              existing?.state === "successful" &&
+              existing.githubWorkflowRunId === run.runId &&
+              existing.workflowCompletedAt === null,
           }
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },

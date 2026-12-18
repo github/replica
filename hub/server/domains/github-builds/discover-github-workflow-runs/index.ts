@@ -11,10 +11,11 @@ import type { GitHubWorkflowRunJob } from "../get-github-workflow-run-job-defini
 import { refreshGitHubBranchHeads } from "../refresh-github-branch-heads/index.ts"
 
 type SavedRun = Awaited<ReturnType<typeof listGitHubBuildRuns>>[number]
+type DiscoveredRun = GitHubWorkflowRun & { branchExcluded?: boolean }
 
 export interface DiscoverGitHubWorkflowRunsDependencies {
   database: PrismaClient
-  listWorkflowRuns: (githubRepositoryId: number, createdAfter: Date) => Promise<GitHubWorkflowRun[]>
+  listWorkflowRuns: (githubRepositoryId: number, createdAfter: Date) => Promise<DiscoveredRun[]>
   listBranchHeads: (
     githubRepositoryId: number,
   ) => Promise<{ branchName: string; commitSha: string }[]>
@@ -93,6 +94,18 @@ export async function discoverGitHubWorkflowRuns(
         runs,
       })
       for (const run of runs) {
+        if (
+          run.branchExcluded &&
+          !saved.some(
+            (build) =>
+              build.runId === run.id &&
+              build.branchName === run.headBranch &&
+              build.commitSha === run.headSha &&
+              build.runAttempt <= run.runAttempt &&
+              (build.state === "queued" || build.state === "running"),
+          )
+        )
+          continue
         if (!settled(run, saved)) jobs.push({ githubRepositoryId, runId: run.id })
       }
     } catch (error) {
