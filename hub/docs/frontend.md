@@ -32,7 +32,7 @@ For administrators of a connected GitHub repository, Settings also lists **Repos
 
 Removing a saved item keeps it visible in red with strikethrough and an Undo control. Removing a newly added item drops it from the draft. Deleted items are not submitted or copied. Undo restores the previous draft value; any duplicate or limit conflict must be corrected before proposing a change. State labels distinguish changes without relying on color. **Cancel** discards the entire draft.
 
-**Create pull request** proposes changes to `hub.excludedBranches` in `.github/replica.json`, preserving other configuration and never writing to the default branch. The page continues to show saved values until the proposal is merged and the page is reloaded. A workflow warning explains that Hub checks whether selected workflow files exist, not whether they read exclusions. Workflow support remains separate; changing this file alone does not skip Builds.
+**Create pull request** proposes changes to `hub.excludedBranches` in `.github/replica.json`, preserving other configuration and never writing to the default branch. The page continues to show saved values until the proposal is merged and the page is reloaded. Hub skips new imports for excluded branches. A workflow warning explains that Hub can check whether selected workflow files exist, but not whether they also skip Build jobs.
 
 Missing App permissions appear in an error banner below the repository name. **Review setup** opens short help with GitHub settings and a permission recheck. An unavailable check has a distinct warning rather than claiming grants are missing. The editor always offers a manual fallback: copy the proposed configuration, replace the file on GitHub, and propose a new branch and pull request. Permission checks make no repository changes and cannot prove that repository rules will permit a later write.
 
@@ -57,6 +57,8 @@ To clear the prototype preview while reviewing, open **Comment actions** and cho
 ### Loading and notifications
 
 Pending page navigation shows a thin green pulse moving to the right, with a screen-reader loading announcement and a static bar for reduced-motion preferences. Loading feedback does not move page content. The Prototypes gallery keeps its current results visible without adding a separate loading message.
+
+Prototype and template thumbnails show **Loading preview** in the image area until the screenshot loads. If the image fails to load, the thumbnail shows **Preview unavailable**. The card still opens as usual.
 
 Signed-in page and filter changes refresh the lightweight workspace alongside page data. This keeps the current account and readable repositories in sync when access changes in another tab. GitHub management controls wait for a separate, live lookup for the selected repository. The layout retains that result while the viewer, Hub role, and repository selection stay the same. A failed lookup offers a retry without blocking browsing. An expired session or changed access refreshes the workspace before private navigation returns. These results only control what Hub shows; protected APIs still verify access.
 

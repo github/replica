@@ -51,7 +51,7 @@ For a narrow edit:
 
 Before creating or renaming a prototype branch, identify the publishing workflow. For Hub, read `.github/replica.json` from the repository's actual default branch, not the prototype branch. An explicit `builds.workflows` list replaces the default selection. If the file, `builds`, or `builds.workflows` is absent, Hub selects `.github/workflows/replica.yml`. If the configuration is invalid or cannot be read, report why and do not assume the default. For other publishing systems, follow the repository's publishing guide.
 
-Check the `push` branch patterns, including exclusions, in a selected workflow at the branch's starting commit or existing head. Choose a descriptive non-default name that satisfies both the workspace naming rules and at least one selected workflow, such as `proto/about-sans-serif` when `proto/**` matches. Use `proto/` for automatic registration in Hub, but do not assume the workflow accepts that prefix.
+Check the `push` branch patterns in a selected workflow at the branch's starting commit or existing head. Check the `hub.excludedBranches` prefixes in `.github/replica.json` on the default branch. Choose a descriptive non-default name that matches at least one selected workflow, fits the workspace naming rules, and is not excluded. Hub does not require `proto/` for automatic registration.
 
 If the selection or branch match cannot be verified, report it as unknown. Do not assume the branch can publish. If the workspace already chose a branch, check it before editing when possible. Keep implementation on the verified branch, or continue only local work on the existing target if publication is not required.
 

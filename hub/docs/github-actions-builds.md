@@ -41,9 +41,9 @@ When several selected workflows publish the same branch and commit, they share o
 
 Save this as `.github/workflows/replica.yml` in a connected prototype repository. Replace the build steps with the repository's own build; they must write static output, with an `index.html`, to `dist` or to the directory set in `output-directory`.
 
-The example runs on every pushed branch, including nested `proto/` branches, and not on tag pushes. Use a branch filter in existing workflows too: GitHub's workflow run data does not reliably distinguish a tag from a same-named branch. If you restrict workflow branches, include `branches: ['proto/**']` to cover names such as `proto/settings/mobile`. Add patterns for any other branches users track manually; a branch without a workflow run cannot produce an imported Build.
+The example runs on every pushed branch, including nested branch names, and not on tag pushes. Use a branch filter in existing workflows too: GitHub's workflow run data does not reliably distinguish a tag from a same-named branch. A branch without a workflow run cannot produce an imported Build.
 
-Before creating or renaming a prototype branch, check the `push` filters of a [selected workflow](#select-build-workflows). Use a matching `proto/` name for automatic registration in Hub. Confirm workflow access separately: a matching branch does not grant permission to push or guarantee that Actions can run. See the [starter's branch selection instructions](../../starters/shared/REPLICA-AGENTS.md#choose-a-prototype-branch).
+Before creating or renaming a prototype branch, check the `push` filters of a [selected workflow](#select-build-workflows) and the [branch exclusions](branch-exclusions.md). Hub does not require a `proto/` prefix. Confirm workflow access separately: a matching branch does not grant permission to push or guarantee that Actions can run. See the [starter's branch selection instructions](../../starters/shared/REPLICA-AGENTS.md#choose-a-prototype-branch).
 
 The example pins both Replica actions to the same implementation revision. That revision must be available on GitHub before enabling the workflow in another repository. When upgrading, replace both references with the same reviewed commit.
 
@@ -92,6 +92,34 @@ To use the build and publish actions as separate steps, set `build-only: 'true'`
 For the [private prototype service](build-previews.md#private-prototype-service), compile the site for `/previews/github/<githubRepositoryId>/<owningWorkflowRunId>/` and pass that path as `base-path` to the action that packages the output. Pass the same path to the standalone screenshot action, if used. Leave the input unset for existing root-based workflows. Setting the input records the mount in the package and changes the capture server's mount; it does not change compiled URLs.
 
 If Hub is offline during an update, the workflow can still upload both artifacts to GitHub. GitHub does not automatically retry failed webhook deliveries. Once Hub returns, polling or requested redelivery can import the retained packages. Hub still needs GitHub API and artifact-download access. Recovery is bounded by the three-day artifact retention and polling window; expired packages cannot be recovered automatically. Re-running the workflow is safe because successful Builds and artifacts are never replaced.
+
+### Skip Build jobs for excluded branches
+
+Add the [branch-gate action](../../actions/build/branch-gate/action.yml) in its own job in each selected
+workflow. Use a reviewed commit that contains the gate in place of `REVIEWED_COMMIT_SHA` below,
+and update the publish and screenshots action pins to the same revision. Keep `contents: read`
+and the existing screenshot job's dependency on `publish`.
+
+```diff
+ jobs:
++  branch-policy:
++    runs-on: ubuntu-latest
++    outputs:
++      build: ${{ steps.gate.outputs.build }}
++    steps:
++      - id: gate
++        uses: github/replica/actions/build/branch-gate@REVIEWED_COMMIT_SHA
+
+   publish:
++    needs: branch-policy
++    if: needs.branch-policy.outputs.build == 'true'
+     runs-on: ubuntu-latest
+```
+
+GitHub still starts the workflow. The gate checks the default branch's configuration without
+running code from that branch. A match skips `publish` and its dependent screenshots job. A
+configuration error fails the check instead of building. In an existing single-job workflow,
+put the same dependency and condition on the job that calls the build action.
 
 ### Screenshot dimensions
 
@@ -165,11 +193,11 @@ The Azure command loads the existing runtime secret references in the maintenanc
 
 ## Automatic prototype registration
 
-A successful imported Build on a branch starting with `proto/` automatically registers that branch's Prototype. The rule is case-sensitive and includes nested names such as `proto/settings/mobile`. Both webhook imports and recovery use the same registration path. Queued or failed Builds do not register a new Prototype.
+A new successful imported Build automatically registers its eligible branch as a Prototype, without a required naming prefix. Hub skips Build imports for branches matching the default branch's [exclusion prefixes](branch-exclusions.md). Both webhook imports and recovery apply the rule. Queued or failed Builds do not register a Prototype.
 
 Registration sets the existing `Prototype.registeredAt` timestamp and uses the branch name only when no name has been saved. Repeated imports preserve that timestamp and never replace a saved name, description, or other prototype metadata. Repository and prototype locks serialize registration with metadata edits.
 
-Other branches still import Builds but remain unregistered until a user tracks them manually in Hub. The default branch, reserved `replica/install-workflow` branch, internal replica owners, and deleted branches never auto-register. Stale imports cannot recreate a retired branch's Prototype. Existing registrations are not removed or reclassified.
+The default branch, Hub-generated branches, internal replica owners, and deleted branches never auto-register. Stale imports cannot recreate a retired branch's Prototype. Existing registrations are not removed or reclassified, and previously imported Builds are not backfilled.
 
 Branch `delete` events and `push` events with `deleted: true` retire the branch without deleting its metadata, Builds, or artifacts. Hub keeps a retirement record even if deletion arrives before the first workflow import. Branch polling never infers deletion from a missing branch; the App's deletion-event subscription and webhook recovery provide that evidence.
 
