@@ -111,7 +111,11 @@ Hub and canvas UI changes are complete only when their Storybook coverage and PR
 4. Render every added or changed story from the final code, reach its intended state, and inspect the result before capturing it. Follow the root browser workflow. An unintended blank, loading, or error screen is a blocker, not evidence.
 5. Use the `github-pr-media` skill to upload screenshots as GitHub attachments and embed every affected story in a final `## Storybook screenshots` PR section. Label each image with its full story title/name, theme, and viewport. Use collapsible groups for large sets rather than representative samples.
 
-   For small UI changes, annotate PR screenshots with a labeled arrow pointing to the changed element. Use the click ripple's purple (`#580A82`) for the arrow and label, with white text and a white outline around both shapes. Connect the arrow directly to the label and round any bends. Fit the label to its text with tight, balanced padding, and place it clear of the UI under review. Keep the original capture and add **Annotated** to the image caption so reviewers can distinguish the callout from the product UI.
+   For small UI changes, annotate PR screenshots with a labeled arrow pointing to the changed element. Use the click ripple's purple (`#580A82`) for the label, arrowhead, and 2 px line. Use white 14 px medium-weight text (500) and no outline. Fit the label to the text with 8 px padding on each side and balanced vertical padding. Place it clear of the UI under review.
+
+   Connect the line directly to the label. Use only horizontal and vertical segments, with as few turns as possible: start with a straight line, then add a turn only to reach the target or avoid covering nearby UI. Round turns with a 10 px radius, reducing it only when space is tight. Leave a straight final segment and align the arrowhead with it so it points up, right, down, or left. Move the label before adding an unnecessary bend.
+
+   Keep the original capture and add **Annotated** to the image caption so reviewers can distinguish the callout from the product UI.
 
 6. Refresh screenshots after UI revisions and reconcile coverage, removed stories, and image captions before requesting review. Name every missing story and its rendering or upload blocker, and report the evidence as incomplete.
 
