@@ -111,7 +111,27 @@ Hub and canvas UI changes are complete only when their Storybook coverage and PR
 4. Render every added or changed story from the final code, reach its intended state, and inspect the result before capturing it. Follow the root browser workflow. An unintended blank, loading, or error screen is a blocker, not evidence.
 5. Use the `github-pr-media` skill to upload screenshots as GitHub attachments and embed every affected story in a final `## Storybook screenshots` PR section. Label each image with its full story title/name, theme, and viewport. Use collapsible groups for large sets rather than representative samples.
 
-   For small UI changes, annotate PR screenshots with a labeled arrow pointing to the changed element. Fit the label to its text with tight, balanced padding, and place it clear of the UI under review. Keep the original capture and add **Annotated** to the image caption so reviewers can distinguish the callout from the product UI.
+   For small UI changes, annotate PR screenshots with a labeled arrow pointing to the changed element. Use the click ripple's purple (`#580A82`) for the label, arrowhead, and 2 px line. Use white 14 px medium-weight text (500) and no outline. Fit the label to the text with 8 px padding on each side and balanced vertical padding. Place it clear of the UI under review.
+
+   Leave the label at a right angle to its edge. Use only horizontal and vertical segments, with as few turns as possible. Round turns with a 10 px radius, reducing it only when space is tight. Leave a straight final segment and align the arrowhead with it so it points up, right, down, or left. Move the label if the connector covers nearby UI.
+
+   Keep the original capture and add **Annotated** to the image caption so reviewers can distinguish the callout from the product UI.
+
+   Create an annotated copy with `annotateScreenshot`. Run this from `hub/` after installing Chromium with `npx --no-install playwright install chromium`. Set the label position and target bounds in pixels from the top-left of the source image. The helper measures the label and routes the connector to the target's outside edge with at most one turn.
+
+   ```sh
+   node --input-type=module <<'NODE'
+   import { annotateScreenshot } from "./script/annotate-screenshot/index.ts"
+
+   await annotateScreenshot({
+     sourcePath: ".local/flow-evidence/run-RUN/JOURNEY/media/changed.png",
+     outputPath: ".local/flow-evidence/run-RUN/JOURNEY/media/changed-annotated.png",
+     label: "Options open",
+     labelPosition: { x: 1005, y: 116 },
+     target: { x: 908, y: 62, width: 120, height: 32 },
+   })
+   NODE
+   ```
 
 6. Refresh screenshots after UI revisions and reconcile coverage, removed stories, and image captions before requesting review. Name every missing story and its rendering or upload blocker, and report the evidence as incomplete.
 
