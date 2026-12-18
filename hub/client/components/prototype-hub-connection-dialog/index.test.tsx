@@ -116,6 +116,30 @@ it("asks for a Hub URL before connecting when no Hub was discovered or selected"
   view.unmount()
 })
 
+it("explains invalid repository configuration while keeping manual Hub entry", () => {
+  const message = "Invalid .github/replica.json: hub must be an object with the URL in hub.origin."
+  const view = render(
+    <ThemeProvider>
+      <HubConnectionDialog
+        status={{
+          state: "unconfigured",
+          repository: "github/prototype",
+          discovery: { state: "invalid", message },
+        }}
+        connecting={false}
+        error=""
+        onConnect={vi.fn()}
+        onSelectHub={vi.fn()}
+        onClose={() => {}}
+        hubButtonRef={createRef()}
+      />
+    </ThemeProvider>,
+  )
+  expect(screen.getByRole("alert")).toHaveTextContent(message)
+  expect(screen.getByRole("textbox", { name: "Hub URL" })).toBeEnabled()
+  view.unmount()
+})
+
 it("shows the effective URL as a link and focuses its current value on Edit", async () => {
   const props: ComponentProps<typeof HubConnectionDialog> = {
     status: {
