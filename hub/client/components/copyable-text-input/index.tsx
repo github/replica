@@ -1,4 +1,4 @@
-import { CopyIcon } from "@primer/octicons-react"
+import { CheckIcon, CopyIcon } from "@primer/octicons-react"
 import { TextInput } from "@primer/react-brand"
 import { useState } from "react"
 
@@ -64,7 +64,7 @@ export function CopyableTextInput({
         )}
 
         <HubIconButton
-          icon={CopyIcon}
+          icon={status === "copied" ? CheckIcon : CopyIcon}
           aria-label={buttonLabel}
           description={compact ? buttonLabel : undefined}
           title={compact ? undefined : buttonLabel}

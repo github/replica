@@ -74,6 +74,11 @@ export const Copied: Story = {
   },
 }
 
+export const CompactCopied: Story = {
+  ...Copied,
+  args: { compact: true },
+}
+
 export const CopyFailed: Story = {
   play: async ({ canvas }) => {
     const previousClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard")
