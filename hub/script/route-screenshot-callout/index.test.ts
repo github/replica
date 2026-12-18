@@ -13,6 +13,17 @@ describe("routeScreenshotCallout()", () => {
     expect(route.path).toBe("M 100 114 L 58 114")
   })
 
+  it("uses a straight arrow when the label and target only partly align", () => {
+    const route = routeScreenshotCallout(
+      { x: 100, y: 100, width: 120, height: 28 },
+      { x: 10, y: 100, width: 40, height: 10 },
+    )
+
+    expect(route).toMatchObject({ direction: "left", turns: 0 })
+    expect(route.path).toBe("M 100 110 L 58 110")
+    expect(route.arrowhead.startsWith("M 50 110 ")).toBe(true)
+  })
+
   it("uses one rounded elbow and a cardinal arrow for a diagonal target", () => {
     const route = routeScreenshotCallout(
       { x: 100, y: 100, width: 120, height: 28 },

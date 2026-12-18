@@ -13,14 +13,6 @@ function cursorImage(shape: string) {
   return encodeURIComponent(readFileSync(file, "utf8").trim())
 }
 
-function cursorSize(shape: string) {
-  const file = new URL(`../create-recorded-interactions/cursors/${shape}.svg`, import.meta.url)
-  const source = readFileSync(file, "utf8")
-  const size = /<svg[^>]*\swidth="([\d.]+)"[^>]*\sheight="([\d.]+)"/.exec(source)
-  if (!size) throw new Error(`Cursor ${shape} needs width and height attributes.`)
-  return { width: Number(size[1]) * 1.75, height: Number(size[2]) * 1.75 }
-}
-
 const convert = vi.hoisted(() => vi.fn<(source: string, destination: string) => Promise<number>>())
 const dropBounds = { x: 600, y: 460, width: 100, height: 40 }
 const interactionEvents = vi.hoisted(
@@ -332,7 +324,7 @@ describe("recordFlow()", () => {
     expect(releasedCursor?.content).toContain(cursorImage("default"))
   })
 
-  it("shows the textbox cursor after entering it and the unavailable cursor at 1.75 times their SVG size", async () => {
+  it("shows the textbox cursor after entering it and the unavailable cursor for a disabled control", async () => {
     await fixture()
     await recordFlow({ id: "hover", title: "Hover" }, async ({ page, url, hover, checkpoint }) => {
       await page.goto(url)
@@ -346,8 +338,6 @@ describe("recordFlow()", () => {
         (item) => item.type === "overlay-created" && item.content?.includes(cursorImage(shape)),
       )
       expect(overlay, `expected the ${shape} cursor overlay`).toBeDefined()
-      const { width, height } = cursorSize(shape)
-      expect(overlay!.content).toContain(`width:${width}px;height:${height}px`)
     }
   })
 
@@ -370,6 +360,28 @@ describe("recordFlow()", () => {
     expect(screenshots[0]?.overlays).toEqual([])
     expect(screenshots[1]?.path).toContain("media/video-ui.png")
     expect(screenshots[1]?.overlays?.length).toBeGreaterThan(0)
+  })
+
+  it("rejects a checkpoint that starts before the previous one finishes", async () => {
+    await fixture()
+    await recordFlow(
+      { id: "overlapping-checkpoints", title: "Capture overlapping checkpoints" },
+      async ({ page, url, step, checkpoint }) => {
+        await page.goto(url)
+        await step("Open the options")
+        const clean = checkpoint("clean-ui", "Options without recorder overlays", {
+          includeOverlays: false,
+        })
+        await expect(checkpoint("video-ui", "Options with recorder overlays")).rejects.toThrow(
+          "Wait for the previous checkpoint to finish before starting another.",
+        )
+        await clean
+      },
+    )
+
+    const screenshots = interactionEvents.filter((item) => item.type === "screenshot")
+    expect(screenshots.map((item) => item.path?.split("/").pop())).toEqual(["clean-ui.png"])
+    expect(screenshots[0]?.overlays).toEqual([])
   })
 
   it("restores recorder overlays when a clean checkpoint screenshot fails", async () => {

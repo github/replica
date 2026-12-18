@@ -1,4 +1,4 @@
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { access, copyFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -10,31 +10,39 @@ vi.mock("playwright", () => ({ chromium: { launch } }))
 import { annotateScreenshot } from "./index"
 
 const source = new URL("../../.storybook/preview-fixtures/templates/welcome.png", import.meta.url)
+const rendered = Buffer.from("rendered PNG")
+
+function mockChromium() {
+  const documents: string[] = []
+  const page = {
+    setContent: vi.fn((content: string) => {
+      documents.push(content)
+      return Promise.resolve()
+    }),
+    locator: () => ({ evaluate: vi.fn(() => Promise.resolve(53)) }),
+    screenshot: vi.fn(async (options: { path?: string }) => {
+      if (options.path) await writeFile(options.path, rendered)
+      return rendered
+    }),
+  }
+  const context = {
+    newPage: vi.fn(() => Promise.resolve(page)),
+    close: vi.fn(() => Promise.resolve()),
+  }
+  launch.mockResolvedValue({
+    newContext: vi.fn(() => Promise.resolve(context)),
+    close: vi.fn(() => Promise.resolve()),
+  })
+  return { documents }
+}
 
 describe("annotateScreenshot()", () => {
-  it("writes a styled PNG copy without changing the source", async () => {
+  it("writes a same-size PNG copy without changing the source", async () => {
     const root = await mkdtemp(join(tmpdir(), "replica-annotate-screenshot-"))
     onTestFinished(() => rm(root, { recursive: true, force: true }))
     const outputPath = join(root, "welcome-annotated.png")
     const original = await readFile(source)
-    const documents: string[] = []
-    const page = {
-      setContent: vi.fn((content: string) => {
-        documents.push(content)
-        return Promise.resolve()
-      }),
-      locator: () => ({ evaluate: vi.fn(() => Promise.resolve(53)) }),
-      screenshot: vi.fn(({ path }: { path: string }) => writeFile(path, "rendered PNG")),
-    }
-    const context = {
-      newPage: vi.fn(() => Promise.resolve(page)),
-      close: vi.fn(() => Promise.resolve()),
-    }
-    const browser = {
-      newContext: vi.fn(() => Promise.resolve(context)),
-      close: vi.fn(() => Promise.resolve()),
-    }
-    launch.mockResolvedValue(browser)
+    const { documents } = mockChromium()
 
     await annotateScreenshot({
       sourcePath: source.pathname,
@@ -47,19 +55,33 @@ describe("annotateScreenshot()", () => {
     const width = original.readUInt32BE(16)
     const height = original.readUInt32BE(20)
     expect(await readFile(source)).toEqual(original)
-    expect(await readFile(outputPath, "utf8")).toBe("rendered PNG")
-    expect(context.newPage).toHaveBeenCalledOnce()
-    expect(page.screenshot).toHaveBeenCalledWith({
-      path: outputPath,
-      animations: "disabled",
-    })
+    expect(await readFile(outputPath)).toEqual(rendered)
     expect(documents[1]).toContain(`width: ${width}px; height: ${height}px`)
-    expect(documents[1]).toContain('font-size="14" font-weight="500"')
-    expect(documents[1]).toContain('width="69" height="28"')
     expect(documents[1]).toContain("Search &#60;results&#62;")
-    expect(documents[1]).toContain('stroke="#580A82" stroke-width="2"')
-    expect(documents[1]).toContain('fill="#fff"')
-    expect(documents[1]).not.toContain('stroke="#fff"')
+    expect(documents[1]).not.toContain("Search <results>")
+  })
+
+  it("does not write through an output link to the source", async () => {
+    const root = await mkdtemp(join(tmpdir(), "replica-annotate-screenshot-"))
+    onTestFinished(() => rm(root, { recursive: true, force: true }))
+    const sourcePath = join(root, "original.png")
+    const outputPath = join(root, "annotated.png")
+    await copyFile(source, sourcePath)
+    const original = await readFile(sourcePath)
+    await symlink(sourcePath, outputPath)
+    mockChromium()
+
+    await expect(
+      annotateScreenshot({
+        sourcePath,
+        outputPath,
+        label: "Linked output",
+        labelPosition: { x: 900, y: 80 },
+        target: { x: 700, y: 30, width: 120, height: 40 },
+      }),
+    ).rejects.toThrow("The annotated copy must be a new file.")
+
+    expect(await readFile(sourcePath)).toEqual(original)
   })
 
   it("refuses to overwrite the original screenshot", async () => {

@@ -98,7 +98,7 @@ If CI fails before the page opens, the journey manifest in the diagnostics downl
 
 ## 4. Publish on-demand evidence
 
-Use only reviewed media from passing journeys. For exact-head evidence, `run.json` must show a finished, stable run, with the before and after commits matching the PR head and both checkouts clean. Set `FLOW_BASE_SHA` and `FLOW_HEAD_SHA` on the recorder command. Check the target head again before publishing; if it moved, record the new head. Include the recorded SHA in the PR text so reviewers can spot stale evidence. Label a dirty run or a different revision as tooling verification, not as evidence for the PR head.
+Use only reviewed media from passing journeys. For exact-head evidence, `run.json` must show a finished, stable run, with the before and after commits matching the PR head and both checkouts clean. Set `FLOW_BASE_SHA` and `FLOW_HEAD_SHA` on the recorder command. Check the target head again before publishing; if it moved, use evidence recorded at the new head. Record again only when a requested recording must show the new head; optional inline media can be skipped instead. Include the recorded SHA in the PR text so reviewers can spot stale evidence. Label a dirty run or a different revision as tooling verification, not as evidence for the PR head.
 
 For a small UI change, create an annotated copy of a reviewed PNG with the [`annotateScreenshot` helper](../hub/docs/storybook.md#ui-changes-and-pull-request-evidence). Keep the original unchanged and attach both images when inline evidence is requested. Do not add derived images to the automatic Journey evidence Artifact.
 

@@ -85,6 +85,7 @@ export async function recordFlow(
           const recordedPage = page
           const interactions = createRecordedInteractions(page)
           disposeInteractions = () => interactions.dispose()
+          let checkpointInProgress = false
           await run({
             page,
             context,
@@ -97,38 +98,48 @@ export async function recordFlow(
             drag: (source, destination) => interactions.drag(source, destination),
             press: (key) => interactions.press(key),
             async checkpoint(name, label, options = {}) {
-              if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
-                throw new Error("Checkpoint names must be lowercase words separated by hyphens.")
-              }
-              const file = `media/${name}.png`
-              if (journey.screenshots.some((screenshot) => screenshot.file === file)) {
-                throw new Error(`Duplicate checkpoint: ${name}.`)
-              }
-              await recordedPage.evaluate(async () => {
-                await document.fonts.ready
-                const animations = document
-                  .getAnimations()
-                  .filter(
-                    (animation) =>
-                      animation.playState === "running" &&
-                      Number.isFinite(animation.effect?.getTiming().iterations),
-                  )
-                await Promise.all(
-                  animations.map((animation) => animation.finished.catch(() => undefined)),
+              if (checkpointInProgress) {
+                throw new Error(
+                  "Wait for the previous checkpoint to finish before starting another.",
                 )
-              })
-              async function capture() {
-                await recordedPage.screenshot({ path: join(directory, file) })
               }
+              checkpointInProgress = true
+              try {
+                if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+                  throw new Error("Checkpoint names must be lowercase words separated by hyphens.")
+                }
+                const file = `media/${name}.png`
+                if (journey.screenshots.some((screenshot) => screenshot.file === file)) {
+                  throw new Error(`Duplicate checkpoint: ${name}.`)
+                }
+                await recordedPage.evaluate(async () => {
+                  await document.fonts.ready
+                  const animations = document
+                    .getAnimations()
+                    .filter(
+                      (animation) =>
+                        animation.playState === "running" &&
+                        Number.isFinite(animation.effect?.getTiming().iterations),
+                    )
+                  await Promise.all(
+                    animations.map((animation) => animation.finished.catch(() => undefined)),
+                  )
+                })
+                async function capture() {
+                  await recordedPage.screenshot({ path: join(directory, file) })
+                }
 
-              if (options.includeOverlays === false) {
-                await interactions.withOverlaysHidden(capture)
-              } else {
-                await capture()
+                if (options.includeOverlays === false) {
+                  await interactions.withOverlaysHidden(capture)
+                } else {
+                  await capture()
+                }
+                journey.screenshots.push({ file, label })
+                // Keep verified checkpoints visible in the recording, not as a readiness wait.
+                await delay(750)
+              } finally {
+                checkpointInProgress = false
               }
-              journey.screenshots.push({ file, label })
-              // Keep verified checkpoints visible in the recording, not as a readiness wait.
-              await delay(750)
             },
           })
           if (journey.screenshots.length === 0) throw new Error("A flow must capture its outcome.")

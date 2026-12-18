@@ -55,22 +55,37 @@ export function routeScreenshotCallout(label: Rectangle, target: Rectangle) {
   const horizontalArrow = horizontalGap >= verticalGap
   const targetIsLeft = targetCenter.x < center.x
   const targetIsAbove = targetCenter.y < center.y
+  // Attach away from the label's rounded corners, and prefer a straight line when the
+  // label and target share a row or column.
+  const corner = 8
+  const crossStart = horizontalArrow
+    ? Math.max(label.y + corner, target.y)
+    : Math.max(label.x + corner, target.x)
+  const crossEnd = horizontalArrow
+    ? Math.min(label.y + label.height - corner, target.y + target.height)
+    : Math.min(label.x + label.width - corner, target.x + target.width)
+  const aligned = crossStart <= crossEnd
+  const cross = aligned
+    ? clamp(horizontalArrow ? center.y : center.x, crossStart, crossEnd)
+    : horizontalArrow
+      ? center.y
+      : center.x
   const start = horizontalArrow
     ? {
         x: targetIsLeft ? label.x : label.x + label.width,
-        y: center.y,
+        y: cross,
       }
     : {
-        x: center.x,
+        x: cross,
         y: targetIsAbove ? label.y : label.y + label.height,
       }
   const endpoint = horizontalArrow
     ? {
         x: targetIsLeft ? target.x + target.width : target.x,
-        y: clamp(center.y, target.y, target.y + target.height),
+        y: clamp(cross, target.y, target.y + target.height),
       }
     : {
-        x: clamp(center.x, target.x, target.x + target.width),
+        x: clamp(cross, target.x, target.x + target.width),
         y: targetIsAbove ? target.y + target.height : target.y,
       }
   const elbow = horizontalArrow ? { x: start.x, y: endpoint.y } : { x: endpoint.x, y: start.y }

@@ -1,4 +1,4 @@
-import { mkdir, readFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, extname, resolve } from "node:path"
 
 import { chromium } from "playwright"
@@ -126,7 +126,16 @@ export async function annotateScreenshot({
         .locator("#source")
         .evaluate((imageElement) => (imageElement as HTMLImageElement).decode())
       await mkdir(dirname(destination), { recursive: true })
-      await page.screenshot({ path: destination, animations: "disabled" })
+      const annotated = await page.screenshot({ animations: "disabled" })
+      try {
+        // Exclusive creation refuses existing files and links, so the source cannot be overwritten.
+        await writeFile(destination, annotated, { flag: "wx" })
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+          throw new Error("The annotated copy must be a new file.", { cause: error })
+        }
+        throw error
+      }
     } finally {
       await context.close()
     }
