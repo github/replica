@@ -4,6 +4,7 @@ import { join } from "node:path"
 
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
+import { stageFlowEvidence } from "../../../script/stage-flow-evidence"
 import { recordFlow } from "./index"
 
 const convert = vi.hoisted(() => vi.fn<(source: string, destination: string) => Promise<number>>())
@@ -229,6 +230,53 @@ describe("recordFlow()", () => {
       ),
     )
     expect(await readFile(join(root, "unrelated.txt"), "utf8")).toBe("keep")
+  })
+
+  it("stages a safe failure reason when the target cannot start", async () => {
+    const { root, evidence } = await fixture()
+    const id = "unavailable-target"
+    const rawFailure = "Target startup failed with a local-only debug detail."
+    const run = vi.fn()
+    await expect(
+      recordFlow({ id, title: "Unavailable target" }, run, () => {
+        throw new Error(rawFailure)
+      }),
+    ).rejects.toThrow(`Flow ${id} failed`)
+    expect(run).not.toHaveBeenCalled()
+
+    const directory = join(evidence, id)
+    const manifestText = await readFile(join(directory, "journey.json"), "utf8")
+    const manifest: unknown = JSON.parse(manifestText)
+    expect(manifest).toMatchObject({ status: "failed", setupFailure: "target-startup" })
+    expect(manifestText).not.toContain(rawFailure)
+    expect(await readFile(join(directory, "diagnostics/failure.txt"), "utf8")).toContain(rawFailure)
+
+    const head = "a".repeat(40)
+    const revision = { commit: head, dirty: false, fingerprint: "b".repeat(64) }
+    await writeFile(
+      join(evidence, "run.json"),
+      JSON.stringify({
+        version: 1,
+        startedAt: "2026-01-01T00:00:00Z",
+        finishedAt: "2026-01-01T00:00:10Z",
+        before: revision,
+        after: revision,
+        head,
+        stable: true,
+        status: "failed",
+      }),
+    )
+    const staged = join(root, "staged")
+    await expect(stageFlowEvidence(evidence, staged, head, [id])).resolves.toEqual({
+      passed: [],
+      failed: [id],
+    })
+    const stagedJourney = join(staged, "diagnostics", id)
+    const stagedManifestText = await readFile(join(stagedJourney, "journey.json"), "utf8")
+    expect(JSON.parse(stagedManifestText)).toEqual(manifest)
+    await expect(access(join(stagedJourney, "diagnostics/failure.txt"))).rejects.toMatchObject({
+      code: "ENOENT",
+    })
   })
 
   it("retains the native video and trace when conversion fails", async () => {

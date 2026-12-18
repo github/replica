@@ -80,5 +80,7 @@ consumer guidance or permission to activate extra files.
 ## Location
 
 Setup reads this library from `.agents/context-templates/` in the current
-prototype repository. It does not fetch or install another copy. Context
-documents become active only after separate explicit approval.
+prototype repository. It does not fetch or install another copy. Follow the
+[setup activation contract](../skills/setup-skills/references/source-workflow.md#assessment-and-activation):
+separate explicit approval is required except for the
+[add-only Welcome first run](../skills/setup-skills/references/source-workflow.md#welcome-first-run).

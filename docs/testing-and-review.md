@@ -76,7 +76,7 @@ The path rules live in [the change detector](../scripts/detect-hub-ci-changes/in
 
 Hub lint and type checks read the plugin, and Canvas tests import Learning, so those paths intentionally trigger both job sets. Hub tests, the build, and Storybook also use the build action, starters, and the starter creator scripts. Canvas includes all shared client sources because its renderer, Controls, and preview bridges import across client features and utilities. The Canvas asset checks also compare generated Storybook and server bridge files. Keep these inputs aligned when builds or tests gain dependencies.
 
-Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Database tests start PostgreSQL. [Recorded flows](../hub/docs/testing-and-operations.md#recorded-hub-flows) run on request and are not CI checks. Image smoke testing remains independent CI and runs on native amd64 and arm64 runners, the two architectures release images ship; the protected Azure release workflow is manual and is not a required pull request or push check. The Hub release workflow runs only when a `hub-v*` GitHub Release is published.
+Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Database tests start PostgreSQL. The optional [Journey evidence check](../hub/docs/testing-and-operations.md#recorded-hub-flows) reuses the recorder to capture matched journeys on pull requests. Journey selection errors fail the evidence check without changing which Hub and canvas checks run. Image smoke testing remains independent CI and runs on native amd64 and arm64 runners, the two architectures release images ship; the protected Azure release workflow is manual and is not a required pull request or push check. The Hub release workflow runs only when a `hub-v*` GitHub Release is published.
 
 Maintainers must update branch rules when required checks change. Editing a workflow does not update those rules.
 
@@ -100,11 +100,10 @@ Hub, the shared build action, Learning, infrastructure setup and repository tool
 - GitHub Actions in workflows and the build action's action definitions;
 - the Hub and Hub devcontainer Docker base images;
 - the Azure Terraform providers;
-- the brand-check Python environment's pip dependencies.
 
 npm minor and patch updates arrive as one development-dependency pull request and one production-dependency pull request per directory; major updates stay in their own pull requests. GitHub Actions and Terraform provider updates arrive as one pull request per action or provider across every directory, so pins shared between workflows and action definitions, and provider versions shared by the Azure Terraform roots, move together.
 
-The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
+Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
 
 From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except the starter apps and installed dependencies, including Hub, the build action, Learning, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
 

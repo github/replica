@@ -37,7 +37,7 @@ There are 3 named CSS `@layer`s in this app, ordered `base`, `griffel`, and `com
 
 ## Responsive breakpoints: container queries
 
-**CRITICAL**: Do NOT use `@media (width ...)` for responsive width breakpoints. Use `@container app (width ...)` instead.
+**CRITICAL**: Use `@container app (width ...)` for responsive width breakpoints inside the app container; preserve the global `--spacingPagePadding` viewport fallback and viewport queries for portal/top-layer elements outside the container.
 
 This app uses **CSS container queries** so that responsive behavior responds to the actual available content width, not the viewport. Panels that reduce the content container's available width affect its breakpoints; the app-local floating feature selector is fixed-position and does not consume layout width.
 

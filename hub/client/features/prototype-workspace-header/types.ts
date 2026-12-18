@@ -1,5 +1,6 @@
 import type { BuildState } from "@components/build-state-label/types"
-import type { ReviewCommentsCopy } from "@utils/review-comment/types"
+
+import type { ReviewCommentControlProps } from "./review-comment-control/types"
 
 interface WorkspaceHeaderData {
   branchName: string
@@ -63,17 +64,11 @@ export interface PrototypeWorkspaceHeaderProps {
     label: string
     onClick: () => void
   }
-  reviewControls?: {
-    bridgeReady: boolean
+  reviewControls?: ReviewCommentControlProps & {
     commentCount: number
-    copy: ReviewCommentsCopy
     hasUnreadComments: boolean
-    selectionBlocked: boolean
-    selecting: boolean
     sidebarToggleBlocked: boolean
     sidebarOpen: boolean
-    onCancelSelection: () => void
-    onStartSelection: () => void
     onToggleSidebar: () => void
   }
 }

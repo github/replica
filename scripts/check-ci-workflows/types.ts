@@ -3,6 +3,7 @@ export interface Step {
   name?: string
   uses?: string
   if?: string
+  "continue-on-error"?: boolean
   run?: string
   env?: Record<string, string>
   with?: Record<string, string | number | boolean>
@@ -32,11 +33,13 @@ export interface Job {
 }
 
 export interface Workflow {
+  name?: string
   on?: {
     pull_request?: null | Record<string, unknown>
     push?: Record<string, unknown>
     workflow_dispatch?: null | Record<string, unknown>
     release?: Record<string, unknown>
+    workflow_run?: { workflows?: string[]; types?: string[] }
   }
   permissions?: Record<string, string>
   concurrency?: {

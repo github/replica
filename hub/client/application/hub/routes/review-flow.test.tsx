@@ -246,7 +246,7 @@ describe("Hub prototype review flow", () => {
       `/api${path}/review-comments`,
     )
     expect(screen.queryByRole("dialog", { name: "Conversation" })).not.toBeInTheDocument()
-    const addComment = screen.getByRole("button", { name: "Add a comment" })
+    const addComment = screen.getByRole("button", { name: "Comment actions" })
     expect(addComment).toBeDisabled()
     expect(addComment).toHaveAccessibleDescription(/do not have permission to add review comments/i)
     fireEvent.click(screen.getByRole("button", { name: "Comments, 0" }))

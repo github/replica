@@ -21,7 +21,7 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 - Follow existing patterns and implement one complete user flow at a time.
 - Update the canonical guide when its behavior or rules change.
 - For Hub or canvas UI changes, story maintenance, and their PRs, follow the [Storybook coverage, cleanup, and screenshot requirements](hub/docs/storybook.md#ui-changes-and-pull-request-evidence).
-- For recording, inspecting, or publishing Hub or canvas journey evidence, follow the [flow evidence process](processes/record-hub-flow-evidence.md).
+- When preparing a PR that affects a registered Hub or canvas journey, follow the [flow evidence process](processes/record-hub-flow-evidence.md) to select, record, review, and attach evidence inline. Use the same process for on-demand recordings.
 - Use conventional commit style for commits and PR titles, such as `fix(hub): retain prototype history`.
 - Write PR descriptions as short, simple English paragraphs for first-time readers. Include accurate Mermaid diagrams when they clarify the proposal; use before/after diagrams when helpful.
 - Omit validation sections, checklists, and routine test/CI summaries from PR descriptions. Mention only known verification gaps that affect the change, not disclaimers about drafting the description.
@@ -30,7 +30,7 @@ Follow the [commit and PR conventions](CONTRIBUTING.md#commits-and-pull-requests
 
 ## Project boundaries
 
-- `hub/` starts a TypeScript Express API and React + Vite frontend, with PostgreSQL and Prisma. Local development can use a fixed local identity and filesystem artifacts. Configured deployments can use GitHub or Microsoft Entra sign-in, import GitHub Actions Builds, host previews, and store reviews. Public sharing and the customer-operated decision runtime remain separate opt-ins. Shared canvas and Controls source stays under `hub/client/`. Read `hub/AGENTS.md` and [Hub architecture](hub/docs/architecture.md) before changing it.
+- `hub/` starts a TypeScript Express API and React + Vite frontend, with PostgreSQL and Prisma. Local development can use a fixed local identity and filesystem artifacts. Configured deployments can use GitHub or Microsoft Entra sign-in, import GitHub Actions Builds, host previews, and store reviews. Public sharing and integration with a customer-operated decision runtime remain separate opt-ins. Shared canvas and Controls source stays under `hub/client/`. Read `hub/AGENTS.md` and [Hub architecture](hub/docs/architecture.md) before changing it.
 - `starters/` holds the selectable prototype apps listed in `starters/catalog.tsv`. `starters/shared/` is the single source for `.agents/skills/`, `.agents/context-templates/`, and the Replica setup instructions copied into every app. Each app owns its framework, examples, and any bundled design-system guidance. Team- and product-specific guidance belongs in consuming repositories.
 - `actions/build/` owns the artifact contract between prototype repositories and Hub.
 - `packages/learning/` owns the learning contracts, the memory provider and consolidator interfaces, the reference providers and consolidators, the conformance suite, and the `replica-learning` command. It is private repository source with no release yet. Read its `README.md` and [ADR 0001](docs/adr/0001-learning-extension-architecture.md) before changing it.

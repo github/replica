@@ -369,7 +369,7 @@ describe("real local review flow", () => {
       payload: { route: { pathname: "/", search: "", hash: "" } },
     })
     fireEvent.click(screen.getByRole("button", { name: "Back to comments" }))
-    fireEvent.click(screen.getByRole("button", { name: "Add a comment" }))
+    fireEvent.click(screen.getByRole("button", { name: "Comment actions" }))
     fireEvent.click(screen.getByRole("menuitem", { name: "Add a comment" }))
     const selection = commands.findLast(
       (command) => command.type === "replica:bridge:select-element",

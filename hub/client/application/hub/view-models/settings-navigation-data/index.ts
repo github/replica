@@ -6,6 +6,7 @@ import {
   PeopleIcon,
   ShieldCheckIcon,
   SignOutIcon,
+  GitBranchIcon,
 } from "@primer/octicons-react"
 
 import type { HubSettingsItem, HubSettingsLayoutData } from "@features/hub-settings-layout/types"
@@ -75,6 +76,15 @@ export function settingsNavigationData(
     opensPageLabel: "opens a full page",
     groups: [
       { label: "Personal", items: personal },
+      {
+        label: "Repository",
+        items: present({
+          section: "branches",
+          label: "Branch exclusions",
+          path: navigation.branchExclusionsPath,
+          icon: GitBranchIcon,
+        }),
+      },
       { label: "Administration", items: administration },
     ].filter((group) => group.items.length > 0),
     selectedSection,

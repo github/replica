@@ -1,7 +1,7 @@
 import type { KeyObject } from "node:crypto"
 
 export type GitHubConnectionCheckName =
-  "private_key" | "app_identity" | "installation" | "callback_url" | "repositories"
+  "private_key" | "app_identity" | "installation" | "permissions" | "callback_url" | "repositories"
 export type GitHubConnectionCheckResult = "pass" | "fail" | "unknown"
 
 export interface GitHubConnectionCheck {

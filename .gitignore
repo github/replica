@@ -2,5 +2,6 @@
 hub/.local/
 .impeccable/hook.cache.json
 .playwright*
+welcome/.local/
 _site/
 /node_modules/

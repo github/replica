@@ -1,7 +1,7 @@
 import { createRef, useEffect, useRef, useState } from "react"
 import type { ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { within } from "storybook/test"
+import { expect, within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
@@ -11,7 +11,7 @@ import {
   repliedReviewThread,
   singleReviewThread,
 } from "@/storybook/fixtures/review/comments"
-import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { reviewCommentsCopy, reviewCommentVisibilityCopy } from "@utils/review-comment/en"
 import type { ReviewReply } from "@utils/review-comment/types"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
 import { mona, octocat } from "@/storybook/fixtures/users"
@@ -280,7 +280,6 @@ function DetailsStory({
 
 function ReplyRetryStory(args: PrototypesShowPageProps) {
   const [thread, setThread] = useState(repliedReviewThread)
-  const [draftActive, setDraftActive] = useState(false)
   const failedOnce = useRef(false)
 
   return (
@@ -290,8 +289,6 @@ function ReplyRetryStory(args: PrototypesShowPageProps) {
         ...args.review,
         threads: [thread],
         visibleThreads: [thread],
-        conversationDraftActive: draftActive,
-        setConversationDraftActive: setDraftActive,
         comments: {
           ...args.review.comments,
           createReply: (rootId, body) => {
@@ -726,6 +723,9 @@ export const RateLimitedWithDraft: Story = {
       canvas.getByRole("textbox", { name: reviewCommentsCopy.replyLabel }),
       "Please keep this unsent reply while I wait to retry.",
     )
+    await expect(
+      canvas.getByRole("button", { name: reviewCommentVisibilityCopy.menuLabel }),
+    ).toBeDisabled()
   },
 }
 
@@ -829,6 +829,27 @@ export const ConversationWithCommentsClosed: Story = {
       threads: [readThread],
       visibleThreads: [readThread],
     }),
+  },
+}
+
+export const CommentsHidden: Story = {
+  args: {
+    review: reviewState({
+      sidebarOpen: true,
+      threads: [singleReviewThread, secondReviewThread],
+      visibleThreads: [singleReviewThread, secondReviewThread],
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    const actions = canvas.getByRole("button", { name: reviewCommentVisibilityCopy.menuLabel })
+    await userEvent.click(actions)
+    await userEvent.click(
+      await canvas.findByRole("menuitem", {
+        name: reviewCommentVisibilityCopy.hideLabel,
+      }),
+    )
+    await userEvent.click(actions)
+    await canvas.findByRole("menuitem", { name: reviewCommentVisibilityCopy.showLabel })
   },
 }
 

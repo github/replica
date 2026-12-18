@@ -1,0 +1,134 @@
+.branch-exclusions-settings {
+  max-width: 46rem;
+  padding: var(--base-size-24);
+}
+
+.branch-exclusions-settings__content,
+.branch-exclusions-settings__editor,
+.branch-exclusions-settings__help,
+.branch-exclusions-settings__help-inline,
+.branch-exclusions-settings__result {
+  display: grid;
+  gap: var(--base-size-16);
+}
+
+.branch-exclusions-settings__help-inline,
+.branch-exclusions-settings__help-inline > * {
+  min-width: 0;
+}
+
+.branch-exclusions-settings__content {
+  margin-top: var(--base-size-24);
+}
+
+.branch-exclusions-settings__list-heading,
+.branch-exclusions-settings__add,
+.branch-exclusions-settings__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-16);
+}
+
+.branch-exclusions-settings__list-heading {
+  justify-content: space-between;
+  margin-bottom: var(--base-size-16);
+}
+
+.branch-exclusions-settings__actions {
+  flex-wrap: wrap;
+}
+
+.branch-exclusions-settings__actions--footer {
+  justify-content: flex-end;
+}
+
+.branch-exclusions-settings__add > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.branch-exclusions-settings__add > button {
+  flex-shrink: 0;
+}
+
+.branch-exclusions-settings__saved-list,
+.branch-exclusions-settings__rows {
+  padding: 0;
+  list-style: none;
+}
+
+.branch-exclusions-settings__saved-list li {
+  padding-block: var(--base-size-4);
+  overflow-wrap: anywhere;
+}
+
+.branch-exclusions-settings__rows {
+  display: grid;
+  gap: var(--base-size-8);
+  margin: 0;
+}
+
+.branch-exclusions-settings__row-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--base-size-8);
+  padding: var(--base-size-4) var(--base-size-8);
+  border-radius: var(--brand-borderRadius-small);
+  background: var(--brand-color-canvas-subtle);
+}
+
+.branch-exclusions-settings__row-value {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-family: var(--brand-fontStack-monospace);
+  font-size: 0.875rem;
+}
+
+.branch-exclusions-settings__row-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.branch-exclusions-settings__row-status {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+
+.branch-exclusions-settings__row[data-change="Added"] .branch-exclusions-settings__row-bar,
+.branch-exclusions-settings__row[data-change="Edited"] .branch-exclusions-settings__row-bar {
+  background: color-mix(in srgb, currentColor 10%, var(--brand-color-canvas-default));
+  color: var(--brand-color-success-fg);
+}
+
+.branch-exclusions-settings__row[data-change="Deleted"] .branch-exclusions-settings__row-bar {
+  background: color-mix(in srgb, currentColor 10%, var(--brand-color-canvas-default));
+  color: var(--brand-color-danger-fg);
+}
+
+.branch-exclusions-settings__validation {
+  color: var(--brand-color-danger-fg);
+}
+
+.branch-exclusions-settings__dialog {
+  width: min(38rem, calc(100vw - 2rem));
+}
+
+.branch-exclusions-settings__help,
+.branch-exclusions-settings__editor {
+  padding: var(--base-size-24);
+}
+
+.branch-exclusions-settings details > p {
+  margin-block: var(--base-size-16);
+}
+
+.branch-exclusions-settings__explanation {
+  margin-top: var(--base-size-8);
+}
+
+.branch-exclusions-settings__explanation summary,
+.branch-exclusions-settings__help-inline summary {
+  cursor: pointer;
+  text-decoration: underline;
+}

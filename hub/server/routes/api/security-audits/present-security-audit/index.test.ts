@@ -46,6 +46,25 @@ function expectedRecord(input: {
 }
 
 describe("presentSecurityAudit()", () => {
+  it.each(["created", "partial", "uncertain"] as const)(
+    "shows the actor for a branch-exclusion %s audit",
+    (state) => {
+      expect(
+        presentSecurityAudit({
+          action: `repository.branch_exclusions.${state}`,
+          context: { actorMembershipId },
+          createdAt,
+          id: auditId,
+          outcome: state === "created" ? "SUCCESS" : "FAILURE",
+          targetId: providerId,
+        }),
+      ).toMatchObject({
+        action: `repository.branch_exclusions.${state}`,
+        actor: { membershipId: actorMembershipId },
+      })
+    },
+  )
+
   it.each(["create", "update", "delete"])(
     "attributes analytics destination %s to its actor",
     (verb) => {

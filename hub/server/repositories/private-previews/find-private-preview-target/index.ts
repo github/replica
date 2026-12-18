@@ -1,5 +1,6 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { PrivatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 
 interface PrivatePreviewTargetFilter {
   /** Require this recorded retained dist digest. */
@@ -59,7 +60,7 @@ export async function findPrivatePreviewTarget(
     prototype.repository.removedAt ||
     prototype.repository.localPath ||
     prototype.branchName === prototype.repository.defaultBranch ||
-    prototype.branchName === "replica/install-workflow"
+    isHubGeneratedBranch(prototype.branchName)
   )
     return null
   return {

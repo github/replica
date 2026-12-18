@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process"
-import { lstat, readFile, readdir, realpath, writeFile } from "node:fs/promises"
+import { lstat, open, readFile, readdir, realpath, writeFile } from "node:fs/promises"
 import { join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
@@ -9,7 +9,11 @@ import { z } from "zod"
 import { flowJourneySchema, flowRunSchema } from "../../test/flows/schemas.ts"
 import { readVideoUploadLimit } from "../read-video-upload-limit/index.ts"
 
-export async function prepareFlowUpload(pr: string, directory: string) {
+export async function prepareFlowUpload(
+  pr: string,
+  directory: string,
+  options: { expectedHead?: string } = {},
+) {
   const target = new URL(pr)
   const match = /^\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/.exec(target.pathname)
   if (
@@ -23,18 +27,35 @@ export async function prepareFlowUpload(pr: string, directory: string) {
     throw new Error("Provide a canonical https://github.com/owner/repository/pull/number URL.")
   }
   const repository = match[1]!
-  const execute = promisify(execFile)
-  const { stdout } = await execute("gh", ["pr", "view", pr, "--json", "state,headRefOid"], {
-    timeout: 15_000,
-  })
-  const pull = z
-    .object({ state: z.literal("OPEN"), headRefOid: z.string() })
-    .parse(JSON.parse(stdout))
-  const limit = await readVideoUploadLimit(repository)
+  let head = options.expectedHead
+  if (head === undefined) {
+    const execute = promisify(execFile)
+    const { stdout } = await execute("gh", ["pr", "view", pr, "--json", "state,headRefOid"], {
+      timeout: 15_000,
+    })
+    head = z
+      .object({ state: z.literal("OPEN"), headRefOid: z.string() })
+      .parse(JSON.parse(stdout)).headRefOid
+  }
+  const limit =
+    options.expectedHead === undefined
+      ? await readVideoUploadLimit(repository)
+      : { bytes: 10_000_000, reason: "Automatic PR Artifacts use a 10 MB limit per file." }
   const root = await realpath(resolve(directory))
   const run = flowRunSchema.parse(JSON.parse(await readFile(join(root, "run.json"), "utf8")))
   if (run.status !== "passed" || !run.stable || !run.after || !run.finishedAt) {
     throw new Error("Only completed successful runs from a stable checkout can be prepared.")
+  }
+  if (
+    options.expectedHead !== undefined &&
+    (run.head !== head ||
+      run.before.commit !== head ||
+      run.after.commit !== head ||
+      run.before.dirty ||
+      run.after.dirty ||
+      run.before.fingerprint !== run.after.fingerprint)
+  ) {
+    throw new Error("Automatic evidence must match the exact clean PR head.")
   }
   const entries = (await readdir(root, { withFileTypes: true })).filter((entry) =>
     entry.isDirectory(),
@@ -47,7 +68,7 @@ export async function prepareFlowUpload(pr: string, directory: string) {
     `Recorded commit: \`${run.before.commit}\`. Uncommitted changes: **${run.before.dirty ? "yes" : "no"}**.`,
     ...(run.base ? [`Comparison base: \`${run.base}\`.`] : []),
     ...(run.head ? [`Requested PR head: \`${run.head}\`.`] : []),
-    ...(run.before.commit !== pull.headRefOid || run.before.dirty
+    ...(run.before.commit !== head || run.before.dirty
       ? ["This recording is tooling verification, not evidence for this PR's exact head revision."]
       : []),
     "",
@@ -97,6 +118,22 @@ export async function prepareFlowUpload(pr: string, directory: string) {
         throw new Error(
           `${entry.name}/${file.file} is ${stat.size} bytes; limit ${maximum}. ${limit.reason}`,
         )
+      }
+      if (options.expectedHead !== undefined) {
+        const handle = await open(filename, "r")
+        try {
+          const signature = Buffer.alloc(12)
+          const { bytesRead } = await handle.read(signature, 0, signature.length, 0)
+          const valid =
+            file.extension === "png"
+              ? bytesRead >= 8 &&
+                signature.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+              : bytesRead >= 12 && signature.toString("ascii", 4, 8) === "ftyp"
+          if (!valid)
+            throw new Error(`Invalid ${file.extension.toUpperCase()} media: ${file.file}.`)
+        } finally {
+          await handle.close()
+        }
       }
       if (attachments.includes(filename)) throw new Error("Evidence files must not be repeated.")
       attachments.push(filename)

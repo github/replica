@@ -1,5 +1,9 @@
 <p align="center">
-  <img src=".github/assets/replica-readme-banner.png" alt="Replica" width="1200">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/README_GitHub-Replica_Banner_Dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/README_GitHub-Replica_Banner_Light.svg">
+    <img src=".github/assets/README_GitHub-Replica_Banner_Light.svg" alt="GitHub Replica: Prototype, learn and train your design harness." width="1200">
+  </picture>
 </p>
 
 # Replica: An open-source prototyping tool
@@ -34,6 +38,8 @@ Replica has five parts:
 | **Replica Hub** | Stores repository, Build, preview, and review data behind an Express API and routed React frontend. Run it locally for development or use the configured deployment path described in [Hub deployment](hub/docs/deployment.md). |
 | **GitHub build action** | Builds prototype files and screenshots for a connected Hub to import from GitHub Actions. It is not needed for local prototyping. |
 | **Replica learning (preview)** | Turns the feedback you give agents into guidance you approve, so later prototypes follow it. It works locally without Hub and is not published to npm yet. |
+
+**Not sure where to start?** Run `npm start` from the repository root. A local page offers each path below and sends step-by-step instructions to your agent.
 
 **Trying Replica on your own?** Follow [Create your first local prototype](docs/local-prototyping.md) to create a repository from the starter, preview it in the canvas, and build with your team's guidance. No Hub or GitHub repository is required.
 
@@ -74,7 +80,7 @@ Keep credentials and real customer data out of prototype repositories. GitHub se
 
 Replica learning keeps the chats it learns from in `.replica/learning/` inside your prototype checkout. It saves them only after you agree, and only while Git ignores that folder.
 
-Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing and the customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
+Hub stores users, repository access, prototype metadata, imported Build artifacts, reviews, and activity when an operator configures its database, authentication, and artifact storage. Local development can use a fixed local identity and filesystem storage; a hosted installation can use GitHub or Microsoft Entra sign-in and managed storage. Public sharing and integration with a customer-operated decision runtime are separate opt-ins. See [Hub status](hub/README.md), [deployment](hub/docs/deployment.md), and [decision-model control plane](hub/docs/decision-model-control-plane.md).
 
 Hub remains under active development. The Azure path is a reference installation for a named non-production environment, not a managed Replica service or a production-readiness guarantee. Operators remain responsible for credentials, networking, backups, domains, and release operations.
 

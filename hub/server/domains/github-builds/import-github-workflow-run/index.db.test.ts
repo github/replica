@@ -1314,6 +1314,7 @@ describe("importGitHubWorkflowRun", () => {
     { event: "workflow_run" },
     { headBranch: null },
     { headBranch: "replica/install-workflow" },
+    { headBranch: "replica/branch-exclusions/123" },
     { repositoryId: 0 },
     { headSha: "not-an-immutable-commit" },
     { htmlUrl: "http://github.com/octo/proto/actions/runs/1" },
