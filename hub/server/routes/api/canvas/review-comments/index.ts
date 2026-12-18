@@ -15,6 +15,7 @@ import type {
 } from "../../../../domains/review-comments/types.ts"
 import type { PrismaClient } from "../../../../generated/prisma/client.ts"
 import { readIsoMicroseconds } from "../../../../utils/read-iso-microseconds/index.ts"
+import { isHubGeneratedBranch } from "../../../../utils/is-hub-generated-branch/index.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
 import { noteListMaximum } from "../../../../domains/improvement-notes/constants.ts"
 import { listImprovementNotes } from "../../../../repositories/improvement-notes/list-improvement-notes/index.ts"
@@ -388,7 +389,8 @@ export function canvasReviewRoutes(input: {
       // its local drafts, so it gets an empty feed rather than an error.
       const unregistered =
         prototype.registeredAt === null &&
-        ![scope.repository.defaultBranch, "replica/install-workflow"].includes(prototype.branchName)
+        prototype.branchName !== scope.repository.defaultBranch &&
+        !isHubGeneratedBranch(prototype.branchName)
       const threads =
         unregistered || filter === "only"
           ? []

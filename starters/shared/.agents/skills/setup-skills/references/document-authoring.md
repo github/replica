@@ -217,6 +217,7 @@ active paths the accepted set relies on. Do not present an incomplete set as rea
 
 Report draft paths, inventory, consequential gaps and assessment evidence.
 Keep all originals, revisions, frozen inputs, failed attempts and old context.
-Do not write active roots or offer activation as implicit setup completion.
-If the user separately requests activation, follow the source contract's exact
-review and approval protocol. No commit or publication is implied.
+Only the coordinator may write active context. It follows the source contract's
+[Welcome first-run path](./source-workflow.md#welcome-first-run) when eligible,
+or the separate exact review and approval protocol otherwise. No commit or
+publication is implied.

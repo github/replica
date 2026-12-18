@@ -4,11 +4,15 @@ import { join } from "node:path"
 import { createArtifactStorage } from "../../../server/domains/artifacts/create-artifact-storage"
 import { prisma } from "../../../server/integrations/prisma"
 
-export async function seedLocalWorkspace(root: string, artifactDirectory: string) {
-  const storage = await createArtifactStorage({
-    provider: "filesystem",
-    directory: artifactDirectory,
-  })
+export async function seedLocalWorkspace(
+  root: string,
+  artifactDirectory: string,
+  { allowUnpinnedDirectory = false }: { allowUnpinnedDirectory?: boolean } = {},
+) {
+  const storage = await createArtifactStorage(
+    { provider: "filesystem", directory: artifactDirectory },
+    { allowUnpinnedDirectory },
+  )
   const welcomeFiles = [
     {
       path: "dist/index.html",

@@ -12,6 +12,8 @@ Open `/` for sign-in. Signed-in members open the selected repository or an empty
 
 The **User** menu pins **Me** with the signed-in user's login. Searching that menu narrows the choices without filtering the gallery until a user is selected. A search that matches the signed-in login or name counts **Me** as a match without showing a duplicate. `author=me` selects the signed-in user; other user selections use an ID returned by the authors endpoint. Prototype search, user selection, pagination, and gallery/list changes are reflected in the URL. Draft text and pending form state remain local to the interaction.
 
+Hub remembers explicit **User** menu choices in this browser, separately for each repository and signed-in account. Returning without an `author` parameter restores that choice; an explicit URL selection takes priority without changing the saved preference. Selecting **All users** uses `author=` to keep that choice explicit in links and browser history. The preference does not sync across browsers or devices. If saving fails, the filter resets to **All users** without an error message.
+
 Review search and participant filters use `commentSearch` and `commentParticipant` in the URL. The following flags are enabled by a value of `1`:
 
 - `commentBuild`
@@ -25,6 +27,16 @@ Closing a conversation removes `comment`; browser back/forward restores the sele
 Repository pages, Hub settings and Public sharing use one [workspace navigation definition](../client/application/hub/view-models/workspace-navigation/index.ts) for labels, ordering, destinations and visibility. Repository navigation adds its repository-specific links without redefining Hub settings. Current settings permissions, hidden Welcome state and the Inbox unread indicator come from the workspace response.
 
 The sidebar has one **Settings** item instead of separate settings links. It opens the Settings page, which lists **Personal** sections (Appearance and Canvas connections) and, for Hub administrators, **Administration** sections (Hub administrators, Public sharing, End all Hub sessions and Copilot connection) beside the selected section, like GitHub's settings. Each section keeps its URL, so `/settings/administrators` or `/canvas/connections` opens Settings on that section, and the browser's back button moves between sections. On wide screens, `/settings` opens the first section. On narrow screens, `/settings` shows the section list, and each section has an **All settings** link back to it. Security audit, GitHub App setup and fresh-authorization confirmations stay separate pages; the list links to Security audit and GitHub App setup.
+
+For administrators of a connected GitHub repository, Settings also lists **Repository → Branch exclusions**. The page shows saved prefixes. **Edit** opens a dialog where maintainers can add space-, comma-, or newline-separated prefixes. Compact gray rows show unchanged items; added and edited rows turn green. A row's pencil opens an input. The checkmark, Enter, or leaving a valid input finishes that edit; Escape cancels only the row edit. Invalid edits stay open with an error. New or edited entries gain a missing trailing `/`; unchanged saved prefixes retain their matching rules.
+
+Removing a saved item keeps it visible in red with strikethrough and an Undo control. Removing a newly added item drops it from the draft. Deleted items are not submitted or copied. Undo restores the previous draft value; any duplicate or limit conflict must be corrected before proposing a change. State labels distinguish changes without relying on color. **Cancel** discards the entire draft.
+
+**Create pull request** proposes changes to `hub.excludedBranches` in `.github/replica.json`, preserving other configuration and never writing to the default branch. The page continues to show saved values until the proposal is merged and the page is reloaded. Hub skips new imports for excluded branches. A workflow warning explains that Hub can check whether selected workflow files exist, but not whether they also skip Build jobs.
+
+Missing App permissions appear in an error banner below the repository name. **Review setup** opens short help with GitHub settings and a permission recheck. An unavailable check has a distinct warning rather than claiming grants are missing. The editor always offers a manual fallback: copy the proposed configuration, replace the file on GitHub, and propose a new branch and pull request. Permission checks make no repository changes and cannot prove that repository rules will permit a later write.
+
+Permission rechecks preserve the draft. A temporary check failure keeps the last validated configuration and shows the failure; a confirmed access denial still closes the protected page. If configuration changes while the dialog is open, Hub keeps the draft visible and blocks submission or copying until the maintainer explicitly reloads and discards edits. Creating a PR blocks further edits and closing until its result arrives. The result does not wait for another settings read, since a proposal does not change the default branch. Partial and unconfirmed results retain the draft and known recovery links; inspect GitHub before trying again. Hub does not automatically repeat writes. These settings are not available for local repositories.
 
 Workspace navigation carries `repositoryId` into Hub-wide pages. The ID selects navigation only from repositories the session can already read. A direct visit with no readable selection uses the first available repository. Without a readable repository, the picker shows **No repository selected** and the **Prototypes** link and available Hub-wide controls stay visible. The `/repositories` entry point opens the selected gallery when one exists.
 
@@ -40,6 +52,8 @@ Old `/settings/analytics` and `/settings/learnings` links redirect to the select
 
 Application code adapts internal links and same-origin GET forms to SPA navigation while preserving modified clicks, external links, downloads, and new tabs. Authentication forms, including sign-out, submit natively. Explicit adapters submit supported product changes. Unsupported forms show an error without sending a request.
 
+To clear the prototype preview while reviewing, open **Comment actions** and choose **Hide comments**. This hides the pins and closes the comments sidebar and any open conversation. Choose **Show comments** to bring the pins back, or use the comment count to open the sidebar without restoring the pins. These controls are available even if the preview cannot accept new comments or the Hub UI is minimized. Hiding comments does not change saved comments or filters. Submit or close an open draft before hiding comments.
+
 ### Loading and notifications
 
 Pending page navigation shows a thin green pulse moving to the right, with a screen-reader loading announcement and a static bar for reduced-motion preferences. Loading feedback does not move page content. The Prototypes gallery keeps its current results visible without adding a separate loading message.
@@ -52,7 +66,7 @@ The content area reserves room for its scrollbar on both short and long pages so
 
 The sidebar shows a dot when the viewer has unread Inbox activity. It updates with the workspace as the viewer moves between pages. Hub keeps the last dot state if navigation fails temporarily and discards it when the session ends or the viewer changes. Opening the Inbox or its preview does not supply the dot state.
 
-Hub settings and audit loaders request their own authorized data. They do not request full workspace data to build navigation. An administrator can still use Hub-wide settings if no repository is readable or if repository navigation fails. For Hub administrators, **Security audit** opens the Hub-wide records. The scope menu also offers the selected repository when Hub verifies repository administrator permission. Repository audit and Analytics still check current repository permissions in their APIs.
+Hub settings and audit loaders request their own authorized data. They do not request full workspace data to build navigation. An administrator can still use Hub-wide settings if no repository is readable or if repository navigation fails. Branch exclusions also load their own repository data, so a repository-navigation failure does not block this page. For Hub administrators, **Security audit** opens the Hub-wide records. The scope menu also offers the selected repository when Hub verifies repository administrator permission. Repository audit and Analytics still check current repository permissions in their APIs.
 
 Sign-in, enrollment, no-access recovery, GitHub App setup, Copilot-initiated Canvas pairing, and public shared previews stay outside the signed-in navigation. Signed-in authorization confirmations keep the navigation until they end or downgrade the current session, then show completion without private navigation.
 
@@ -85,6 +99,7 @@ Use this map to find a page's URL. Routes are registered in the [root route conf
 | Hub administrators                       | `/settings/administrators`                                                                                                   |
 | Settings                                 | `/settings`                                                                                                                  |
 | Appearance                               | `/settings/appearance`                                                                                                       |
+| Branch exclusions                        | `/settings/branches?repositoryId=:repo`                                                                                      |
 | Public sharing                           | `/settings/sharing`                                                                                                          |
 | End all Hub sessions                     | `/settings/sessions`                                                                                                         |
 | Copilot connection                       | `/settings/copilot`                                                                                                          |

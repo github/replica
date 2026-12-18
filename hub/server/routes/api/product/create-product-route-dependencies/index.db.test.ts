@@ -1,8 +1,9 @@
 import { generateKeyPairSync } from "node:crypto"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { prisma } from "../../../../integrations/prisma"
 import { advanceGitHubRepositoryAccessState } from "../../../../repositories/github-repository-access-states/advance-github-repository-access-state"
+import type { ProductRouteDependencies } from "../types"
 import { createProductRouteDependencies } from "."
 
 const installationId = "456"
@@ -33,12 +34,17 @@ async function githubMember(repositoryId: string) {
   }
 }
 
-function productDependencies(githubRepositoryId: number, readPermission: () => Promise<Response>) {
+function productDependencies(
+  githubRepositoryId: number,
+  readPermission: () => Promise<Response>,
+  getRepositoryPermission?: NonNullable<ProductRouteDependencies["getRepositoryPermission"]>,
+) {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
   const requested: string[] = []
   const product = createProductRouteDependencies({
     scopeGitHubMembers: true,
     githubRepositoryCredentials: { appId: "123", installationId, privateKey },
+    ...(getRepositoryPermission ? { getRepositoryPermission } : {}),
     requestGitHub: (async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input)
       requested.push(`${init?.method} ${url.pathname}`)
@@ -66,6 +72,48 @@ function productDependencies(githubRepositoryId: number, readPermission: () => P
     }) satisfies typeof fetch,
   })
   return { product, requested }
+}
+
+async function enableGitHubProvider() {
+  const provider = await prisma.authenticationProvider.create({
+    data: { key: "github", enabled: false },
+  })
+  const revision = await prisma.authenticationProviderRevision.create({
+    data: { providerId: provider.id, revision: 1, configurationDigest: "a".repeat(64) },
+  })
+  await prisma.authenticationProvider.update({
+    where: { id: provider.id },
+    data: { enabled: true, selectedRevisionId: revision.id },
+  })
+}
+
+async function entraAdministrator(repositoryId: string) {
+  const user = await prisma.user.create({
+    data: { profile: { create: { provider: "entra", login: "entra-branch-admin" } } },
+  })
+  const identity = await prisma.externalIdentity.create({
+    data: {
+      userId: user.id,
+      provider: "entra",
+      issuer: "https://login.microsoftonline.com/6d043a3d-8676-4168-a473-bf35cb21cb6e/v2.0",
+      subject: "synthetic-entra-branch-admin",
+    },
+  })
+  const membership = await prisma.membership.create({ data: { userId: user.id } })
+  await prisma.repositoryAccessGrant.create({
+    data: {
+      repositoryId,
+      membershipId: membership.id,
+      accessLevel: "ADMIN",
+      observedAt: new Date(),
+    },
+  })
+  return {
+    membershipId: membership.id,
+    externalIdentityId: identity.id,
+    sessionProvider: "entra",
+    role: "ADMINISTRATOR" as const,
+  }
 }
 
 function readPermission() {
@@ -121,6 +169,78 @@ describe("createProductRouteDependencies()", () => {
       expect(requested).toContain(
         `GET /repos/team/checkout/collaborators/${githubLogin}/permission`,
       )
+    })
+  })
+
+  describe("branchExclusions.authorizeAdministration()", () => {
+    it("does not grant branch-exclusion access to an Entra session with a cached admin grant", async () => {
+      const githubRepositoryId = 27203
+      const repository = await prisma.repository.create({
+        data: { githubRepositoryId, nameWithOwner: "team/checkout", defaultBranch: "main" },
+      })
+      await enableGitHubProvider()
+      const viewer = await entraAdministrator(repository.id)
+      const getRepositoryPermission: NonNullable<
+        ProductRouteDependencies["getRepositoryPermission"]
+      > = vi.fn().mockResolvedValue("admin")
+      const { product } = productDependencies(
+        githubRepositoryId,
+        () => Promise.resolve(readPermission()),
+        getRepositoryPermission,
+      )
+
+      await expect(
+        product.branchExclusions!.authorizeAdministration(viewer, repository.id),
+      ).resolves.toBe(false)
+      expect(getRepositoryPermission).not.toHaveBeenCalled()
+    })
+
+    it("allows current GitHub admin permission when the cached repository grant is stale", async () => {
+      const githubRepositoryId = 27204
+      const repository = await prisma.repository.create({
+        data: { githubRepositoryId, nameWithOwner: "team/checkout", defaultBranch: "main" },
+      })
+      await enableGitHubProvider()
+      const viewer = await githubMember(repository.id)
+      const getRepositoryPermission: NonNullable<
+        ProductRouteDependencies["getRepositoryPermission"]
+      > = vi.fn().mockResolvedValue("admin")
+      const { product } = productDependencies(
+        githubRepositoryId,
+        () => Promise.resolve(readPermission()),
+        getRepositoryPermission,
+      )
+
+      await expect(
+        product.branchExclusions!.authorizeAdministration(viewer, repository.id),
+      ).resolves.toBe(true)
+      expect(getRepositoryPermission).toHaveBeenCalledExactlyOnceWith(viewer, repository.id)
+    })
+
+    it("denies a current GitHub non-admin despite a cached admin grant", async () => {
+      const githubRepositoryId = 27205
+      const repository = await prisma.repository.create({
+        data: { githubRepositoryId, nameWithOwner: "team/checkout", defaultBranch: "main" },
+      })
+      await enableGitHubProvider()
+      const viewer = await githubMember(repository.id)
+      await prisma.repositoryAccessGrant.updateMany({
+        where: { membershipId: viewer.membershipId, repositoryId: repository.id },
+        data: { accessLevel: "ADMIN" },
+      })
+      const getRepositoryPermission: NonNullable<
+        ProductRouteDependencies["getRepositoryPermission"]
+      > = vi.fn().mockResolvedValue("write")
+      const { product } = productDependencies(
+        githubRepositoryId,
+        () => Promise.resolve(readPermission()),
+        getRepositoryPermission,
+      )
+
+      await expect(
+        product.branchExclusions!.authorizeAdministration(viewer, repository.id),
+      ).resolves.toBe(false)
+      expect(getRepositoryPermission).toHaveBeenCalledExactlyOnceWith(viewer, repository.id)
     })
   })
 })

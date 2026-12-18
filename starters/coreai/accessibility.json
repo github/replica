@@ -1,0 +1,16 @@
+{
+  "routes": [
+    { "path": "/", "heading": "CoreAI DS Sandbox / Alpha" },
+    { "path": "/discover", "heading": "Tools" },
+    { "path": "/build", "heading": "Agents" },
+    { "path": "/operate", "heading": "Dashboard" },
+    { "path": "/docs", "heading": "Documentation" }
+  ],
+  "exceptions": [
+    {
+      "rule": "aria-hidden-focus",
+      "selector": "i[data-tabster-dummy][aria-hidden=\"true\"][role=\"none\"]",
+      "reason": "Fluent Tabster inserts hidden focus sentinels to redirect keyboard focus. They are not user controls; exempt only these generated nodes, not their containers or other rules."
+    }
+  ]
+}

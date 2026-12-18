@@ -50,6 +50,22 @@ bash scripts/check-starter.sh minimal "$(mktemp -d)/prototype"
 
 While iterating, run `npm ci` and the app's `check:starter` script inside its directory, such as `starters/minimal`.
 
+Starter CI also serves the copied app's `dist` and scans its top-level routes in Chromium at desktop and narrow widths. The scanner uses axe-core's automated WCAG 2.2 A/AA rules, including earlier WCAG A/AA rules, target size and the experimental visible-label/name check. This does not establish full WCAG conformance or replace keyboard and screen reader review.
+
+To run the same scan after `check-starter.sh`, install the repository-only tooling and pass the copied app directory and the original starter's inventory:
+
+```sh
+npm ci --prefix actions/build --ignore-scripts --engine-strict
+npm ci --prefix scripts --ignore-scripts --engine-strict
+npx --prefix actions/build playwright install --with-deps chromium
+npm run test:starter-accessibility --prefix scripts
+node scripts/check-starter-accessibility/index.mjs /path/to/prototype starters/minimal/accessibility.json
+```
+
+Each starter owns its `accessibility.json`: add routes when its top-level navigation changes. A route's `heading` identifies the visible level-1 heading before scanning; it may include counts or badges after that text. An exception must name a rule, an exact-node CSS selector and a reason. Exceptions suppress only that rule on matching violating nodes, never a subtree or an entire rule. Verify findings in the current build and fix real violations before adding an exception. The scanner reports excepted-node counts so changes remain visible.
+
+To use an existing Chromium instead of installing one, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. Scan tooling and its dependencies stay in Replica, not in copied apps or teams' prototype workflows. The inventory is copied as documentation, without adding prototype commands or checks.
+
 Update shared skills, context templates and Replica instructions directly under `starters/shared/`. Keep app-specific code and guidance in that app's directory, and authored team context in consuming repositories.
 
 Run the setup checks from the repository root:

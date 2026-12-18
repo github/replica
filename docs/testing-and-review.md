@@ -40,7 +40,19 @@ When consolidating tests, map every removed case to retained evidence. Do not lo
 
 When overlapping requests or callbacks can update the same browser or client state, test response order as well as request order. A delayed denial or restore response must not clear or overwrite newer successful state.
 
-For a bug fix, reproduce the failure before the fix when feasible. For new behavior, establish an expected-result failure before implementation when the interface allows it. A missing dependency, syntax error, or test setup failure is not evidence that the test catches the regression. If the implementation already exists, explain the plausible incorrect behavior the test would reject; report red-phase evidence as unavailable unless it was actually observed.
+For new behavior, establish an expected-result failure before implementation when the interface allows it. If the implementation already exists, explain what incorrect behavior the test would reject. Report a failing run only if you observed it.
+
+### Regression tests for bug fixes
+
+Apply this rule to any change that corrects existing behavior, regardless of its label or project. This includes runtime, accessibility, tooling, workflow, and test-reliability fixes. An intentional behavior change is not a bug fix; an unintended change that breaks existing behavior is.
+
+Regression evidence is not needed for changes that do not correct existing behavior. Examples include spelling or link fixes, non-semantic copy edits, presentation-only changes that do not affect functionality or accessibility, and routine dependency updates that do not fix a Replica defect. A typo-only or clearly non-semantic copy or style edit needs no N/A note. When it is unclear whether a change corrects behavior, such as a change to an accessible name, machine-parsed output, agent instruction, or workflow, the author explains why the rule does not apply and a reviewer checks that reason. If a text or style change fixes a behavior or accessibility defect, or a dependency update fixes a defect in Replica, the rule applies.
+
+Add or update a focused automated test that checks the intended behavior. Run the same test and assertions against the code without and with the fix. A test-first change counts only when the test was run before applying the fix and failed because of the reported defect. An existing test counts only when it is run against the code without the fix and demonstrates that defect. If the fix is already written, use an isolated checkout of the pre-fix code and bring over the test and any test-only fixtures it needs.
+
+The test must fail before the fix because it observes the reported defect, then pass with the fix. A failure to install dependencies, compile, load an interface, or set up the test does not count. For intermittent defects, repeat the same test against both revisions enough to compare failure rates. Report the runs and failures for each revision and explain why the results support the fix; there is no fixed run count. Record the test command, the code revisions tested, and the relevant results for the reviewer. Keep sensitive evidence in a private location the reviewer can access.
+
+If a focused test or either run is not practical, request an exception in the PR review. Explain the specific blocker, what you tried, what other evidence supports the fix, and what remains unverified. A human reviewer must explicitly approve that exception in the review discussion; a general PR approval, passing CI, or an agent verdict alone does not approve it.
 
 ### Independent test writing
 
@@ -76,7 +88,7 @@ The path rules live in [the change detector](../scripts/detect-hub-ci-changes/in
 
 Hub lint and type checks read the plugin, and Canvas tests import Learning, so those paths intentionally trigger both job sets. Hub tests, the build, and Storybook also use the build action, starters, and the starter creator scripts. Canvas includes all shared client sources because its renderer, Controls, and preview bridges import across client features and utilities. The Canvas asset checks also compare generated Storybook and server bridge files. Keep these inputs aligned when builds or tests gain dependencies.
 
-Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Only the database test command starts PostgreSQL. Image smoke testing remains independent CI and runs on native amd64 and arm64 runners, the two architectures release images ship; the protected Azure release workflow is manual and is not a required pull request or push check. The Hub release workflow runs only when a `hub-v*` GitHub Release is published.
+Hub reports lint, types, unit tests, database tests, the frontend/API build, Storybook, and Controls/extension checks separately. Database tests start PostgreSQL. The optional [Journey evidence check](../hub/docs/testing-and-operations.md#recorded-hub-flows) reuses the recorder to capture matched journeys on pull requests. Journey selection errors fail the evidence check without changing which Hub and canvas checks run. Image smoke testing remains independent CI and runs on native amd64 and arm64 runners, the two architectures release images ship; the protected Azure release workflow is manual and is not a required pull request or push check. The Hub release workflow runs only when a `hub-v*` GitHub Release is published.
 
 Maintainers must update branch rules when required checks change. Editing a workflow does not update those rules.
 
@@ -85,6 +97,8 @@ Maintainers must update branch rules when required checks change. Editing a work
 Hub, Starter, build-action, and Learning CI test both Node.js majors supported by each project's `engines.node`. The workflow matrices define the versions and distinguish their check names. A failure on one version does not cancel checks on the other. npm installation enforces dependency engines. The workflow checker verifies that the manifests, lockfiles, and matrices agree.
 
 Starter CI creates a repository from each app in the [starter catalog](../starters/catalog.tsv) with `scripts/check-starter.sh`, then installs and checks it there. The workflow checker requires the matrix to match the catalog. Starter CI also tests the creator, installer, and Windows npm launch on native Windows with Git for Windows and one supported Node.js version. This job does not duplicate the Linux Starter build or verify Startup or canvas availability in the Copilot app.
+
+After building each copied app, the Linux Starter matrix runs the repository-owned accessibility scanner against `dist`. Each starter's `accessibility.json` owns its top-level routes, readiness headings and narrowly scoped, explained exceptions. Chromium scans desktop and narrow layouts with axe-core's automated WCAG 2.2 A/AA rules. Navigation and rendering failures also fail the check. See [the contributor commands](../CONTRIBUTING.md#replica-starter) for local setup and exception policy. This adds no scan dependencies or checks to teams' prototype workflows.
 
 Scripts CI and dependency-age checks use the Node.js version specified in their workflows. The build-action suite tests JavaScript and browser capture on both supported majors. Its composite-action smoke test uses separate dist and screenshot jobs on the action's pinned runtime, outside the Node matrix to avoid duplicate artifact uploads. The screenshot job depends on the dist job because it consumes that job's artifact; this functional dependency is not an aggregate result gate.
 
@@ -98,11 +112,10 @@ Hub, the shared build action, Learning, infrastructure setup and repository tool
 - GitHub Actions in workflows and the build action's action definitions;
 - the Hub and Hub devcontainer Docker base images;
 - the Azure Terraform providers;
-- the brand-check Python environment's pip dependencies.
 
 npm minor and patch updates arrive as one development-dependency pull request and one production-dependency pull request per directory; major updates stay in their own pull requests. GitHub Actions and Terraform provider updates arrive as one pull request per action or provider across every directory, so pins shared between workflows and action definitions, and provider versions shared by the Azure Terraform roots, move together.
 
-The brand-check `server/Dockerfile` and `server/runtime.Dockerfile` images are not covered. Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
+Committed npm lockfiles record `registry.npmjs.org` URLs; installs through a proxy rewrite that host with `--registry`.
 
 From the repository root, `node scripts/check-dependency-age/index.ts` verifies every npm lockfile except the starter apps and installed dependencies, including Hub, the build action, Learning, and repository tooling. The unconditional [Dependency age workflow](../.github/workflows/dependency-age.yml) runs the same checker. It also requires external GitHub Actions in workflows and action definitions to use full commit SHAs and verifies their commit times. These checks cover existing lockfiles that bypass the resolver delay and fail when publication metadata is unavailable. npm metadata comes from its registry; Action commit metadata comes from GitHub's API. Set `GH_TOKEN` locally if needed for API rate limits; CI supplies its read-only token.
 

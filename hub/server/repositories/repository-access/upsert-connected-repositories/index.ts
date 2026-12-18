@@ -1,4 +1,5 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 import type { ConnectedRepositoryEvidence } from "../types.ts"
 
 interface StoredRepository {
@@ -94,7 +95,7 @@ async function retainRenamedDefaultBranches(
   const branches = plans.flatMap(({ existing, data }) =>
     existing && existing.defaultBranch !== data.defaultBranch
       ? [...new Set([existing.defaultBranch, data.defaultBranch])]
-          .filter((name) => name !== "replica/install-workflow")
+          .filter((name) => !isHubGeneratedBranch(name))
           .map((name) => ({ repositoryId: existing.id, name }))
       : [],
   )

@@ -5,6 +5,7 @@ import type { RouteConfigEntry } from "@react-router/dev/routes"
 export const settingsPageRoutes: RouteConfigEntry[] = [
   route("settings", "routes/settings-index/index.tsx"),
   route("settings/appearance", "routes/settings-appearance/index.tsx"),
+  route("settings/branches", "routes/settings-branches/index.tsx"),
   route("canvas/connections", "routes/canvas-connections/index.tsx"),
   route("settings/administrators", "routes/settings-administrators/index.tsx"),
   route("settings/sharing", "routes/product-sharing-settings/index.tsx"),

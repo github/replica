@@ -28,6 +28,8 @@ npm run format:check
 
 Use `npm run format` to format authored code. The production build is written to `dist`.
 
+[accessibility.json](accessibility.json) lists the starter routes that Replica's own CI scans for automated accessibility violations. Your prototype does not use it, and its workflow runs no accessibility scan.
+
 ## Routing
 
 Hashes beginning with `/`, such as `/#/activity`, identify prototype routes. Other fragments, such as `/#contents`, identify sections on the start page. A copied section link reopens the start page at that section rather than treating its ID as a missing route. Nested routes can include a section fragment, such as `/#/about#team`.

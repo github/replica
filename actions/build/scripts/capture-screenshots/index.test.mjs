@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import path from "node:path"
@@ -155,6 +156,44 @@ describe("captureScreenshots()", () => {
       assert.deepEqual([...image.data.subarray(bottom, bottom + 3)], [255, 0, 0])
     }
   })
+  it("applies Controls defaults under a hash-only script policy that still blocks other scripts", async () => {
+    const root = await temporaryDirectory()
+    const screenshots = await temporaryDirectory()
+    const allowed =
+      'document.querySelector("input").addEventListener("input", (event) => { document.body.style.background = event.target.value })'
+    const hash = createHash("sha256").update(allowed).digest("base64")
+    await mkdir(path.join(root, "dist"))
+    await writeFile(
+      path.join(root, "dist", "index.html"),
+      `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="script-src 'sha256-${hash}'"></head><body style="margin:0;background:blue"><div id="probe" style="height:20px;background:yellow"></div><input id="accent" type="color" value="#0000ff"><script>${allowed}</script><script>document.querySelector("#probe").style.background = "green"</script></body></html>`,
+    )
+    await writeFile(
+      path.join(root, "dist", "controls.replica.json"),
+      JSON.stringify({
+        version: 1,
+        scope: "page",
+        controls: [
+          {
+            id: "accent",
+            label: "Accent",
+            type: "color",
+            default: "#ff0000",
+            binding: { type: "field", selector: "#accent" },
+          },
+        ],
+      }),
+    )
+
+    await captureScreenshots(root, screenshots)
+
+    for (const name of ["desktop", "narrow", "desktop-dark", "narrow-dark"]) {
+      const image = pngjs.PNG.sync.read(await readFile(path.join(screenshots, `${name}.png`)))
+      assert.deepEqual([...image.data.subarray(0, 3)], [255, 255, 0])
+      const bottom = (image.height - 1) * image.width * 4
+      assert.deepEqual([...image.data.subarray(bottom, bottom + 3)], [255, 0, 0])
+    }
+  })
+
   it("captures a direct app-owned route without writing the declared Controls default", async () => {
     const root = await temporaryDirectory()
     const screenshots = await temporaryDirectory()

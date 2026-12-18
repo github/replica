@@ -1,0 +1,139 @@
+name: Journey evidence CI
+
+on:
+  workflow_run:
+    workflows: ["Hub CI"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Resolve journey media
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      should_publish: ${{ steps.resolve.outputs.should_publish }}
+      reason: ${{ steps.resolve.outputs.reason }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      run_id: ${{ steps.resolve.outputs.run_id }}
+      pull_request_numbers: ${{ steps.resolve.outputs.pull_request_numbers }}
+      artifact_id: ${{ steps.resolve.outputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Resolve eligible pull requests and media
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/resolve-hub-flow-artifact/index.ts
+
+  publish:
+    name: Publish journey media to PR Artifact
+    needs: resolve
+    if: needs.resolve.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: journey-artifact-${{ github.repository }}-${{ needs.resolve.outputs.head_sha }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      statuses: write
+    env:
+      HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+      RUN_ID: ${{ needs.resolve.outputs.run_id }}
+      ARTIFACT_ID: ${{ needs.resolve.outputs.artifact_id }}
+      PR_NUMBERS: ${{ needs.resolve.outputs.pull_request_numbers }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Mark PR publication as pending
+        id: mark-pr-publication
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$PR_NUMBERS" = "[]" ]; then
+            echo "No eligible PR was selected." >&2
+            exit 1
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f state=pending \
+            -f context="Journey evidence CI" \
+            -f description="Publishing verified journey evidence" \
+            -f target_url="$RUN_URL"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install trusted evidence preparation dependencies
+        run: npm ci --prefix hub --ignore-scripts --engine-strict
+      - name: Download the exact run's media artifact
+        if: env.ARTIFACT_ID != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ env.ARTIFACT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ env.RUN_ID }}
+          path: ${{ runner.temp }}/journey-evidence-media
+      - name: Fail when the successful media upload is missing
+        if: env.ARTIFACT_ID == ''
+        run: |
+          echo "The Journey evidence job reported a successful upload, but its artifact is missing or ambiguous." >&2
+          exit 1
+      - name: Install and verify the PR Artifact extension
+        run: |
+          gh extension install github/gh-pr-artifact --pin v0.5.1
+          printf '%s  %s\n' \
+            36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126 \
+            "${XDG_DATA_HOME:-$HOME/.local/share}/gh/extensions/gh-pr-artifact/gh-pr-artifact" \
+            | sha256sum --check
+      - name: Publish validated journey media
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          result=$(node hub/script/publish-flow-artifact/index.ts \
+            "$PR_NUMBERS" "$RUNNER_TEMP/journey-evidence-media" "$HEAD_SHA")
+          echo "published=$(jq -r '.published' <<< "$result")" >> "$GITHUB_OUTPUT"
+      - name: Report PR publication status
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PENDING_OUTCOME: ${{ steps.mark-pr-publication.outcome }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+          PUBLISHED: ${{ steps.publish.outputs.published }}
+        run: |
+          if [ "$PENDING_OUTCOME" != "success" ]; then
+            exit 1
+          fi
+          if [ "$PUBLISH_OUTCOME" = "success" ]; then
+            state=success
+            if [ "$PUBLISHED" = "true" ]; then
+              description="Journey evidence Artifact published"
+            else
+              description="Evidence was stale; no Artifact was published"
+            fi
+          else
+            state=failure
+            description="Journey evidence Artifact publication failed"
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f "state=$state" \
+            -f context="Journey evidence CI" \
+            -f "description=$description" \
+            -f target_url="$RUN_URL"

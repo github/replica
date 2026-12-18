@@ -64,9 +64,3 @@ updates:
         patterns:
           - "*"
         group-by: dependency-name
-  - package-ecosystem: pip
-    directory: "/packages/learning/environments/brand-check"
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7

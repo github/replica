@@ -36,6 +36,11 @@ export function workspaceNavigation(
     githubAppPath: admin ? "/settings/github/setup" : null,
     hubSettingsLabel: "Settings",
     hubSettingsPath: resourcePath("/settings", context),
+    branchExclusionsPath:
+      repositoryAdmin &&
+      !workspace.repositories.find(({ id }) => id === repositoryId)?.capabilities?.local
+        ? resourcePath("/settings/branches", context)
+        : null,
     emptyRepositoryLabel: repositoryId === null ? "No repository selected" : undefined,
     repositoriesLabel: "Prototypes",
     repositoriesPath: "/repositories",

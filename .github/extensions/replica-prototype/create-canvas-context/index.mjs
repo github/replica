@@ -176,7 +176,7 @@ export function verifiedLocalRepositoryHint(hint, repositoryPath) {
 function isLocalRepositoryCheckout(repository, repositoryPath) {
   const localRoot = path.dirname(repositoryPath)
   return (
-    repository === `local/${path.basename(repositoryPath)}` &&
+    repository === `local/${path.basename(repositoryPath)}`.toLowerCase() &&
     path.basename(localRoot) === "prototypes" &&
     path.basename(path.dirname(localRoot)) === ".local"
   )

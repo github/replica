@@ -278,6 +278,13 @@ describe("createPublicShareReader()", () => {
       expect(response.headers["set-cookie"]).toBeUndefined()
       expect(response.headers["cache-control"]).toBe("private, no-cache")
     }
+    const directives = String(page.headers["content-security-policy"])
+      .split(";")
+      .map((directive) => directive.trim())
+    expect(directives).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
+    expect(directives).toContain("connect-src 'self' data: blob:")
+    expect(directives).toContain("worker-src blob:")
+    expect(opened.headers["content-security-policy"]).not.toContain("script-src")
   })
 
   it("falls back to index.html only for extensionless document navigations", async () => {

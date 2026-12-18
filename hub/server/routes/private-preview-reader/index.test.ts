@@ -262,8 +262,10 @@ describe("createPrivatePreviewReader()", () => {
           .split(";")
           .map((directive) => directive.trim())
         expect(directives.filter((directive) => directive.startsWith("worker-src "))).toEqual([
-          "worker-src 'none'",
+          "worker-src blob:",
         ])
+        expect(directives).toContain("script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
+        expect(directives).toContain("connect-src 'self' data: blob:")
         expect(directives.filter((directive) => directive.startsWith("base-uri "))).toEqual([
           "base-uri 'none'",
         ])
@@ -622,6 +624,7 @@ describe("createPrivatePreviewReader()", () => {
     expect(bridge.body).not.toContain("__REPLICA_HUB_ORIGIN__")
     expect(bridge.body).not.toContain("__REPLICA_REVIEW_ENABLED__")
     expect(bridge.headers["content-security-policy"]).toContain("frame-ancestors 'none'")
+    expect(bridge.headers["content-security-policy"]).not.toContain("wasm-unsafe-eval")
 
     const { request: tabReader } = await startReader()
     expect((await tabReader("/__replica/bridge/v3.js")).status).toBe(404)

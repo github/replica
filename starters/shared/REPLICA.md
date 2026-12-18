@@ -32,7 +32,7 @@ Agents do not automatically receive this output. Open the app's setup output to 
 
 Agents complete this gate before ordinary UI edits, prototype preview, publishing or Hub comment work. Source-only tasks and eligible [narrow edits](REPLICA-AGENTS.md#narrow-edits) do not require it unless the user requests an authorized canvas operation.
 
-When `replica-prototype` is available, discover its capabilities before the first required operation and reuse the same-provider schema in this session. Rediscover after a provider reload/reconnect, schema mismatch or explicit request to check for changed capabilities; a timeout alone does not invalidate a schema. Use the existing provider without reinstalling or updating it. If several providers are available, ask which to keep before changing plugin or extension settings.
+When `replica-prototype` is available, discover its capabilities before the first required operation and reuse the same-provider schema in this session. Rediscover after a provider reload/reconnect, schema mismatch or explicit request to check for changed capabilities; a timeout alone does not invalidate a schema. Use the existing provider without reinstalling or updating it. Report where the provider comes from, such as an installed `github/replica` plugin, this repository's project extension or a local development checkout. Point out any source other than `github/replica` or this repository. If several providers are available, list each with its source and ask which to use before opening a preview or changing plugin or extension settings.
 
 When the canvas is missing in a canvas-capable host, stop before UI edits or preview startup and tell the user: Open **Customization**, select **Installed** in the top-left bar, and make sure both the **Replica plugin** and the **Replica extension** are enabled. These are separate switches; CLI plugin enablement does not prove that the extension or canvas is available. If Replica is absent from Installed, ask the user to check the session setup output, resolve any reported CLI or policy error, and rerun setup. Agents leave installation and enablement to the setup script and user controls.
 
@@ -90,7 +90,7 @@ If connection is declined or unavailable, leave the current learning setup intac
 
 Publishing needs a configured repository and a selected push workflow that creates Replica artifacts. Repository creation alone does not configure Hub or create a workflow. Follow the [environment setup guide](https://github.com/github/replica/blob/main/docs/prototype-environment.md) when hosted publishing is requested.
 
-Before starting on a new branch, [check the repository's publishing workflow](REPLICA-AGENTS.md#choose-a-prototype-branch) for its `push` filters. For example, `proto/about-sans-serif` matches `proto/**` and uses Hub's automatic registration prefix.
+Before starting on a new branch, [check the repository's publishing workflow and Hub branch exclusions](REPLICA-AGENTS.md#choose-a-prototype-branch). For example, `proto/about-sans-serif` matches a `proto/**` workflow filter, but Hub does not require a `proto/` prefix.
 
 Once you approve the commit and push, Copilot follows the [publishing instructions](REPLICA-AGENTS.md#publishing) to recheck the branch and preserve metadata. After Hub imports the pushed commit, Copilot returns that Build's exact URL and reports any incomplete landing-page checks.
 
@@ -142,7 +142,7 @@ Skills and context templates are committed with the app, not installed by npm or
 
 Follow the app's supplied design-system skills and active `.agents/context/` guidance when present. These describe its included example, not your team's product policy. Minimal includes research templates rather than approved product context. Shared authoring skills stop on missing required context rather than inventing policy.
 
-When you want to add or change product and design-system guidance, ask `/setup-skills`. It reuses existing guidance and saved answers, drafts the shared context library and stops for review and separate activation approval. Do not replace supplied app guidance merely because a repository was just created.
+When you want to add or change product and design-system guidance, ask `/setup-skills`. It reuses existing guidance and saved answers, drafts the shared context library and stops for review and separate activation approval. The first run from the Welcome form can add missing context without those prompts. It never replaces supplied or existing guidance.
 
 Plain/fresh setup offers missing user-named token, component and other packages for approval before context writers begin. It reuses the built-in browser. Browser configuration changes require an evidenced gap for a concrete required check and separate installation approval. Configure-only and context refresh skip tooling/package setup.
 

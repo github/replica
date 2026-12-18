@@ -6,14 +6,16 @@ import { listGitHubBuildRuns } from "../../../repositories/github-builds/list-gi
 import { listGitHubBranchIdentities } from "../../../repositories/prototypes/list-github-branch-identities/index.ts"
 import { listConnectedGitHubRepositories } from "../../../repositories/repository-access/list-connected-github-repositories/index.ts"
 import { githubDeselectedWorkflowFailure } from "../../../utils/github-deselected-workflow-failure/index.ts"
+import { isHubGeneratedBranch } from "../../../utils/is-hub-generated-branch/index.ts"
 import type { GitHubWorkflowRunJob } from "../get-github-workflow-run-job-definition/index.ts"
 import { refreshGitHubBranchHeads } from "../refresh-github-branch-heads/index.ts"
 
 type SavedRun = Awaited<ReturnType<typeof listGitHubBuildRuns>>[number]
+type DiscoveredRun = GitHubWorkflowRun & { branchExcluded?: boolean }
 
 export interface DiscoverGitHubWorkflowRunsDependencies {
   database: PrismaClient
-  listWorkflowRuns: (githubRepositoryId: number, createdAfter: Date) => Promise<GitHubWorkflowRun[]>
+  listWorkflowRuns: (githubRepositoryId: number, createdAfter: Date) => Promise<DiscoveredRun[]>
   listBranchHeads: (
     githubRepositoryId: number,
   ) => Promise<{ branchName: string; commitSha: string }[]>
@@ -30,7 +32,14 @@ export interface DiscoverGitHubWorkflowRunsDependencies {
 function settled(run: GitHubWorkflowRun, saved: SavedRun[]) {
   return saved.some((build) => {
     if (build.branchName !== run.headBranch || build.commitSha !== run.headSha) return false
-    if (build.state === "superseded" || build.branchDeletedAt !== null) return true
+    if (build.branchDeletedAt !== null) return true
+    if (build.state === "superseded") {
+      return (
+        !build.supersededByBranchExclusion ||
+        (build.runId !== null &&
+          (build.runId > run.id || (build.runId === run.id && build.runAttempt >= run.runAttempt)))
+      )
+    }
     if (build.runId !== run.id) {
       if (build.state === "successful") {
         return build.runCompletions.some(
@@ -79,7 +88,7 @@ export async function discoverGitHubWorkflowRuns(
     try {
       const identities = await listGitHubBranchIdentities(database, githubRepositoryId)
       const runs = (await listWorkflowRuns(githubRepositoryId, createdAfter)).filter((run) => {
-        if (!run.headBranch || run.headBranch === "replica/install-workflow") return false
+        if (!run.headBranch || isHubGeneratedBranch(run.headBranch)) return false
         const owner = identities.get(run.headBranch)
         return !(
           owner?.branchIdentityStartedAt &&
@@ -92,6 +101,27 @@ export async function discoverGitHubWorkflowRuns(
         runs,
       })
       for (const run of runs) {
+        if (run.branchExcluded) {
+          if (
+            saved.some(
+              (build) =>
+                build.runId === run.id &&
+                build.branchName === run.headBranch &&
+                build.commitSha === run.headSha &&
+                build.runAttempt <= run.runAttempt &&
+                (build.state === "queued" ||
+                  build.state === "running" ||
+                  (build.state === "superseded" &&
+                    build.supersededByBranchExclusion &&
+                    build.runAttempt < run.runAttempt) ||
+                  (run.status === "completed" &&
+                    (build.state === "successful" || build.state === "failed") &&
+                    (build.workflowCompletedAt === null || build.runAttempt < run.runAttempt))),
+            )
+          )
+            jobs.push({ githubRepositoryId, runId: run.id })
+          continue
+        }
         if (!settled(run, saved)) jobs.push({ githubRepositoryId, runId: run.id })
       }
     } catch (error) {

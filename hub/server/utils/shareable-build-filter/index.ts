@@ -1,4 +1,8 @@
 import type { Prisma } from "../../generated/prisma/client.ts"
+import {
+  branchExclusionProposalBranchPrefix,
+  workflowInstallBranch,
+} from "../is-hub-generated-branch/index.ts"
 
 export function shareableBuildFilter(
   input: { repositoryId: string; prototypeId: string },
@@ -12,7 +16,10 @@ export function shareableBuildFilter(
       repositoryId: input.repositoryId,
       replica: false,
       branchDeletedAt: null,
-      branchName: { not: "replica/install-workflow" },
+      branchName: {
+        notIn: [workflowInstallBranch],
+        not: { startsWith: branchExclusionProposalBranchPrefix },
+      },
       repository: {
         ...(hosted
           ? { githubRepositoryId: { not: null }, localPath: null }

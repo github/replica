@@ -36,7 +36,7 @@ Every page, asset and `HEAD` request passes these checks before the reader retur
 
 The reader checks the newest 8 share cookies the browser sends; opening a link makes its cookie the newest. Each replica keeps a policy for up to 5 seconds from when it started reading it, so revocation reaches every replica within 5 seconds. Expiry is compared on every request. Bytes already sent cannot be recalled.
 
-Responses send a strict content security policy, deny framing, send `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy: no-referrer` (`same-origin` on the password page, so its form keeps its origin), and set only the reader's own share cookies. Files use `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate each file and the checks still run. The reader does not support byte ranges, service workers or framing.
+Responses send a strict content security policy, deny framing, send `X-Robots-Tag: noindex, nofollow, noarchive` and `Referrer-Policy: no-referrer` (`same-origin` on the password page, so its form keeps its origin), and set only the reader's own share cookies. Prototype files use the same content security policy as the [private prototype service](build-previews.md#shared-address-and-site): it allows WebAssembly compilation, `data:` and `blob:` URLs in `connect-src` for inlined `.wasm` files, and workers from `blob:` URLs. Files use `Cache-Control: private, no-cache` with a content-hash ETag, so browsers revalidate each file and the checks still run. The reader does not support byte ranges, service workers or framing.
 
 ## Runtime settings
 

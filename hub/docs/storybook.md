@@ -4,6 +4,8 @@ Storybook is the workbench for retained Hub and prototype canvas presentation. I
 
 From `hub/`, run `npm run storybook` and open <http://localhost:6006>. Build the static catalogue with `npm run storybook:build`.
 
+The **Welcome** group shows the separate [local startup page](../../welcome/README.md#preview-in-storybook) that `npm start` opens. Its stories reuse the Welcome page in a separate frame with simulated actions. They are not examples of Hub's `/welcome` route.
+
 ## Interface layers
 
 Stories follow `Pages -> Features -> Components`. Components are reusable interface elements, Features compose one responsibility, and Pages accept typed presentation data. Keep application requests, access checks, persistence, and external services out of stories.
@@ -45,6 +47,7 @@ Start Storybook before opening these links. Each row points to an example of a d
 | `/canvas/connections`                                                          | [Canvas connections](http://localhost:6006/?path=/story/hub-pages-canvas-connection--connected)                                                                                 |
 | `/settings`, Settings layout around a section                                  | [Settings layout](http://localhost:6006/?path=/story/hub-features-settings-layout--administrator)                                                                               |
 | `/settings/appearance`                                                         | [Appearance](http://localhost:6006/?path=/story/hub-pages-settings-appearance--system)                                                                                          |
+| `/settings/branches?repositoryId=:repositoryId`                                 | [Branch exclusions](http://localhost:6006/?path=/story/hub-pages-settings-branch-exclusions--configured)                                                                        |
 | `/canvas/pair/:userCode`                                                       | [Approve a connection](http://localhost:6006/?path=/story/hub-pages-canvas-connection--approval)                                                                                |
 | `/shared/:shareId`                                                             | [Shared Build](http://localhost:6006/?path=/story/hub-pages-shared-build--default)                                                                                              |
 | `/admin-enrollment`                                                            | [Administrator enrollment](http://localhost:6006/?path=/story/hub-pages-security-administrator-enrollment--enrollment)                                                          |
