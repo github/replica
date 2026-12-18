@@ -173,6 +173,54 @@ describe("checkAiReviewWorkflows()", () => {
         ).uses = "actions/upload-artifact@v7"
       },
     },
+    {
+      name: "doesn't request a review when a pull request changes its base branch",
+      error: /only for pull request updates/,
+      mutate(request: Workflow) {
+        request.on!.pull_request!.types = ["opened", "reopened", "synchronize", "ready_for_review"]
+      },
+    },
+    {
+      name: "requests a review when only a title or description changes",
+      error: /only base branch changes may request a review/,
+      mutate(request: Workflow) {
+        delete request.jobs.request.if
+      },
+    },
+    {
+      name: "reviews after a skipped request",
+      error: /skipped requests/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.resolve.if = review.jobs.resolve.if!.replace(
+          "github.event.workflow_run.conclusion == 'success' &&",
+          "",
+        )
+      },
+    },
+    {
+      name: "forgets the base branch it resolved",
+      error: /pass on the base branch it resolved/,
+      mutate(_request: Workflow, review: Workflow) {
+        delete review.jobs.resolve.outputs!.base_ref
+      },
+    },
+    {
+      name: "publishes without the base branch it resolved",
+      error: /publish only to the base branch it reviewed/,
+      mutate(_request: Workflow, review: Workflow) {
+        delete review.jobs.publish.env!.BASE_REF
+      },
+    },
+    {
+      name: "publishes without checking the base branch",
+      error: /publish only for the reviewed pull request, head and base branch/,
+      mutate(_request: Workflow, review: Workflow) {
+        const publish = step(review.jobs.publish.steps, (candidate) =>
+          Boolean(candidate.run?.includes("publish-review/index.ts")),
+        )
+        publish.run = publish.run!.replace(' "$BASE_REF"', "")
+      },
+    },
   ])("rejects a workflow that $name", ({ error, mutate }) => {
     const request = committed("ai-review-request")
     const review = committed("ai-review")

@@ -1,16 +1,19 @@
 name: AI review request
 
 # Only starts the AI review workflow, which runs the default branch's code. No
-# other pull request workflow runs when a pull request leaves draft.
+# other pull request workflow runs when a pull request leaves draft or changes
+# its base branch. Title and description edits skip the job, so the run is
+# skipped and the AI review workflow doesn't review.
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
 
 permissions: {}
 
 jobs:
   request:
     name: Request AI review
+    if: github.event.action != 'edited' || github.event.changes.base != null
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:

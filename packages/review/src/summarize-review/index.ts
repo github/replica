@@ -1,6 +1,7 @@
-import { sep } from "node:path"
+import { isAbsolute, relative, resolve, sep } from "node:path"
 
 import { count } from "../format/index.ts"
+import type { ShownFile } from "../review-diff/index.ts"
 import { headlineCut } from "../review-output/index.ts"
 import type { ReviewRun } from "../run-review/index.ts"
 
@@ -14,12 +15,15 @@ export interface ChangeFinding {
   priority: number
   // The reviewer's own confidence, from 0 to 1.
   confidence: number
-  // Relative to the repository root.
+  // Relative to the repository root, with forward slashes, unless it's outside the repository.
   path: string
   start: number
   end: number
   title: string
   body: string
+  // Set when the finding points at lines the diff doesn't show, or at a file outside the
+  // repository the reviewer read.
+  outside?: "diff" | "repository"
 }
 
 export interface ChangeReview {
@@ -30,7 +34,25 @@ export interface ChangeReview {
   failed: { reviewer: string; error: string }[]
 }
 
-export function summarizeReview(runs: ReviewerRun[]): ChangeReview {
+// A reviewer's file path relative to the repository it read, or undefined when it's outside it.
+function repositoryPath(root: string, file: string) {
+  if (!root) return undefined
+  const path = relative(root, resolve(root, file))
+  if (!path || path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) return undefined
+  return path.split(sep).join("/")
+}
+
+function isShown(files: ShownFile[], path: string, start: number, end: number) {
+  const [low, high] = [Math.min(start, end), Math.max(start, end)]
+  return files.some(
+    (file) =>
+      file.path === path && file.hunks.some((hunk) => hunk.start <= high && low <= hunk.end),
+  )
+}
+
+// Collects every reviewer's findings, most urgent first. With the files the diff showed, it also
+// marks findings that point at lines the diff doesn't show.
+export function summarizeReview(runs: ReviewerRun[], shownFiles?: ShownFile[]): ChangeReview {
   const findings: ChangeFinding[] = []
   const failed: ChangeReview["failed"] = []
   for (const { reviewer, run } of runs) {
@@ -50,15 +72,24 @@ export function summarizeReview(runs: ReviewerRun[]): ChangeReview {
         code_location: location,
       } = finding
       const file = location.absolute_file_path
+      const path = repositoryPath(run.root, file)
+      const { start, end } = location.line_range
+      const outside =
+        path === undefined
+          ? "repository"
+          : shownFiles && !isShown(shownFiles, path, start, end)
+            ? "diff"
+            : undefined
       findings.push({
         reviewer,
         priority,
         confidence,
-        path: file.startsWith(run.root + sep) ? file.slice(run.root.length + 1) : file,
-        start: location.line_range.start,
-        end: location.line_range.end,
+        path: path ?? file,
+        start,
+        end,
         title,
         body,
+        ...(outside ? { outside } : {}),
       })
     }
   }

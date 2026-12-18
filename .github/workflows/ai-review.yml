@@ -27,6 +27,7 @@ jobs:
       reason: ${{ steps.resolve.outputs.reason }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       base_sha: ${{ steps.resolve.outputs.base_sha }}
+      base_ref: ${{ steps.resolve.outputs.base_ref }}
       pull_request_number: ${{ steps.resolve.outputs.pull_request_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,9 +47,9 @@ jobs:
     name: Review the change
     needs: resolve
     if: needs.resolve.outputs.should_review == 'true'
-    # A newer push to the same pull request replaces the review of the older commit. Only runs
-    # that found the pull request at its current head join the group, so a late request for an
-    # older commit can't cancel the newest review.
+    # A newer push or base branch change to the same pull request replaces the older review. Only
+    # runs that found the pull request at its current head join the group, so a late request for
+    # an older commit can't cancel the newest review.
     concurrency:
       group: ai-review-${{ needs.resolve.outputs.pull_request_number }}
       cancel-in-progress: true
@@ -123,6 +124,7 @@ jobs:
       pull-requests: write
     env:
       HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+      BASE_REF: ${{ needs.resolve.outputs.base_ref }}
       PR_NUMBER: ${{ needs.resolve.outputs.pull_request_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,7 +150,7 @@ jobs:
       - name: Publish the review if the pull request hasn't moved
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node packages/review/src/publish-review/index.ts "$PR_NUMBER" "$RUNNER_TEMP/ai-review" "$HEAD_SHA"
+        run: node packages/review/src/publish-review/index.ts "$PR_NUMBER" "$RUNNER_TEMP/ai-review" "$HEAD_SHA" "$BASE_REF"
       - name: Fail when a reviewer didn't finish
         run: |
           if ! jq -e '.complete' "$RUNNER_TEMP/ai-review/review.json" > /dev/null; then

@@ -19,6 +19,7 @@ const openPullRequest: PullRequestState = {
   state: "open",
   draft: false,
   headSha: head,
+  baseRef: "main",
   headRepository: repository,
   baseRepository: repository,
 }
@@ -56,7 +57,9 @@ describe("publishReview", () => {
     )
     const github = fakeGitHub()
 
-    expect(await publishReview(12, folder, head, github.options)).toMatchObject({ published: true })
+    expect(await publishReview(12, folder, head, "main", github.options)).toMatchObject({
+      published: true,
+    })
     expect(github.read).toHaveBeenCalledWith(12, repository)
     expect(github.publish).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ number: 12, repository, head }),
@@ -72,7 +75,18 @@ describe("publishReview", () => {
     const folder = await reviewFolder("# AI review\n", record)
     const github = fakeGitHub()
 
-    await expect(publishReview(12, folder, head, github.options)).rejects.toThrow()
+    await expect(publishReview(12, folder, head, "main", github.options)).rejects.toThrow()
+    expect(github.read).not.toHaveBeenCalled()
+    expect(github.publish).not.toHaveBeenCalled()
+  })
+
+  it.each(["", "main\nx"])("refuses to publish without a base branch %j", async (baseRef) => {
+    const folder = await reviewFolder("# AI review\n")
+    const github = fakeGitHub()
+
+    await expect(publishReview(12, folder, head, baseRef, github.options)).rejects.toThrow(
+      "Provide the base branch the review was for.",
+    )
     expect(github.read).not.toHaveBeenCalled()
     expect(github.publish).not.toHaveBeenCalled()
   })
@@ -81,13 +95,14 @@ describe("publishReview", () => {
     ["closed", { state: "closed" }],
     ["a draft again", { draft: true }],
     ["at newer commits", { headSha: "b".repeat(40) }],
+    ["on another base branch", { baseRef: "release" }],
     ["from a fork", { headRepository: "fork/app" }],
     ["into a fork", { baseRepository: "fork/app" }],
   ])("leaves the pull request alone when it's %s", async (_, change) => {
     const folder = await reviewFolder("# AI review\n")
     const github = fakeGitHub({ ...openPullRequest, ...change })
 
-    expect(await publishReview(12, folder, head, github.options)).toEqual({
+    expect(await publishReview(12, folder, head, "main", github.options)).toEqual({
       published: false,
       reason: expect.any(String),
     })
@@ -99,9 +114,9 @@ describe("publishReview", () => {
     const tooLarge = await reviewFolder("é".repeat(artifactByteLimit / 2 + 1))
     const largest = await reviewFolder("a".repeat(artifactByteLimit))
 
-    await expect(publishReview(12, tooLarge, head, github.options)).rejects.toThrow()
+    await expect(publishReview(12, tooLarge, head, "main", github.options)).rejects.toThrow()
     expect(github.publish).not.toHaveBeenCalled()
-    expect(await publishReview(12, largest, head, github.options)).toMatchObject({
+    expect(await publishReview(12, largest, head, "main", github.options)).toMatchObject({
       published: true,
     })
   })

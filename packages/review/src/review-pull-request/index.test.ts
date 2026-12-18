@@ -142,7 +142,7 @@ const source = (line5: string) =>
 const headSource = source("export const changed = 5")
 const image = (version: number) => Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, version])
 
-function reviewed(root: string, priority: number, title: string): ReviewOutput {
+function reviewed(root: string, priority: number, title: string, line = 5): ReviewOutput {
   return {
     findings: [
       {
@@ -152,7 +152,7 @@ function reviewed(root: string, priority: number, title: string): ReviewOutput {
         priority,
         code_location: {
           absolute_file_path: join(root, "hub/server/x.ts"),
-          line_range: { start: 5, end: 5 },
+          line_range: { start: line, end: line },
         },
       },
     ],
@@ -167,14 +167,19 @@ type Reply = (root: string) => Partial<ReviewRun>
 // Stands in for the Copilot runtime, replying in turn for each reviewer and noting what
 // each attempt was given and could read.
 function fakeReview(replies: Record<string, Reply[]>) {
-  const calls: { reviewer: string; request: ReviewRequest; code?: string }[] = []
+  const calls: {
+    reviewer: string
+    request: ReviewRequest
+    code?: string
+    guides: (string | undefined)[]
+  }[] = []
   const review = async (request: ReviewRequest): Promise<ReviewRun> => {
     const reviewer = request.method.replace("Method: ", "")
     const attempt = calls.filter((call) => call.reviewer === reviewer).length
-    const code = await readFile(join(request.root, "hub/server/x.ts"), "utf8").catch(
-      () => undefined,
-    )
-    calls.push({ reviewer, request, code })
+    const read = (path: string) => readFile(join(request.root, path), "utf8").catch(() => undefined)
+    const code = await read("hub/server/x.ts")
+    const guides = await Promise.all(["AGENTS.md", "hub/AGENTS.md"].map(read))
+    calls.push({ reviewer, request, code, guides })
     const reply = replies[reviewer][attempt]
     return {
       ok: true,
@@ -208,8 +213,8 @@ async function reviewChange(
     "hub/server/x.ts": headSource,
     "hub/logo.png": image(2),
   })
-  const instructions = await tempFolder()
-  await writeFiles(instructions, {
+  const guides = await tempFolder()
+  await writeFiles(guides, {
     "AGENTS.md": "Marker: TRUSTED-ROOT\n",
     "hub/AGENTS.md": "Marker: TRUSTED-HUB\n",
   })
@@ -220,7 +225,7 @@ async function reviewChange(
     base,
     head,
     output,
-    instructions,
+    guides,
     repositoryName: "octo/app",
     pullRequest: 12,
     settings,
@@ -249,6 +254,24 @@ const blankThenReviewed = {
   ],
 }
 
+const bothReviewed = {
+  replica: [(root: string) => ({ output: reviewed(root, 2, "Kept") })],
+  codex: [(root: string) => ({ output: reviewed(root, 2, "Kept") })],
+}
+
+// A checkout of trusted guides, as the review workflow makes of main.
+async function guidesCheckout() {
+  const folder = await newRepository()
+  const head = await commit(folder, {
+    ".gitignore": "hub/server/AGENTS.md\nbuild/\n",
+    "AGENTS.md": "Marker: TRUSTED-ROOT\nRead [the notes](docs/notes.md).\n",
+    "hub/AGENTS.md": "Marker: TRUSTED-HUB\n",
+    "docs/notes.md": "Notes.\n",
+    "src/app.ts": "export {}\n",
+  })
+  return { folder, head }
+}
+
 describe("reviewPullRequest", () => {
   it("gives each attempt a fresh snapshot of the head and the trusted guides", async () => {
     const { output, calls } = await reviewChange(blankThenReviewed)
@@ -259,11 +282,14 @@ describe("reviewPullRequest", () => {
       ),
     )
     expect(new Set(calls.map(({ request }) => request.root)).size).toBe(3)
-    for (const { request, code } of calls) {
+    for (const { request, code, guides } of calls) {
       expect(code).toBe(headSource)
+      expect(guides).toEqual(["Marker: TRUSTED-ROOT\n", "Marker: TRUSTED-HUB\n"])
       await expect(stat(request.root)).rejects.toThrow()
       expect(request.prompt).toContain(request.root)
       expect(request.prompt).toContain("+export const changed = 5")
+      expect(request.prompt).toContain("+Marker: PR-ROOT")
+      expect(request.prompt).toContain("+Marker: PR-HUB")
       expect(request.prompt).not.toMatch(/^(diff --git a\/hub\/logo\.png|index |GIT binary patch)/m)
       expect(request.instructions).toMatch(/TRUSTED-ROOT[\s\S]*TRUSTED-HUB/)
       expect(request.instructions).not.toMatch(/BASE-ROOT|PR-ROOT|PR-HUB/)
@@ -307,6 +333,87 @@ describe("reviewPullRequest", () => {
       reviewed: true,
       blankReplies: 1,
     })
+  })
+
+  it("leaves out a guide the change adds where the trusted guides have none", async () => {
+    const guides = await tempFolder()
+    await writeFiles(guides, { "AGENTS.md": "Marker: TRUSTED-ROOT\n" })
+
+    const { calls } = await reviewChange(bothReviewed, { guides })
+
+    expect(calls.map(({ guides }) => guides)).toEqual([
+      ["Marker: TRUSTED-ROOT\n", undefined],
+      ["Marker: TRUSTED-ROOT\n", undefined],
+    ])
+  })
+
+  it("records which guides it followed, with a hash that changes with their text", async () => {
+    const guides = {
+      "AGENTS.md": "Marker: TRUSTED-ROOT\nRead [the notes](docs/notes.md).\n",
+      "hub/AGENTS.md": "Marker: TRUSTED-HUB\n",
+      "docs/testing-and-review.md": "Testing.\n",
+      "docs/notes.md": "Notes.\n",
+    }
+    const [first, copy, other] = [await tempFolder(), await tempFolder(), await tempFolder()]
+    await writeFiles(first, guides)
+    await writeFiles(copy, guides)
+    await writeFiles(other, { ...guides, "docs/notes.md": "Other notes.\n" })
+    const followed = async (folder: string) =>
+      (await reviewChange(bothReviewed, { guides: folder })).record.guides
+
+    const [record, copied, changed] = [
+      await followed(first),
+      await followed(copy),
+      await followed(other),
+    ]
+
+    expect(record).toEqual({
+      files: ["AGENTS.md", "docs/notes.md", "docs/testing-and-review.md", "hub/AGENTS.md"],
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+    expect(copied).toEqual(record)
+    expect(changed?.files).toEqual(record?.files)
+    expect(changed?.sha256).not.toBe(record?.sha256)
+  })
+
+  it.each<[string, Files, string]>([
+    [
+      "unmarked when only other files differ from it",
+      { "src/app.ts": "export const app = 1\n", "notes.txt": "", "build/out.js": "" },
+      "",
+    ],
+    ["marked when a guide differs from it", { "hub/AGENTS.md": "Marker: EDITED\n" }, "+changes"],
+    ["marked when a guide is new", { "CONTRIBUTING.md": "Contributing.\n" }, "+changes"],
+    ["marked when an ignored guide is new", { "hub/server/AGENTS.md": "Ignored.\n" }, "+changes"],
+    ["marked when a guide is deleted", { "docs/notes.md": null }, "+changes"],
+  ])("records the commit the guides came from, %s", async (_, files, marked) => {
+    const checkout = await guidesCheckout()
+    await writeFiles(checkout.folder, files)
+
+    const { record } = await reviewChange(bothReviewed, { guides: checkout.folder })
+
+    expect(record.guides?.commit).toBe(`${checkout.head}${marked}`)
+  })
+
+  it("records no commit for guides read from below the top of a checkout", async () => {
+    const checkout = await guidesCheckout()
+
+    const { record } = await reviewChange(bothReviewed, { guides: join(checkout.folder, "hub") })
+
+    expect(record.guides).toBeDefined()
+    expect(record.guides).not.toHaveProperty("commit")
+  })
+
+  it("keeps a finding on lines the diff doesn't show, and marks it", async () => {
+    const { record } = await reviewChange({
+      replica: [(root) => ({ output: reviewed(root, 2, "Line ten", 10) })],
+      codex: [(root) => ({ output: reviewed(root, 2, "Line five") })],
+    })
+
+    expect(record.findings.map(({ title, outside }) => ({ title, outside }))).toEqual([
+      { title: "Line five", outside: undefined },
+      { title: "Line ten", outside: "diff" },
+    ])
   })
 
   it.each<[string, Reply, object]>([
@@ -410,7 +517,7 @@ describe("reviewPullRequest", () => {
       base,
       head,
       output: join(await tempFolder(), "output"),
-      instructions: await tempFolder(),
+      guides: await tempFolder(),
       settings,
       gitHubToken: "test-token",
       reviewerVersion: "test-version",
@@ -439,7 +546,7 @@ describe("reviewPullRequest", () => {
       base,
       head,
       output,
-      instructions: await tempFolder(),
+      guides: await tempFolder(),
       settings,
       gitHubToken: "test-token",
       reviewerVersion: "test-version",
@@ -449,6 +556,7 @@ describe("reviewPullRequest", () => {
 
     expect(review).not.toHaveBeenCalled()
     expect(record).toMatchObject({ shownFiles: [], findings: [], reviewers: [] })
+    expect(record).not.toHaveProperty("guides")
     expect(record.skipped.toSorted()).toEqual([generated, "hub/logo.png"])
     expect(await readFile(join(output, "review.md"), "utf8")).toBe(renderArtifact(record))
   })
@@ -460,8 +568,8 @@ describe("reviewPullRequest", () => {
       "docs/my file.md": "# Notes\n",
       "hub/café.ts": "export const café = 1\n",
     })
-    const instructions = await tempFolder()
-    await writeFiles(instructions, {
+    const guides = await tempFolder()
+    await writeFiles(guides, {
       "docs/AGENTS.md": "Marker: TRUSTED-DOCS\n",
       "hub/AGENTS.md": "Marker: TRUSTED-HUB\n",
     })
@@ -475,7 +583,7 @@ describe("reviewPullRequest", () => {
       base,
       head,
       output: join(await tempFolder(), "output"),
-      instructions,
+      guides,
       settings,
       gitHubToken: "test-token",
       reviewerVersion: "test-version",

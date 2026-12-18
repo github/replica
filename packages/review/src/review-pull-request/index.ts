@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { mkdir, realpath, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
@@ -6,7 +7,7 @@ import { parseArgs } from "node:util"
 import { count, credits, duration, list } from "../format/index.ts"
 import { readGit, runGit, treePaths } from "../git/index.ts"
 import { runPool } from "../pool/index.ts"
-import { readInstructions } from "../read-instructions/index.ts"
+import { readGuides, type Guides } from "../read-instructions/index.ts"
 import { renderArtifact, type ReviewerResult, type ReviewRecord } from "../render-artifact/index.ts"
 import { retryBlankReplies } from "../retry-blank-reply/index.ts"
 import { loadReviewConfig, renderPrompt, type ReviewSettings } from "../review-config/index.ts"
@@ -68,6 +69,36 @@ export async function reviewerVersion(directory = packageRoot) {
   return changes.trim() ? `${commit}+changes` : commit
 }
 
+// The commit the guides came from, when their folder is the top of a Git checkout, marked when
+// any guide differs from it, including untracked, ignored and deleted ones.
+async function guidesCommit(folder: string, paths: string[]) {
+  const top = await runGit(folder, ["rev-parse", "--show-toplevel"])
+  if (top.code !== 0) return undefined
+  const topFolder = Buffer.from(top.stdout, "latin1").toString("utf8").replace(/\n$/, "")
+  const [found, expected] = await Promise.all([
+    realpath(topFolder).catch(() => undefined),
+    realpath(folder),
+  ])
+  if (found !== expected) return undefined
+  const head = await runGit(folder, ["rev-parse", "--verify", "--quiet", "HEAD"])
+  const commit = head.stdout.trim()
+  if (head.code !== 0 || !commit) return undefined
+  if (paths.length === 0) return commit
+  const args = ["--literal-pathspecs", "status", "--porcelain", "--ignored", "--", ...paths]
+  return (await readGit(folder, args)).trim() ? `${commit}+changes` : commit
+}
+
+// Identifies the guides a review followed, so reviews that followed different guides can be told
+// apart.
+async function recordGuides(folder: string, { files, absent }: Guides) {
+  const paths = files.map(({ path }) => path)
+  const sha256 = createHash("sha256")
+    .update(JSON.stringify(files.map(({ path, text }) => [path, text])))
+    .digest("hex")
+  const commit = await guidesCommit(folder, [...paths, ...absent])
+  return { ...(commit ? { commit } : {}), files: paths, sha256 }
+}
+
 async function resolveCommit(repository: string, ref: string) {
   if (ref.startsWith("-")) throw new Error(`${ref} isn't a commit.`)
   const result = await runGit(repository, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])
@@ -119,8 +150,9 @@ export interface PullRequestReviewOptions {
   head: string
   // Gets review.md, review.json and the session transcripts.
   output: string
-  // A trusted checkout to read AGENTS.md guides from. Defaults to the one this package runs from.
-  instructions?: string
+  // The folder to read guides from, such as a checkout of main. Defaults to the checkout this
+  // package runs from.
+  guides?: string
   // owner/name of the repository on GitHub.
   repositoryName?: string
   pullRequest?: number
@@ -153,6 +185,7 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
     settings.reviewers.find((reviewer) => reviewer.name === name)!,
   )
   const runs: ReviewerRun[] = []
+  let guides: ReviewRecord["guides"]
   if (shown.files.length === 0) {
     const touched = shown.skipped.length > 0 ? "only binary or generated files" : "no files"
     log(`Nothing to review from ${range}: it touches ${touched}.`)
@@ -162,10 +195,12 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
     if (shown.skipped.length > 0) {
       log(`Leaves out binary and generated files: ${shown.skipped.join(", ")}.`)
     }
-    const instructions = await readInstructions(
-      options.instructions ?? trustedCheckout,
+    const folder = options.guides ?? trustedCheckout
+    const trusted = await readGuides(
+      folder,
       shown.files.map(({ path }) => path),
     )
+    guides = await recordGuides(folder, trusted)
     const gitHubToken = options.gitHubToken ?? (await copilotToken())
     const lanes = Array.from(
       { length: Math.min(settings.concurrency, reviewers.length) },
@@ -173,7 +208,7 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
     )
     await runPool(lanes, reviewers, async (_lane, reviewer) => {
       const reviewOnce = async (attempt: number) => {
-        const snapshot = await makeSnapshot(head, [], repository)
+        const snapshot = await makeSnapshot(head, [], repository, trusted)
         try {
           return await review({
             root: snapshot.root,
@@ -182,7 +217,7 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
             ...(settings.reasoningEffort ? { reasoningEffort: settings.reasoningEffort } : {}),
             ...(settings.removeSections ? { removeSections: settings.removeSections } : {}),
             method: reviewer.method,
-            instructions,
+            instructions: trusted.instructions,
             prompt: renderPrompt(settings.prompt, {
               root: snapshot.root,
               skipped: shown.skipped,
@@ -208,7 +243,7 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
     })
     runs.sort((a, b) => names.indexOf(a.reviewer) - names.indexOf(b.reviewer))
   }
-  const summary = summarizeReview(runs)
+  const summary = summarizeReview(runs, shown.files)
   const record: ReviewRecord = {
     version: 1,
     ...(options.repositoryName ? { repository: options.repositoryName } : {}),
@@ -219,6 +254,7 @@ export async function reviewPullRequest(options: PullRequestReviewOptions): Prom
     model: settings.model,
     ...(settings.reasoningEffort ? { reasoningEffort: settings.reasoningEffort } : {}),
     runtime,
+    ...(guides ? { guides } : {}),
     reviewedAt: new Date().toISOString(),
     durationMs: Math.round(performance.now() - started),
     nanoAiu: runs.reduce((sum, { run }) => sum + run.usage.nanoAiu, 0),
@@ -250,7 +286,7 @@ Options:
   --base <commit>           Where the change starts, such as its merge base with main.
   --head <commit>           The change's last commit.
   --output <folder>         Where to write the review.
-  --instructions <path>     A trusted checkout to read AGENTS.md guides from. Defaults to the one this command runs from.
+  --guides <folder>         The folder to read guides from, such as a checkout of main. Defaults to the checkout this command runs from.
   --pull-request <number>   The pull request the change belongs to.`
 
 function fail(message: string): never {
@@ -277,7 +313,7 @@ async function main() {
       base: { type: "string" },
       head: { type: "string" },
       output: { type: "string" },
-      instructions: { type: "string" },
+      guides: { type: "string" },
       "pull-request": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -300,7 +336,7 @@ async function main() {
     base: values.base,
     head: values.head,
     output: resolve(values.output),
-    ...(values.instructions ? { instructions: resolve(values.instructions) } : {}),
+    ...(values.guides ? { guides: resolve(values.guides) } : {}),
     ...(repositoryName ? { repositoryName } : {}),
     ...(pullRequest ? { pullRequest: Number(pullRequest) } : {}),
     ...(run ? { run } : {}),

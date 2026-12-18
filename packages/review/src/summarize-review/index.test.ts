@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { Finding } from "../review-output/index.ts"
 import type { ReviewRun } from "../run-review/index.ts"
-import { summarizeReview } from "./index.ts"
+import { summarizeReview, type ChangeReview } from "./index.ts"
 
 const root = "/tmp/review/repository"
 const usage = {
@@ -59,6 +59,7 @@ describe("summarizeReview", () => {
       end: 8,
       title: `P0 in ${outside}`,
       body: "Why it matters.",
+      outside: "repository",
     })
     expect(review.minor.map(({ path, reviewer }) => ({ path, reviewer }))).toEqual([
       { path: "hub/a.ts", reviewer: "replica" },
@@ -92,5 +93,55 @@ describe("summarizeReview", () => {
     expect(review.failed[0]?.error).toContain("Timeout after 1000ms")
     expect(review.failed[1]?.error).toContain("The review reply is blank")
     expect(review.failed[1]?.error).toMatch(/2 blank replies/)
+  })
+
+  it("keeps every finding, and marks those outside the lines the diff shows or the repository", () => {
+    const shownFiles = [
+      {
+        path: "hub/a.ts",
+        changed: [],
+        hunks: [
+          { start: 1, end: 6 },
+          { start: 20, end: 25 },
+        ],
+      },
+    ]
+    const at = (title: string, file: string, start: number) => ({
+      ...finding(1, file, start),
+      title,
+    })
+    const runs = [
+      {
+        reviewer: "replica",
+        run: reviewed(
+          at("inside a hunk", `${root}/hub/a.ts`, 3),
+          at("across a hunk's end", `${root}/hub/a.ts`, 6),
+          at("between hunks", `${root}/hub/a.ts`, 10),
+          at("across a hunk's start", `${root}/hub/a.ts`, 19),
+          at("named from the root", "hub/a.ts", 21),
+          at("in a file the diff doesn't show", `${root}/hub/b.ts`, 3),
+          at("above the root", "../outside.ts", 3),
+        ),
+      },
+    ]
+    const marks = (review: ChangeReview) =>
+      Object.fromEntries(
+        review.worthALook.map(({ title, path, outside }) => [title, { path, outside }]),
+      )
+
+    expect(marks(summarizeReview(runs, shownFiles))).toEqual({
+      "inside a hunk": { path: "hub/a.ts" },
+      "across a hunk's end": { path: "hub/a.ts" },
+      "between hunks": { path: "hub/a.ts", outside: "diff" },
+      "across a hunk's start": { path: "hub/a.ts" },
+      "named from the root": { path: "hub/a.ts" },
+      "in a file the diff doesn't show": { path: "hub/b.ts", outside: "diff" },
+      "above the root": { path: "../outside.ts", outside: "repository" },
+    })
+    const unmarked = summarizeReview(runs).worthALook
+    expect(unmarked).toHaveLength(7)
+    expect(unmarked.filter(({ outside }) => outside)).toEqual([
+      expect.objectContaining({ title: "above the root", outside: "repository" }),
+    ])
   })
 })

@@ -35,6 +35,9 @@ export interface ReviewRecord {
   reasoningEffort?: string
   // The Copilot SDK version, which pins the runtime it starts.
   runtime: string
+  // The guides the reviewers followed: their paths, a hash of their paths and text, and the
+  // commit they came from when known, marked +changes when they differ from it.
+  guides?: { commit?: string; files: string[]; sha256: string }
   reviewedAt: string
   durationMs: number
   nanoAiu: number
@@ -91,9 +94,12 @@ function place({ path, start, end }: ChangeFinding) {
   return code(`${path}:${start === end ? start : `${start}-${end}`}`)
 }
 
+const outside = { diff: " · outside the diff", repository: " · outside the repository" }
+
 function renderFinding(finding: ChangeFinding, heading: string) {
   const lines = [`#### ${heading}[P${finding.priority}] ${oneLine(finding.title)}`, ""]
-  lines.push(`${place(finding)} · ${finding.reviewer}`, "")
+  const mark = finding.outside ? outside[finding.outside] : ""
+  lines.push(`${place(finding)} · ${finding.reviewer}${mark}`, "")
   const body = finding.body.trim()
   if (body) lines.push(closeCodeBlocks(body), "")
   return lines

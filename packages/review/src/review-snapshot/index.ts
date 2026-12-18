@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process"
 import { once } from "node:events"
-import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { gitSettings, runGit } from "../git/index.ts"
 
@@ -54,12 +54,64 @@ async function removeLinks(folder: string): Promise<void> {
   )
 }
 
-// Makes a throwaway copy of the base with the patches applied, in the system
-// temporary folder so no enclosing repository's instructions apply to it.
+export interface SnapshotFile {
+  // Relative to the repository root, with forward slashes.
+  path: string
+  text: string
+}
+
+// Files from a trusted copy of the repository, such as main's guides, that the snapshot keeps
+// as the trusted copy has them, whatever the change does to them.
+export interface TrustedFiles {
+  files: SnapshotFile[]
+  // Paths the trusted copy has no file at.
+  absent?: string[]
+}
+
+function pathParts(path: string) {
+  const parts = path.split("/")
+  if (parts.some((part) => part === "" || part === "." || part === "..")) {
+    throw new Error(`${JSON.stringify(path)} isn't a path in the review snapshot.`)
+  }
+  return parts
+}
+
+// Puts trusted text at a path in the snapshot. Whatever the change left at that path, or at a
+// folder above it, is replaced.
+async function placeFile(root: string, file: SnapshotFile) {
+  const parts = pathParts(file.path)
+  let folder = root
+  for (const part of parts.slice(0, -1)) {
+    folder = join(folder, part)
+    const found = await lstat(folder).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return undefined
+      throw error
+    })
+    if (found && !found.isDirectory()) await rm(folder, { force: true })
+  }
+  const target = join(root, ...parts)
+  await rm(target, { recursive: true, force: true })
+  await mkdir(dirname(target), { recursive: true })
+  await writeFile(target, file.text)
+}
+
+// Removes whatever the change added at a path the trusted copy has no file at.
+async function removePath(root: string, path: string) {
+  const target = join(root, ...pathParts(path))
+  const found = await lstat(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined
+    throw error
+  })
+  if (found) await rm(target, { recursive: true, force: true })
+}
+
+// Makes a throwaway copy of the base with the patches applied and the trusted files kept, in the
+// system temporary folder so no enclosing repository's instructions apply to it.
 export async function makeSnapshot(
   base: string,
   patches: string[],
   repository: string,
+  trusted: TrustedFiles = { files: [] },
 ): Promise<Snapshot> {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "replica-review-")))
   const remove = () => rm(directory, { recursive: true, force: true })
@@ -77,6 +129,8 @@ export async function makeSnapshot(
       }
     }
     await removeLinks(root)
+    for (const path of trusted.absent ?? []) await removePath(root, path)
+    for (const file of trusted.files) await placeFile(root, file)
   } catch (error) {
     await remove()
     throw error

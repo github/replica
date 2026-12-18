@@ -12,6 +12,11 @@ const keyEnd = "-----END[A-Z0-9 ]*PRIVATE KEY-----"
 // \u000A before KIA… or the e of \u001e before yJ….
 const notInCharacterCode = String.raw`(?<!(?:^|[^\\])(?:\\\\)*\\u[0-9A-Fa-f]{3})`
 
+// One part of a JSON web token. Without a limit, screening text full of eyJ takes time that
+// grows with the square of its length. Real tokens fit well within it: an Entra ID token listing
+// 200 groups has a payload of about 12,000 characters.
+const jwtPart = "[A-Za-z0-9_-]{8,16384}"
+
 // Shapes of credentials a reviewer could copy from the code it reads or the runtime it runs in.
 // None of them match a JSON quote or only part of a backslash escape, so a screened JSON file
 // stays valid. They don't need a word boundary, since a name such as GITHUB_TOKEN_ghs_… would
@@ -23,10 +28,7 @@ const secretPatterns = [
   /(?<=(?:^|[^\\])(?:\\\\)*)npm_[A-Za-z0-9]{36}/g,
   new RegExp(String.raw`${notInCharacterCode}(?:AKIA|ASIA)[A-Z0-9]{16}`, "g"),
   /xox[abeoprs]-[A-Za-z0-9-]{10,}/g,
-  new RegExp(
-    String.raw`${notInCharacterCode}eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`,
-    "g",
-  ),
+  new RegExp(String.raw`${notInCharacterCode}eyJ${jwtPart}\.eyJ${jwtPart}\.${jwtPart}`, "g"),
   // Stops at the key's end line when there is one, and otherwise removes everything that could be key text.
   new RegExp(
     String.raw`-----BEGIN[A-Z0-9 ]*PRIVATE KEY-----(?:${keyText}*?${keyEnd}|${keyText}*)`,

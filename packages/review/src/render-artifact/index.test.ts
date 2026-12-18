@@ -30,7 +30,11 @@ const record: ReviewRecord = {
   run: { id: 7, attempt: 1, url: "https://github.com/github/replica/actions/runs/7" },
   skipped: ["hub/image.png"],
   shownFiles: [
-    { path: "hub/server/a`b.ts", changed: [{ start: 1, end: Number.MAX_SAFE_INTEGER }] },
+    {
+      path: "hub/server/a`b.ts",
+      changed: [{ start: 1, end: Number.MAX_SAFE_INTEGER }],
+      hunks: [{ start: 1, end: Number.MAX_SAFE_INTEGER }],
+    },
   ],
   reviewers: [
     {
@@ -114,5 +118,30 @@ describe("renderArtifact", () => {
     expect(readData(artifact)).toEqual(record)
     expect(openFence(artifact.slice(0, artifact.lastIndexOf(reviewDataMarker)))).toBeUndefined()
     expect(openFence(artifact)).toBeUndefined()
+  })
+
+  it("says after the reviewer when a finding is outside the diff or the repository", () => {
+    const finding = { reviewer: "replica", priority: 1, confidence: 0.8, start: 3, end: 3 }
+
+    const lines = renderArtifact({
+      ...record,
+      findings: [
+        { ...finding, path: "hub/server/x.ts", title: "Shown", body: "" },
+        { ...finding, path: "hub/server/y.ts", title: "Unshown", body: "", outside: "diff" },
+        {
+          ...finding,
+          reviewer: "codex",
+          path: "/etc/hosts",
+          end: 4,
+          title: "Elsewhere",
+          body: "",
+          outside: "repository",
+        },
+      ],
+    }).split("\n")
+
+    expect(lines).toContain("`hub/server/x.ts:3` · replica")
+    expect(lines).toContain("`hub/server/y.ts:3` · replica · outside the diff")
+    expect(lines).toContain("`/etc/hosts:3-4` · codex · outside the repository")
   })
 })

@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { basename, dirname, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { makeSnapshot } from "./index.ts"
@@ -139,5 +139,78 @@ describe("makeSnapshot", () => {
     for (const [path, text] of Object.entries(files)) {
       expect(await readFile(join(snapshot.root, path), "utf8"), path).toBe(text)
     }
+  })
+
+  it("gives each guide its trusted text, whatever the change made of it or its folder", async () => {
+    const base = await tempFolder()
+    const { data, head } = await commit(
+      base,
+      {
+        "AGENTS.md": "Marker: PR-ROOT\n",
+        docs: "The change made the docs folder a file.\n",
+        "hub/AGENTS.md/notes.md": "Marker: PR-FOLDER\n",
+        "hub/server/x.ts": "export const x = 'PR'\n",
+      },
+      {},
+    )
+    const trusted = {
+      "AGENTS.md": "Marker: TRUSTED-ROOT\n",
+      "docs/testing-and-review.md": "Marker: TRUSTED-TESTING\n",
+      "hub/AGENTS.md": "Marker: TRUSTED-HUB\n",
+    }
+
+    const snapshot = await makeSnapshot(head, [], data, {
+      files: Object.entries(trusted).map(([path, text]) => ({ path, text })),
+    })
+    folders.push(dirname(snapshot.root))
+
+    for (const [path, text] of Object.entries(trusted)) {
+      expect(await readFile(join(snapshot.root, path), "utf8"), path).toBe(text)
+    }
+    expect(await readFile(join(snapshot.root, "hub/server/x.ts"), "utf8")).toBe(
+      "export const x = 'PR'\n",
+    )
+  })
+
+  it("removes what the change adds at guide paths the trusted copy lacks, and keeps the rest", async () => {
+    const base = await tempFolder()
+    const { data, head } = await commit(
+      base,
+      {
+        "CONTRIBUTING.md": "Marker: PR-CONTRIBUTING\n",
+        "hub/AGENTS.md/notes.md": "Marker: PR-FOLDER\n",
+        notes: "The change made the notes folder a file.\n",
+        "docs/new.md": "A new page.\n",
+      },
+      {},
+    )
+
+    const snapshot = await makeSnapshot(head, [], data, {
+      files: [],
+      absent: ["CONTRIBUTING.md", "hub/AGENTS.md", "notes/AGENTS.md"],
+    })
+    folders.push(dirname(snapshot.root))
+
+    for (const path of ["CONTRIBUTING.md", "hub/AGENTS.md"]) {
+      await expect(lstat(join(snapshot.root, path)), path).rejects.toThrow()
+    }
+    expect(await readFile(join(snapshot.root, "notes"), "utf8")).toBe(
+      "The change made the notes folder a file.\n",
+    )
+    expect(await readFile(join(snapshot.root, "docs/new.md"), "utf8")).toBe("A new page.\n")
+  })
+
+  it.each([
+    ["file", (path: string) => ({ files: [{ path, text: "Replaced.\n" }] })],
+    ["absent path", (path: string) => ({ files: [], absent: [path] })],
+  ])("refuses a trusted %s outside the snapshot", async (_, trusted) => {
+    const base = await tempFolder()
+    await writeFile(join(base, "victim.md"), "Outside the snapshot.\n")
+    const { data, head } = await commit(base, { "README.md": "" }, {})
+    // Both the snapshot's root and this folder sit below the system temporary folder.
+    const path = `../../${basename(base)}/victim.md`
+
+    await expect(makeSnapshot(head, [], data, trusted(path))).rejects.toThrow()
+    expect(await readFile(join(base, "victim.md"), "utf8")).toBe("Outside the snapshot.\n")
   })
 })

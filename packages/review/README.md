@@ -8,27 +8,27 @@ During the pilot, only pull requests opened by the people in [`pilotAuthors`](sr
 
 Each review is attached to the commit it reviewed, and appears in the pull request's Artifacts tab. While GitHub's pull request Artifacts are in preview, each viewer turns the feature on to see the tab.
 
-The review starts with a summary for people: what was reviewed, the findings worth a look with their priority, file and lines, and minor findings folded away. The review data that follows records every finding, the reviewer version, model, reasoning effort, time and AI credits, so reviews can be collected and compared later.
+The review starts with a summary for people: what was reviewed, the findings worth a look with their priority, file and lines, and minor findings folded away. No finding is dropped, but one is marked when its lines are outside the diff or its file is outside the repository. The review data that follows records every finding, the reviewer version, the guides the reviewers had, model, reasoning effort, time and AI credits, so reviews can be collected and compared later.
 
 ## How a review runs
 
 ```mermaid
 flowchart LR
-  A["Pull request opens, gets a push<br>or leaves draft"] --> B["Request workflow<br>no permissions"]
+  A["Pull request opens, gets a push,<br>leaves draft or changes base"] --> B["Request workflow<br>no permissions"]
   B --> C["Resolve<br>reads pull requests"]
   C --> D["Review<br>calls Copilot, reads files"]
   D --> E["Publish<br>no Copilot"]
   E --> F["AI review Artifact"]
 ```
 
-1. [ai-review-request.yml](../../.github/workflows/ai-review-request.yml) runs on the pull request with no permissions and does nothing else. It exists because no other workflow runs when a pull request leaves draft.
+1. [ai-review-request.yml](../../.github/workflows/ai-review-request.yml) runs on the pull request with no permissions and does nothing else. It exists because no other workflow runs when a pull request leaves draft or changes its base branch. Edits to the title or description skip it, so they don't start a review.
 2. When it finishes, [ai-review.yml](../../.github/workflows/ai-review.yml) starts from the default branch. Its resolve job stops for forks, Dependabot and Copilot's coding agent, then finds the open, ready pull request whose head is the requested commit.
 3. The review job fetches the pull request's two commits as data and never installs or runs them. Each reviewer gets a copy of the head without symlinks and can only view, search and list files. The job keeps the review and session transcripts as a workflow artifact for 90 days.
-4. The publish job can't call Copilot. It removes anything that looks like a credential, checks that the pull request is still open, ready and at the reviewed commit, and publishes the review.
+4. The publish job can't call Copilot. It removes anything that looks like a credential, checks that the pull request is still open, ready, at the reviewed commit and on the same base branch, and publishes the review.
 
-The workflows use their own short-lived token, so there's no secret to manage. AI credits are billed to the organization. A newer push cancels an older run for the same pull request. A run fails only when something goes wrong or a reviewer runs out of time.
+The workflows use their own short-lived token, so there's no secret to manage. AI credits are billed to the organization. A newer push or base branch change cancels an older run for the same pull request. A run fails only when something goes wrong or a reviewer runs out of time.
 
-The workflow, this package, its reviewers and settings, and the repository's AGENTS.md guides come from the default branch, so a pull request's edits to them apply only after it merges. Each reviewer gets the AGENTS.md guides at the repository root and in each changed file's folder and its parents. Any other file a reviewer opens, such as CONTRIBUTING.md or a guide in docs/, is the pull request's version, like the code under review. The reviewers don't load instructions, MCP servers, extensions, hooks, skills or language servers from the pull request's files.
+The workflow, this package, its reviewers and settings, and the repository's guides come from the default branch, so a pull request's edits to them apply only after it merges. Each reviewer gets the AGENTS.md guides at the repository root and in each changed file's folder and its parents as instructions. In the reviewer's copy of the head, those guides, the guides the [replica reviewer](reviewers/replica/SKILL.md) names, such as CONTRIBUTING.md and docs/coding-conventions.md, and the Markdown files they link to have the default branch's text. A guide the default branch doesn't have is removed, so a pull request can't add guidance to its own review. The pull request's edits to guides still show in the diff, and every other file is the pull request's version, like the code under review. The reviewers don't load instructions, MCP servers, extensions, hooks, skills or language servers from the pull request's files.
 
 ## Reviewers and settings
 
@@ -43,6 +43,8 @@ The prompt, methods and settings were tuned and measured together. A change to a
 
 Every review records its reviewer version: the last commit that changed the reviewers, the source that runs reviews, or the package lock. Tests and the code that picks, presents and publishes reviews don't count. Reviews with different reviewer versions come from different reviewers, so compare them separately. The version ends in `+changes` when the checkout has uncommitted edits to those files, and it needs the checkout's full Git history.
 
+Every review also records the guides the reviewers had: their paths, a SHA-256 hash of their paths and text, and the commit they came from when their folder is the top of a Git checkout. That commit ends in `+changes` when a guide differs from it. Reviews with different guides can differ even when their reviewer versions match.
+
 ## Review a change yourself
 
 A local review uses your Copilot access and spends AI credits. It reads `REVIEW_GITHUB_TOKEN`, or the token `gh auth token` prints.
@@ -56,7 +58,7 @@ node packages/review/src/review-pull-request/index.ts --base "$(git merge-base o
 
 The command writes review.md, review.json and a `transcripts/` folder to the output folder, and prints where. Pass `--help` for its other options.
 
-The reviewers get the AGENTS.md guides from the checkout the command runs from, so a branch that changes them is reviewed with its own guides. To use the default branch's guides, as the workflow does, pass `--instructions` with a checkout of it, such as one made by `git worktree add --detach <folder> origin/main`.
+The reviewers get their guides from the checkout the command runs from, so a branch that changes them is reviewed with its own guides. To use the default branch's guides, as the workflow does, pass `--guides` with a checkout of it, such as one made by `git worktree add --detach <folder> origin/main`.
 
 ## Test it
 

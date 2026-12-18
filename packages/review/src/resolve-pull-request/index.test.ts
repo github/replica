@@ -25,7 +25,7 @@ const pullRequest = {
   draft: false,
   user: { login: "alliscode" },
   head: { sha: head, repo: { full_name: repository } },
-  base: { sha: baseSha, repo: { full_name: repository } },
+  base: { sha: baseSha, ref: "main", repo: { full_name: repository } },
 }
 
 const skipped = { shouldReview: false, reason: expect.any(String), headSha: head }
@@ -108,7 +108,23 @@ describe("resolveReviewTarget", () => {
       headSha: head,
       pullRequestNumber: 12,
       baseSha: mergeBase,
+      baseRef: "main",
     })
+  })
+
+  it("refuses a base branch whose name would write other step outputs", async () => {
+    stubGitHub({
+      [pulls]: page([
+        { ...pullRequest, base: { ...pullRequest.base, ref: "main\nshould_review=true" } },
+      ]),
+      [`${apiUrl}/repos/octo/app/compare/${baseSha}...${head}?per_page=1`]: page({
+        merge_base_commit: { sha: mergeBase },
+      }),
+    })
+
+    await expect(resolveReviewTarget(event, repository, apiUrl, "token")).rejects.toThrow(
+      /base branch/,
+    )
   })
 
   it("doesn't follow pagination away from the API", async () => {

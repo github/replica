@@ -121,6 +121,47 @@ describe("reviewDiff", () => {
     })
   })
 
+  it("numbers the lines each hunk shows, context included, as they are in the head commit", async () => {
+    const { patch } = await changeRepository()
+
+    const { files } = reviewDiff(patch, { hasFile: () => false })
+
+    expect(Object.fromEntries(files.map((file) => [file.path, file.hunks]))).toEqual({
+      "hub/script/run.sh": wholeFile,
+      "hub/server/added.ts": [{ start: 1, end: 1 }],
+      "hub/server/kept.ts": [
+        { start: 1, end: 5 },
+        { start: 7, end: 12 },
+        { start: 16, end: 19 },
+      ],
+      "hub/server/removed.ts": wholeFile,
+    })
+  })
+
+  it("shows the lines on either side of a hunk that only removes lines", () => {
+    const patch = [
+      "diff --git a/hub/a.ts b/hub/a.ts",
+      "--- a/hub/a.ts",
+      "+++ b/hub/a.ts",
+      "@@ -3 +3 @@",
+      "-old",
+      "+new",
+      "@@ -10,2 +9,0 @@",
+      "-gone",
+      "-also gone",
+      "",
+    ].join("\n")
+
+    const { files } = reviewDiff(patch, { hasFile: () => false })
+
+    expect(files.map((file) => file.hunks)).toEqual([
+      [
+        { start: 3, end: 3 },
+        { start: 9, end: 10 },
+      ],
+    ])
+  })
+
   it("leaves out a compiled extension module only when its source is in the commit", () => {
     const extension = ".github/extensions/replica-prototype"
     const sources = new Set([`${extension}/canvas.mts`, "hub/tools/run.mts"])

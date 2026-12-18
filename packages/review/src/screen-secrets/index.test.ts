@@ -19,6 +19,11 @@ const secrets = {
     "eyJzdWIiOiIxMjM0NTY3ODkwIn0",
     "dozjgNryP4J3jVmNHl0w5N_XgL0n3",
   ].join("."),
+  "JWT as long as an Entra ID token listing 200 groups": [
+    `eyJ${"a".repeat(30)}`,
+    `eyJ${"b".repeat(11_997)}`,
+    "c".repeat(342),
+  ].join("."),
   "private key": `-----BEGIN RSA ${"PRIVATE KEY"}-----\nMIIEowIBAAKCAQEAx9\nAbCdEf+/=\n-----END RSA ${"PRIVATE KEY"}-----`,
 }
 
@@ -126,6 +131,18 @@ describe("redactSecrets", () => {
 
     expect(redactSecrets(json)).toEqual({ text: json, found: 0 })
   })
+
+  it("screens a long run of token characters full of eyJ quickly", () => {
+    // Without a cap on each part's length, every eyJ would scan to the end of the run.
+    const text = `${"eyJ".repeat(3_000)}${"a".repeat(4_000_000)}`
+
+    const start = performance.now()
+    const { found } = redactSecrets(text)
+    const elapsed = performance.now() - start
+
+    expect(found).toBe(0)
+    expect(elapsed).toBeLessThan(2_000)
+  }, 60_000)
 
   it("keeps a screened JSON file valid, with its commit SHAs, while removing escaped keys", () => {
     const key = secrets["private key"]

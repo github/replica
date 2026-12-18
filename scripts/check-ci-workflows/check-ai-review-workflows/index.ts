@@ -6,6 +6,8 @@ const pinned = /@[a-f0-9]{40}(?:\s|$)/
 const token = /secrets\.|github\.token/g
 const defaultBranch = "${{ github.event.repository.default_branch }}"
 const workflowToken = "${{ secrets.GITHUB_TOKEN }}"
+// Base branch changes request a review, but title and description edits don't.
+const requestCondition = "github.event.action != 'edited' || github.event.changes.base != null"
 // A fetched or downloaded path in command position, or right after an interpreter and its options.
 const runsTemporaryFile =
   /(?:^|[;&|(])\s*(?:(?:node|npm|npx|bash|sh|source|\.)(?:\s+-\S+)*\s+)?"?\$RUNNER_TEMP\/(?:pull-request|ai-review)/m
@@ -28,12 +30,21 @@ function onlyStep(job: Job, message: string, match: (run: string) => boolean): S
 export function checkAiReviewWorkflows(request: Workflow, review: Workflow): void {
   assert.deepEqual(
     request.on,
-    { pull_request: { types: ["opened", "reopened", "synchronize", "ready_for_review"] } },
+    {
+      pull_request: {
+        types: ["opened", "reopened", "synchronize", "ready_for_review", "edited"],
+      },
+    },
     "The AI review request must run only for pull request updates",
   )
   assert.deepEqual(request.permissions, {}, "The AI review request must have no permissions")
   for (const [id, job] of Object.entries(request.jobs)) {
     assert(!job.permissions, `AI review request/${id}: jobs must keep no permissions`)
+    assert.equal(
+      job.if,
+      requestCondition,
+      `AI review request/${id}: only base branch changes may request a review when a pull request is edited`,
+    )
     assert(
       steps(job).every((step) => step.run && !step.uses),
       `AI review request/${id}: only request the review`,
@@ -56,10 +67,16 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
 
   assert(
     resolve.if?.includes("github.event.workflow_run.event == 'pull_request'") &&
+      resolve.if.includes("github.event.workflow_run.conclusion == 'success'") &&
       resolve.if.includes(
         "github.event.workflow_run.head_repository.full_name == github.repository",
       ),
-    "The AI review must skip forks and other events before resolving the pull request",
+    "The AI review must skip forks, other events and skipped requests before resolving the pull request",
+  )
+  assert.equal(
+    resolve.outputs?.base_ref,
+    "${{ steps.resolve.outputs.base_ref }}",
+    "The AI review must pass on the base branch it resolved",
   )
   assert.deepEqual(resolve.permissions, { contents: "read", "pull-requests": "read" })
   const resolveStep = onlyStep(
@@ -115,10 +132,15 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
   )
   const publishStep = onlyStep(
     publish,
-    "The AI review must publish only for the reviewed pull request and head",
+    "The AI review must publish only for the reviewed pull request, head and base branch",
     (run) =>
       run ===
-      'node packages/review/src/publish-review/index.ts "$PR_NUMBER" "$RUNNER_TEMP/ai-review" "$HEAD_SHA"',
+      'node packages/review/src/publish-review/index.ts "$PR_NUMBER" "$RUNNER_TEMP/ai-review" "$HEAD_SHA" "$BASE_REF"',
+  )
+  assert.equal(
+    publish.env?.BASE_REF,
+    "${{ needs.resolve.outputs.base_ref }}",
+    "The AI review must publish only to the base branch it reviewed",
   )
 
   for (const [id, job] of Object.entries(review.jobs)) {

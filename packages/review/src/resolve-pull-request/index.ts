@@ -27,7 +27,7 @@ interface PullRequest {
   draft: boolean
   user: { login: string } | null
   head: { sha: string; repo: { full_name: string } | null }
-  base: { sha: string; repo: { full_name: string } | null }
+  base: { sha: string; ref: string; repo: { full_name: string } | null }
 }
 
 export interface ReviewTarget {
@@ -37,6 +37,8 @@ export interface ReviewTarget {
   pullRequestNumber?: number
   // Where the pull request's change starts: its merge base with the base branch.
   baseSha?: string
+  // The branch the pull request targets, so publishing can tell whether it changed.
+  baseRef?: string
 }
 
 function skipped(workflowRun: WorkflowRun, reason: string): ReviewTarget {
@@ -116,6 +118,7 @@ export function selectReviewTarget({
     reason: `Pull request #${number} is ready for review at this head.`,
     headSha: workflowRun.head_sha,
     pullRequestNumber: number,
+    baseRef: pullRequest.base.ref,
   }
 }
 
@@ -139,6 +142,13 @@ function requiredSha(value: unknown, label: string): string {
   const sha = requiredString(value, label)
   if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new Error(`Invalid ${label}.`)
   return sha
+}
+
+// A line break in a step output would let the value write other outputs.
+function requiredBranch(value: unknown, label: string): string {
+  const branch = requiredString(value, label)
+  if (/[\x00-\x1f\x7f]/.test(branch)) throw new Error(`Invalid ${label}.`)
+  return branch
 }
 
 function login(value: unknown, label: string) {
@@ -194,6 +204,7 @@ function parsePullRequests(value: unknown): PullRequest[] {
       },
       base: {
         sha: requiredSha(pullRequest.base.sha, "pull request base SHA"),
+        ref: requiredBranch(pullRequest.base.ref, "pull request base branch"),
         repo: repository(pullRequest.base.repo),
       },
     }
@@ -278,6 +289,7 @@ async function main() {
     `head_sha=${target.headSha}`,
     `pull_request_number=${target.pullRequestNumber ?? ""}`,
     `base_sha=${target.baseSha ?? ""}`,
+    `base_ref=${target.baseRef ?? ""}`,
     "",
   ].join("\n")
   await appendFile(outputPath, output)

@@ -6,8 +6,10 @@ export interface LineRange {
 export interface ShownFile {
   // Relative to the repository root.
   path: string
-  // Lines the diff changes, numbered as in the snapshot the reviewer reads.
+  // Lines the diff changes, numbered as in the reviewed commit.
   changed: LineRange[]
+  // Lines the diff shows, changed or not, numbered as in the reviewed commit.
+  hunks: LineRange[]
 }
 
 export interface ReviewDiff {
@@ -127,6 +129,20 @@ function changedLines(section: string): LineRange[] {
   return ranges
 }
 
+// Finds the lines a diff shows on its new side, changed or not. A block that only removes lines
+// shows the lines on either side of the gap. A deleted file, or one with only a mode change,
+// counts as shown throughout.
+function shownLines(section: string): LineRange[] {
+  if (!/^@@ /m.test(section) || /^\+\+\+ \/dev\/null$/m.test(section)) return [wholeFile]
+  return [...section.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)].map(([, first, size]) => {
+    const start = Number(first)
+    const lines = size === undefined ? 1 : Number(size)
+    return lines === 0
+      ? { start: Math.max(1, start), end: start + 1 }
+      : { start, end: start + lines - 1 }
+  })
+}
+
 // Builds the diff a reviewer reads from a diff read as latin1. Binary and generated
 // files are left out, and index lines are dropped because they name blobs the
 // reviewer can't read.
@@ -145,7 +161,7 @@ export function reviewDiff(patch: string, { hasFile }: ReviewDiffOptions): Revie
       .filter((line) => !line.startsWith("index "))
       .join("\n")
     shown.push(text)
-    files.push({ path, changed: changedLines(text) })
+    files.push({ path, changed: changedLines(text), hunks: shownLines(text) })
   }
   return { diff: utf8(shown.join("")), files, skipped }
 }
