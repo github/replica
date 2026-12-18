@@ -177,7 +177,7 @@ export function createRecordedInteractions(page: Page) {
             to { transform:translate(-50%,-50%) scale(1);opacity:0; }
           }
         </style>
-        ${[0, 50, 100].map((offset) => `<div style="position:fixed;left:${point.x}px;top:${point.y}px;width:100px;height:100px;border:4px solid #a855f7;border-radius:50%;box-sizing:border-box;box-shadow:0 0 0 1px #fff9;opacity:0;animation:recorded-ripple 300ms ${offset}ms ease-out both"></div>`).join("")}`)
+        ${[0, 50, 100].map((offset) => `<div style="position:fixed;left:${point.x}px;top:${point.y}px;width:100px;height:100px;border:4px solid #580a82;border-radius:50%;box-sizing:border-box;box-shadow:0 0 0 1px #fff9;opacity:0;animation:recorded-ripple 300ms ${offset}ms ease-out both"></div>`).join("")}`)
     ripples.add(ripple)
     return ripple
   }
