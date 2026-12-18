@@ -117,6 +117,22 @@ Hub and canvas UI changes are complete only when their Storybook coverage and PR
 
    Keep the original capture and add **Annotated** to the image caption so reviewers can distinguish the callout from the product UI.
 
+   Create an annotated copy with `annotateScreenshot`. Run this from `hub/` after installing Chromium with `npx --no-install playwright install chromium`. Set the label position and target bounds in pixels from the top-left of the source image; the helper measures the label and routes the connector to the target's outside edge with no more than one rounded turn.
+
+   ```sh
+   node --input-type=module <<'NODE'
+   import { annotateScreenshot } from "./script/annotate-screenshot/index.ts"
+
+   await annotateScreenshot({
+     sourcePath: ".local/flow-evidence/run-RUN/JOURNEY/media/changed.png",
+     outputPath: ".local/flow-evidence/run-RUN/JOURNEY/media/changed-annotated.png",
+     label: "Options open",
+     labelPosition: { x: 1005, y: 116 },
+     target: { x: 908, y: 62, width: 120, height: 32 },
+   })
+   NODE
+   ```
+
 6. Refresh screenshots after UI revisions and reconcile coverage, removed stories, and image captions before requesting review. Name every missing story and its rendering or upload blocker, and report the evidence as incomplete.
 
 Deleted stories need no after screenshot; explain removed UI in the PR. Omit the screenshot section when no story presentation changes. A successful Storybook build does not prove state coverage or screenshot completeness.

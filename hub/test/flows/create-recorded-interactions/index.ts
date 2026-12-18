@@ -50,9 +50,12 @@ function cursorStyle(shape: CursorShape) {
 export function createRecordedInteractions(page: Page) {
   let position = initialPosition
   let cursor: Overlay | undefined
+  let cursorShape: CursorShape = "default"
   let caption: Overlay | undefined
+  let captionText: string | undefined
   let readyAt: number | undefined
   let disposed = false
+  let overlaysHidden = false
   let navigationVersion = 0
   const ripples = new Set<Overlay>()
   const cleanupTasks = new Set<Promise<void>>()
@@ -93,8 +96,10 @@ export function createRecordedInteractions(page: Page) {
         const previousCursor = cursor
         cursor = undefined
         await previousCursor?.dispose()
-        if (!disposed && version === navigationVersion)
+        if (!disposed && !overlaysHidden && version === navigationVersion) {
+          cursorShape = "default"
           cursor = await showCursor(position, "default")
+        }
       })(),
     )
     navigationTasks.add(navigationTask)
@@ -111,6 +116,7 @@ export function createRecordedInteractions(page: Page) {
 
   async function swapCursor(point: { x: number; y: number }, shape: CursorShape) {
     const previousCursor = cursor
+    cursorShape = shape
     cursor = await showCursor(point, shape)
     position = point
     await previousCursor?.dispose()
@@ -125,6 +131,7 @@ export function createRecordedInteractions(page: Page) {
   ) {
     const { hotspot } = cursors[shape]
     const previousCursor = cursor
+    cursorShape = shape
     cursor = await page.screencast.showOverlay(`
         <style>
           @keyframes recorded-pointer {
@@ -182,6 +189,15 @@ export function createRecordedInteractions(page: Page) {
     return ripple
   }
 
+  async function showCaption(label: string) {
+    captionText = label
+    if (overlaysHidden || disposed) return
+    await caption?.dispose()
+    caption = await page.screencast.showOverlay(
+      `<div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:#24292f;color:white;font:600 18px system-ui;box-shadow:0 3px 12px #0004;white-space:nowrap">${escapeHtml(label)}</div>`,
+    )
+  }
+
   page.on("framenavigated", onFrameNavigated)
 
   return {
@@ -192,10 +208,7 @@ export function createRecordedInteractions(page: Page) {
     },
 
     async step(label: string) {
-      await caption?.dispose()
-      caption = await page.screencast.showOverlay(
-        `<div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:#24292f;color:white;font:600 18px system-ui;box-shadow:0 3px 12px #0004;white-space:nowrap">${escapeHtml(label)}</div>`,
-      )
+      await showCaption(label)
     },
 
     async hover(target: Locator) {
@@ -258,6 +271,49 @@ export function createRecordedInteractions(page: Page) {
       } finally {
         await badge.dispose()
       }
+    },
+
+    async withOverlaysHidden<T>(capture: () => Promise<T>) {
+      if (overlaysHidden) return capture()
+      await Promise.all([...cleanupTasks, ...navigationTasks])
+      const restoreCursor = cursor !== undefined
+      const restoreCaption = captionText
+      const visibleOverlays = [...ripples, cursor, caption].filter(
+        (overlay): overlay is Overlay => overlay !== undefined,
+      )
+      overlaysHidden = true
+      ripples.clear()
+      cursor = undefined
+      caption = undefined
+      let captureResult: { value: T } | undefined
+      let captureFailure: { error: unknown } | undefined
+      try {
+        await Promise.all(visibleOverlays.map((overlay) => overlay.dispose()))
+        captureResult = { value: await capture() }
+      } catch (error) {
+        captureFailure = { error }
+      }
+      overlaysHidden = false
+      let restoreFailure: { error: unknown } | undefined
+      if (!disposed) {
+        try {
+          if (restoreCursor) cursor = await showCursor(position, cursorShape)
+          if (restoreCaption !== undefined) await showCaption(restoreCaption)
+        } catch (error) {
+          restoreFailure = { error }
+        }
+      }
+      if (captureFailure && restoreFailure) {
+        throw new AggregateError(
+          [captureFailure.error, restoreFailure.error],
+          "Could not restore recorder overlays after a hidden-overlay checkpoint.",
+          { cause: captureFailure.error },
+        )
+      }
+      if (captureFailure) throw captureFailure.error
+      if (restoreFailure) throw restoreFailure.error
+      if (!captureResult) throw new Error("The hidden-overlay checkpoint did not complete.")
+      return captureResult.value
     },
 
     async dispose() {

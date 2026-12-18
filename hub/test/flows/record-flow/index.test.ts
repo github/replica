@@ -34,8 +34,12 @@ const interactionEvents = vi.hoisted(
       url?: string
       id?: number
       content?: string
+      path?: string
+      overlays?: number[]
     }>,
 )
+const activeOverlayIds = vi.hoisted(() => new Set<number>())
+const screenshotFailures = vi.hoisted(() => new Set<string>())
 vi.mock("../../../script/convert-flow-video", () => ({ convertFlowVideo: convert }))
 vi.mock("../../with-local-hub", () => ({
   withLocalHub: (run: (hub: { url: string }) => Promise<void>) =>
@@ -85,7 +89,11 @@ vi.mock("playwright", () => ({
                 setDefaultTimeout() {},
                 isClosed: () => false,
                 evaluate: () => Promise.resolve(),
-                screenshot: ({ path }: { path: string }) => writeFile(path, "image"),
+                screenshot: async ({ path }: { path: string }) => {
+                  record("screenshot", { path, overlays: [...activeOverlayIds] })
+                  if (screenshotFailures.has(path)) throw new Error("Checkpoint screenshot failed.")
+                  await writeFile(path, "image")
+                },
                 video: () => ({ path: () => Promise.resolve(source) }),
                 goto: navigate,
                 getByRole: (role: string, options?: { name?: string }) => {
@@ -137,9 +145,11 @@ vi.mock("playwright", () => ({
                 screencast: {
                   showOverlay: (content: string) => {
                     const id = ++overlayId
+                    activeOverlayIds.add(id)
                     record("overlay-created", { id, content })
                     return Promise.resolve({
                       dispose: () => {
+                        activeOverlayIds.delete(id)
                         record("overlay-disposed", { id })
                         return Promise.resolve()
                       },
@@ -187,6 +197,8 @@ async function fixture() {
   await writeFile(join(root, "unrelated.txt"), "keep")
   vi.stubEnv("REPLICA_FLOW_OUTPUT", evidence)
   interactionEvents.length = 0
+  activeOverlayIds.clear()
+  screenshotFailures.clear()
   convert.mockImplementation(async (_source, destination) => {
     await writeFile(destination, "converted video")
     return 2
@@ -337,6 +349,59 @@ describe("recordFlow()", () => {
       const { width, height } = cursorSize(shape)
       expect(overlay!.content).toContain(`width:${width}px;height:${height}px`)
     }
+  })
+
+  it("can hide recorder overlays for a checkpoint and restores them for later video", async () => {
+    await fixture()
+    await recordFlow(
+      { id: "clean-checkpoint", title: "Capture clean product UI" },
+      async ({ page, url, step, checkpoint }) => {
+        await page.goto(url)
+        await step("Open the options")
+        await checkpoint("clean-ui", "Options without recorder overlays", {
+          includeOverlays: false,
+        })
+        await checkpoint("video-ui", "Options with recorder overlays")
+      },
+    )
+
+    const screenshots = interactionEvents.filter((item) => item.type === "screenshot")
+    expect(screenshots[0]?.path).toContain("media/clean-ui.png")
+    expect(screenshots[0]?.overlays).toEqual([])
+    expect(screenshots[1]?.path).toContain("media/video-ui.png")
+    expect(screenshots[1]?.overlays?.length).toBeGreaterThan(0)
+  })
+
+  it("restores recorder overlays when a clean checkpoint screenshot fails", async () => {
+    const { evidence } = await fixture()
+    await recordFlow(
+      { id: "failed-clean-checkpoint", title: "Capture a failing clean screenshot" },
+      async ({ page, url, step, checkpoint }) => {
+        await page.goto(url)
+        await step("Open the options")
+        screenshotFailures.add(join(evidence, "failed-clean-checkpoint", "media", "clean.png"))
+        await checkpoint("clean", "Options without recorder overlays", {
+          includeOverlays: false,
+        })
+      },
+    ).then(
+      () => {
+        throw new Error("Expected the checkpoint screenshot to fail.")
+      },
+      (error: unknown) => {
+        expect(error).toBeInstanceOf(AggregateError)
+      },
+    )
+
+    const failureScreenshot = interactionEvents.find(
+      (item) => item.type === "screenshot" && item.path?.endsWith("diagnostics/failure.png"),
+    )
+    expect(failureScreenshot?.overlays?.length).toBeGreaterThan(0)
+    expect(
+      interactionEvents.find(
+        (item) => item.type === "screenshot" && item.path?.endsWith("media/clean.png"),
+      )?.overlays,
+    ).toEqual([])
   })
 
   it("keeps a failed journey's trace, screenshot and video without hiding its assertion failure", async () => {

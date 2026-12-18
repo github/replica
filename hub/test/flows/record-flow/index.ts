@@ -20,6 +20,8 @@ type FlowEnvironment = (
   use: (target: { url: string; artifactDirectory: string }) => Promise<void>,
 ) => Promise<void>
 
+type CheckpointOptions = { includeOverlays?: boolean }
+
 /** Records a disposable local target, by default Hub; never attaches to a user's browser. */
 export async function recordFlow(
   identity: { id: string; title: string },
@@ -29,7 +31,7 @@ export async function recordFlow(
       context: BrowserContext
       url: string
       artifactDirectory: string
-      checkpoint: (name: string, label: string) => Promise<void>
+      checkpoint: (name: string, label: string, options?: CheckpointOptions) => Promise<void>
     } & RecordedInteractionHelpers,
   ) => Promise<void>,
   environment: FlowEnvironment = withLocalHub,
@@ -94,7 +96,7 @@ export async function recordFlow(
             click: (target) => interactions.click(target),
             drag: (source, destination) => interactions.drag(source, destination),
             press: (key) => interactions.press(key),
-            async checkpoint(name, label) {
+            async checkpoint(name, label, options = {}) {
               if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
                 throw new Error("Checkpoint names must be lowercase words separated by hyphens.")
               }
@@ -115,7 +117,15 @@ export async function recordFlow(
                   animations.map((animation) => animation.finished.catch(() => undefined)),
                 )
               })
-              await recordedPage.screenshot({ path: join(directory, file) })
+              async function capture() {
+                await recordedPage.screenshot({ path: join(directory, file) })
+              }
+
+              if (options.includeOverlays === false) {
+                await interactions.withOverlaysHidden(capture)
+              } else {
+                await capture()
+              }
               journey.screenshots.push({ file, label })
               // Keep verified checkpoints visible in the recording, not as a readiness wait.
               await delay(750)
