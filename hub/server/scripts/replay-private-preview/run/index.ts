@@ -1,12 +1,13 @@
 import { parseArgs } from "node:util"
 
 import { createConfiguredArtifactStorage } from "../../../domains/artifacts/create-configured-artifact-storage/index.ts"
+import { readGitHubAppConfiguration } from "../../../domains/authentication/read-github-app-configuration/index.ts"
 import { createPrivatePreviewWriter } from "../../../domains/private-preview/create-private-preview-writer/index.ts"
 import { publishGitHubBuildPreview } from "../../../domains/private-preview/publish-github-build-preview/index.ts"
 import { readPrivatePreviewWriterSettings } from "../../../domains/private-preview/read-writer-settings/index.ts"
 import { logLevels } from "../../../integrations/pino/constants.ts"
 import { createLogger } from "../../../integrations/pino/create-logger/index.ts"
-import { automaticPrototypeBranchPrefix } from "../../../domains/prototypes/constants.ts"
+import { createGitHubActionsClient } from "../../../integrations/github/create-github-actions-client/index.ts"
 import { findPrivatePreviewTarget } from "../../../repositories/private-previews/find-private-preview-target/index.ts"
 import { privatePreviewAddress } from "../../../utils/private-preview-address/index.ts"
 
@@ -76,13 +77,24 @@ export async function runPrivatePreviewReplay(args: string[]) {
     step = "find the Build"
     const { prisma } = await import("../../../integrations/prisma/index.ts")
     try {
-      const filter = { branchPrefix: automaticPrototypeBranchPrefix, distDigest: prepareDistDigest }
+      const filter = { distDigest: prepareDistDigest }
       const pending = await findPrivatePreviewTarget(prisma, address, "pending", filter)
       const unpublished =
         prepareDistDigest === undefined
           ? null
           : await findPrivatePreviewTarget(prisma, address, null, filter)
       if (pending?.buildId === buildId || unpublished?.buildId === buildId) {
+        step = "read branch exclusions"
+        const credentials = readGitHubAppConfiguration(process.env).appCredentials
+        if (!credentials)
+          throw new Error("GitHub App installation settings are incomplete or invalid.")
+        const githubRepositoryId = Number(address.repositoryId)
+        if (!Number.isSafeInteger(githubRepositoryId))
+          throw new Error("Invalid GitHub repository ID.")
+        const { defaultBranch, excludedBranches } = await createGitHubActionsClient({
+          ...credentials,
+          githubRepositoryId,
+        }).getBuildBranchPolicy()
         step = "publish the retained package"
         await publishGitHubBuildPreview(
           {
@@ -93,7 +105,7 @@ export async function runPrivatePreviewReplay(args: string[]) {
           },
           buildId,
           address,
-          prepareDistDigest,
+          { prepareDistDigest, excludedBranches, currentDefaultBranch: defaultBranch },
         )
       }
       step = "confirm publication"

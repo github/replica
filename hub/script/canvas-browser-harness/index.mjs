@@ -65,9 +65,14 @@ async function launchChromium() {
   }
 }
 
-export async function withCanvasServer({ name, prototypeHtml, route = "/" }, run) {
+export async function withCanvasServer({ name, prototypeHtml, controls, route = "/" }, run) {
   const prototype = createServer((request, response) => {
     if (request.url === "/controls.replica.json") {
+      if (controls) {
+        response.writeHead(200, { "Content-Type": "application/json" })
+        response.end(JSON.stringify(controls))
+        return
+      }
       response.writeHead(404).end()
       return
     }
