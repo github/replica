@@ -1,6 +1,6 @@
 import { reactRouter } from "@react-router/dev/vite"
 import { fileURLToPath } from "node:url"
-import { defineConfig } from "vite"
+import { defaultServerConditions, defineConfig } from "vite"
 
 import { viteAliases } from "./vite-aliases.ts"
 import {
@@ -8,6 +8,7 @@ import {
   controlsValidatorModule,
   controlsValidatorPath,
 } from "./controls-validator-plugin.ts"
+import { fontLicensePlugin } from "./font-license-plugin.ts"
 
 const apiProxy = Object.fromEntries(
   ["/api", "/mcp", "/register", "/authorize", "/token", "/revoke", "/.well-known"].map((path) => [
@@ -17,11 +18,13 @@ const apiProxy = Object.fromEntries(
 )
 
 export default defineConfig({
-  plugins: [reactRouter(), controlsValidatorPlugin()],
+  plugins: [reactRouter(), controlsValidatorPlugin(), fontLicensePlugin()],
   ssr: {
-    noExternal: ["@primer/react-brand", "@primer/octicons-react"],
+    // Keep React Router's browser conditions out of Node's Primer imports.
+    resolve: { conditions: [...defaultServerConditions] },
+    noExternal: ["@primer/react", "@primer/octicons-react"],
     optimizeDeps: {
-      include: ["@primer/react-brand", "@primer/octicons-react", controlsValidatorModule],
+      include: ["@primer/react", "@primer/octicons-react", controlsValidatorModule],
       exclude: ["react", "react-dom"],
     },
   },

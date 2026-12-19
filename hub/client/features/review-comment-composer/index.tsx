@@ -1,43 +1,53 @@
 import { XIcon } from "@primer/octicons-react"
-import { Button, Heading, Tooltip } from "@primer/react-brand"
+import { Button, Heading, IconButton, Tooltip, VisuallyHidden } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { HubAlert } from "@components/hub-alert"
 import { MentionInput } from "@components/mention-input"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { useReviewCardPosition } from "@hooks/use-review-card-position"
 import { useReviewError } from "@hooks/use-review-error"
 import { isMacPlatform } from "@utils/is-mac-platform"
 import { isSubmitShortcut } from "@utils/is-submit-shortcut"
 
 import type { ReviewCommentComposerProps } from "./types"
-
 import "./styles.css"
 
 const TEXT_ENCODER = new TextEncoder()
 
+/** Drafts a comment in a card beside its anchor, so the reviewed target stays visible. */
 export function ReviewCommentComposer({
   anchorPoint,
   bodyMaximumBytes,
   copy,
   creating,
   submitError,
+  unavailableReason,
   notice,
+  returnFocusRef,
+  onDraftChange,
+  pendingNavigation,
   onSubmit,
   onDiscard,
 }: ReviewCommentComposerProps) {
   const headingId = useId()
   const noticeId = useId()
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const [draft, setDraft] = useState("")
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+  const [discardRequested, setDiscardRequested] = useState(false)
+  const confirmingDiscard = discardRequested || Boolean(pendingNavigation && !creating)
   const [createFailed, setCreateFailed] = useState(false)
   const wasConfirmingDiscard = useRef(false)
+  const restoreFocus = useRef(false)
+  const [opener] = useState(() => {
+    if (typeof document === "undefined") return null
+    const active = document.activeElement
+    return active instanceof HTMLElement && active !== document.body ? active : null
+  })
   const { cardRef, position } = useReviewCardPosition({
     anchorPoint,
-    layoutKey: `${confirmingDiscard}:${createFailed}:${submitError ?? ""}`,
+    layoutKey: `${confirmingDiscard}:${createFailed}:${submitError ?? ""}:${unavailableReason ?? ""}`,
     preserveVerticalSide: true,
   })
   const bodyBytes = TEXT_ENCODER.encode(draft).length
@@ -46,7 +56,9 @@ export function ReviewCommentComposer({
   const showCreateError = useReviewError(
     createFailed && [copy.createErrorLabel, submitError].filter(Boolean).join(" "),
   )
-  const canSubmit = draft.trim() !== "" && !bodyTooLong && !creating && !confirmingDiscard
+  const hasDraft = draft.trim() !== ""
+  const canSubmit =
+    hasDraft && !bodyTooLong && !creating && !confirmingDiscard && !unavailableReason
   const submitTooltip = isMacPlatform() ? copy.submitTooltipMacLabel : copy.submitTooltipOtherLabel
 
   useEffect(() => {
@@ -55,28 +67,50 @@ export function ReviewCommentComposer({
         ?.querySelector<HTMLButtonElement>(".review-confirmation-panel__cancel")
         ?.focus({ preventScroll: true })
     } else if (wasConfirmingDiscard.current) {
-      cardRef.current
-        ?.querySelector<HTMLTextAreaElement>("textarea")
-        ?.focus({ preventScroll: true })
+      inputRef.current?.focus({ preventScroll: true })
     }
     wasConfirmingDiscard.current = confirmingDiscard
   }, [cardRef, confirmingDiscard])
 
+  useEffect(() => {
+    onDraftChange?.(hasDraft)
+  }, [hasDraft, onDraftChange])
+
+  useEffect(
+    () => () => {
+      // Only a dismissal returns focus; saving may open and focus a conversation instead.
+      if (!restoreFocus.current || document.activeElement !== document.body) return
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      if (document.activeElement === document.body)
+        returnFocusRef?.current?.focus({ preventScroll: true })
+    },
+    [opener, returnFocusRef],
+  )
+
+  function keepDraft() {
+    pendingNavigation?.onKeep()
+    setDiscardRequested(false)
+  }
+
+  function discardDraft() {
+    restoreFocus.current = !pendingNavigation
+    onDraftChange?.(false)
+    onDiscard()
+    pendingNavigation?.onDiscard()
+  }
+
   function requestDismissal() {
     if (creating) return
-
-    if (draft.trim() === "") {
-      onDiscard()
+    if (!hasDraft) {
+      discardDraft()
       return
     }
-
-    setConfirmingDiscard(true)
+    setDiscardRequested(true)
   }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!canSubmit) return
-
     const saved = await onSubmit(draft)
     if (!saved) setCreateFailed(true)
   }
@@ -88,6 +122,7 @@ export function ReviewCommentComposer({
         tabIndex={-1}
         aria-hidden="true"
         className="review-comment-composer-backdrop"
+        onMouseDown={(event) => event.preventDefault()}
         onClick={requestDismissal}
       />
 
@@ -105,22 +140,20 @@ export function ReviewCommentComposer({
           }}
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.defaultPrevented) return
-
             event.preventDefault()
-            if (confirmingDiscard) setConfirmingDiscard(false)
+            if (confirmingDiscard) keepDraft()
             else requestDismissal()
           }}
         >
           <header className="review-comment-composer__header">
-            <Heading as="h2" size="6" id={headingId}>
+            <Heading as="h2" id={headingId} className="review-comment-composer__heading">
               {copy.composerHeading}
             </Heading>
-
-            <HubIconButton
+            <IconButton
               icon={XIcon}
               aria-label={copy.closeComposerLabel}
-              description={copy.closeComposerLabel}
               variant="invisible"
+              size="small"
               type="button"
               disabled={creating}
               onClick={requestDismissal}
@@ -134,6 +167,7 @@ export function ReviewCommentComposer({
           ) : null}
 
           <MentionInput
+            ref={inputRef}
             autoFocus
             aria-label={copy.composerLabel}
             aria-describedby={notice ? noticeId : undefined}
@@ -142,12 +176,11 @@ export function ReviewCommentComposer({
             rows={4}
             onValueChange={(value) => {
               setDraft(value)
-              setConfirmingDiscard(false)
+              setDiscardRequested(false)
               setCreateFailed(false)
             }}
             onKeyDown={(event) => {
               if (!canSubmit || !isSubmitShortcut(event.nativeEvent)) return
-
               event.preventDefault()
               event.currentTarget.form?.requestSubmit()
             }}
@@ -168,6 +201,12 @@ export function ReviewCommentComposer({
             />
           ) : null}
 
+          {unavailableReason ? (
+            <p className="review-comment-composer__notice" role="status">
+              {unavailableReason}
+            </p>
+          ) : null}
+
           {confirmingDiscard ? (
             <ReviewConfirmationPanel
               heading={copy.discardHeading}
@@ -175,28 +214,28 @@ export function ReviewCommentComposer({
               cancelLabel={copy.keepLabel}
               confirmLabel={copy.discardButtonLabel}
               condensed
-              onCancel={() => setConfirmingDiscard(false)}
-              onConfirm={onDiscard}
+              onCancel={keepDraft}
+              onConfirm={discardDraft}
             />
           ) : (
             <footer className="review-comment-composer__actions">
               <Button type="button" size="small" disabled={creating} onClick={requestDismissal}>
                 {copy.closeComposerLabel}
               </Button>
-
               <Tooltip text={submitTooltip} type="description">
                 <Button
                   type="submit"
                   size="small"
                   variant="primary"
-                  disabled={!canSubmit}
+                  inactive={!canSubmit}
+                  aria-disabled={!canSubmit}
                   aria-busy={creating}
                 >
                   {copy.submitLabel}
                 </Button>
               </Tooltip>
               {creating ? (
-                <HubVisuallyHidden role="status">{copy.submittingLabel}</HubVisuallyHidden>
+                <VisuallyHidden role="status">{copy.submittingLabel}</VisuallyHidden>
               ) : null}
             </footer>
           )}

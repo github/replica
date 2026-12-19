@@ -5,7 +5,7 @@ import {
   LinkExternalIcon,
   SyncIcon,
 } from "@primer/octicons-react"
-import { Accordion, Button, InlineLink, Text } from "@primer/react-brand"
+import { Button, Details, IconButton, Link, Text, VisuallyHidden } from "@primer/react"
 import {
   useEffect,
   useId,
@@ -16,20 +16,17 @@ import {
   type SetStateAction,
 } from "react"
 
-import { HubIconButton } from "../hub-icon-button"
-import { HubVisuallyHidden } from "../hub-visually-hidden"
-
-import { ControlsFields } from "../prototype-controls-fields"
 import type { ControlsConnection, PanelState } from "@utils/prototype-controls-connection"
 import { copy } from "@utils/prototype-canvas/en"
 import { nonDefaultValues } from "@utils/prototype-controls-url/non-default-values"
 import { controlStatus } from "@utils/prototype-control-status"
+
+import { HubAlert } from "../hub-alert"
+import { ControlsFields } from "../prototype-controls-fields"
 import type { ControlsPanelLayout } from "./types"
 import { usePanelPosition } from "./use-panel-position"
 import { panelWidth } from "./panel-width"
-
-import "./styles.css"
-import "../prototype-controls-fields/ghost-button.css"
+import styles from "./styles.module.css"
 
 export function ControlsPanel({
   state,
@@ -140,19 +137,37 @@ export function ControlsPanel({
       lastFocus.current = null
     }
   }, [state, handleRef])
-  const message = state.loading
+  const statusMessage = state.loading
     ? copy.controlsConnecting
     : state.status === "no-controls"
       ? copy.controlsEmpty
-      : state.status === "missing-runtime"
-        ? onDiagnose
-          ? copy.controlsLocalMissingRuntime
-          : copy.controlsMissingRuntime
-        : state.status === "unsupported-runtime"
-          ? copy.controlsUnsupportedRuntime
-          : state.status === "invalid-config"
-            ? copy.controlsInvalid
-            : ""
+      : ""
+  const runtimeMessage =
+    state.status === "missing-runtime"
+      ? onDiagnose
+        ? copy.controlsLocalMissingRuntime
+        : copy.controlsMissingRuntime
+      : state.status === "unsupported-runtime"
+        ? copy.controlsUnsupportedRuntime
+        : state.status === "invalid-config"
+          ? copy.controlsInvalid
+          : ""
+  const runtimeFailed = Boolean(state.error) || state.status === "invalid-config"
+  const [error, ...errorDetails] = [
+    diagnosis.error,
+    ...(state.loading
+      ? []
+      : [
+          state.error,
+          runtimeFailed ? runtimeMessage : "",
+          ...(state.scopeErrors?.map(({ scope, error }) => copy.controlsScopeError(scope, error)) ??
+            []),
+          state.storageError,
+        ]),
+  ].filter(Boolean)
+  const warning = [!state.loading && !runtimeFailed ? runtimeMessage : "", state.notice]
+    .filter(Boolean)
+    .join(" ")
   const retry =
     !state.loading &&
     (state.storageError || state.reconnectRequired || (!state.runtimeAvailable && state.error))
@@ -165,10 +180,10 @@ export function ControlsPanel({
     !state.scopeErrors?.length &&
     !state.scopes.length
   return (
-    <div ref={boundsRef} className="canvas-controls-layer">
+    <div ref={boundsRef} className={`canvas-controls-layer ${styles.layer}`}>
       <aside
         ref={panelRef}
-        className="canvas-controls-panel"
+        className={`canvas-controls-panel ${styles.panel}`}
         aria-label={copy.controls}
         onFocusCapture={(event) => {
           if (event.target instanceof HTMLElement) lastFocus.current = event.target
@@ -178,19 +193,20 @@ export function ControlsPanel({
         style={{
           left: layout.position?.x,
           top: layout.position?.y,
-          width: `min(${panelWidth(state.scopes)}px, calc(100% - var(--hub-space-16) * 2))`,
+          width: `min(${panelWidth(state.scopes)}px, calc(100% - var(--base-size-16) * 2))`,
         }}
       >
-        <header className="canvas-controls-header">
-          <HubIconButton
+        <header className={`canvas-controls-header ${styles.header}`}>
+          <IconButton
             icon={GrabberIcon}
             ref={handleRef}
             size="small"
             variant="invisible"
-            className="canvas-controls-grab controls-ghost-button"
+            className={styles.grab}
             aria-label={copy.controlsMove}
             aria-describedby={moveHintId}
             title=""
+            unsafeDisableTooltip
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -198,30 +214,28 @@ export function ControlsPanel({
             onLostPointerCapture={onLostPointerCapture}
             onKeyDown={onKeyDown}
           />
-          <HubVisuallyHidden id={moveHintId}>{copy.controlsMoveHint}</HubVisuallyHidden>
+          <VisuallyHidden id={moveHintId}>{copy.controlsMoveHint}</VisuallyHidden>
           <Button
             type="button"
             size="small"
-            variant="subtle"
+            variant="invisible"
             block
-            className="canvas-controls-title controls-ghost-button"
+            alignContent="start"
+            className={styles.title}
             aria-label={layout.collapsed ? copy.controlsExpand : copy.controlsCollapse}
             aria-expanded={!layout.collapsed}
             aria-controls={bodyId}
-            trailingVisual={
-              layout.collapsed ? <ChevronDownIcon size={16} /> : <ChevronUpIcon size={16} />
-            }
+            trailingAction={layout.collapsed ? ChevronDownIcon : ChevronUpIcon}
             onClick={() =>
               onLayoutChange((previous) => ({ ...previous, collapsed: !previous.collapsed }))
             }
           >
             {copy.controls}
           </Button>
-          <HubIconButton
+          <IconButton
             icon={SyncIcon}
             size="small"
             variant="invisible"
-            className="controls-ghost-button"
             aria-label={copy.controlsResetAll}
             disabled={
               !state.runtimeAvailable ||
@@ -241,35 +255,35 @@ export function ControlsPanel({
             }}
           />
         </header>
-        <div id={bodyId} className="canvas-controls-body" hidden={layout.collapsed}>
-          <div className="canvas-controls-content">
-            {message || state.notice ? (
+        <div
+          id={bodyId}
+          className={`canvas-controls-body ${styles.body}`}
+          hidden={layout.collapsed}
+        >
+          <div className={`canvas-controls-content ${styles.content}`}>
+            {error ? (
+              <HubAlert
+                title={error}
+                description={errorDetails.join(" ")}
+                variant="critical"
+                layout="compact"
+                className={styles.banner}
+              />
+            ) : null}
+            {warning ? (
+              <HubAlert
+                title={warning}
+                variant="warning"
+                layout="compact"
+                className={styles.banner}
+              />
+            ) : null}
+            {statusMessage ? (
               <div role="status" aria-live="polite">
-                <Text as="p" size="100" variant="muted">
-                  {[message, state.notice].filter(Boolean).join(" ")}
+                <Text as="p" size="small">
+                  {statusMessage}
                 </Text>
               </div>
-            ) : null}
-            {!state.loading && state.error ? (
-              <Text as="p" size="100" role="alert">
-                {state.error}
-              </Text>
-            ) : null}
-            {!state.loading &&
-              state.scopeErrors?.map((issue) => (
-                <Text as="p" size="100" role="alert" key={issue.scope}>
-                  {copy.controlsScopeError(issue.scope, issue.error)}
-                </Text>
-              ))}
-            {!state.loading && state.storageError ? (
-              <Text as="p" size="100" role="alert">
-                {state.storageError}
-              </Text>
-            ) : null}
-            {diagnosis.error ? (
-              <Text as="p" size="100" role="alert">
-                {diagnosis.error}
-              </Text>
             ) : null}
             <ControlsFields
               scopes={state.loading ? [] : state.scopes}
@@ -289,35 +303,32 @@ export function ControlsPanel({
               }
             />
             {failures.length ? (
-              <Accordion className="canvas-controls-diagnostics" disableAnimation>
-                <Accordion.Heading>{copy.controlsDiagnostics}</Accordion.Heading>
-                <Accordion.Content>
-                  {failures.map(({ scope, id, label, error }) => (
-                    <Text as="p" size="100" key={`${scope}/${id}`}>
-                      {label}: {error}
-                    </Text>
-                  ))}
-                </Accordion.Content>
-              </Accordion>
+              <Details className={styles.diagnostics}>
+                <Details.Summary tabIndex={0}>{copy.controlsDiagnostics}</Details.Summary>
+                {failures.map(({ scope, id, label, error }) => (
+                  <Text as="p" size="small" key={`${scope}/${id}`}>
+                    {label}: {error}
+                  </Text>
+                ))}
+              </Details>
             ) : null}
           </div>
           {diagnosisAvailable || retry || empty ? (
-            <footer className="canvas-controls-footer">
+            <footer className={`canvas-controls-footer ${styles.footer}`}>
               {empty ? (
-                <InlineLink
-                  className="canvas-controls-learn-more"
+                <Link
+                  className={styles.learnMore}
                   href="https://github.com/github/replica/blob/main/starters/shared/REPLICA.md#prototype-controls"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
                   {copy.controlsLearnMore}
                   <LinkExternalIcon size={16} aria-hidden="true" />
-                </InlineLink>
+                </Link>
               ) : null}
               {diagnosisAvailable ? (
                 <Button
                   size="small"
-                  variant="secondary"
                   type="button"
                   disabled={diagnosis.busy || diagnosis.requested || state.resetting}
                   onClick={() => void diagnose()}
@@ -332,7 +343,6 @@ export function ControlsPanel({
               {retry ? (
                 <Button
                   size="small"
-                  variant="secondary"
                   type="button"
                   disabled={state.resetting}
                   onClick={() => connection.retry()}

@@ -16,3 +16,4 @@ export const Empty: Story = { args: { count: 0 } }
 export const Single: Story = {}
 export const Multiple: Story = { args: { count: 12 } }
 export const Fixing: Story = { args: { count: 3, busy: true } }
+export const Disabled: Story = { args: { disabled: true } }

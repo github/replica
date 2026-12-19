@@ -1,28 +1,28 @@
 .share-links-form {
   display: flex;
   flex-direction: column;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .share-links__form {
-  padding: var(--hub-space-16) 0;
-  border-top: 1px solid var(--hub-border-muted);
+  padding: var(--base-size-16) 0;
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .share-links__form-row {
   display: grid;
-  gap: var(--hub-space-16);
+  gap: var(--base-size-16);
   max-width: 48rem;
 }
 
 .share-links__form .share-password-fields {
-  margin-block-start: var(--hub-space-16);
+  margin-block-start: var(--base-size-16);
 }
 
 .share-links__form-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--hub-space-16);
+  gap: var(--base-size-16);
 }
 
 .share-links__form-options select {

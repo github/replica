@@ -7,32 +7,32 @@
 }
 
 .evaluation-settings__heading {
-  padding-block-end: 0.75rem;
+  padding-block-end: var(--base-size-12);
 }
 
 .evaluation-settings__intro {
-  padding-block-end: 1.5rem;
-  color: var(--hub-fg-muted);
+  padding-block-end: var(--base-size-24);
+  color: var(--fgColor-muted);
 }
 
 .evaluation-settings__section {
   display: grid;
-  gap: 0.75rem;
-  padding-block: 1.25rem;
-  border-top: 1px solid var(--hub-border-default);
+  gap: var(--base-size-12);
+  padding-block: var(--base-size-20);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
 .evaluation-settings__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 /* A shared label width lines up the budget input with the switch below it. */
 .evaluation-settings__label {
   min-width: 12rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .evaluation-settings__budget-input {
@@ -43,7 +43,7 @@
 .evaluation-settings__usage {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   margin-inline-start: auto;
 }
 
@@ -51,33 +51,37 @@
   inline-size: 10rem;
   block-size: 0.5rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--hub-border-default);
+  border-radius: var(--borderRadius-full);
+  background: var(--borderColor-default);
   appearance: none;
 }
 
 .evaluation-settings__meter::-webkit-meter-bar {
   block-size: 0.5rem;
   border: 0;
-  border-radius: 999px;
-  background: var(--hub-border-default);
+  border-radius: var(--borderRadius-full);
+  background: var(--borderColor-default);
 }
 
 .evaluation-settings__meter::-webkit-meter-optimum-value {
-  border-radius: 999px;
-  background: var(--hub-fg-success);
+  border-radius: var(--borderRadius-full);
+  background: var(--fgColor-success);
 }
 
 .evaluation-settings__meter::-moz-meter-bar {
-  border-radius: 999px;
-  background: var(--hub-fg-success);
+  border-radius: var(--borderRadius-full);
+  background: var(--fgColor-success);
 }
 
 /* A full budget turns red so admins notice evaluations have paused. */
 .evaluation-settings__meter--full::-webkit-meter-optimum-value {
-  background: var(--hub-fg-danger);
+  background: var(--fgColor-danger);
 }
 
 .evaluation-settings__meter--full::-moz-meter-bar {
-  background: var(--hub-fg-danger);
+  background: var(--fgColor-danger);
+}
+
+.evaluation-settings__muted {
+  color: var(--fgColor-muted);
 }

@@ -2,20 +2,20 @@
   display: grid;
   /* The 40% floor keeps this to two columns however wide the space is. */
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(12rem, 40%)), 1fr));
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .agent-screenshot-pair__figure {
   display: grid;
   align-content: start;
-  gap: 0.375rem;
+  gap: var(--base-size-6);
   margin: 0;
 }
 
 .agent-screenshot-pair__caption {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 /* A fixed height keeps the page from shifting when a lazy image finishes loading. */
@@ -23,9 +23,9 @@
 .agent-screenshot-pair__unavailable {
   height: 11rem;
   overflow: hidden;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-small);
+  background: var(--bgColor-default);
 }
 
 .agent-screenshot-pair__frame {
@@ -33,7 +33,7 @@
 }
 
 .agent-screenshot-pair__frame:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 2px;
 }
 
@@ -48,9 +48,9 @@
 .agent-screenshot-pair__unavailable {
   display: grid;
   margin: 0;
-  padding: 0 0.75rem;
+  padding: 0 var(--base-size-12);
   place-items: center;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   text-align: center;
 }

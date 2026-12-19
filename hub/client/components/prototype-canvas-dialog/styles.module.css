@@ -1,0 +1,21 @@
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--base-size-16);
+}
+
+.header > :first-child {
+  padding-inline-start: var(--base-size-8);
+}
+
+.portals {
+  position: fixed;
+  inset: 0;
+  z-index: var(--zIndex-overlay);
+  pointer-events: none;
+}
+
+.portals > * {
+  pointer-events: auto;
+}

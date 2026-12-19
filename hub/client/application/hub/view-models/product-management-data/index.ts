@@ -41,8 +41,7 @@ export function productManagementData(
       nameLabel: "Name",
       descriptionLabel: "Description (optional)",
       startPageLabel: "Start page (optional)",
-      startPageHint:
-        "Paste a preview URL or route, including any query or fragment. Leave blank to start at /.",
+      startPageHint: "Paste a preview URL or route, including any query or fragment.",
       startPageImportedHint: "From .prototype; editing here overrides it.",
       addLabel: "Add to Hub",
       editLabel: "Edit details",

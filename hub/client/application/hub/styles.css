@@ -1,17 +1,7 @@
-/* Until HubThemeProvider sets data-color-mode on <html>, the prerendered shell
-   follows the system preference. Values mirror Primer Brand's dark tokens. */
+/* Until HubThemeProvider resolves the color mode, the prerendered shell keeps <html> on
+   Primer's "auto" mode, so Primitives follow the system preference. */
 :root {
   color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-color-mode]) .hub-theme {
-    --brand-color-canvas-default: #000000;
-    --brand-color-text-default: #ffffff;
-    --brand-color-text-muted: #a4aea6;
-
-    color-scheme: dark;
-  }
 }
 
 .hub-app-frame {

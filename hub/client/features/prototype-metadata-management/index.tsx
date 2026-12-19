@@ -1,14 +1,22 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 
-import { TrashIcon, XIcon } from "@primer/octicons-react"
-import { Button, FormControl, Heading, Pagination, Text, TextInput } from "@primer/react-brand"
+import { TrashIcon } from "@primer/octicons-react"
+import {
+  Button,
+  FormControl,
+  Heading,
+  IconButton,
+  Pagination,
+  Spinner,
+  Text,
+  TextInput,
+} from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubSpinner } from "@components/hub-spinner"
 import { PrototypeDeletionConsequences } from "@components/prototype-deletion-consequences"
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
 
@@ -51,24 +59,26 @@ function DeletePrototypeButton({
         }}
       >
         <input type="hidden" name="_method" value="delete" />
-        <HubIconButton
+        <IconButton
           ref={button}
           type="submit"
           icon={TrashIcon}
           size="small"
           variant="danger"
           aria-label={`${data.deleteLabel}: ${entry.branchName}`}
-          title={data.deleteLabel}
+          description={data.deleteLabel}
           disabled={disabled}
         />
       </form>
       {confirming ? (
         <HubConfirmDialog
           title={`${data.deleteDialogHeading} ${entry.name}?`}
-          confirmLabel={data.deleteConfirmLabel}
-          pendingLabel={pending ? data.deletePendingLabel : undefined}
+          confirmLabel={pending ? data.deletePendingLabel : data.deleteConfirmLabel}
+          confirmBusy={pending}
+          closeDisabled={pending}
           cancelLabel={data.cancelLabel}
           returnFocusRef={button}
+          width="32rem"
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setSubmitted(true)
@@ -114,22 +124,17 @@ export function PrototypeMetadataManagement({
     entry: PrototypeMetadataEntry
     registered: boolean
   } | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const headingId = useId()
+  const nameInput = useRef<HTMLInputElement>(null)
+  const requiredNameRef = useNativeRequired(true, nameInput)
   const unlistedHeadingId = useId()
   const registeredHeadingId = useId()
-
-  useEffect(() => {
-    if (!selected) return
-
-    if (!dialog.current?.open) dialog.current?.showModal()
-    dialog.current?.querySelector<HTMLInputElement>('input[name="prototype[name]"]')?.focus()
-  }, [selected])
-
-  useEffect(() => {
-    if (saved && !saving) dialog.current?.close()
-  }, [saved, saving])
+  const formId = useId()
+  const [previousSaveState, setPreviousSaveState] = useState({ saved, saving })
+  if (previousSaveState.saved !== saved || previousSaveState.saving !== saving) {
+    setPreviousSaveState({ saved, saving })
+    if (saved && !saving) setSelected(null)
+  }
 
   function open(
     entry: PrototypeMetadataEntry,
@@ -143,7 +148,7 @@ export function PrototypeMetadataManagement({
   return (
     <section className="prototype-metadata">
       <div className="prototype-metadata__intro">
-        <Heading as="h2" size="5">
+        <Heading as="h2" variant="medium">
           {data.heading}
         </Heading>
       </div>
@@ -153,19 +158,19 @@ export function PrototypeMetadataManagement({
         aria-labelledby={unlistedHeadingId}
         aria-busy={loading}
       >
-        <Heading as="h3" size="6" id={unlistedHeadingId}>
+        <Heading as="h3" variant="large" id={unlistedHeadingId}>
           {data.unlistedHeading}
         </Heading>
         {loading ? (
           <div className="prototype-metadata__loading" role="status">
-            <HubSpinner decorative size="small" />
+            <Spinner size="small" srText={null} />
             <Text>{data.candidateLoadingLabel}</Text>
           </div>
         ) : loadFailed || data.candidateCheckFailed ? (
           <>
             <HubAlert title={data.candidateCheckFailedLabel} variant="warning" layout="compact" />
             {onRetry ? (
-              <Button type="button" variant="secondary" size="small" onClick={onRetry}>
+              <Button type="button" variant="default" size="small" onClick={onRetry}>
                 {data.candidateRetryLabel}
               </Button>
             ) : null}
@@ -179,7 +184,7 @@ export function PrototypeMetadataManagement({
                   <span>{entry.branchName}</span>
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="default"
                     size="small"
                     disabled={saving || readOnly || entry.readOnly}
                     aria-label={`${data.addLabel}: ${entry.branchName}`}
@@ -203,18 +208,12 @@ export function PrototypeMetadataManagement({
             hrefBuilder={(page) =>
               page === 1 ? data.candidatePagePath : `${data.candidatePagePath}?page=${page}`
             }
-            labels={{
-              prev: data.previousPageLabel,
-              prevAriaLabel: data.previousPageAriaLabel,
-              next: data.nextPageLabel,
-              nextAriaLabel: data.nextPageAriaLabel,
-            }}
           />
         ) : null}
       </section>
 
       <section className="prototype-metadata__section" aria-labelledby={registeredHeadingId}>
-        <Heading as="h3" size="6" id={registeredHeadingId}>
+        <Heading as="h3" variant="large" id={registeredHeadingId}>
           {data.registeredHeading}
         </Heading>
         {data.registered.length ? (
@@ -225,10 +224,10 @@ export function PrototypeMetadataManagement({
                   {entry.name}
                   <small>{entry.branchName}</small>
                 </span>
-                <span className="prototype-metadata__actions">
+                <div className="prototype-metadata__actions">
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant="default"
                     size="small"
                     disabled={saving || readOnly || entry.readOnly}
                     aria-label={`${data.editLabel}: ${entry.branchName}`}
@@ -243,7 +242,7 @@ export function PrototypeMetadataManagement({
                     saving={saving}
                     saveError={saveError}
                   />
-                </span>
+                </div>
               </li>
             ))}
           </ul>
@@ -252,34 +251,25 @@ export function PrototypeMetadataManagement({
         )}
       </section>
 
-      <dialog
-        ref={dialog}
-        className="prototype-metadata__dialog"
-        aria-labelledby={headingId}
-        onCancel={(event) => {
-          if (saving) event.preventDefault()
-        }}
-        onClose={() => {
-          setSelected(null)
-          trigger.current?.focus()
-        }}
-      >
-        {selected ? (
+      {selected ? (
+        <HubConfirmDialog
+          role="dialog"
+          title={selected.registered ? data.editDialogHeading : data.addDialogHeading}
+          closeLabel={data.closeDialogLabel}
+          cancelLabel={data.cancelLabel}
+          confirmLabel={selected.registered ? data.saveLabel : data.addLabel}
+          confirmVariant="primary"
+          confirmForm={formId}
+          confirmDisabled={saving}
+          closeDisabled={saving}
+          closeOnBackdropClick={false}
+          onCancel={() => setSelected(null)}
+          returnFocusRef={trigger}
+          initialFocusRef={nameInput}
+          width="32rem"
+          className="prototype-metadata__dialog"
+        >
           <>
-            <div className="prototype-metadata__dialog-header">
-              <Heading as="h2" size="6" id={headingId}>
-                {selected.registered ? data.editDialogHeading : data.addDialogHeading}
-              </Heading>
-              <HubIconButton
-                icon={XIcon}
-                type="button"
-                variant="invisible"
-                size="small"
-                aria-label={data.closeDialogLabel}
-                disabled={saving}
-                onClick={() => dialog.current?.close()}
-              />
-            </div>
             <Text as="p">{selected.entry.branchName}</Text>
             {saveError ? <HubAlert title={saveError} variant="critical" layout="compact" /> : null}
             {selected.entry.startPageImportError ? (
@@ -291,6 +281,7 @@ export function PrototypeMetadataManagement({
             ) : null}
 
             <form
+              id={formId}
               key={selected.entry.id}
               action={selected.entry.path}
               method="post"
@@ -304,59 +295,51 @@ export function PrototypeMetadataManagement({
                 value={selected.entry.startPage ?? ""}
               />
 
-              <FormControl id={`prototype-name-${selected.entry.id}`} fullWidth required>
+              <FormControl id={`prototype-name-${selected.entry.id}`} required>
                 <FormControl.Label>{data.nameLabel}</FormControl.Label>
                 <TextInput
+                  ref={requiredNameRef}
                   name="prototype[name]"
                   defaultValue={selected.entry.name}
                   maxLength={data.nameMaximumLength}
                   disabled={saving}
+                  block
                 />
               </FormControl>
 
-              <FormControl id={`prototype-description-${selected.entry.id}`} fullWidth>
-                <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
-                <TextInput
-                  name="prototype[description]"
-                  defaultValue={selected.entry.description ?? ""}
-                  maxLength={data.descriptionMaximumLength}
-                  disabled={saving}
-                />
-              </FormControl>
-
-              <FormControl id={`prototype-start-page-${selected.entry.id}`} fullWidth>
+              <FormControl id={`prototype-start-page-${selected.entry.id}`}>
                 <FormControl.Label>{data.startPageLabel}</FormControl.Label>
                 <TextInput
                   name="prototype[start_page]"
                   defaultValue={selected.entry.startPage ?? ""}
                   placeholder="/"
                   disabled={saving}
+                  block
                 />
-                <FormControl.Hint>
+                <FormControl.Caption>
                   {selected.entry.startPageImported
                     ? data.startPageImportedHint
                     : data.startPageHint}
-                </FormControl.Hint>
+                </FormControl.Caption>
               </FormControl>
 
-              <div className="prototype-metadata__dialog-actions">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="small"
+              <FormControl
+                id={`prototype-description-${selected.entry.id}`}
+                className="prototype-metadata__description"
+              >
+                <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
+                <TextInput
+                  name="prototype[description]"
+                  defaultValue={selected.entry.description ?? ""}
+                  maxLength={data.descriptionMaximumLength}
                   disabled={saving}
-                  onClick={() => dialog.current?.close()}
-                >
-                  {data.cancelLabel}
-                </Button>
-                <Button type="submit" variant="primary" size="small" disabled={saving}>
-                  {selected.registered ? data.saveLabel : data.addLabel}
-                </Button>
-              </div>
+                  block
+                />
+              </FormControl>
             </form>
           </>
-        ) : null}
-      </dialog>
+        </HubConfirmDialog>
+      ) : null}
     </section>
   )
 }

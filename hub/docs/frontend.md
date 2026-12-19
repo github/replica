@@ -24,6 +24,8 @@ Review search and participant filters use `commentSearch` and `commentParticipan
 
 Closing a conversation removes `comment`; browser back/forward restores the selection and filters. Changing only these review parameters, `comment`, `message` or a removed `notification`, on the same page does not reload the workspace or prototype, so a conversation opens and closes without waiting for Hub. A newly added `notification` still reloads, because opening from the Inbox rechecks review access.
 
+If a new comment has unsent text, switching Builds or leaving the review page asks whether to keep the draft or discard it and continue. Reloading or closing the tab uses the browser's leave-page warning.
+
 Repository pages, Hub settings and Public sharing use one [workspace navigation definition](../client/application/hub/view-models/workspace-navigation/index.ts) for labels, ordering, destinations and visibility. Repository navigation adds its repository-specific links without redefining Hub settings. Current settings permissions, hidden Welcome state and the Inbox unread indicator come from the workspace response.
 
 The sidebar has one **Settings** item instead of separate settings links. It opens the Settings page, which lists **Personal** sections (Appearance and Canvas connections) and, for Hub administrators, **Administration** sections (Hub administrators, Public sharing, End all Hub sessions and Copilot connection) beside the selected section, like GitHub's settings. Each section keeps its URL, so `/settings/administrators` or `/canvas/connections` opens Settings on that section, and the browser's back button moves between sections. On wide screens, `/settings` opens the first section. On narrow screens, `/settings` shows the section list, and each section has an **All settings** link back to it. Security audit, GitHub App setup and fresh-authorization confirmations stay separate pages; the list links to Security audit and GitHub App setup.
@@ -58,6 +60,8 @@ To clear the prototype preview while reviewing, open **Comment actions** and cho
 
 Pending page navigation shows a thin green pulse moving to the right, with a screen-reader loading announcement and a static bar for reduced-motion preferences. Loading feedback does not move page content. The Prototypes gallery keeps its current results visible without adding a separate loading message.
 
+Prototype and template thumbnails show **Loading preview** in the image area until the screenshot loads. If the image fails to load, the thumbnail shows **Preview unavailable**. The card still opens as usual.
+
 Signed-in page and filter changes refresh the lightweight workspace alongside page data. This keeps the current account and readable repositories in sync when access changes in another tab. GitHub management controls wait for a separate, live lookup for the selected repository. The layout retains that result while the viewer, Hub role, and repository selection stay the same. A failed lookup offers a retry without blocking browsing. An expired session or changed access refreshes the workspace before private navigation returns. These results only control what Hub shows; protected APIs still verify access.
 
 One layout keeps the signed-in navigation mounted while the route content changes. It owns the picker, collapse choice, and Inbox dot across Welcome, repository pages, Inbox, Canvas connections, and settings. Long forms and lists scroll in the content area beside the sidebar. Route metadata selects the active link. Entering prototype review collapses the sidebar. You can reopen it, and changing Builds or leaving review keeps its current state. A page error stays in the content area. A minimized prototype preview hides navigation without resetting it.
@@ -70,7 +74,7 @@ Hub settings and audit loaders request their own authorized data. They do not re
 
 Sign-in, enrollment, no-access recovery, GitHub App setup, Copilot-initiated Canvas pairing, and public shared previews stay outside the signed-in navigation. Signed-in authorization confirmations keep the navigation until they end or downgrade the current session, then show completion without private navigation.
 
-Routine notices and successful form results appear as dismissible toasts stacked in the bottom-right corner. They do not take focus, expire on a timer, or occupy space in the page layout. Dismissing a toast hides that message until it changes or its owning page or result remounts. Validation failures, access restrictions, action choices and consequential warnings remain inline beside the affected content.
+Routine notices and successful form results appear as toasts stacked in the bottom-right corner. They do not take focus, expire on a timer, or occupy space in the page layout. A toast has a title and optional description. Neutral is the default; error, warning, and success tones add a tint and icon. Toasts without an action have a close button. Toasts with an action show Cancel and the action instead; either button closes the toast. Dismissing a toast hides that message until it changes or its owning page or result remounts. Validation failures, access restrictions, and consequential warnings remain inline beside the affected content.
 
 ### Route map
 

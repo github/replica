@@ -3,6 +3,7 @@ import type { MentionSource } from "@hooks/use-mention-source/context"
 
 import type { CopilotAppContinuationCopy } from "@components/copilot-app-continuation/types"
 import type { PrototypeWorkspaceData } from "@features/prototype-workspace"
+import type { ReviewCommentComposerProps } from "@features/review-comment-composer/types"
 import type { PreviewBridgeState } from "@hooks/use-preview-bridge/types"
 import type { usePrototypeReview } from "@hooks/use-prototype-review"
 import type { ReviewCommentsCopy } from "@utils/review-comment/types"
@@ -132,6 +133,8 @@ export interface PrototypesShowPageProps extends PrototypeDetailsControls {
   previewBridge?: never
   reviewUnavailableLabel?: never
   initialComposerExpanded?: boolean
+  onCommentDraftChange?: ReviewCommentComposerProps["onDraftChange"]
+  pendingCommentNavigation?: ReviewCommentComposerProps["pendingNavigation"]
   onNotificationMessageOpened?: (commentId: number) => void
   onOpenApp?: (url: string) => void
   authorizeHandoff?: () => Promise<boolean | "copy">

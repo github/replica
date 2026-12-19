@@ -1,53 +1,53 @@
 .review-page__applied-learnings-caption {
-  color: var(--hub-fg-muted);
-  font-size: 0.875rem;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-medium);
 }
 
 .review-page__applied-learnings {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.875rem;
+  font-size: var(--text-body-size-medium);
 }
 
 .review-page__applied-learnings > li {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-page__applied-learnings > li + li {
-  padding-top: 1rem;
-  border-top: 1px solid var(--hub-border-default);
+  padding-top: var(--base-size-16);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
 .review-page__applied-learnings h3 {
   margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .review-page__applied-learnings > li > p {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .review-page.review-page--minimized .review-page__comments {
   grid-area: auto;
   position: absolute;
   z-index: 45;
-  inset: var(--hub-space-12) var(--hub-space-12) var(--hub-space-12) auto;
-  width: min(20rem, calc(100% - var(--hub-space-24)));
+  inset: var(--base-size-12) var(--base-size-12) var(--base-size-12) auto;
+  width: min(20rem, calc(100% - var(--base-size-24)));
   margin: 0;
-  border-radius: var(--hub-radius-large);
-  background: var(--hub-canvas-default);
-  box-shadow: var(--hub-shadow-floating);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
+  box-shadow: var(--shadow-floating-medium);
 }
 
 .review-page--comments-open:not(.review-page--minimized) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
-  column-gap: 1rem;
+  column-gap: var(--base-size-16);
 }
 
 .review-page__comments {
@@ -73,10 +73,10 @@
 }
 
 .review-shell__notice {
-  width: min(calc(100% - var(--hub-space-16)), 32rem);
+  width: min(calc(100% - var(--base-size-16)), 32rem);
   position: absolute;
   z-index: 35;
-  top: var(--hub-space-8);
+  top: var(--base-size-8);
   left: 50%;
   transform: translateX(-50%);
 }
@@ -104,7 +104,7 @@
   }
 
   .review-page--comments-open .review-page__comments {
-    margin-top: 1rem;
+    margin-top: var(--base-size-16);
   }
 }
 
@@ -119,6 +119,6 @@
 }
 
 .review-page__delete-consequences {
-  margin: 0 0 var(--hub-space-12);
-  padding-inline-start: var(--hub-space-24);
+  margin: 0 0 var(--base-size-12);
+  padding-inline-start: var(--base-size-24);
 }

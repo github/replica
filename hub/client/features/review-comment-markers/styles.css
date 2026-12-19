@@ -9,16 +9,16 @@
 .review-comment-marker {
   background: transparent;
   width: auto;
-  min-width: var(--hub-space-32);
-  height: var(--hub-space-32);
-  padding: 0.125rem 0.875rem 0.125rem 0.125rem;
+  min-width: var(--base-size-32);
+  height: var(--base-size-32);
+  padding: var(--base-size-2) 0.875rem var(--base-size-2) var(--base-size-2);
   border: 0;
   border-radius: 50%;
   position: absolute;
-  transform: translate(calc(-1 * var(--hub-space-16) + var(--review-marker-offset-x, 0px)), -50%);
+  transform: translate(calc(-1 * var(--base-size-16) + var(--review-marker-offset-x, 0px)), -50%);
   box-shadow: none;
   pointer-events: auto;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .review-comment-marker--resolved {
@@ -26,18 +26,18 @@
 }
 
 .review-comment-marker .review-participant-stack__avatar:first-child {
-  box-shadow: var(--hub-shadow-review-marker);
+  box-shadow: var(--shadow-resting-small);
 }
 
 .review-comment-marker--unread .review-participant-stack__avatar:first-child {
-  border-color: var(--hub-accent);
+  border-color: var(--fgColor-accent);
 }
 
 .review-comment-marker--unread::after {
-  background: var(--hub-accent);
-  width: var(--hub-space-8);
-  height: var(--hub-space-8);
-  border: 1px solid var(--hub-canvas-default);
+  background: var(--fgColor-accent);
+  width: var(--base-size-8);
+  height: var(--base-size-8);
+  border: var(--borderWidth-thin) solid var(--bgColor-default);
   border-radius: 50%;
   position: absolute;
   top: -0.125rem;
@@ -58,14 +58,14 @@
 
 .review-comment-area__path {
   fill: none;
-  stroke: var(--hub-accent);
+  stroke: var(--fgColor-accent);
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 2px;
 }
 
 .review-comment-area__path--selected {
-  stroke: var(--hub-focus);
+  stroke: var(--focus-outlineColor);
   stroke-width: 4px;
 }
 
@@ -76,7 +76,7 @@
 
 .review-comment-marker--selected .review-participant-stack__avatar:first-child,
 .review-comment-marker:focus-visible .review-participant-stack__avatar:first-child {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 0.125rem;
 }
 

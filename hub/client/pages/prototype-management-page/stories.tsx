@@ -60,8 +60,7 @@ const data: PrototypeManagementPageData = {
     nameLabel: "Name",
     descriptionLabel: "Description (optional)",
     startPageLabel: "Start page (optional)",
-    startPageHint:
-      "Paste a preview URL or route, including any query or fragment. Leave blank to start at /.",
+    startPageHint: "Paste a preview URL or route, including any query or fragment.",
     startPageImportedHint: "From .prototype; editing here overrides it.",
     addLabel: "Add to Hub",
     editLabel: "Edit details",
@@ -171,6 +170,12 @@ export const Retry: Story = {
   },
 }
 
+export const AddPrototype: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add to Hub: prototype/new" }))
+  },
+}
+
 export const EditStartPage: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details: prototype/welcome" }))
@@ -222,7 +227,7 @@ export const DeleteInProgress: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Delete prototype: prototype/welcome" }),
     )
-    const dialog = within(canvas.getByRole("dialog", { name: "Delete Welcome?" }))
+    const dialog = within(canvas.getByRole("alertdialog", { name: "Delete Welcome?" }))
     await userEvent.click(dialog.getByRole("button", { name: "Delete prototype and branch" }))
   },
 }
@@ -364,7 +369,7 @@ export const SaveFailed: Story = {
   args: { saveError: "Hub could not save these details. Your draft is unchanged." },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details: prototype/welcome" }))
-    await userEvent.type(canvas.getByRole("textbox", { name: data.management.nameLabel }), " draft")
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Name\b/ }), " draft")
   },
 }
 

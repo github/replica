@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import type { SubmitEvent } from "react"
 
@@ -9,6 +10,20 @@ import story from "./stories"
 const data = story.args.data
 
 describe("ShareLinksForm()", () => {
+  it("blocks an empty required label before submitting and accepts a completed label", async () => {
+    const user = userEvent.setup()
+    const submit = vi.fn((event: SubmitEvent<HTMLFormElement>) => event.preventDefault())
+    render(<ShareLinksForm data={data} onSubmit={submit} />, { wrapper: HubThemeProvider })
+    const input = screen.getByRole("textbox", { name: "Label" })
+    const create = screen.getByRole("button", { name: "Create share link" })
+
+    await user.click(create)
+    expect(submit).not.toHaveBeenCalled()
+    await user.type(input, "Partner review")
+    await user.click(create)
+    expect(submit).toHaveBeenCalledOnce()
+  })
+
   it("offers only supplied expiry choices and selects a permitted browser default", () => {
     render(
       <ShareLinksForm
@@ -109,8 +124,8 @@ describe("ShareLinksForm()", () => {
     expect(screen.getByRole("textbox").closest("form")).toHaveAttribute("aria-busy", "true")
   })
 
-  it("places the required label before its input without helper text, keeping validation separate", () => {
-    const { container } = render(
+  it("labels the required field and announces its validation separately", () => {
+    render(
       <ShareLinksForm
         data={data}
         onSubmit={(event) => event.preventDefault()}
@@ -118,16 +133,10 @@ describe("ShareLinksForm()", () => {
       />,
       { wrapper: HubThemeProvider },
     )
-    const fields = container.querySelectorAll(".share-links__field")
-    expect(fields).toHaveLength(3)
-    expect(fields[0]?.firstElementChild).toBe(screen.getByText(/^Label/))
-    expect(fields[0]?.firstElementChild).toHaveTextContent("Label *")
-    expect(fields[0]?.children[1]).toContainElement(screen.getByRole("textbox"))
-    expect(screen.getByRole("textbox")).toBeRequired()
+    const label = screen.getByRole("textbox", { name: "Label" })
+    expect(label).toBeRequired()
+    expect(label).toHaveAttribute("aria-invalid", "true")
     expect(screen.queryByText("Required. Up to 100 UTF-8 bytes.")).not.toBeInTheDocument()
-    expect(fields[0]?.querySelector(".share-links__validation")).toHaveTextContent("Invalid label")
-    expect(fields[1]).toContainElement(screen.getByRole("combobox", { name: "Version" }))
-    expect(fields[2]).toContainElement(screen.getByRole("combobox", { name: "Expires after" }))
-    expect(screen.getByRole("button").closest(".share-links__form-actions")).not.toBeNull()
+    expect(screen.getByRole("alert")).toHaveTextContent("Invalid label")
   })
 })

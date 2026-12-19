@@ -7,6 +7,8 @@ import { viteAliases } from "./vite-aliases.ts"
 const nodeTests = [
   ".storybook/analyze-usage/index.test.ts",
   ".storybook/main.test.ts",
+  "script/annotate-screenshot/index.test.ts",
+  "script/route-screenshot-callout/index.test.ts",
   "client/utils/create-byte-limited-string-schema/index.test.ts",
   "client/utils/create-preview-prototype-prompt/index.test.ts",
   "client/utils/create-prototype-submission/index.test.ts",

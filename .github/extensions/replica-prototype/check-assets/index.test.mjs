@@ -17,13 +17,40 @@ describe("checkAssets()", () => {
     try {
       await writeFile(file, Buffer.alloc(1_000_000))
       await writeFile(path.join(directory, "renderer.css"), Buffer.alloc(600_000))
-      await checkAssets({ assets, build: () => undefined })
+      await checkAssets({ assets, build: () => undefined, fonts: [] })
       await assert.rejects(
         checkAssets({
           assets,
           build: () => writeFile(file, Buffer.alloc(1_000_001)),
         }),
         /1,000,000 bytes per file: renderer\.js \(1000001 bytes\)/,
+      )
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it("requires exactly the expected packaged fonts", async () => {
+    const directory = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
+    await mkdir(path.join(directory, "assets"), { recursive: true })
+    const assets = pathToFileURL(`${directory}/`)
+    const fonts = ["assets/MonaSansVF-opsz-wght.woff2"]
+    try {
+      await assert.rejects(
+        checkAssets({ assets, build: () => undefined, fonts }),
+        /must be exactly assets\/MonaSansVF-opsz-wght\.woff2; found none/,
+      )
+      await writeFile(path.join(directory, fonts[0]), "font")
+      await assert.rejects(
+        checkAssets({ assets, build: () => undefined, fonts }),
+        /must ship with MonaSans-LICENSE\.txt beside them: assets\/MonaSansVF-opsz-wght\.woff2/,
+      )
+      await writeFile(path.join(directory, "assets/MonaSans-LICENSE.txt"), "license")
+      await checkAssets({ assets, build: () => undefined, fonts })
+      await writeFile(path.join(directory, "assets/Hubot-Sans.woff2"), "font")
+      await assert.rejects(
+        checkAssets({ assets, build: () => undefined, fonts }),
+        /found assets\/Hubot-Sans\.woff2, assets\/MonaSansVF-opsz-wght\.woff2/,
       )
     } finally {
       await rm(directory, { recursive: true, force: true })
@@ -50,7 +77,7 @@ describe("checkAssets()", () => {
     try {
       const file = path.join(directory, "renderer.js")
       await writeFile(file, "original")
-      await checkAssets({ assets, build: () => undefined })
+      await checkAssets({ assets, build: () => undefined, fonts: [] })
 
       await assert.rejects(
         checkAssets({ assets, build: () => writeFile(file, "changed") }),
