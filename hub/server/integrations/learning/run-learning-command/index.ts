@@ -209,9 +209,10 @@ export async function runLearningCommand(
         )
       }
     }
-    const secrets = [learningDatabaseUrl, githubToken].filter((value): value is string =>
+    const literalSecrets = [learningDatabaseUrl, githubToken].filter((value): value is string =>
       Boolean(value),
     )
+    const passwords: string[] = []
     let hideDiagnostics = false
     if (learningDatabaseUrl) {
       try {
@@ -222,41 +223,127 @@ export async function runLearningCommand(
           url = new URL(learningDatabaseUrl.replace("@/", "@replica-placeholder/"))
         }
         if (!["postgres:", "postgresql:"].includes(url.protocol)) throw new Error()
-        if (url.password) secrets.push(url.password, decodeURIComponent(url.password))
+        if (url.password) passwords.push(url.password, decodeURIComponent(url.password))
         for (const part of url.search.slice(1).split("&")) {
           const password = new URLSearchParams(part).get("password")
-          if (password) secrets.push(password, part.slice(part.indexOf("=") + 1))
+          if (password) passwords.push(password, part.slice(part.indexOf("=") + 1))
         }
       } catch {
         hideDiagnostics = true
       }
     }
-    secrets.sort((first, second) => second.length - first.length)
-    const passwords = secrets.filter(
-      (value) => value !== githubToken && value !== learningDatabaseUrl,
-    )
-    const passwordPattern = passwords.length
-      ? new RegExp(
-          `(?<![\\w./-])(?:${passwords.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w./-])`,
-          "u",
-        )
+    // Local installs can use "replica" as their password, so a password that is only part of
+    // a public name like "replica.learning-config/v1" is not a credential. Successful output
+    // keeps this stricter refusal rule; failure redaction below uses the same name boundaries.
+    const passwordAlternatives = passwords
+      .sort((first, second) => second.length - first.length)
+      .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|")
+    const passwordPattern = passwordAlternatives
+      ? new RegExp(`(?<![\\w./-])(?:${passwordAlternatives})(?![\\w./-])`, "u")
       : null
+    const redactionSecrets = [
+      ...literalSecrets.map((secret) => ({ secret, standalone: false })),
+      ...Array.from(new Set(passwords), (secret) => ({ secret, standalone: true })),
+    ]
     function containsCredential(text: string) {
       if (githubToken && text.includes(githubToken)) return true
       if (learningDatabaseUrl && text.includes(learningDatabaseUrl)) return true
-      // Local installs can use "replica" as their password. A public schema name like
-      // "replica.learning-config/v1" is not a credential echoed in a diagnostic.
       return passwordPattern?.test(text) ?? false
     }
-    function redact(value: string) {
-      return secrets.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), value)
+    /**
+     * Replaces every known credential in failure output. A standalone password is kept only
+     * when it is part of an ASCII name such as "replica-learning"; every other case is
+     * redacted. `passwordField` marks values under a JSON key that names a password.
+     */
+    function redact(value: string, passwordField = false) {
+      const matches = redactionSecrets
+        .map(({ secret, standalone }) => ({ secret, standalone, index: value.indexOf(secret) }))
+        .filter(({ index }) => index !== -1)
+      if (!matches.length) return value
+
+      // A boundary is inside a name when ASCII word characters surround it, possibly joined
+      // by separators; separators at a name's edge are punctuation. Linear scans keep large
+      // results within the stack and the event loop responsive.
+      let nameBefore: Uint8Array | undefined
+      let nameAfter: Uint8Array | undefined
+      let credentialsBefore: Uint32Array | undefined
+      if (!passwordField && matches.some(({ standalone }) => standalone)) {
+        const kinds = new Uint8Array(value.length)
+        for (let index = 0; index < value.length; index += 1) {
+          const character = value[index] ?? ""
+          kinds[index] = /\w/.test(character) ? 2 : /[./-]/.test(character) ? 1 : 0
+        }
+        // A full URL or token is never part of a name, and nothing overlapping it is either.
+        const isCredential = new Uint8Array(value.length)
+        for (const { secret, standalone } of matches) {
+          if (standalone) continue
+          for (
+            let index = value.indexOf(secret);
+            index !== -1;
+            index = value.indexOf(secret, index + 1)
+          ) {
+            kinds.fill(0, index, index + secret.length)
+            isCredential.fill(1, index, index + secret.length)
+          }
+        }
+        credentialsBefore = new Uint32Array(value.length + 1)
+        for (let index = 0; index < value.length; index += 1)
+          credentialsBefore[index + 1] =
+            (credentialsBefore[index] ?? 0) + (isCredential[index] ?? 0)
+        nameBefore = new Uint8Array(value.length + 1)
+        nameAfter = new Uint8Array(value.length + 1)
+        for (let index = 1; index <= value.length; index += 1)
+          nameBefore[index] =
+            kinds[index - 1] === 2 || (kinds[index - 1] === 1 && nameBefore[index - 1]) ? 1 : 0
+        for (let index = value.length - 1; index >= 0; index -= 1)
+          nameAfter[index] =
+            kinds[index] === 2 || (kinds[index] === 1 && nameAfter[index + 1]) ? 1 : 0
+      }
+      function isPartOfName(start: number, end: number) {
+        if (!nameBefore || !nameAfter || !credentialsBefore) return false
+        if ((credentialsBefore[end] ?? 0) !== (credentialsBefore[start] ?? 0)) return false
+        if ((value.charCodeAt(start - 1) || 0) > 0x7f || (value.charCodeAt(end) || 0) > 0x7f)
+          return false
+        if (!(nameBefore[start] && nameAfter[start]) && !(nameBefore[end] && nameAfter[end]))
+          return false
+        // A labeled value such as `password=replica.Retrying` or `"password": "replica"` is
+        // a credential. The label needs a separator so `passwordHash` stays a name.
+        let labelEnd = start
+        while (labelEnd > 0 && /[\s=:"']/.test(value[labelEnd - 1] ?? "")) labelEnd -= 1
+        return !(
+          labelEnd < start &&
+          value.slice(Math.max(0, labelEnd - 8), labelEnd).toLowerCase() === "password"
+        )
+      }
+
+      let redacted = ""
+      let redactedThrough = 0
+      // Find every match in the original text so overlapping credentials are fully removed.
+      while (true) {
+        let next
+        for (const match of matches) {
+          if (match.index !== -1 && (!next || match.index < next.index)) next = match
+        }
+        if (!next) return redacted + value.slice(redactedThrough)
+
+        const start = next.index
+        const end = start + next.secret.length
+        next.index = value.indexOf(next.secret, start + 1)
+        if (next.standalone && isPartOfName(start, end)) continue
+        if (start >= redactedThrough) redacted += `${value.slice(redactedThrough, start)}[redacted]`
+        redactedThrough = Math.max(redactedThrough, end)
+      }
     }
-    function redactResult(value: unknown): unknown {
-      if (typeof value === "string") return redact(value)
-      if (Array.isArray(value)) return value.map(redactResult)
+    function redactResult(value: unknown, passwordField = false): unknown {
+      if (typeof value === "string") return redact(value, passwordField)
+      if (Array.isArray(value)) return value.map((item) => redactResult(item, passwordField))
       if (value && typeof value === "object")
         return Object.fromEntries(
-          Object.entries(value).map(([key, item]) => [redact(key), redactResult(item)]),
+          Object.entries(value).map(([key, item]) => [
+            redact(key, passwordField),
+            redactResult(item, passwordField || /password/i.test(key)),
+          ]),
         )
       return value
     }
@@ -381,12 +468,12 @@ export async function runLearningCommand(
           return
         }
         const stdout = Buffer.concat(output).toString("utf8")
-        const stderr = redact(Buffer.concat(errors).toString("utf8").trim())
         if (code !== 0) {
           if (hideDiagnostics) {
             reject(new LearningCommandError("learning_failed", "replica-learning failed."))
             return
           }
+          const stderr = redact(Buffer.concat(errors).toString("utf8").trim())
           const match = errorPattern.exec(stderr)
           let result: unknown
           if (stdout.trim()) {
@@ -412,7 +499,7 @@ export async function runLearningCommand(
           // A successful result can carry signed evidence. Refuse it rather than changing it.
           const result: unknown = JSON.parse(
             stdout,
-            secrets.length
+            literalSecrets.length || passwordPattern
               ? (key, value: unknown) => {
                   if (
                     containsCredential(key) ||

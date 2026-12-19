@@ -512,6 +512,224 @@ describe("runLearningCommand()", () => {
     })
   })
 
+  it("preserves public names while redacting credentials in failure diagnostics", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        const databaseUrl = process.env.REPLICA_LEARNING_DATABASE_URL
+        const token = process.env.COPILOT_GITHUB_TOKEN
+        const password = new URL(databaseUrl).password
+        const diagnostic = "replica-learning could not read replica.learning-config/v1"
+        process.stdout.write(JSON.stringify({
+          replicaVersion: "replica.learning-config/v1",
+          details: [diagnostic, databaseUrl, "before-" + token + "-after"],
+          "replica--learning": "my.replica",
+          "learning-config/replica": "my-replica-name",
+          labeled: "password=" + password + ".Retrying",
+          localized: "\\u30d1\\u30b9\\u30ef\\u30fc\\u30c9" + password + "\\u306f",
+          [password]: "password=" + password + ".",
+        }))
+        process.stderr.write("error (invalid_request): " + diagnostic +
+          "; url=" + databaseUrl + "; token=before-" + token + "-after" +
+          "; userinfo=:" + password + "@; password=" + password + ".")
+        process.exitCode = 1
+      `,
+    )
+
+    await expect(
+      runLearningCommand(["label", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+        githubToken: "synthetic-token",
+        environment: { PATH: process.env.PATH },
+      }),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      message:
+        "replica-learning could not read replica.learning-config/v1; url=[redacted]; token=before-[redacted]-after; userinfo=:[redacted]@; password=[redacted].",
+      result: {
+        replicaVersion: "replica.learning-config/v1",
+        details: [
+          "replica-learning could not read replica.learning-config/v1",
+          "[redacted]",
+          "before-[redacted]-after",
+        ],
+        "replica--learning": "my.replica",
+        "learning-config/replica": "my-replica-name",
+        labeled: "password=[redacted].Retrying",
+        localized: "\u30d1\u30b9\u30ef\u30fc\u30c9[redacted]\u306f",
+        "[redacted]": "password=[redacted].",
+      },
+    })
+  })
+
+  it("redacts an entire database URL even when a password match overlaps it", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        const diagnostic = "prefix-" + process.env.REPLICA_LEARNING_DATABASE_URL
+        process.stdout.write(JSON.stringify({ diagnostic }))
+        process.stderr.write("error (learning_failed): " + diagnostic)
+        process.exitCode = 1
+      `,
+    )
+
+    await expect(
+      runLearningCommand(["label", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl: "postgresql://fixture:prefix-postgresql@127.0.0.1:5432/learning",
+        environment: { PATH: process.env.PATH },
+      }),
+    ).rejects.toMatchObject({
+      code: "learning_failed",
+      message: "[redacted]",
+      result: { diagnostic: "[redacted]" },
+    })
+  })
+
+  for (const { name, learningDatabaseUrl, githubToken, text, expected } of [
+    {
+      name: "redacts a password joined to the full database URL",
+      learningDatabaseUrl: "postgresql://learning:prefix@127.0.0.1:5432/learning",
+      text: '"prefix-" + databaseUrl',
+      expected: "[redacted]-[redacted]",
+    },
+    {
+      name: "redacts a password that overlaps the GitHub token",
+      learningDatabaseUrl: "postgresql://learning:abcdef@127.0.0.1:5432/learning",
+      githubToken: "ghp_abc",
+      text: '"ghp_abcdef-tail"',
+      expected: "[redacted]-tail",
+    },
+    {
+      name: "redacts a password after a padded label",
+      learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+      text: '"password=        replica.Retrying"',
+      expected: "password=        [redacted].Retrying",
+    },
+    {
+      name: "redacts a password after a quoted label",
+      learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+      text: 'JSON.stringify({ password: "replica.Retrying" })',
+      expected: '{"password":"[redacted].Retrying"}',
+    },
+    {
+      name: "redacts a password next to non-ASCII text",
+      learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+      text: '"\\u30d1\\u30b9\\u30ef\\u30fc\\u30c9replica.Retrying"',
+      expected: "\u30d1\u30b9\u30ef\u30fc\u30c9[redacted].Retrying",
+    },
+    {
+      name: "redacts many copies of a one-character password",
+      learningDatabaseUrl: "postgresql://learning:%3D@127.0.0.1:5432/learning",
+      text: '"=".repeat(200_000)',
+      expected: "[redacted]".repeat(200_000),
+    },
+    {
+      name: "keeps a public name that starts with password",
+      learningDatabaseUrl: "postgresql://learning:Hash@127.0.0.1:5432/learning",
+      text: '"passwordHash"',
+      expected: "passwordHash",
+    },
+  ])
+    it(`${name} in failure diagnostics`, async () => {
+      const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+      await mkdir(directory)
+      onTestFinished(() => rm(directory, { force: true, recursive: true }))
+      const cliPath = resolve(directory, "fail.mjs")
+      await writeFile(
+        cliPath,
+        `
+        const databaseUrl = process.env.REPLICA_LEARNING_DATABASE_URL
+        const diagnostic = ${text}
+        process.stdout.write(JSON.stringify({ diagnostic }))
+        process.stderr.write("error (learning_failed): " + diagnostic)
+        process.exitCode = 1
+      `,
+      )
+
+      const error: unknown = await runLearningCommand(
+        ["label", "--dir", resolve(directory, "store")],
+        { cliPath, githubToken, learningDatabaseUrl, environment: { PATH: process.env.PATH } },
+      ).catch((failure: unknown) => failure)
+
+      if (!(error instanceof LearningCommandError)) throw new Error("Expected a command failure.")
+      expect(error.message).toBe(expected)
+      expect(error.result).toEqual({ diagnostic: expected })
+    })
+
+  it("redacts a password under a nested password field in a failed result", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        process.stdout.write(JSON.stringify({
+          details: { password: "replica.Retrying", attempts: [{ dbPassword: ["replica.Retrying"] }] },
+          schema: "replica.learning-config/v1",
+        }))
+        process.stderr.write("error (learning_failed): Database connection failed.")
+        process.exitCode = 1
+      `,
+    )
+
+    await expect(
+      runLearningCommand(["label", "--dir", resolve(directory, "store")], {
+        cliPath,
+        learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+        environment: { PATH: process.env.PATH },
+      }),
+    ).rejects.toMatchObject({
+      result: {
+        details: {
+          password: "[redacted].Retrying",
+          attempts: [{ dbPassword: ["[redacted].Retrying"] }],
+        },
+        schema: "replica.learning-config/v1",
+      },
+    })
+  })
+
+  it("keeps a large failed result when redacting a common-word password", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        process.stdout.write(JSON.stringify({ considered: 3, log: "replica " + "a-".repeat(4_000_000) }))
+        process.stderr.write("error (learning_failed): Labeling stopped.")
+        process.exitCode = 1
+      `,
+    )
+
+    const error: unknown = await runLearningCommand(
+      ["label", "--dir", resolve(directory, "store")],
+      {
+        cliPath,
+        learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+        environment: { PATH: process.env.PATH },
+      },
+    ).catch((failure: unknown) => failure)
+
+    if (!(error instanceof LearningCommandError)) throw new Error("Expected a command failure.")
+    const result = error.result as { considered: number; log: string }
+    expect(result.considered).toBe(3)
+    expect(result.log.startsWith("[redacted] a-a-")).toBe(true)
+    expect(result.log).toHaveLength("[redacted] ".length + 8_000_000)
+  })
+
   it("keeps the database URL and password out of command errors", async () => {
     const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
     await mkdir(directory)
