@@ -28,7 +28,6 @@ import { ReviewCommentError } from "../../../../domains/review-comments/errors.t
 import type { GitHubReviewDirectory } from "../../../../integrations/github/create-review-directory/types.ts"
 import { logger } from "../../../../integrations/pino/index.ts"
 import { prisma } from "../../../../integrations/prisma/index.ts"
-import { lockPrototypeBranchLifecycle } from "../../../../repositories/prototypes/lock-prototype-branch-lifecycle/index.ts"
 import { readRepositoryPermission } from "../../../../integrations/github/read-repository-permission/index.ts"
 import type {
   RepositoryPermission,
@@ -53,6 +52,8 @@ import {
 } from "../../../../repositories/prototype-index/visible-repository-where/index.ts"
 import { recordPrototypeIntroduction } from "../../../../repositories/prototype-introductions/record-prototype-introduction/index.ts"
 import { lockEditablePrototype } from "../../../../repositories/prototypes/lock-editable-prototype/index.ts"
+import { prototypeBranchDeletionTimeoutMs } from "../../../../repositories/prototypes/lock-prototype-branch-lifecycle/constants.ts"
+import { lockPrototypeBranchLifecycle } from "../../../../repositories/prototypes/lock-prototype-branch-lifecycle/index.ts"
 import { lockVisiblePrototype } from "../../../../repositories/prototypes/lock-visible-prototype/index.ts"
 import { retirePrototypeBranch } from "../../../../repositories/prototypes/retire-prototype-branch/index.ts"
 import { revokePrototypeExportLinks } from "../../../../repositories/public-sharing/revoke-prototype-export-links/index.ts"
@@ -895,16 +896,22 @@ export function createProductRouteDependencies({
                 branchPresenceRevision: current.branchPresenceRevision,
               })
             },
-            { timeout: 35_000 },
+            { timeout: prototypeBranchDeletionTimeoutMs },
           ),
         retire: (deleted) =>
           prisma.$transaction(async (transaction) => {
-            await retirePrototypeBranch(transaction, {
+            const retirement = await retirePrototypeBranch(transaction, {
               ...deleted,
               ...(deleted.githubRepositoryId === null
                 ? {}
                 : { expectedBranchPresenceRevision: deleted.branchPresenceRevision }),
             })
+            if (retirement === "conflict") {
+              throw new PrototypeDeletionError(
+                "conflict",
+                "The branch was deleted, but the prototype changed before Hub could retire it. Refresh the page to see its current status.",
+              )
+            }
             const revokedShareLinkIds = await revokePrototypeExportLinks(
               transaction,
               deleted.prototypeId,

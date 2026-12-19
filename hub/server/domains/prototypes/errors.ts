@@ -9,7 +9,8 @@ export class PrototypeMetadataError extends Error {
 }
 
 export class PrototypeDeletionError extends Error {
-  readonly code: "not_found" | "not_signed_in" | "app_permission" | "rejected" | "unavailable"
+  readonly code:
+    "not_found" | "not_signed_in" | "app_permission" | "rejected" | "unavailable" | "conflict"
 
   constructor(code: PrototypeDeletionError["code"], message: string, options?: ErrorOptions) {
     super(message, options)

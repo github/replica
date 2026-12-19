@@ -15,6 +15,7 @@ const errorStatus = {
   not_found: 404,
   app_permission: 403,
   rejected: 409,
+  conflict: 409,
   unavailable: 503,
 } as const
 

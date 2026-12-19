@@ -5,8 +5,9 @@ import type { AddressInfo } from "node:net"
 import { describe, expect, it, onTestFinished } from "vitest"
 
 import { createApp } from "../../../../../create-app"
-import { prisma } from "../../../../../integrations/prisma"
 import { prepareGitHubBuildWithRetry } from "../../../../../domains/github-builds/prepare-github-build-with-retry"
+import { recordGitHubBranchDeletion } from "../../../../../domains/prototypes/record-github-branch-deletion"
+import { prisma } from "../../../../../integrations/prisma"
 import { createAuthenticationRouteDependencies } from "../../../auth/create-authentication-route-dependencies"
 import { createProductRouteDependencies } from "../../../product/create-product-route-dependencies"
 
@@ -195,7 +196,7 @@ async function createMember(github: GitHubState, permission: string, administrat
       expiresAt: new Date("2099-01-01T00:00:00Z"),
     },
   })
-  return { membership, token }
+  return { identity, membership, token }
 }
 
 async function createPrototypes(serverUrl: string, ...branchNames: string[]) {
@@ -229,9 +230,18 @@ async function createPrototypes(serverUrl: string, ...branchNames: string[]) {
   return { repository, prototypes, url }
 }
 
-async function waitForLockWait(queryFragment: string) {
-  const deadline = Date.now() + 10_000
-  while (Date.now() < deadline) {
+async function observeLockWait(queryFragment: string, operation: Promise<unknown>) {
+  let completed = false
+  function markCompleted() {
+    completed = true
+  }
+  void operation.then(markCompleted, markCompleted)
+  const deadline = performance.now() + 10_000
+  while (performance.now() < deadline) {
+    if (completed) {
+      await operation
+      return "completed"
+    }
     const [activity] = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
       SELECT EXISTS (
         SELECT 1 FROM pg_stat_activity
@@ -242,10 +252,62 @@ async function waitForLockWait(queryFragment: string) {
           AND query LIKE ${`%${queryFragment}%`}
       ) AS waiting
     `
-    if (activity?.waiting) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    if (activity?.waiting) return "waiting"
   }
   throw new Error(`Timed out waiting for a PostgreSQL lock on ${queryFragment}.`)
+}
+
+async function deleteWhileGitHubWaits<Result>(
+  github: GitHubState,
+  endpoint: string,
+  token: string,
+  whileWaiting: () => Promise<Result>,
+) {
+  const entered = deferred<void>()
+  const response = deferred<Response>()
+  github.deleteResponse = () => {
+    entered.resolve()
+    return response.promise
+  }
+  const deletion = remove(endpoint, token)
+  let result: Result
+  try {
+    await Promise.race([
+      entered.promise,
+      deletion.then(({ status }) => {
+        throw new Error(`Deletion returned ${status} before reaching GitHub.`)
+      }),
+    ])
+    result = await whileWaiting()
+  } finally {
+    response.resolve(new Response(null, { status: 204 }))
+    await Promise.allSettled([deletion])
+  }
+  return { response: await deletion, result }
+}
+
+async function createCurrentBuild(prototypeId: string) {
+  const workflowCreatedAt = new Date("2026-10-10T00:00:00Z")
+  const build = await prisma.build.create({
+    data: {
+      prototypeId,
+      number: 1,
+      state: "successful",
+      commitSha: "a".repeat(40),
+      githubWorkflowRunId: 2000n,
+      workflowCreatedAt,
+    },
+  })
+  await prisma.prototype.update({
+    where: { id: prototypeId },
+    data: {
+      currentBuildId: build.id,
+      currentBuildRunCreatedAt: workflowCreatedAt,
+      currentBuildRunId: build.githubWorkflowRunId,
+      branchHeadSha: build.commitSha,
+    },
+  })
+  return build
 }
 
 async function canDelete(url: string, token: string) {
@@ -391,42 +453,173 @@ describe("prototype DELETE API", () => {
     expect(retired.branchPresenceRevision).toBe(1)
   })
 
-  it("does not retire a prototype identity advanced by branch polling during GitHub deletion", async () => {
+  it("blocks a newer same-branch Build during deletion without blocking another branch", async () => {
     const server = await openServer()
     const writer = await createMember(server.github, "write")
     const {
       prototypes: [prototype],
       url,
     } = await createPrototypes(server.url, "prototype/outdated")
-    const deleteStarted = deferred<void>()
-    const releaseDelete = deferred<Response>()
-    server.github.deleteResponse = () => {
-      deleteStarted.resolve()
-      return releaseDelete.promise
-    }
-    onTestFinished(() => releaseDelete.resolve(new Response(null, { status: 204 })))
+    const currentBuild = await createCurrentBuild(prototype!.id)
 
-    const deletion = remove(url(prototype!.id), writer.token)
-    await deleteStarted.promise
-    const returnedHead = "a".repeat(40)
-    await prisma.prototype.update({
-      where: { id: prototype!.id },
+    let otherPreparation: ReturnType<typeof prepareGitHubBuildWithRetry> | undefined
+    let preparation: ReturnType<typeof prepareGitHubBuildWithRetry> | undefined
+    try {
+      const { response, result: whileDeleting } = await deleteWhileGitHubWaits(
+        server.github,
+        url(prototype!.id),
+        writer.token,
+        async () => {
+          const run = {
+            runId: 2001n,
+            runAttempt: 1,
+            workflowUrl: "https://github.com/team/design/actions/runs/2001",
+            createdAt: new Date("2026-10-11T00:00:00Z"),
+          }
+          otherPreparation = prepareGitHubBuildWithRetry(prisma, {
+            githubRepositoryId,
+            branchName: "prototype/unrelated",
+            commitSha: "c".repeat(40),
+            run: { ...run, runId: 2002n },
+            author: null,
+          })
+          expect(await observeLockWait("pg_advisory_xact_lock", otherPreparation)).toBe("completed")
+          expect(await otherPreparation).toMatchObject({ status: "ready" })
+
+          preparation = prepareGitHubBuildWithRetry(prisma, {
+            githubRepositoryId,
+            branchName: prototype!.branchName,
+            commitSha: "b".repeat(40),
+            run,
+            author: null,
+          })
+          await observeLockWait("pg_advisory_xact_lock", preparation)
+          return prisma.prototype.findUniqueOrThrow({
+            where: { id: prototype!.id },
+            select: { branchPresenceRevision: true },
+          })
+        },
+      )
+
+      expect(response.status).toBe(200)
+      expect
+        .soft(whileDeleting.branchPresenceRevision, "revision before GitHub responds")
+        .toBe(prototype!.branchPresenceRevision)
+      const retired = await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })
+      expect.soft(retired).toMatchObject({
+        branchDeletedAt: expect.any(Date) as Date,
+        currentBuildId: currentBuild.id,
+      })
+      expect.soft(await preparation).toEqual({ status: "deleted-branch" })
+      expect
+        .soft(
+          await prisma.build.findMany({
+            where: { prototypeId: prototype!.id },
+            select: { id: true },
+          }),
+        )
+        .toEqual([{ id: currentBuild.id }])
+      expect(
+        await prisma.securityAudit.count({
+          where: { action: "prototype.deleted", targetId: prototype!.id },
+        }),
+      ).toBe(1)
+    } finally {
+      await Promise.allSettled([otherPreparation, preparation])
+    }
+  })
+
+  it("reports a conflict without auditing deletion or revoking exports for a newer active revision", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "write")
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated")
+    const build = await createCurrentBuild(prototype!.id)
+    const link = await prisma.shareLink.create({
       data: {
-        branchDeletedAt: null,
-        branchPresenceRevision: { increment: 1 },
-        branchHeadSha: returnedHead,
+        prototypeId: prototype!.id,
+        buildId: build.id,
+        createdById: writer.membership.userId,
+        createdByExternalIdentityId: writer.identity.id,
+        createdByLogin: "reviewer",
+        publicId: randomUUID(),
+        label: "Review",
+        backend: "export",
+        exportState: "active",
+        expiresAt: new Date(Date.now() + 60_000),
       },
     })
-    releaseDelete.resolve(new Response(null, { status: 204 }))
 
-    expect((await deletion).status).toBe(200)
+    const returnedHead = "b".repeat(40)
+    const { response } = await deleteWhileGitHubWaits(
+      server.github,
+      url(prototype!.id),
+      writer.token,
+      () =>
+        // Write directly to exercise the final revision guard without taking the branch lock.
+        prisma.prototype.update({
+          where: { id: prototype!.id },
+          data: { branchPresenceRevision: { increment: 1 }, branchHeadSha: returnedHead },
+        }),
+    )
+
+    expect.soft(response.status).toBe(409)
+    expect.soft(await response.json()).not.toHaveProperty("notice")
     expect(
       await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } }),
     ).toMatchObject({
       branchDeletedAt: null,
-      branchPresenceRevision: 1,
+      branchPresenceRevision: prototype!.branchPresenceRevision + 1,
       branchHeadSha: returnedHead,
     })
+    expect
+      .soft(await prisma.securityAudit.count({ where: { action: "prototype.deleted" } }))
+      .toBe(0)
+    expect(
+      await prisma.shareLink.findUniqueOrThrow({
+        where: { id: link.id },
+        select: { revokedAt: true, exportState: true, policyRevision: true },
+      }),
+    ).toEqual({ revokedAt: null, exportState: "active", policyRevision: link.policyRevision })
+  })
+
+  it("finishes deletion when the GitHub webhook already retired the prototype", async () => {
+    const server = await openServer()
+    const writer = await createMember(server.github, "write")
+    const {
+      prototypes: [prototype],
+      url,
+    } = await createPrototypes(server.url, "prototype/outdated")
+
+    const { response, result: retired } = await deleteWhileGitHubWaits(
+      server.github,
+      url(prototype!.id),
+      writer.token,
+      async () => {
+        await recordGitHubBranchDeletion(prisma, {
+          githubRepositoryId,
+          branchName: prototype!.branchName,
+          delivery: { id: randomUUID(), event: "delete", payloadDigest: "a".repeat(64) },
+        })
+        return prisma.prototype.findUniqueOrThrow({
+          where: { id: prototype!.id },
+          select: { branchDeletedAt: true, branchPresenceRevision: true },
+        })
+      },
+    )
+
+    expect(retired.branchDeletedAt).toBeInstanceOf(Date)
+    expect(response.status).toBe(200)
+    expect(
+      await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } }),
+    ).toMatchObject(retired)
+    expect(
+      await prisma.securityAudit.count({
+        where: { action: "prototype.deleted", targetId: prototype!.id },
+      }),
+    ).toBe(1)
   })
 
   it("revokes the deleted prototype's export links and reports their revocation as pending", async () => {
@@ -491,80 +684,61 @@ describe("prototype DELETE API", () => {
       prototypes: [prototype],
       url,
     } = await createPrototypes(server.url, "prototype/outdated")
-    const latestRunAt = new Date("2026-10-10T00:00:00Z")
-    const currentBuild = await prisma.build.create({
-      data: {
-        prototypeId: prototype!.id,
-        number: 1,
-        state: "successful",
-        commitSha: "a".repeat(40),
-        githubWorkflowRunId: 2000n,
-        workflowCreatedAt: latestRunAt,
+    const currentBuild = await createCurrentBuild(prototype!.id)
+
+    const auditLockAcquired = deferred<void>()
+    const releaseAuditLock = deferred<void>()
+    const auditLock = prisma.$transaction(
+      async (transaction) => {
+        await transaction.$executeRaw`LOCK TABLE "security_audits" IN SHARE MODE`
+        auditLockAcquired.resolve()
+        await releaseAuditLock.promise
       },
-    })
-    await prisma.prototype.update({
-      where: { id: prototype!.id },
-      data: {
-        currentBuildId: currentBuild.id,
-        currentBuildRunCreatedAt: latestRunAt,
-        currentBuildRunId: 2000n,
-      },
-    })
+      { timeout: 25_000 },
+    )
+    let deletion: Promise<Response> | undefined
+    let staleImport: ReturnType<typeof prepareGitHubBuildWithRetry> | undefined
+    try {
+      await Promise.race([auditLockAcquired.promise, auditLock])
+      deletion = remove(url(prototype!.id), writer.token)
+      expect(await observeLockWait("security_audits", deletion)).toBe("waiting")
 
-    let releaseAuditLock!: () => void
-    let signalAuditLock!: () => void
-    const auditLockReleased = new Promise<void>((resolve) => {
-      releaseAuditLock = resolve
-    })
-    const auditLockAcquired = new Promise<void>((resolve) => {
-      signalAuditLock = resolve
-    })
-    const auditLock = prisma.$transaction(async (transaction) => {
-      await transaction.$executeRaw`LOCK TABLE "security_audits" IN SHARE MODE`
-      signalAuditLock()
-      await auditLockReleased
-    })
-    onTestFinished(async () => {
-      releaseAuditLock()
-      await auditLock
-    })
-    await auditLockAcquired
+      staleImport = prepareGitHubBuildWithRetry(prisma, {
+        githubRepositoryId,
+        branchName: prototype!.branchName,
+        commitSha: "b".repeat(40),
+        run: {
+          runId: 1999n,
+          runAttempt: 1,
+          workflowUrl: "https://github.com/team/design/actions/runs/1999",
+          createdAt: new Date("2026-10-09T00:00:00Z"),
+        },
+        author: null,
+      })
+      expect(await observeLockWait("pg_advisory_xact_lock", staleImport)).toBe("waiting")
 
-    const deletion = remove(url(prototype!.id), writer.token)
-    await waitForLockWait("security_audits")
+      releaseAuditLock.resolve()
+      const [response, prepared] = await Promise.all([deletion, staleImport, auditLock])
+      expect(response.status).toBe(200)
+      expect(prepared).toEqual({ status: "deleted-branch" })
 
-    const staleImport = prepareGitHubBuildWithRetry(prisma, {
-      githubRepositoryId,
-      branchName: prototype!.branchName,
-      commitSha: "b".repeat(40),
-      run: {
-        runId: 1999n,
-        runAttempt: 1,
-        workflowUrl: "https://github.com/team/design/actions/runs/1999",
-        createdAt: new Date("2026-10-09T00:00:00Z"),
-      },
-      author: null,
-    })
-    await waitForLockWait("FOR SHARE")
-
-    releaseAuditLock()
-    await expect(auditLock).resolves.toBeUndefined()
-    await expect(deletion).resolves.toMatchObject({ status: 200 })
-    await expect(staleImport).resolves.toEqual({ status: "deleted-branch" })
-
-    const retired = await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })
-    expect(retired.branchDeletedAt).toBeInstanceOf(Date)
-    expect(retired.branchPresenceRevision).toBe(1)
-    expect(retired.currentBuildId).toBe(currentBuild.id)
-    expect(
-      await prisma.prototype.findMany({
-        where: { repositoryId: repository.id, branchName: prototype!.branchName },
-      }),
-    ).toEqual([retired])
-    expect(await prisma.build.findMany({ where: { prototypeId: prototype!.id } })).toEqual([
-      currentBuild,
-    ])
-  }, 20_000)
+      const retired = await prisma.prototype.findUniqueOrThrow({ where: { id: prototype!.id } })
+      expect(retired.branchDeletedAt).toBeInstanceOf(Date)
+      expect(retired.branchPresenceRevision).toBe(1)
+      expect(retired.currentBuildId).toBe(currentBuild.id)
+      expect(
+        await prisma.prototype.findMany({
+          where: { repositoryId: repository.id, branchName: prototype!.branchName },
+        }),
+      ).toEqual([retired])
+      expect(await prisma.build.findMany({ where: { prototypeId: prototype!.id } })).toEqual([
+        currentBuild,
+      ])
+    } finally {
+      releaseAuditLock.resolve()
+      await Promise.allSettled([auditLock, deletion, staleImport])
+    }
+  })
 
   it("keeps the prototype listed when GitHub refuses to delete its branch", async () => {
     const server = await openServer()

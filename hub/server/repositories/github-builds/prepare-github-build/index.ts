@@ -1,5 +1,7 @@
 import { type BuildState, Prisma, type PrismaClient } from "../../../generated/prisma/client.ts"
 import { compareTimestampAndId } from "../../../utils/compare-timestamp-and-id/index.ts"
+import { prototypeBranchDeletionTimeoutMs } from "../../prototypes/lock-prototype-branch-lifecycle/constants.ts"
+import { lockPrototypeBranchLifecycle } from "../../prototypes/lock-prototype-branch-lifecycle/index.ts"
 import type { PrepareGitHubBuildInput, PreparedGitHubBuild } from "./types.ts"
 
 /**
@@ -70,6 +72,10 @@ export async function prepareGitHubBuild(
   }
   return database.$transaction(
     async (transaction) => {
+      await lockPrototypeBranchLifecycle(transaction, {
+        repositoryScope: `github:${input.githubRepositoryId}`,
+        branchName: input.branchName,
+      })
       // Serialize creation with deletion tombstones, including a branch's first event.
       const [repository] = await transaction.$queryRaw<
         Array<{ id: string; defaultBranch: string }>
@@ -247,6 +253,10 @@ export async function prepareGitHubBuild(
         ownsBuild,
       }
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      // A same-branch deletion can hold the lock through GitHub's requests.
+      timeout: prototypeBranchDeletionTimeoutMs + 5_000,
+    },
   )
 }
