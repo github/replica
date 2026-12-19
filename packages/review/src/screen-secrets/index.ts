@@ -52,12 +52,16 @@ export function redactSecrets(text: string) {
 }
 
 // Makes text from a change or a reviewer safe for one line of a GitHub Actions log, which nothing
-// screens later. Escaping line breaks keeps the text from starting a workflow command.
+// screens later. Escaping line breaks keeps the text from starting a workflow command, and
+// escaping the bracket in "##[" breaks the runner's older command marker, which works anywhere
+// in a line.
 export function screenLogLine(text: string) {
-  return redactSecrets(text).text.replace(
-    /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  )
+  return redactSecrets(text)
+    .text.replace(
+      /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
+      (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    )
+    .replace(/(?<=##)\[/g, "\\u005b")
 }
 
 // Screens every file under a folder in place, and returns the files that had something removed.

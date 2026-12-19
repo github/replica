@@ -80,4 +80,18 @@ describe("parseReviewOutput", () => {
     expect(error).not.toBeInstanceOf(BlankReplyError)
     expect(error.message).toMatch(/^The review reply .*file path/)
   })
+
+  it("rejects a priority that isn't a number without repeating it", () => {
+    const reply = output(finding(`${root}/hub/server/a.ts`, 9))
+    const [first] = reply.findings
+    const text = JSON.stringify({
+      ...reply,
+      findings: [{ ...first, priority: "Marker: PRIORITY" }],
+    })
+
+    const error = thrown(() => parseReviewOutput(text))
+
+    expect(error.message).toMatch(/^The review reply .*priority/)
+    expect(error.message).not.toContain("Marker")
+  })
 })

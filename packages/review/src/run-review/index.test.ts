@@ -223,6 +223,17 @@ describe("runReview", () => {
     expect({ ok, timedOut, blank }).toEqual({ ok: false, ...expected })
     expect(stop).toHaveBeenCalledOnce()
   })
+
+  it("leaves the reply out of the error when the reply isn't a review", async () => {
+    const { root, scratch } = await workspace()
+    fakeRuntime(() => "Marker: REPLY. The change looks fine.")
+
+    const { ok, error } = await runReview(request(root, scratch))
+
+    expect(ok).toBe(false)
+    expect(error).toMatch(/^The review reply /)
+    expect(error).not.toMatch(/Marker|REPLY|looks fine/)
+  })
 })
 
 describe("runReview in the Copilot runtime", () => {

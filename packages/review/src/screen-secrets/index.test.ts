@@ -183,6 +183,16 @@ describe("screenLogLine", () => {
     expect(line).not.toMatch(/PRIVATE KEY|MIIEow|AbCdEf/)
     expect(line).toMatch(/^Bad reply:.*::add-mask::x.*::error::y.*::warning::z.*\[31mred$/)
   })
+
+  it("breaks the runner's older command marker wherever it appears in the line", () => {
+    // Removing the token leaves "##[redacted]".
+    const message = `Reviewing docs/##[add-mask]x.md, ###[set-output name=y]z and ##${secrets["GitHub token"]}`
+
+    const line = screenLogLine(message)
+
+    expect(line).not.toContain("##[")
+    expect(line).toMatch(/^Reviewing docs\/##.*add-mask\]x\.md, ###.*set-output name=y\]z and ##/)
+  })
 })
 
 describe("redactFolder", () => {

@@ -240,10 +240,8 @@ export async function runReview(request: ReviewRequest): Promise<ReviewRun> {
       if (error instanceof BlankReplyError) {
         return finish({ ok: false, blank: true, error: `${error.message}, ${progress}` })
       }
-      return finish({
-        ok: false,
-        error: `${(error as Error).message}, ${progress}. It began: ${content.slice(0, 500)}`,
-      })
+      // The error goes to the log, so it leaves out the reply, which a transcript keeps.
+      return finish({ ok: false, error: `${(error as Error).message}, ${progress}` })
     }
   } catch (error) {
     const message = (error as Error).message

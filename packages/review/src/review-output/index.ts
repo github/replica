@@ -83,7 +83,7 @@ function parseFinding(value: unknown, index: number): Finding {
     throw new BlankReplyError(`The review reply is blank: ${where} has no real title`)
   }
   if (typeof priority !== "number" || !Number.isInteger(priority) || priority < 0 || priority > 3) {
-    fail(`gives ${where} priority ${JSON.stringify(priority)}, not a whole number from 0 to 3`)
+    fail(`gives ${where} a priority that isn't a whole number from 0 to 3`)
   }
   if (!isObject(location)) fail(`has no code location for ${where}`)
   const { absolute_file_path: path, line_range: range } = location
@@ -114,8 +114,9 @@ export function parseReviewOutput(text: string): ReviewOutput {
   let value: unknown
   try {
     value = JSON.parse(json)
-  } catch (error) {
-    fail(`isn't JSON: ${(error as Error).message}`)
+  } catch {
+    // The parser's message quotes the reply, which stays out of errors.
+    fail("isn't JSON")
   }
   if (!isObject(value)) fail("isn't a JSON object")
   const { findings, overall_correctness: correctness, overall_explanation: explanation } = value
