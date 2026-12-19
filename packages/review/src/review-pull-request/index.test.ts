@@ -264,9 +264,9 @@ async function guidesCheckout() {
   const folder = await newRepository()
   const head = await commit(folder, {
     ".gitignore": "hub/server/AGENTS.md\nbuild/\n",
-    "AGENTS.md": "Marker: TRUSTED-ROOT\nRead [the notes](docs/notes.md).\n",
+    "AGENTS.md": "Marker: TRUSTED-ROOT\n",
     "hub/AGENTS.md": "Marker: TRUSTED-HUB\n",
-    "docs/notes.md": "Notes.\n",
+    "docs/coding-conventions.md": "Conventions.\n",
     "src/app.ts": "export {}\n",
   })
   return { folder, head }
@@ -349,15 +349,15 @@ describe("reviewPullRequest", () => {
 
   it("records which guides it followed, with a hash that changes with their text", async () => {
     const guides = {
-      "AGENTS.md": "Marker: TRUSTED-ROOT\nRead [the notes](docs/notes.md).\n",
+      "AGENTS.md": "Marker: TRUSTED-ROOT\n",
       "hub/AGENTS.md": "Marker: TRUSTED-HUB\n",
       "docs/testing-and-review.md": "Testing.\n",
-      "docs/notes.md": "Notes.\n",
+      "docs/coding-conventions.md": "Conventions.\n",
     }
     const [first, copy, other] = [await tempFolder(), await tempFolder(), await tempFolder()]
     await writeFiles(first, guides)
     await writeFiles(copy, guides)
-    await writeFiles(other, { ...guides, "docs/notes.md": "Other notes.\n" })
+    await writeFiles(other, { ...guides, "docs/coding-conventions.md": "Other conventions.\n" })
     const followed = async (folder: string) =>
       (await reviewChange(bothReviewed, { guides: folder })).record.guides
 
@@ -368,7 +368,12 @@ describe("reviewPullRequest", () => {
     ]
 
     expect(record).toEqual({
-      files: ["AGENTS.md", "docs/notes.md", "docs/testing-and-review.md", "hub/AGENTS.md"],
+      files: [
+        "AGENTS.md",
+        "docs/coding-conventions.md",
+        "docs/testing-and-review.md",
+        "hub/AGENTS.md",
+      ],
       sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
     })
     expect(copied).toEqual(record)
@@ -385,7 +390,7 @@ describe("reviewPullRequest", () => {
     ["marked when a guide differs from it", { "hub/AGENTS.md": "Marker: EDITED\n" }, "+changes"],
     ["marked when a guide is new", { "CONTRIBUTING.md": "Contributing.\n" }, "+changes"],
     ["marked when an ignored guide is new", { "hub/server/AGENTS.md": "Ignored.\n" }, "+changes"],
-    ["marked when a guide is deleted", { "docs/notes.md": null }, "+changes"],
+    ["marked when a guide is deleted", { "docs/coding-conventions.md": null }, "+changes"],
   ])("records the commit the guides came from, %s", async (_, files, marked) => {
     const checkout = await guidesCheckout()
     await writeFiles(checkout.folder, files)

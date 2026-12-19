@@ -1,16 +1,17 @@
 import { readFile, stat } from "node:fs/promises"
 import { join, posix } from "node:path"
 
-// The guides Replica's code review skill tells a reviewer to read, relative to the repository root.
-const namedGuides = [
-  "AGENTS.md",
+// The guides that set Replica's coding, documentation, testing and review rules, relative to the
+// repository root. Guides that describe how the product works aren't among them, even when they
+// also hold rules, such as hub/docs/database.md: a change updates those along with its code, so
+// the reviewer reads the change's version.
+const ruleGuides = [
   "CONTRIBUTING.md",
-  "docs/README.md",
   "docs/coding-conventions.md",
   "docs/documentation-conventions.md",
   "docs/testing-and-review.md",
-  ".github/extensions/replica-prototype/README.md",
-  "hub/docs/prototype-canvas.md",
+  "hub/docs/backend-architecture.md",
+  "hub/docs/coding-conventions.md",
 ]
 
 export interface Guide {
@@ -47,31 +48,6 @@ async function readGuide(file: string) {
   }
 }
 
-// Inline links and link reference definitions, with or without angle brackets.
-const links = /\]\(\s*(?:<([^>]+)>|([^)\s]+))|^\s{0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))/gm
-
-// The Markdown files in the repository that a guide links to, relative to the repository root.
-function linkedGuides(path: string, text: string) {
-  const found: string[] = []
-  for (const match of text.matchAll(links)) {
-    const target = match[1] ?? match[2] ?? match[3] ?? match[4] ?? ""
-    if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#")) continue
-    let file = target.replace(/[#?][\s\S]*$/, "")
-    try {
-      file = decodeURIComponent(file)
-    } catch {
-      continue
-    }
-    if (!file.endsWith(".md") || file.includes("\0")) continue
-    const linked = file.startsWith("/")
-      ? posix.normalize(file.slice(1))
-      : posix.join(posix.dirname(path), file)
-    if (linked === ".." || linked.startsWith("../") || posix.isAbsolute(linked)) continue
-    found.push(linked)
-  }
-  return found
-}
-
 async function checkFolder(directory: string) {
   const found = await stat(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined
@@ -94,26 +70,17 @@ export interface Guides {
 }
 
 // Reads the guides a review follows from a trusted copy of the repository, such as main: the
-// AGENTS.md guides that apply to the changed files, the guides Replica's code review skill names,
-// and every Markdown file they link to, however deep. A change can't rewrite the guidance for its
-// own review.
+// AGENTS.md guides that apply to the changed files and the guides that set Replica's rules. A
+// change can't rewrite the rules for its own review.
 export async function readGuides(directory: string, paths: string[]): Promise<Guides> {
   await checkFolder(directory)
   const folders = guideFolders(paths)
-  const queue = [...folders.map((folder) => posix.join(folder, "AGENTS.md")), ...namedGuides]
-  const seen = new Set<string>()
   const texts = new Map<string, string>()
   const absent: string[] = []
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    if (seen.has(next)) continue
-    seen.add(next)
-    const text = await readGuide(join(directory, next))
-    if (text === undefined) {
-      absent.push(next)
-      continue
-    }
-    texts.set(next, text)
-    queue.push(...linkedGuides(next, text))
+  for (const path of [...folders.map((folder) => posix.join(folder, "AGENTS.md")), ...ruleGuides]) {
+    const text = await readGuide(join(directory, path))
+    if (text === undefined) absent.push(path)
+    else texts.set(path, text)
   }
   const blocks = folders.flatMap((folder) => {
     const text = texts.get(posix.join(folder, "AGENTS.md"))

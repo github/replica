@@ -26,19 +26,15 @@ const blocks = (instructions: string) =>
     (match) => match[1],
   )
 
-// The guides Replica's code review skill tells a reviewer to read.
-const skillGuides = [
-  "AGENTS.md",
+// The guides that set Replica's coding, documentation, testing and review rules.
+const ruleGuides = [
   "CONTRIBUTING.md",
-  "docs/README.md",
   "docs/coding-conventions.md",
   "docs/documentation-conventions.md",
   "docs/testing-and-review.md",
-  ".github/extensions/replica-prototype/README.md",
-  "hub/docs/prototype-canvas.md",
+  "hub/docs/backend-architecture.md",
+  "hub/docs/coding-conventions.md",
 ]
-
-const sortedPaths = (guides: { path: string }[]) => guides.map(({ path }) => path).sort()
 
 describe("readInstructions", () => {
   it("reads the root guide and the guides of folders above each changed file, root first", async () => {
@@ -96,71 +92,41 @@ describe("readInstructions", () => {
 })
 
 describe("readGuides", () => {
-  it("reads the guides the code review skill names, but instructs only with AGENTS.md", async () => {
-    const named = Object.fromEntries(skillGuides.map((path) => [path, `Marker: ${path}`]))
-    const directory = await folderWith({ ...named, "docs/unlinked.md": "Marker: UNLINKED" })
+  it("reads the rule guides and the AGENTS.md guides that apply, follows no links, and instructs only with AGENTS.md", async () => {
+    const guides = {
+      ...Object.fromEntries(ruleGuides.map((path) => [path, `Marker: ${path}`])),
+      "AGENTS.md": "Marker: ROOT\nRead [the notes](docs/notes.md).",
+      "hub/AGENTS.md": "Marker: HUB",
+      "docs/testing-and-review.md": "See [the previews](../hub/docs/build-previews.md).",
+    }
+    const directory = await folderWith({
+      ...guides,
+      "docs/notes.md": "Marker: NOTES",
+      "hub/docs/build-previews.md": "Marker: PREVIEWS",
+      "docs/README.md": "Marker: INDEX",
+      "hub/docs/prototype-canvas.md": "Marker: CANVAS",
+      ".github/extensions/replica-prototype/README.md": "Marker: EXTENSION",
+    })
 
-    const guides = await readGuides(directory, ["README.md"])
+    const read = await readGuides(directory, ["hub/x.ts"])
 
-    expect(Object.fromEntries(guides.files.map(({ path, text }) => [path, text]))).toEqual(named)
-    expect(guides.absent).toEqual([])
-    expect(blocks(guides.instructions)).toEqual(["Marker: AGENTS.md"])
+    expect(Object.fromEntries(read.files.map(({ path, text }) => [path, text]))).toEqual(guides)
+    expect(read.absent).toEqual([])
+    expect(blocks(read.instructions)).toEqual([
+      guides["AGENTS.md"],
+      expect.stringContaining("Marker: HUB"),
+    ])
   })
 
-  it("follows links from guide to guide, however deep, and lists linked guides the folder lacks", async () => {
-    const directory = await folderWith({
-      "AGENTS.md": [
-        "Read [the basics](docs/basics.md), [the setup](</docs/first setup.md>),",
-        '[the API](docs/api.md#errors "Errors"), [queries](docs/queries.md?plain=1),',
-        "[the notes](docs/release%20notes.md) and [the plan](docs/missing.md).",
-        "",
-        "[style]: docs/style.md#top",
-      ].join("\n"),
-      "hub/AGENTS.md": "See [the architecture](docs/architecture.md).",
-      "docs/basics.md": "Then read [the details](details/deep.md).",
-      "docs/details/deep.md":
-        "Back to [the basics](../basics.md), [the root](../../AGENTS.md), [the end](/guides/last.md).",
-      "docs/first setup.md": "",
-      "docs/api.md": "",
-      "docs/queries.md": "",
-      "docs/release notes.md": "",
-      "docs/style.md": "",
-      "hub/docs/architecture.md": "",
-      "guides/last.md": "",
-    })
+  it("lists the rule guides and the AGENTS.md guides that apply which the folder lacks", async () => {
+    const directory = await folderWith({})
 
     const guides = await readGuides(directory, ["hub/server/x.ts"])
 
-    expect(sortedPaths(guides.files)).toEqual([
-      "AGENTS.md",
-      "docs/api.md",
-      "docs/basics.md",
-      "docs/details/deep.md",
-      "docs/first setup.md",
-      "docs/queries.md",
-      "docs/release notes.md",
-      "docs/style.md",
-      "guides/last.md",
-      "hub/AGENTS.md",
-      "hub/docs/architecture.md",
-    ])
+    expect(guides.files).toEqual([])
     expect([...guides.absent].sort()).toEqual(
-      [...skillGuides.slice(1), "docs/missing.md", "hub/server/AGENTS.md"].sort(),
+      ["AGENTS.md", "hub/AGENTS.md", "hub/server/AGENTS.md", ...ruleGuides].sort(),
     )
-  })
-
-  it("follows no links to web pages, anchors, other files or places outside the repository", async () => {
-    const base = await folderWith({
-      "outside.md": "Marker: OUTSIDE",
-      "trusted/AGENTS.md": [
-        "[web](https://example.com/guide.md) [anchor](#guide.md) [code](hub/server/app.ts)",
-        "[up](../outside.md) [root up](/../outside.md) [encoded up](%2E%2E/outside.md)",
-      ].join("\n"),
-    })
-
-    const guides = await readGuides(join(base, "trusted"), ["README.md"])
-
-    expect([...sortedPaths(guides.files), ...guides.absent].sort()).toEqual([...skillGuides].sort())
   })
 
   it("fails when the guides folder isn't a folder", async () => {

@@ -28,7 +28,7 @@ flowchart LR
 
 The workflows use their own short-lived token, so there's no secret to manage. AI credits are billed to the organization. A newer push or base branch change cancels an older run for the same pull request. A run fails only when something goes wrong or a reviewer runs out of time.
 
-The workflow, this package, its reviewers and settings, and the repository's guides come from the default branch, so a pull request's edits to them apply only after it merges. Each reviewer gets the AGENTS.md guides at the repository root and in each changed file's folder and its parents as instructions. In the reviewer's copy of the head, those guides, the guides the [replica reviewer](reviewers/replica/SKILL.md) names, such as CONTRIBUTING.md and docs/coding-conventions.md, and the Markdown files they link to have the default branch's text. A guide the default branch doesn't have is removed, so a pull request can't add guidance to its own review. The pull request's edits to guides still show in the diff, and every other file is the pull request's version, like the code under review. The reviewers don't load instructions, MCP servers, extensions, hooks, skills or language servers from the pull request's files.
+The workflow, this package, its reviewers and settings, and the repository's rule guides come from the default branch, so a pull request's edits to them apply only after it merges. Each reviewer gets the AGENTS.md guides at the repository root and in each changed file's folder and its parents as instructions. In the reviewer's copy of the head, those guides and the [guides that set Replica's rules](src/read-instructions/index.ts), such as CONTRIBUTING.md and docs/coding-conventions.md, have the default branch's text. A guide the default branch doesn't have is removed, so a pull request can't add one to its own review. The pull request's edits to these guides still show in the diff. Every other file is the pull request's version, like the code under review. That includes guides that describe how the product works, such as Hub's database and Storybook guides, since a change updates them along with its code. Rules inside those guides are the pull request's version too, and the diff shows any edits to them. The reviewers don't load instructions, MCP servers, extensions, hooks, skills or language servers from the pull request's files.
 
 ## Reviewers and settings
 
@@ -58,7 +58,7 @@ node packages/review/src/review-pull-request/index.ts --base "$(git merge-base o
 
 The command writes review.md, review.json and a `transcripts/` folder to the output folder, and prints where. Pass `--help` for its other options.
 
-The reviewers get their guides from the checkout the command runs from, so a branch that changes them is reviewed with its own guides. To use the default branch's guides, as the workflow does, pass `--guides` with a checkout of it, such as one made by `git worktree add --detach <folder> origin/main`.
+The reviewers get their AGENTS.md and rule guides from the checkout the command runs from, so a branch that changes them is reviewed with its own. To use the default branch's, as the workflow does, pass `--guides` with a checkout of it, such as one made by `git worktree add --detach <folder> origin/main`.
 
 ## Test it
 
