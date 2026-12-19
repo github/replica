@@ -2,12 +2,12 @@
 
 ## Why
 
-<!-- Explain the problem and why this change matters in a short, plain-English paragraph. Link the issue when applicable. -->
+<!-- Explain the problem and why this change matters in a short, plain-English paragraph. Link the issue when applicable. For agent PRs, follow the cross-repository linking and privacy rules in processes/human-review-readiness.md#work-across-repositories. -->
 
 ## What changes
 
 <!-- Describe what becomes different for a first-time reader. Explain necessary terms. Include accurate Mermaid diagrams when they clarify the proposal, using before/after diagrams when helpful. Add screenshots for meaningful UI changes. -->
-<!-- Omit validation sections, checklists, and routine test/CI summaries such as "CI is green" or "tests passed". Mention only known verification gaps that affect the change, not disclaimers about drafting this description. -->
+<!-- Use the marked readiness record from processes/human-review-readiness.md for agent PRs only. Omit other validation sections, checklists, and routine test/CI summaries such as "CI is green" or "tests passed". Mention only known verification gaps that affect the change, not disclaimers about drafting this description. -->
 <!-- For UI changes, prune obsolete and duplicate stories in the affected catalogues as part of the change. Explain removed UI or consolidated coverage where needed; see hub/docs/storybook.md#ui-changes-and-pull-request-evidence. -->
 
 ## Storybook screenshots
