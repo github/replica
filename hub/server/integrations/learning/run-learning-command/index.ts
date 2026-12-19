@@ -251,7 +251,12 @@ export async function runLearningCommand(
       if (learningDatabaseUrl && text.includes(learningDatabaseUrl)) return true
       return passwordPattern?.test(text) ?? false
     }
-    function redact(value: string) {
+    /**
+     * Replaces every known credential in failure output. A standalone password is kept only
+     * when it is part of an ASCII name such as "replica-learning"; every other case is
+     * redacted. `passwordField` marks values under a JSON key that names a password.
+     */
+    function redact(value: string, passwordField = false) {
       const matches = redactionSecrets
         .map(({ secret, standalone }) => ({ secret, standalone, index: value.indexOf(secret) }))
         .filter(({ index }) => index !== -1)
@@ -259,25 +264,33 @@ export async function runLearningCommand(
 
       // A boundary is inside a name when ASCII word characters surround it, possibly joined
       // by separators; separators at a name's edge are punctuation. Linear scans keep large
-      // results within the stack. Non-ASCII neighbors fail closed.
+      // results within the stack and the event loop responsive.
       let nameBefore: Uint8Array | undefined
       let nameAfter: Uint8Array | undefined
-      if (matches.some(({ standalone }) => standalone)) {
+      let credentialsBefore: Uint32Array | undefined
+      if (!passwordField && matches.some(({ standalone }) => standalone)) {
         const kinds = new Uint8Array(value.length)
         for (let index = 0; index < value.length; index += 1) {
           const character = value[index] ?? ""
           kinds[index] = /\w/.test(character) ? 2 : /[./-]/.test(character) ? 1 : 0
         }
-        // A full URL or token is a credential, not part of a name, so it can't shield a password.
+        // A full URL or token is never part of a name, and nothing overlapping it is either.
+        const isCredential = new Uint8Array(value.length)
         for (const { secret, standalone } of matches) {
           if (standalone) continue
           for (
             let index = value.indexOf(secret);
             index !== -1;
             index = value.indexOf(secret, index + 1)
-          )
+          ) {
             kinds.fill(0, index, index + secret.length)
+            isCredential.fill(1, index, index + secret.length)
+          }
         }
+        credentialsBefore = new Uint32Array(value.length + 1)
+        for (let index = 0; index < value.length; index += 1)
+          credentialsBefore[index + 1] =
+            (credentialsBefore[index] ?? 0) + (isCredential[index] ?? 0)
         nameBefore = new Uint8Array(value.length + 1)
         nameAfter = new Uint8Array(value.length + 1)
         for (let index = 1; index <= value.length; index += 1)
@@ -288,17 +301,19 @@ export async function runLearningCommand(
             kinds[index] === 2 || (kinds[index] === 1 && nameAfter[index + 1]) ? 1 : 0
       }
       function isPartOfName(start: number, end: number) {
+        if (!nameBefore || !nameAfter || !credentialsBefore) return false
+        if ((credentialsBefore[end] ?? 0) !== (credentialsBefore[start] ?? 0)) return false
+        if ((value.charCodeAt(start - 1) || 0) > 0x7f || (value.charCodeAt(end) || 0) > 0x7f)
+          return false
+        if (!(nameBefore[start] && nameAfter[start]) && !(nameBefore[end] && nameAfter[end]))
+          return false
         // A labeled value such as `password=replica.Retrying` or `"password": "replica"` is
-        // always a credential. The label needs a separator so `passwordHash` stays a name.
+        // a credential. The label needs a separator so `passwordHash` stays a name.
         let labelEnd = start
         while (labelEnd > 0 && /[\s=:"']/.test(value[labelEnd - 1] ?? "")) labelEnd -= 1
-        if (
+        return !(
           labelEnd < start &&
           value.slice(Math.max(0, labelEnd - 8), labelEnd).toLowerCase() === "password"
-        )
-          return false
-        return Boolean(
-          (nameBefore?.[start] && nameAfter?.[start]) || (nameBefore?.[end] && nameAfter?.[end]),
         )
       }
 
@@ -320,12 +335,15 @@ export async function runLearningCommand(
         redactedThrough = Math.max(redactedThrough, end)
       }
     }
-    function redactResult(value: unknown): unknown {
-      if (typeof value === "string") return redact(value)
-      if (Array.isArray(value)) return value.map(redactResult)
+    function redactResult(value: unknown, passwordField = false): unknown {
+      if (typeof value === "string") return redact(value, passwordField)
+      if (Array.isArray(value)) return value.map((item) => redactResult(item, passwordField))
       if (value && typeof value === "object")
         return Object.fromEntries(
-          Object.entries(value).map(([key, item]) => [redact(key), redactResult(item)]),
+          Object.entries(value).map(([key, item]) => [
+            redact(key, passwordField),
+            redactResult(item, passwordField || /password/i.test(key)),
+          ]),
         )
       return value
     }
