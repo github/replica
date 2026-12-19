@@ -43,6 +43,19 @@ Keep the recommended type-checked ESLint rules and these precise bug checks:
 - Type Promise rejection callback arguments as `unknown` and narrow them before reading properties
   (`use-unknown-in-catch-callback-variable`). JavaScript promises can reject with non-Error values.
 
+## Input from users and other systems
+
+Hub receives IDs, names, and text from users, URLs, GitHub, and other systems. Code that compares, checks, decodes, or stores these values must accept every form their source allows, unless a guide says to reject that form:
+
+- UUIDs, GitHub usernames, and GitHub repository names mean the same thing in upper or lower case. Convert both sides with the same `toLowerCase()` or `toUpperCase()` call before comparing them or using them as keys. Watch for a check that ignores case, such as an `/i` pattern or a UUID schema, followed by an exact comparison. Values that differ only in case pass the check but then don't match. PostgreSQL `uuid` columns already match either case.
+- Names of local checkouts can mean different things in upper and lower case. On Linux, `Demo` and `demo` can be two different folders. Hub saves each local checkout under its full path, so `Demo` and `demo` get separate records.
+- Check GitHub usernames with `githubLoginPattern`. A username has up to 39 letters, digits, and `-`. Usernames of managed user accounts, such as `jdoe_acme`, can also contain `_`. GitHub App bots have logins that end in `[bot]`, such as `github-actions[bot]`. Where Hub accepts bot logins, as it does for Build authors, remove the `[bot]` ending before the pattern check and keep using the full login. GitHub repository names have up to 100 letters, digits, `-`, `.`, and `_`.
+- Before reusing a validator written for another kind of value, check that it accepts every valid value of the new kind.
+- When Hub passes along content it didn't create, such as a prototype's web pages, change only the bytes you mean to change. Decoding bytes with `TextDecoder` and encoding them again removes a leading byte order mark (BOM), an invisible marker at the start of some files. It also replaces bytes that aren't valid UTF-8. So `server/domains/build-preview/inject-preview-bridge/` reads each byte as one character to find where its script goes, then copies the original bytes on each side of the script.
+- A pattern that matches the start of a file must follow the rules of that file's format. A PNG file must start with its 8-byte signature, with nothing before it. An HTML file can start with a BOM. HTML whitespace is only space, tab, line feed, carriage return, and form feed. Don't use `\s`, which also matches Unicode spaces that the format treats as content.
+- Browsers drop cookies larger than about 4 KB. When code saves a value from a user or another system in a cookie, limit its length and decide what happens to longer input, as Hub does for [the page to return to after sign-in](authentication.md#http-boundary).
+- Check what new code does with each form that Hub accepts or serves elsewhere, such as non-ASCII text, `%5C` (a backslash) or `%0A` (a newline) in a URL, and a query string several KB long. New code must not reject, change, or drop these forms unless a guide gives a reason.
+
 ## Frontend layers
 
 Application code imports Pages, Pages import Features, and Features import Components, hooks, and utilities. Imports must not point back up these layers. Keep presentation props typed and independent of a backend framework.
