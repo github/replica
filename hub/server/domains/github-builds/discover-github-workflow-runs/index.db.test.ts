@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from "vitest"
 import type { BuildState } from "../../../generated/prisma/client"
 import type { GitHubWorkflowRun } from "../../../integrations/github/create-github-actions-client/types"
 import { prisma } from "../../../integrations/prisma"
-import { prepareGitHubBuild } from "../../../repositories/github-builds/prepare-github-build"
 import { settleExcludedGitHubBuild } from "../../../repositories/github-builds/settle-excluded-github-build"
 import { retireGitHubBranch } from "../../../repositories/prototypes/retire-github-branch"
+import { prepareGitHubBuildWithRetry } from "../prepare-github-build-with-retry"
 import { refreshGitHubBranchHeads } from "../refresh-github-branch-heads"
 import { discoverGitHubWorkflowRuns, type DiscoverGitHubWorkflowRunsDependencies } from "."
 
@@ -84,7 +84,7 @@ async function createBranchFixture() {
     },
     author: null,
   }
-  const prepared = await prepareGitHubBuild(prisma, input)
+  const prepared = await prepareGitHubBuildWithRetry(prisma, input)
   if (prepared.status !== "ready") throw new Error("The fixture Build must exist.")
   const prototype = await prisma.prototype.findFirstOrThrow({
     where: { repositoryId: repository.id, branchName: input.branchName },
@@ -140,7 +140,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       commitSha: "c".repeat(40),
       run: { ...first.input.run, runId: 101n },
     }
-    const second = await prepareGitHubBuild(prisma, secondInput)
+    const second = await prepareGitHubBuildWithRetry(prisma, secondInput)
     if (second.status !== "ready") throw new Error("The second fixture Build must exist.")
     await prisma.$transaction((transaction) =>
       retireGitHubBranch(transaction, {
@@ -400,7 +400,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       runId: 101n,
       createdAt: new Date(Date.now() - 60_000),
     }
-    const first = await prepareGitHubBuild(prisma, {
+    const first = await prepareGitHubBuildWithRetry(prisma, {
       githubRepositoryId: repository.githubRepositoryId,
       branchName,
       commitSha: "a".repeat(40),
@@ -423,7 +423,7 @@ describe("discoverGitHubWorkflowRuns", () => {
         },
       },
     })
-    const second = await prepareGitHubBuild(prisma, {
+    const second = await prepareGitHubBuildWithRetry(prisma, {
       githubRepositoryId: repository.githubRepositoryId,
       branchName,
       commitSha: "b".repeat(40),
@@ -488,7 +488,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       }),
     ).toMatchObject({ currentBuildRunCreatedAt: secondRun.createdAt })
 
-    await prepareGitHubBuild(prisma, {
+    await prepareGitHubBuildWithRetry(prisma, {
       githubRepositoryId: repository.githubRepositoryId,
       branchName,
       commitSha: "b".repeat(40),
@@ -508,7 +508,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       createdAt: new Date(secondRun.createdAt.getTime() + 30_000),
     }
     expect(thirdRun.createdAt.getTime()).toBeLessThan(observation.lastObservedAt.getTime())
-    const third = await prepareGitHubBuild(prisma, {
+    const third = await prepareGitHubBuildWithRetry(prisma, {
       githubRepositoryId: repository.githubRepositoryId,
       branchName,
       commitSha: "c".repeat(40),
@@ -542,7 +542,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       },
       author: null,
     }
-    const first = await prepareGitHubBuild(prisma, input)
+    const first = await prepareGitHubBuildWithRetry(prisma, input)
     if (first.status !== "ready") throw new Error("The fixture Build must exist.")
     const before = await prisma.prototype.findFirstOrThrow({
       where: { repositoryId: repository.id, branchName: input.branchName },
@@ -580,7 +580,7 @@ describe("discoverGitHubWorkflowRuns", () => {
     ).toMatchObject({ buildId: first.buildId, lastObservedAt: polledAt })
 
     const newerRun = { ...input.run, runId: 101n, createdAt: new Date("2026-11-18T11:00:00Z") }
-    const newer = await prepareGitHubBuild(prisma, {
+    const newer = await prepareGitHubBuildWithRetry(prisma, {
       ...input,
       commitSha: "b".repeat(40),
       run: newerRun,
@@ -610,7 +610,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       },
       author: null,
     }
-    await prepareGitHubBuild(prisma, input)
+    await prepareGitHubBuildWithRetry(prisma, input)
     let newerBuildId: string | undefined
 
     await discoverGitHubWorkflowRuns(
@@ -619,7 +619,7 @@ describe("discoverGitHubWorkflowRuns", () => {
         isAncestor: vi.fn(() => Promise.resolve(false)),
         listBranchHeads: async () => {
           vi.setSystemTime(new Date("2026-11-18T12:01:00Z"))
-          const newer = await prepareGitHubBuild(prisma, {
+          const newer = await prepareGitHubBuildWithRetry(prisma, {
             ...input,
             commitSha: "b".repeat(40),
             run: {
@@ -667,7 +667,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       },
       author: null,
     }
-    const first = await prepareGitHubBuild(prisma, input)
+    const first = await prepareGitHubBuildWithRetry(prisma, input)
     if (first.status !== "ready") throw new Error("The fixture Build must exist.")
     const prototype = await prisma.prototype.findFirstOrThrow({
       where: { repositoryId: repository.id, branchName },
@@ -729,7 +729,7 @@ describe("discoverGitHubWorkflowRuns", () => {
     expect(await prisma.build.findMany({ where: { prototypeId: prototype.id } })).toEqual(builds)
     expect(isAncestor).not.toHaveBeenCalled()
     await expect(
-      prepareGitHubBuild(prisma, {
+      prepareGitHubBuildWithRetry(prisma, {
         ...input,
         commitSha: recreated.headSha,
         run: { ...input.run, runId: BigInt(recreated.id), createdAt: recreated.createdAt },
@@ -858,7 +858,7 @@ describe("discoverGitHubWorkflowRuns", () => {
     ).toEqual(history)
     expect(await prisma.prototype.findUniqueOrThrow({ where: { id: older.id } })).toEqual(older)
 
-    const rejected = await prepareGitHubBuild(prisma, {
+    const rejected = await prepareGitHubBuildWithRetry(prisma, {
       ...branch.input,
       commitSha: "c".repeat(40),
       run: { ...branch.input.run, runId: 101n },
@@ -882,7 +882,7 @@ describe("discoverGitHubWorkflowRuns", () => {
     ).toEqual([
       { githubRepositoryId: branch.repository.githubRepositoryId, runId: recreatedRun.id },
     ])
-    const current = await prepareGitHubBuild(prisma, {
+    const current = await prepareGitHubBuildWithRetry(prisma, {
       ...branch.input,
       commitSha: head,
       run: { ...branch.input.run, runId: 102n },
@@ -1041,7 +1041,7 @@ describe("discoverGitHubWorkflowRuns", () => {
       where: { repositoryId: branch.repository.id, branchDeletedAt: null },
     })
     expect(replacement.id).not.toBe(branch.prototypeId)
-    const prepared = await prepareGitHubBuild(prisma, branch.input)
+    const prepared = await prepareGitHubBuildWithRetry(prisma, branch.input)
     if (prepared.status !== "ready") throw new Error("The confirmed current head must import.")
     expect(prepared.buildId).not.toBe(branch.buildId)
     expect(await prisma.build.findUniqueOrThrow({ where: { id: prepared.buildId } })).toMatchObject(
@@ -1166,7 +1166,7 @@ describe("discoverGitHubWorkflowRuns", () => {
     vi.setSystemTime(new Date("2026-11-18T12:00:00Z"))
     const branch = await createBranchFixture()
     vi.setSystemTime(new Date("2026-11-18T12:00:30Z"))
-    const historical = await prepareGitHubBuild(prisma, {
+    const historical = await prepareGitHubBuildWithRetry(prisma, {
       ...branch.input,
       commitSha: "b".repeat(40),
       run: { ...branch.input.run, runId: 99n, createdAt: new Date("2026-11-18T09:00:00Z") },
@@ -1178,7 +1178,7 @@ describe("discoverGitHubWorkflowRuns", () => {
     expect(retired.retiredHeadSha).toBe(branch.input.commitSha)
     vi.setSystemTime(new Date("2026-11-18T12:02:00Z"))
 
-    await prepareGitHubBuild(prisma, {
+    await prepareGitHubBuildWithRetry(prisma, {
       ...branch.input,
       commitSha: "c".repeat(40),
       run: { ...branch.input.run, runId: 98n, createdAt: new Date("2026-11-18T08:00:00Z") },

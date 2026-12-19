@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
+import { within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
+import { keepFormsLocal } from "@/storybook/keep-forms-local"
 
 import { PrototypeManagementPage } from "."
 import type { PrototypeManagementPageData } from "./types"
@@ -61,6 +64,14 @@ const data: PrototypeManagementPageData = {
     startPageImportedHint: "From .prototype; editing here overrides it.",
     addLabel: "Add to Hub",
     editLabel: "Edit details",
+    deleteLabel: "Delete prototype",
+    deleteConfirmLabel: "Delete prototype and branch",
+    deletePendingLabel: "Deleting…",
+    deleteDialogHeading: "Delete",
+    deleteConsequences: [
+      "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
+      "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
+    ],
     saveLabel: "Save details",
     cancelLabel: "Cancel",
     addDialogHeading: "Add branch to Hub",
@@ -110,6 +121,7 @@ const data: PrototypeManagementPageData = {
 const meta = {
   title: "Hub/Pages/Prototypes/Manage",
   component: PrototypeManagementPage,
+  decorators: [keepFormsLocal],
   args: { data },
   parameters: { layout: "fullscreen" },
 } satisfies Meta<typeof PrototypeManagementPage>
@@ -167,6 +179,56 @@ export const AddPrototype: Story = {
 export const EditStartPage: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details: prototype/welcome" }))
+  },
+}
+
+export const DeleteConfirmation: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Delete prototype: prototype/welcome" }),
+    )
+  },
+}
+
+export const RevocationPending: Story = {
+  args: {
+    data: {
+      ...data,
+      management: {
+        ...data.management,
+        registered: data.management.registered.filter(
+          ({ branchName }) => branchName !== "prototype/welcome",
+        ),
+      },
+    },
+    warning: {
+      title: "Prototype deleted. Share link revocation is pending.",
+      description: "Exported share links may still work while Hub retries. No action is needed.",
+    },
+  },
+}
+
+export const DeleteInProgress: Story = {
+  render: function PendingDeletion(args) {
+    const [saving, setSaving] = useState(false)
+    return (
+      <div
+        onSubmit={(event) => {
+          // The first submit comes from the row button; confirmation submits the form directly.
+          if (event.nativeEvent.submitter === null) setSaving(true)
+          event.preventDefault()
+        }}
+      >
+        <PrototypeManagementPage {...args} saving={saving} />
+      </div>
+    )
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Delete prototype: prototype/welcome" }),
+    )
+    const dialog = within(canvas.getByRole("alertdialog", { name: "Delete Welcome?" }))
+    await userEvent.click(dialog.getByRole("button", { name: "Delete prototype and branch" }))
   },
 }
 
@@ -307,7 +369,7 @@ export const SaveFailed: Story = {
   args: { saveError: "Hub could not save these details. Your draft is unchanged." },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit details: prototype/welcome" }))
-    await userEvent.type(canvas.getByRole("textbox", { name: data.management.nameLabel }), " draft")
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Name\b/ }), " draft")
   },
 }
 

@@ -11,6 +11,16 @@ export async function prepareLocalBuild(
     activity: { repositoryId: string; prototypeId: string },
   ) => Promise<unknown>,
 ): Promise<PreparedLocalBuild> {
+  const retiredSinceObservation = await transaction.prototype.findFirst({
+    where: {
+      repositoryId: repository.id,
+      branchName: input.branchName,
+      branchDeletedAt: { gte: input.observedAt },
+    },
+    select: { id: true },
+  })
+  if (retiredSinceObservation) return { status: "stale" }
+
   let prototype = await transaction.prototype.findFirst({
     where: {
       repositoryId: repository.id,
@@ -126,13 +136,21 @@ export async function prepareLocalBuild(
     where: { id: prototype.id },
     data: { currentBuildId: build.id },
   })
-  await transaction.branchHeadObservation.create({
-    data: {
+  await transaction.branchHeadObservation.upsert({
+    where: {
+      repositoryId_branchName_commitSha: {
+        repositoryId: repository.id,
+        branchName: input.branchName,
+        commitSha: input.commitSha,
+      },
+    },
+    create: {
       repositoryId: repository.id,
       buildId: build.id,
       branchName: input.branchName,
       commitSha: input.commitSha,
     },
+    update: { lastObservedAt: new Date(), buildId: build.id },
   })
   return {
     status: "queued" as const,

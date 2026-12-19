@@ -177,6 +177,9 @@ export const productPublicResponseSchema = z.discriminatedUnion("state", [
 ])
 
 export const productMutationResponseSchema = z.object({ notice: z.string().min(1) })
+export const productDeletionResponseSchema = productMutationResponseSchema.extend({
+  revocationPending: z.literal(true).optional(),
+})
 export const productLinkCreatedResponseSchema = productMutationResponseSchema.extend({
   link: productShareLinkSchema,
 })

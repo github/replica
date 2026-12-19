@@ -25,6 +25,13 @@ export interface PrototypeMetadataManagementData {
   startPageImportedHint: string
   addLabel: string
   editLabel: string
+  deleteLabel: string
+  deleteConfirmLabel: string
+  deletePendingLabel: string
+  /** Prefixes the prototype name in the confirmation title. */
+  deleteDialogHeading: string
+  /** Consequences in addition to deleting the branch. */
+  deleteConsequences: string[]
   saveLabel: string
   cancelLabel: string
   addDialogHeading: string

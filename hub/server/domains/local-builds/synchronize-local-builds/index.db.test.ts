@@ -13,6 +13,7 @@ import { findBuildArtifact } from "../../../repositories/build-artifacts/find-bu
 import { findBuildPreviewTarget } from "../../../repositories/build-artifacts/find-build-preview-target"
 import { completeLocalBuildFailure } from "../../../repositories/local-builds/complete-local-build-failure"
 import { completeLocalBuildSuccess } from "../../../repositories/local-builds/complete-local-build-success"
+import { retirePrototypeBranch } from "../../../repositories/prototypes/retire-prototype-branch"
 import type { ArtifactStorage } from "../../artifacts/create-artifact-storage/types"
 import { synchronizeLocalBuilds } from "."
 
@@ -119,6 +120,97 @@ async function synchronize(
 }
 
 describe("synchronizeLocalBuilds()", () => {
+  it("ignores a scan that overlaps retirement, but imports a recreated branch at its old commit", async () => {
+    await createLocalDeveloper()
+    const root = createRoot()
+    const repositoryPath = `${root}/prototype`
+    const branchName = "feature/prototype"
+    const commitSha = "a".repeat(40)
+    const discovered = discovery([
+      { path: repositoryPath, name: "prototype", branch: branchName, commitSha },
+    ])
+    const packageDirectory = await createPackage(root, "package")
+    const runBuild = vi.fn<LocalReplicaBuildRunner>().mockResolvedValue({
+      packageDirectory,
+      cleanup: vi.fn().mockResolvedValue(undefined),
+    })
+    const { storage } = createMemoryStorage()
+    await expect(synchronize(root, discovered, runBuild, storage)).resolves.toMatchObject({
+      successful: 1,
+    })
+    const repository = await prisma.repository.findUniqueOrThrow({
+      where: { localPath: repositoryPath },
+      include: { prototypes: true },
+    })
+    const oldPrototype = repository.prototypes[0]!
+    const oldBuildId = oldPrototype.currentBuildId!
+    let signalCaptured!: () => void
+    let resumeScan!: (value: LocalRepositoryDiscovery) => void
+    const captured = new Promise<void>((resolve) => {
+      signalCaptured = resolve
+    })
+    const resume = new Promise<LocalRepositoryDiscovery>((resolve) => {
+      resumeScan = resolve
+    })
+    const observedBeforeDeletion = discovery([
+      { path: repositoryPath, name: "prototype", branch: branchName, commitSha: "b".repeat(40) },
+    ])
+    const staleScan = synchronizeLocalBuilds({
+      database: prisma,
+      storage,
+      prototypeRoot: root,
+      actionRoot: `${root}/action`,
+      temporaryRoot: `${root}/temporary`,
+      logger,
+      discover: () => {
+        signalCaptured()
+        return resume
+      },
+      runBuild,
+    })
+    await captured
+    try {
+      await expect(
+        prisma.$transaction((transaction) =>
+          retirePrototypeBranch(transaction, {
+            repositoryId: repository.id,
+            prototypeId: oldPrototype.id,
+            branchName,
+          }),
+        ),
+      ).resolves.toBe(true)
+    } finally {
+      resumeScan(observedBeforeDeletion)
+    }
+    await expect(staleScan).resolves.toMatchObject({ queued: 0, failed: 0 })
+    expect(
+      await prisma.prototype.count({
+        where: { repositoryId: repository.id, branchName, branchDeletedAt: null },
+      }),
+    ).toBe(0)
+    expect(runBuild).toHaveBeenCalledTimes(1)
+
+    await expect(synchronize(root, discovered, runBuild, storage)).resolves.toMatchObject({
+      successful: 1,
+      failed: 0,
+    })
+    const replacement = await prisma.prototype.findFirstOrThrow({
+      where: { repositoryId: repository.id, branchName, branchDeletedAt: null },
+    })
+    expect(replacement.id).not.toBe(oldPrototype.id)
+    expect(replacement.currentBuildId).not.toBe(oldBuildId)
+    expect(await prisma.build.findUniqueOrThrow({ where: { id: oldBuildId } })).toMatchObject({
+      prototypeId: oldPrototype.id,
+      state: "successful",
+    })
+    expect(
+      await prisma.branchHeadObservation.findMany({
+        where: { repositoryId: repository.id, branchName, commitSha },
+        select: { buildId: true },
+      }),
+    ).toEqual([{ buildId: replacement.currentBuildId }])
+  })
+
   it("persists one successful Build for the exact committed source and its immutable artifacts", async () => {
     await createLocalDeveloper()
     const root = createRoot()

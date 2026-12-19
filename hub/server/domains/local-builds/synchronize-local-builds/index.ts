@@ -35,6 +35,7 @@ export async function synchronizeLocalBuilds({
       "Sign in as the local developer before running local Builds.",
     )
   }
+  const observedAt = new Date()
   const discovery = await discover(prototypeRoot)
   const summary: LocalBuildSynchronizationSummary = {
     repositories: discovery.repositories.length,
@@ -66,6 +67,7 @@ export async function synchronizeLocalBuilds({
           authorName: branch.authorName,
           authorEmail: branch.authorEmail,
           authoredAt: branch.authoredAt,
+          observedAt,
           localUserId: localDeveloper.userId,
         })
       } catch (error) {
@@ -80,7 +82,7 @@ export async function synchronizeLocalBuilds({
         )
         continue
       }
-      if (prepared.status === "unchanged") {
+      if (prepared.status === "unchanged" || prepared.status === "stale") {
         summary.unchanged += 1
         continue
       }

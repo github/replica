@@ -21,6 +21,14 @@ const data: PrototypeMetadataManagementData = {
   startPageImportedHint: "From .prototype; editing here overrides it.",
   addLabel: "Add to Hub",
   editLabel: "Edit details",
+  deleteLabel: "Delete prototype",
+  deleteConfirmLabel: "Delete prototype and branch",
+  deletePendingLabel: "Deleting…",
+  deleteDialogHeading: "Delete",
+  deleteConsequences: [
+    "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
+    "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
+  ],
   saveLabel: "Save details",
   cancelLabel: "Cancel",
   addDialogHeading: "Add branch to Hub",
@@ -80,6 +88,76 @@ describe("PrototypeMetadataManagement()", () => {
       screen.queryByRole("button", { name: "Add to Hub: prototype/new" }),
     ).not.toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Edit details: prototype/welcome" })).toBeEnabled()
+  })
+
+  it("explains the branch deletion and submits only after confirmation", () => {
+    // Counts submissions that reach Hub's form handling, as FormBoundary does.
+    const submitted = vi.fn()
+    render(
+      <div
+        onSubmit={(event) => {
+          if (!event.defaultPrevented) submitted()
+          event.preventDefault()
+        }}
+      >
+        <PrototypeMetadataManagement data={data} />
+      </div>,
+    )
+    const deleteButton = screen.getByRole("button", {
+      name: "Delete prototype: prototype/welcome",
+    })
+
+    const form = deleteButton.closest("form")
+    expect(form).toHaveAttribute("action", "/repositories/2001/prototypes/1/registration")
+    expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
+
+    fireEvent.click(deleteButton)
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome?" })
+    expect(within(dialog).getByText("prototype/welcome")).toBeVisible()
+    expect(within(dialog).getByText("deletes this branch", { selector: "strong" })).toBeVisible()
+    for (const consequence of data.deleteConsequences) {
+      expect(within(dialog).getByText(consequence)).toBeVisible()
+    }
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
+    expect(submitted).not.toHaveBeenCalled()
+
+    fireEvent.click(deleteButton)
+    fireEvent.click(
+      within(screen.getByRole("alertdialog", { name: "Delete Welcome?" })).getByRole("button", {
+        name: "Delete prototype and branch",
+      }),
+    )
+    expect(submitted).toHaveBeenCalledOnce()
+  })
+
+  it("keeps an in-flight deletion open and shows a refusal before allowing dismissal", () => {
+    function listing(saving: boolean, saveError?: string) {
+      return (
+        <div onSubmit={(event) => event.preventDefault()}>
+          <PrototypeMetadataManagement data={data} saving={saving} saveError={saveError} />
+        </div>
+      )
+    }
+    const { rerender } = render(listing(false))
+    fireEvent.click(screen.getByRole("button", { name: "Delete prototype: prototype/welcome" }))
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome?" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete prototype and branch" }))
+
+    rerender(listing(true))
+    expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBeDisabled()
+    for (const cancel of within(dialog).getAllByRole("button", { name: "Cancel" })) {
+      expect(cancel).toBeDisabled()
+      fireEvent.click(cancel)
+    }
+    fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" })
+    expect(dialog).toBeVisible()
+
+    rerender(listing(false, "Git refused to delete the checked-out branch."))
+    expect(within(dialog).getByText("Git refused to delete the checked-out branch.")).toBeVisible()
+    const cancel = within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!
+    expect(cancel).toBeEnabled()
+    fireEvent.click(cancel)
+    expect(dialog).not.toBeInTheDocument()
   })
 
   it("offers an explicit retry when the async branch request fails", () => {

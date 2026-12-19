@@ -27,6 +27,8 @@ type ProductMocks = {
       | "reviewInbox"
       | "readBuildArtifact"
       | "branchExclusions"
+      | "deletePrototype"
+      | "canDeletePrototype"
     >
   ]: Mock<ProductRouteDependencies[Key]>
 }

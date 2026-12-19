@@ -2,10 +2,10 @@ import type { PrismaClient } from "../../../generated/prisma/client.ts"
 import type { GitHubWorkflowRun } from "../../../integrations/github/create-github-actions-client/types.ts"
 import { GitHubProviderRequestError } from "../../../integrations/github/errors.ts"
 import { findGitHubBuildAuthor } from "../../../repositories/github-builds/find-github-build-author/index.ts"
-import { prepareGitHubBuild } from "../../../repositories/github-builds/prepare-github-build/index.ts"
 import { recordGitHubBuildAuthor } from "../../../repositories/github-builds/record-github-build-author/index.ts"
 import type { createGitHubActionsClient } from "../../../integrations/github/create-github-actions-client/index.ts"
 import { isGitHubWorkflowBranchPush } from "../is-github-workflow-branch-push/index.ts"
+import { prepareGitHubBuildWithRetry } from "../prepare-github-build-with-retry/index.ts"
 
 /**
  * Finds or creates the Build for a Replica workflow branch push run, using GitHub's
@@ -30,7 +30,7 @@ export async function prepareGitHubWorkflowRunBuild(
     workflowUrl: run.htmlUrl,
     createdAt: run.createdAt,
   }
-  const prepared = await prepareGitHubBuild(database, {
+  const prepared = await prepareGitHubBuildWithRetry(database, {
     githubRepositoryId,
     branchName: run.headBranch,
     commitSha: run.headSha,

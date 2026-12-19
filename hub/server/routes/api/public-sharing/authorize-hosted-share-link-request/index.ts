@@ -1,6 +1,7 @@
 import { PublicSharingError } from "../../../../domains/public-sharing/errors.ts"
 import type { HostedSharingTarget } from "../../../../domains/public-sharing/types.ts"
 import { GitHubProviderRequestError } from "../../../../integrations/github/errors.ts"
+import type { RepositoryPermission } from "../../../../integrations/github/read-repository-permission/types.ts"
 import type { CurrentSessionDependencies } from "../../auth/types.ts"
 import { readProductSession } from "../../product/read-product-session/index.ts"
 import type { ProductRouteDependencies } from "../../product/types.ts"
@@ -14,6 +15,7 @@ export async function authorizeHostedShareLinkRequest(
     product?: ProductRouteDependencies
     hosted: NonNullable<PublicSharingRouteDependencies["hosted"]>
     require?: "write" | "creator"
+    readPermission?: () => Promise<RepositoryPermission | null>
   },
 ) {
   const { initial, cookie, session, product, hosted, repositoryId, prototypeId } = input
@@ -23,7 +25,8 @@ export async function authorizeHostedShareLinkRequest(
     require: input.require ?? "write",
     viewer: initial,
     getRepositoryPermission: async () => {
-      const permission = await product?.getVerifiedRepositoryPermission?.(initial, repositoryId)
+      const permission = await (input.readPermission?.() ??
+        product?.getVerifiedRepositoryPermission?.(initial, repositoryId))
       if (!permission) throw new GitHubProviderRequestError()
       return permission
     },

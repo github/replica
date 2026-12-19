@@ -518,6 +518,38 @@ export const AppliedLearnings: Story = {
   },
 }
 
+export const DeletePrototype: Story = {
+  args: {
+    data: {
+      ...data,
+      deletePrototype: {
+        label: "Delete prototype",
+        heading: `Delete ${data.prototypeName}?`,
+        branch: "Branch: prototype/welcome",
+        consequences: [
+          "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
+          "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
+        ],
+        confirmLabel: "Delete prototype and branch",
+        pendingLabel: "Deleting…",
+        cancelLabel: "Cancel",
+      },
+    },
+    onDeletePrototype: () => undefined,
+    deletePrototypeError:
+      "GitHub did not delete the prototype/welcome branch: Cannot delete this protected branch.",
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "More actions" }))
+    await userEvent.click(canvas.getByRole("menuitem", { name: "Delete prototype" }))
+  },
+}
+
+export const DeleteInProgress: Story = {
+  ...DeletePrototype,
+  args: { ...DeletePrototype.args, deletingPrototype: true, deletePrototypeError: null },
+}
+
 export const AppliedLearningsWithoutScreenshots: Story = {
   ...AppliedLearnings,
   args: {

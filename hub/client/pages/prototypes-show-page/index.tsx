@@ -5,12 +5,14 @@ import type { SubmitEvent } from "react"
 
 import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
 import { Blankslate } from "@primer/react/experimental"
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
+import { PrototypeDeletionConsequences } from "@components/prototype-deletion-consequences"
 import { PrototypePreview } from "@features/prototype-preview"
 import { PreviewUnavailable } from "@features/preview-unavailable"
 import { MinimizedReviewToolbar } from "@features/minimized-review-toolbar"
@@ -55,10 +57,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
     savingDetails = false,
     detailsError = null,
     detailsSaved = false,
+    onDeletePrototype,
+    deletingPrototype = false,
+    deletePrototypeError = null,
   } = props
   const canEditDetails = Boolean(data.detailsEditPath || onSaveDetails)
   const [localMinimized, setLocalMinimized] = useState(initialMinimized)
   const [agentReportedUseOpen, setAgentReportedUseOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const deletion = onDeletePrototype ? data.deletePrototype : undefined
   const appliedLearningsCaptionId = useId()
   const [controlsToolbar, setControlsToolbar] = useState<HTMLSpanElement | null>(null)
   const [workspaceControlsToolbar, setWorkspaceControlsToolbar] = useState<HTMLSpanElement | null>(
@@ -377,6 +384,9 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
               : undefined
           }
           fork={canBranch ? { label: data.forkLabel, onClick: branchFromHere } : undefined}
+          deletePrototype={
+            deletion ? { label: deletion.label, onClick: () => setDeleteOpen(true) } : undefined
+          }
           reviewControls={reviewControls}
           onControlsToolbarMount={data.controlsIdentity ? setWorkspaceControlsToolbar : undefined}
         >
@@ -585,6 +595,29 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
             ))}
           </ul>
         </CanvasDialog>
+      ) : null}
+      {deleteOpen && deletion && onDeletePrototype ? (
+        <HubConfirmDialog
+          title={deletion.heading}
+          confirmLabel={deletingPrototype ? deletion.pendingLabel : deletion.confirmLabel}
+          confirmBusy={deletingPrototype}
+          closeDisabled={deletingPrototype}
+          cancelLabel={deletion.cancelLabel}
+          width="32rem"
+          onConfirm={() => {
+            if (!deletingPrototype) onDeletePrototype()
+          }}
+          onCancel={() => setDeleteOpen(false)}
+        >
+          <p>{deletion.branch}</p>
+          <PrototypeDeletionConsequences
+            className="review-page__delete-consequences"
+            consequences={deletion.consequences}
+          />
+          {deletePrototypeError ? (
+            <HubAlert title={deletePrototypeError} variant="critical" layout="compact" />
+          ) : null}
+        </HubConfirmDialog>
       ) : null}
       {submission && canBranch ? (
         <CopilotAppContinuationDialog

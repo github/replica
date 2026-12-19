@@ -84,3 +84,17 @@
     flex-direction: column;
   }
 }
+
+.prototype-metadata__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--base-size-8);
+}
+
+.prototype-metadata__consequences {
+  display: grid;
+  margin: 0 0 var(--base-size-12);
+  padding-inline-start: var(--base-size-24);
+  gap: var(--base-size-4);
+}

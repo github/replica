@@ -92,6 +92,7 @@ async function withRoute(
     changePasswordRequirement: vi.fn(),
     listLinks: vi.fn(),
     createLink: vi.fn(),
+    publishRevocations: vi.fn(),
     revokeLink: vi.fn(),
     changePassword: vi.fn(),
     isShareableBuild: vi.fn(),
