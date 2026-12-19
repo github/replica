@@ -1,0 +1,231 @@
+.surface {
+  /* Neutral Teams-like tokens. Every color in this surface comes from here, so a dark scheme is one block below. */
+  --teams-brand: #5b5fc7;
+  --teams-brand-hover: #4f52b2;
+  --teams-brand-text: #4f52b2;
+  --teams-on-brand: #fff;
+  --teams-link: #4f52b2;
+  --teams-focus: #5b5fc7;
+  --teams-canvas: #ebebeb;
+  --teams-rail: #ebebeb;
+  --teams-pane: #f5f5f5;
+  --teams-feed: #fafafa;
+  --teams-post: #fff;
+  --teams-bubble: #fff;
+  --teams-card: #fff;
+  --teams-input: #fff;
+  --teams-button: #fff;
+  --teams-emphasis: #f5f5f5;
+  --teams-hover: #f0f0f0;
+  --teams-active: #fff;
+  --teams-fg: #242424;
+  --teams-muted: #616161;
+  --teams-stroke: #e0e0e0;
+  --teams-stroke-strong: #d1d1d1;
+  --teams-danger: #c4314b;
+  --teams-danger-background: #fde7e9;
+  --teams-private: #f3f4fb;
+  --teams-private-stroke: #9ea1dd;
+  --teams-private-text: #4f52b2;
+  --teams-mention: #e8ebfa;
+  --teams-avatar: #616161;
+  --teams-toast: #242424;
+  --teams-on-toast: #fff;
+  --teams-scrim: rgb(0 0 0 / 40%);
+  --teams-shadow-post: 0 1px 2px rgb(0 0 0 / 10%);
+  --teams-shadow-dialog: 0 8px 32px rgb(0 0 0 / 28%), 0 0 2px rgb(0 0 0 / 20%);
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--teams-canvas);
+  color: var(--teams-fg);
+  color-scheme: light;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.surface[data-scheme="dark"] {
+  --teams-brand: #7f85f5;
+  --teams-brand-hover: #9299f7;
+  --teams-brand-text: #b4b7fa;
+  --teams-on-brand: #1f1f1f;
+  --teams-link: #a6abf9;
+  --teams-focus: #9299f7;
+  --teams-canvas: #1f1f1f;
+  --teams-rail: #1f1f1f;
+  --teams-pane: #292929;
+  --teams-feed: #1f1f1f;
+  --teams-post: #292929;
+  --teams-bubble: #292929;
+  --teams-card: #292929;
+  --teams-input: #1f1f1f;
+  --teams-button: #333;
+  --teams-emphasis: #333;
+  --teams-hover: #3d3d3d;
+  --teams-active: #3d3d3d;
+  --teams-fg: #fff;
+  --teams-muted: #adadad;
+  --teams-stroke: #3d3d3d;
+  --teams-stroke-strong: #5c5c5c;
+  --teams-danger: #f1707b;
+  --teams-danger-background: #4b1d25;
+  --teams-private: #2a2b45;
+  --teams-private-stroke: #5b5fc7;
+  --teams-private-text: #b4b7fa;
+  --teams-mention: #383966;
+  --teams-avatar: #6e6e6e;
+  --teams-toast: #484848;
+  --teams-on-toast: #fff;
+  --teams-scrim: rgb(0 0 0 / 60%);
+  --teams-shadow-post: 0 1px 2px rgb(0 0 0 / 40%);
+  --teams-shadow-dialog: 0 8px 32px rgb(0 0 0 / 60%), 0 0 2px rgb(0 0 0 / 40%);
+
+  color-scheme: dark;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell {
+  display: grid;
+  grid-template-areas:
+    "title title title"
+    "rail list main";
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr);
+  height: 100%;
+}
+
+.titlebar {
+  grid-area: title;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 560px) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--teams-canvas);
+}
+
+.workspace {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--teams-stroke-strong);
+  border-radius: 6px;
+  background: var(--teams-input);
+  color: var(--teams-muted);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--teams-fg);
+  font: inherit;
+}
+
+.search input::placeholder {
+  color: var(--teams-muted);
+}
+
+.me {
+  display: grid;
+  justify-self: end;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--teams-avatar);
+  color: #fff;
+}
+
+.conversation {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--teams-feed);
+}
+
+.feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 32px;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 880px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "title title"
+      "rail main";
+  }
+
+  .feed {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 48px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title"
+      "main"
+      "rail";
+  }
+
+  .titlebar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .search {
+    display: none;
+  }
+
+  .feed {
+    padding: 12px;
+  }
+}

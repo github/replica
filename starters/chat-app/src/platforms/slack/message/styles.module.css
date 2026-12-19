@@ -1,0 +1,59 @@
+.message {
+  display: flex;
+  gap: var(--slack-space-2);
+  padding: var(--slack-space-2) var(--slack-content-gutter);
+}
+
+.message[data-ephemeral] {
+  border-left: 3px dashed var(--slack-ephemeral-rule);
+  padding-left: calc(var(--slack-content-gutter) - 3px);
+  background: var(--slack-ephemeral-bg);
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+}
+
+.content :global(.sbk-section__fields) {
+  row-gap: var(--slack-space-2);
+}
+
+.meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--slack-space-1) var(--slack-space-2);
+  line-height: 1.3;
+}
+
+.author {
+  font-size: var(--slack-text-md);
+  font-weight: 900;
+}
+
+.badge {
+  align-self: center;
+  padding: 1px 4px;
+  border-radius: var(--slack-radius-sm);
+  background: var(--slack-badge-bg);
+  color: var(--slack-badge-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.time {
+  color: var(--slack-muted);
+  font-size: var(--slack-text-xs);
+}
+
+.private {
+  display: flex;
+  align-items: center;
+  gap: var(--slack-space-1);
+  margin: var(--slack-space-1) 0 0;
+  color: var(--slack-muted);
+  font-size: var(--slack-text-xs);
+}

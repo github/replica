@@ -1,0 +1,15 @@
+{
+  "routes": [
+    { "path": "/", "heading": "Chat app prototypes" },
+    { "path": "/#/slack/ephemeral-reply", "heading": "Slash command reply only you can see" },
+    { "path": "/#/slack/rich-message", "heading": "Rich message with many block types" },
+    { "path": "/#/slack/settings-modal", "heading": "Settings modal with input blocks" },
+    { "path": "/#/slack/welcome", "heading": "App message with a modal" },
+    { "path": "/#/teams/private-reply", "heading": "Private bot reply" },
+    { "path": "/#/teams/rich-card", "heading": "Rich card with sections" },
+    { "path": "/#/teams/settings-card", "heading": "Settings card with inputs" },
+    { "path": "/#/teams/task-dialog", "heading": "Task dialog from a message card" },
+    { "path": "/#/teams/welcome", "heading": "App card with a dialog" }
+  ],
+  "exceptions": []
+}

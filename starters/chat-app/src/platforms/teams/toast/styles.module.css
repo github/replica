@@ -1,0 +1,31 @@
+.region {
+  position: absolute;
+  right: 0;
+  bottom: 88px;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: var(--teams-toast);
+  color: var(--teams-on-toast);
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: var(--teams-shadow-dialog);
+}
+
+@media (max-width: 560px) {
+  .region {
+    bottom: 144px;
+  }
+}

@@ -1,0 +1,13 @@
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--slack-avatar-size);
+  height: var(--slack-avatar-size);
+  border-radius: var(--slack-radius-md);
+  color: var(--slack-avatar-text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}

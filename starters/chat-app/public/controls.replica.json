@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "sets": [
+    {
+      "version": 1,
+      "scope": "navigation",
+      "label": "Navigation",
+      "role": "shared",
+      "controls": [
+        {
+          "id": "scene",
+          "label": "Scene",
+          "type": "select",
+          "default": "Scene gallery",
+          "options": [
+            "Scene gallery",
+            "Slack: Slash command reply only you can see",
+            "Slack: Rich message with many block types",
+            "Slack: Settings modal with input blocks",
+            "Slack: App message with a modal",
+            "Microsoft Teams: Private bot reply",
+            "Microsoft Teams: Rich card with sections",
+            "Microsoft Teams: Settings card with inputs",
+            "Microsoft Teams: Task dialog from a message card",
+            "Microsoft Teams: App card with a dialog"
+          ],
+          "binding": {
+            "type": "api",
+            "object": "sceneNavigation",
+            "initial": "app",
+            "read": "readScene",
+            "write": "writeScene",
+            "subscribe": "subscribeScene"
+          }
+        }
+      ]
+    }
+  ]
+}

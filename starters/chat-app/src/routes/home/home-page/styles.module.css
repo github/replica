@@ -1,0 +1,62 @@
+.page {
+  box-sizing: border-box;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 3rem 1.5rem;
+  font-family: system-ui, sans-serif;
+  color: #1f2328;
+}
+
+.header {
+  margin-bottom: 2rem;
+}
+
+.header h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+}
+
+.header p {
+  margin: 0;
+  color: #59636e;
+}
+
+.platform {
+  margin: 2rem 0 0.75rem;
+  font-size: 1rem;
+  color: #59636e;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid #d1d9e0;
+  border-radius: 0.5rem;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+}
+
+.item + .item {
+  border-top: 1px solid #d1d9e0;
+}
+
+.title a {
+  font-weight: 600;
+  color: #0969da;
+  text-decoration: none;
+}
+
+.title a:hover {
+  text-decoration: underline;
+}
+
+.description {
+  color: #59636e;
+  font-size: 0.875rem;
+}
