@@ -1075,12 +1075,15 @@ export async function registerPrototypeCanvas(
           const previousIntent = existing?.connectionIntent
           if (!suppliedInput.prototypeUrl) {
             try {
-              input = {
-                ...(existing?.kind === "prototype"
+              const previousInput =
+                existing?.kind === "prototype"
                   ? existing.input
-                  : prototypeInput(await connection.read())),
-                ...suppliedInput,
-              }
+                  : {
+                      ...prototypeInput(await connection.read()),
+                      branch: undefined,
+                      commitSha: undefined,
+                    }
+              input = { ...previousInput, ...suppliedInput }
             } catch (error) {
               const failure = new CanvasError(
                 "saved_connection_invalid",
