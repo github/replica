@@ -1,10 +1,9 @@
 import { LinkExternalIcon } from "@primer/octicons-react"
-import { Checkbox, FormControl, Heading, Text } from "@primer/react-brand"
+import { Checkbox, FormControl, Heading, IconButton, Text } from "@primer/react"
 import { useId } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { HubAlert } from "@components/hub-alert"
-import { HubIconButton } from "@components/hub-icon-button"
 import { HubToast } from "@components/hub-toast"
 import { PrototypeWorkspace } from "@features/prototype-workspace"
 import { ShareLinkItem } from "@features/share-link-item"
@@ -65,7 +64,7 @@ export function ShareLinksIndexPage({
             ) : null}
             <section className="share-links__internal" aria-label={data.internalHeading}>
               <div>
-                <Heading as="h2" size="5">
+                <Heading as="h2" variant="medium">
                   {data.internalHeading}
                 </Heading>
                 <Text as="p" className="share-links__group-description">
@@ -82,7 +81,7 @@ export function ShareLinksIndexPage({
                       copiedLabel={data.copiedLabel}
                       copyErrorLabel={data.copyErrorLabel}
                     />
-                    <HubIconButton
+                    <IconButton
                       as="a"
                       href={internalUrl}
                       target="_blank"
@@ -165,7 +164,7 @@ export function ShareLinksIndexPage({
           data.publicSharingEnabled && data.canManage !== false ? (
             data.unshareableHeading ? (
               <section className="share-links__empty">
-                <Heading as="h3" size="5">
+                <Heading as="h3" variant="medium">
                   {data.unshareableHeading}
                 </Heading>
                 <Text as="p" className="share-links__empty-description">

@@ -1,6 +1,6 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { ThemeProvider } from "@primer/react/next"
 import { fireEvent, render, screen, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { LearningsPage } from "."
 import {
@@ -124,22 +124,31 @@ describe("LearningsPage()", () => {
   it("requires a reason before rejecting a suggestion", () => {
     renderPage(Suggestion.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Reject suggestion" }))
-    const reason = screen.getByRole("textbox", { name: "Why reject it?" })
+    const dialog = within(screen.getByRole("alertdialog", { name: "Reject suggestion" }))
+    const reason = dialog.getByRole("textbox", { name: /^Why reject it\?/ })
+    const reject = dialog.getByRole<HTMLButtonElement>("button", { name: "Reject suggestion" })
+    const form = reason.closest("form")
+    if (!form) throw new Error("The rejection reason must belong to a form.")
+    const submitted = vi.fn((event: SubmitEvent) => event.preventDefault())
+    form.addEventListener("submit", submitted)
+    onTestFinished(() => form.removeEventListener("submit", submitted))
 
     expect(reason).toBeRequired()
-    expect(reason.closest("form")?.querySelector('[name="decision"]')).toHaveValue("reject")
-    expect(reason.closest("form")?.querySelector('[name="digest"]')).toHaveValue(
-      `sha256:${"a".repeat(64)}`,
-    )
+    expect(reject.form).toBe(form)
+    expect(form.querySelector('[name="decision"]')).toHaveValue("reject")
+    expect(form.querySelector('[name="digest"]')).toHaveValue(`sha256:${"a".repeat(64)}`)
+    fireEvent.click(reject)
+    expect(submitted).not.toHaveBeenCalled()
+    expect(reason).toBeInvalid()
   })
 
   it("edits an active learning from its stored wording with a reason", () => {
     renderPage(Active.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Edit learning" }))
-    const content = screen.getByRole("textbox", { name: "Guidance" })
+    const content = screen.getByRole("textbox", { name: /^Guidance/ })
     const form = content.closest("form")
 
-    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: /^Title/ })).toHaveValue(
       "Show progress in multi-step flows",
     )
     expect(content).toHaveValue(
@@ -150,7 +159,7 @@ describe("LearningsPage()", () => {
     expect(content).toBeInvalid()
     fireEvent.change(content, { target: { value: fullGuidance } })
     expect(content).toBeValid()
-    expect(screen.getByRole("textbox", { name: "Why change it?" })).toBeRequired()
+    expect(screen.getByRole("textbox", { name: /^Why change it\?/ })).toBeRequired()
     expect(form?.querySelector('[name="decision"]')).toHaveValue("edit")
     expect(form?.querySelector('[name="digest"]')).toHaveValue(`sha256:${"b".repeat(64)}`)
   })
@@ -158,7 +167,7 @@ describe("LearningsPage()", () => {
   it("rejects an active learning without needing its digest", () => {
     renderPage(Active.args!.data!)
     fireEvent.click(screen.getByRole("button", { name: "Reject learning" }))
-    const retire = screen.getByRole("textbox", { name: "Why reject it?" }).closest("form")
+    const retire = screen.getByRole("textbox", { name: /^Why reject it\?/ }).closest("form")
     expect(retire?.querySelector('[name="decision"]')).toHaveValue("retire")
     expect(retire?.querySelector('[name="digest"]')).toBeNull()
   })
@@ -171,7 +180,7 @@ describe("LearningsPage()", () => {
       }),
     ).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "Accept learning" }))
-    const reinstate = screen.getByRole("textbox", { name: "Why accept it now?" }).closest("form")
+    const reinstate = screen.getByRole("textbox", { name: /^Why accept it now\?/ }).closest("form")
     expect(reinstate?.querySelector('[name="decision"]')).toHaveValue("reinstate")
   })
 

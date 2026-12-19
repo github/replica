@@ -1,3 +1,5 @@
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
+
 export function isAnnotationShortcut(
   event: KeyboardEvent,
   shortcut: "s" | "c" | "o" = "s",
@@ -22,7 +24,7 @@ export function isAnnotationShortcut(
   for (const target of path) {
     if (
       target.closest(
-        'input, textarea, select, [role="textbox"], [role="combobox"], [role="dialog"], dialog, [role="menu"]',
+        `input, textarea, select, [role="textbox"], [role="combobox"], ${dialogRoleSelector}, dialog, [role="menu"]`,
       )
     )
       return false

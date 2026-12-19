@@ -2,6 +2,7 @@ import { act } from "react"
 import { createPortal } from "react-dom"
 import { renderToString } from "react-dom/server"
 import { fireEvent, render, screen } from "@testing-library/react"
+import { Portal } from "@primer/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
@@ -152,4 +153,19 @@ describe("HubThemeProvider()", () => {
       expect(consoleError).not.toHaveBeenCalled()
     },
   )
+
+  it("renders Primer overlays inside the themed portal root above the page", () => {
+    render(
+      <HubThemeProvider colorMode="light">
+        <Portal>
+          <span>Overlay content</span>
+        </Portal>
+      </HubThemeProvider>,
+    )
+
+    const overlay = screen.getByText("Overlay content")
+    const portalRoot = document.querySelector(".hub-theme")?.firstElementChild
+    expect(portalRoot).toContainElement(overlay)
+    expect(getComputedStyle(portalRoot!).zIndex).toBe("var(--zIndex-overlay)")
+  })
 })

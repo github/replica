@@ -1,11 +1,10 @@
-import { Label } from "@primer/react-brand"
+import { Avatar, Label } from "@primer/react"
 import { useId } from "react"
 
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewRelativeTime } from "@features/review-relative-time"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ReviewCommentRowProps } from "./types"
-
 import "./styles.css"
 
 export function ReviewCommentRow({
@@ -46,14 +45,12 @@ export function ReviewCommentRow({
   } else if (resolution.status === "route-mismatch") {
     statusLabel = copy.routeMismatchLabel
   }
-
   return (
     <article
       className={`review-comment-row${selected ? " review-comment-row--selected" : ""}${thread.unread ? " review-comment-row--unread" : ""}`}
       onClick={(event) => {
         if (selectionDisabled || (event.target instanceof Element && event.target.closest("a")))
           return
-
         onSelect(thread)
       }}
     >
@@ -62,10 +59,9 @@ export function ReviewCommentRow({
           <div className="review-comment-row__copy">
             <div className="review-comment-row__metadata">
               <span className="review-comment-row__author-and-build">
-                <HubUserAvatar
-                  src={root.author.avatarUrl}
+                <Avatar
+                  {...getUserAvatarProps(root.author.avatarUrl, "review-comment-row__avatar")}
                   size={20}
-                  className="review-comment-row__avatar"
                 />
                 <span id={`${id}-author`} className="review-comment-row__author">
                   {author}

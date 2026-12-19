@@ -256,7 +256,7 @@ describe("BranchExclusionsSettingsPage()", () => {
 
     expect(within(editor).queryByText("Edited", { exact: true })).toBeNull()
     expect(submit).toBeDisabled()
-    fireEvent(editor, new Event("cancel", { cancelable: true }))
+    fireEvent.keyDown(editor, { key: "Escape", code: "Escape" })
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
@@ -403,7 +403,7 @@ describe("BranchExclusionsSettingsPage()", () => {
       target: { value: "discard-me/" },
     })
     if (close === "Cancel") fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }))
-    else fireEvent(editor, new Event("cancel", { cancelable: true }))
+    else fireEvent.keyDown(editor, { key: "Escape", code: "Escape" })
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(screen.getByText("fix/")).toBeVisible()
     expect(edit).toHaveFocus()
@@ -566,8 +566,9 @@ describe("BranchExclusionsSettingsPage()", () => {
     fireEvent.click(
       within(editor).getByRole("button", { name: "Cancel editing branch exclusions" }),
     )
-    fireEvent(editor, new Event("cancel", { cancelable: true }))
-    fireEvent.click(editor, { clientX: -1, clientY: -1 })
+    fireEvent.keyDown(editor, { key: "Escape", code: "Escape" })
+    fireEvent.mouseDown(editor.parentElement!)
+    fireEvent.click(editor.parentElement!)
 
     expect(screen.getByRole("dialog", { name: "Edit branch exclusions" })).toBeVisible()
     expect(props.onSubmit).not.toHaveBeenCalled()

@@ -1,16 +1,13 @@
 import { XIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
+import { Button, CounterLabel, Heading, IconButton, Spinner, VisuallyHidden } from "@primer/react"
+import { useId } from "react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubCounter } from "@components/hub-counter"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubSpinner } from "@components/hub-spinner"
 import { HubSidebar } from "@components/hub-sidebar"
 import { ReviewCommentFilterControls } from "@features/review-comment-filter-controls"
 import { ReviewCommentRow } from "@features/review-comment-row"
 
 import type { ReviewCommentsSidebarProps } from "./types"
-
 import "./styles.css"
 
 export function ReviewCommentsSidebar({
@@ -39,8 +36,8 @@ export function ReviewCommentsSidebar({
   onRetry,
   onSelect,
 }: ReviewCommentsSidebarProps) {
+  const closeDescriptionId = useId()
   const emptyLabel = hasThreads ? copy.noMatchesLabel : copy.emptyLabel
-
   const content = (
     <>
       {notice}
@@ -96,7 +93,7 @@ export function ReviewCommentsSidebar({
 
         {loading ? (
           <div className="review-comments-sidebar__loading">
-            <HubSpinner decorative size="small" />
+            <Spinner size="small" srText={null} />
 
             <span>{copy.loadingLabel}</span>
           </div>
@@ -104,7 +101,6 @@ export function ReviewCommentsSidebar({
       </div>
     </>
   )
-
   if (frame)
     return (
       <HubSidebar
@@ -114,32 +110,37 @@ export function ReviewCommentsSidebar({
         closeDisabled={closeBlocked}
         closeShortcut={closeShortcut ?? undefined}
         onClose={onClose}
-        headerAccessory={<HubCounter>{totalCount}</HubCounter>}
+        headerAccessory={<CounterLabel>{totalCount}</CounterLabel>}
       >
         {content}
       </HubSidebar>
     )
-
   return (
     <aside className="review-comments-sidebar" aria-label={copy.heading}>
       <header className="review-comments-sidebar__header">
         <span className="review-comments-sidebar__heading">
-          <Heading as="h2" size="6">
+          <Heading as="h2" variant="small">
             {copy.heading}
           </Heading>
-          <HubCounter>{totalCount}</HubCounter>
+          <CounterLabel>{totalCount}</CounterLabel>
         </span>
-        <HubIconButton
+        <IconButton
           icon={XIcon}
           aria-label={copy.closeLabel}
           aria-keyshortcuts={closeShortcut ?? undefined}
-          description={copy.closeLabel}
+          description={closeBlocked ? undefined : copy.closeLabel}
+          title={closeBlocked ? copy.closeLabel : undefined}
+          aria-describedby={closeBlocked ? closeDescriptionId : undefined}
+          unsafeDisableTooltip={closeBlocked}
           size="small"
           variant="invisible"
           className="review-comments-sidebar__close"
           disabled={closeBlocked}
           onClick={onClose}
         />
+        {closeBlocked ? (
+          <VisuallyHidden id={closeDescriptionId}>{copy.closeLabel}</VisuallyHidden>
+        ) : null}
       </header>
       {content}
     </aside>

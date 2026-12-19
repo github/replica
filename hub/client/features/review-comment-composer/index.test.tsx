@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { ReviewCommentsCopy } from "@utils/review-comment/types"
@@ -114,15 +114,14 @@ const COPY: ReviewCommentsCopy = {
 
 describe("ReviewCommentComposer()", () => {
   describe.each([
-    { platform: "MacIntel", modifier: { metaKey: true }, tooltip: COPY.submitTooltipMacLabel },
-    { platform: "Win32", modifier: { ctrlKey: true }, tooltip: COPY.submitTooltipOtherLabel },
-  ])("on $platform", ({ platform, modifier, tooltip }) => {
-    it("submits the current draft through the form and describes the shortcut", () => {
+    { platform: "MacIntel", modifier: { metaKey: true } },
+    { platform: "Win32", modifier: { ctrlKey: true } },
+  ])("on $platform", ({ platform, modifier }) => {
+    it("submits the draft through the confirmation dialog", () => {
       vi.spyOn(navigator, "platform", "get").mockReturnValue(platform)
       const onSubmit = vi.fn().mockResolvedValue(true)
       render(
         <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
           bodyMaximumBytes={10_000}
           copy={COPY}
           creating={false}
@@ -130,16 +129,19 @@ describe("ReviewCommentComposer()", () => {
           onDiscard={vi.fn()}
         />,
       )
+      const dialog = screen.getByRole("alertdialog", { name: COPY.composerHeading })
+      expect(dialog).toHaveAttribute("aria-modal", "true")
       const input = screen.getByRole("textbox", { name: COPY.composerLabel })
+      const cancel = within(dialog).getAllByRole("button", { name: COPY.closeComposerLabel }).at(-1)
+      const submit = within(dialog).getByRole("button", { name: COPY.submitLabel })
+      if (!cancel) throw new Error("Expected composer cancel button")
+      expect(input).toHaveFocus()
+      expect(cancel.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       const form = input.closest("form")
       if (!form) throw new Error("Expected comment form")
       const requestSubmit = vi.spyOn(form, "requestSubmit")
       fireEvent.change(input, { target: { value: "A multiline\nreview comment." } })
 
-      expect(screen.getByRole("button", { name: COPY.submitLabel })).toHaveAccessibleDescription(
-        tooltip,
-      )
-      expect(screen.getByText(tooltip)).toHaveAttribute("role", "tooltip")
       expect(fireEvent.keyDown(input, { key: "Enter", ...modifier })).toBe(false)
       expect(requestSubmit).toHaveBeenCalledOnce()
       expect(onSubmit).toHaveBeenCalledExactlyOnceWith("A multiline\nreview comment.")
@@ -160,7 +162,6 @@ describe("ReviewCommentComposer()", () => {
       const onSubmit = vi.fn()
       render(
         <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
           bodyMaximumBytes={10}
           copy={COPY}
           creating={creating}
@@ -173,6 +174,7 @@ describe("ReviewCommentComposer()", () => {
       if (!form) throw new Error("Expected comment form")
       const requestSubmit = vi.spyOn(form, "requestSubmit")
       fireEvent.change(input, { target: { value: draft } })
+      if (creating) expect(screen.getByRole("button", { name: COPY.submitLabel })).toBeDisabled()
       fireEvent.keyDown(input, { key: "Enter", ...modifier, ...event })
       expect(requestSubmit).not.toHaveBeenCalled()
       expect(onSubmit).not.toHaveBeenCalled()
@@ -183,7 +185,6 @@ describe("ReviewCommentComposer()", () => {
       const onSubmit = vi.fn()
       render(
         <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
           bodyMaximumBytes={10_000}
           copy={COPY}
           creating={false}
@@ -198,59 +199,82 @@ describe("ReviewCommentComposer()", () => {
       expect(onSubmit).not.toHaveBeenCalled()
 
       fireEvent.keyDown(input, { key: "Escape" })
-      expect(screen.getByRole("button", { name: COPY.keepLabel })).toHaveFocus()
-      fireEvent.keyDown(input, { key: "Enter", ...modifier })
-      const form = input.closest("form")
-      if (!form) throw new Error("Expected comment form")
-      fireEvent.submit(form)
+      const confirmation = screen.getByRole("alertdialog", { name: COPY.discardHeading })
+      const keepButton = within(confirmation)
+        .getAllByRole("button", { name: COPY.keepLabel })
+        .at(-1)
+      if (!keepButton) throw new Error("Expected Keep button")
+      expect(keepButton).toHaveFocus()
+      fireEvent.keyDown(keepButton, {
+        key: "Enter",
+        ...modifier,
+      })
       expect(onSubmit).not.toHaveBeenCalled()
-      expect(screen.getByRole("button", { name: COPY.keepLabel })).toBeInTheDocument()
+      expect(screen.getByRole("alertdialog", { name: COPY.discardHeading })).toBeInTheDocument()
     })
   })
 
   it("requires Keep or Discard before dismissing a nonempty draft", () => {
     const onDiscard = vi.fn()
     render(
-      <div style={{ position: "relative", width: 600, height: 500 }}>
-        <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
-          bodyMaximumBytes={10_000}
-          copy={COPY}
-          creating={false}
-          onSubmit={vi.fn()}
-          onDiscard={onDiscard}
-        />
-      </div>,
+      <ReviewCommentComposer
+        bodyMaximumBytes={10_000}
+        copy={COPY}
+        creating={false}
+        onSubmit={vi.fn()}
+        onDiscard={onDiscard}
+      />,
     )
 
     fireEvent.change(screen.getByRole("textbox", { name: "Comment" }), {
       target: { value: "Keep this thought." },
     })
-    const cancelButtons = screen.getAllByRole("button", { name: "Cancel" })
-    const cancelButton = cancelButtons[0]
+    const dialog = screen.getByRole("alertdialog", { name: COPY.composerHeading })
+    const cancelButton = within(dialog)
+      .getAllByRole("button", { name: COPY.closeComposerLabel })
+      .at(-1)
     if (!cancelButton) throw new Error("Expected composer cancel button")
     fireEvent.click(cancelButton)
 
-    expect(screen.getByText("Keep this draft?")).toBeInTheDocument()
-    expect(screen.getByText("Keep this draft?").closest(".review-confirmation-panel")).toHaveClass(
-      "review-confirmation-panel--condensed",
-    )
-    const confirmationButtons = screen
-      .getByText("Keep this draft?")
-      .closest(".review-confirmation-panel")
-      ?.querySelectorAll("button")
-    expect(Array.from(confirmationButtons ?? [], (button) => button.textContent)).toEqual([
-      "Discard",
-      "Keep",
-    ])
-    expect(screen.getByRole("button", { name: "Discard" }).className).toContain("Button--secondary")
-    expect(screen.getByRole("button", { name: "Keep" }).className).toContain("Button--primary")
+    const confirmation = screen.getByRole("alertdialog", { name: COPY.discardHeading })
+    expect(confirmation).toBeInTheDocument()
+    const keepButton = within(confirmation).getAllByRole("button", { name: COPY.keepLabel }).at(-1)
+    if (!keepButton) throw new Error("Expected Keep button")
+    const discardButton = within(confirmation).getByRole("button", {
+      name: COPY.discardButtonLabel,
+    })
+    expect(
+      keepButton.compareDocumentPosition(discardButton) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(onDiscard).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole("button", { name: "Keep" }))
-    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("Keep this thought.")
+    fireEvent.click(keepButton)
+    const input = screen.getByRole("textbox", { name: COPY.composerLabel })
+    expect(input).toHaveValue("Keep this thought.")
+    expect(input).toHaveFocus()
 
-    fireEvent.click(cancelButton)
-    fireEvent.click(screen.getByRole("button", { name: "Discard" }))
+    fireEvent.click(
+      within(screen.getByRole("alertdialog", { name: COPY.composerHeading }))
+        .getAllByRole("button", { name: COPY.closeComposerLabel })
+        .at(-1)!,
+    )
+    fireEvent.keyDown(screen.getByRole("alertdialog", { name: COPY.discardHeading }), {
+      key: "Escape",
+    })
+    expect(screen.queryByRole("alertdialog", { name: COPY.discardHeading })).not.toBeInTheDocument()
+    const restoredInput = screen.getByRole("textbox", { name: COPY.composerLabel })
+    expect(restoredInput).toHaveValue("Keep this thought.")
+    expect(restoredInput).toHaveFocus()
+
+    fireEvent.click(
+      within(screen.getByRole("alertdialog", { name: COPY.composerHeading }))
+        .getAllByRole("button", { name: COPY.closeComposerLabel })
+        .at(-1)!,
+    )
+    fireEvent.click(
+      within(screen.getByRole("alertdialog", { name: COPY.discardHeading })).getByRole("button", {
+        name: COPY.discardButtonLabel,
+      }),
+    )
     expect(onDiscard).toHaveBeenCalledOnce()
   })
 
@@ -258,7 +282,6 @@ describe("ReviewCommentComposer()", () => {
     const notice = "This comment stays on this device until you publish it."
     render(
       <ReviewCommentComposer
-        anchorPoint={{ x: 100, y: 100 }}
         bodyMaximumBytes={10_000}
         copy={COPY}
         creating={false}
@@ -271,87 +294,153 @@ describe("ReviewCommentComposer()", () => {
     expect(screen.getByRole("textbox", { name: "Comment" })).toHaveAccessibleDescription(notice)
   })
 
-  it("uses small action buttons", () => {
-    render(
-      <div style={{ position: "relative", width: 600, height: 500 }}>
+  it.each(["close button", "Escape", "backdrop"])(
+    "requires a decision before dismissing a draft with %s",
+    (dismissal) => {
+      const onDiscard = vi.fn()
+      render(
         <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
-          bodyMaximumBytes={10_000}
-          copy={COPY}
-          creating={false}
-          onSubmit={vi.fn()}
-          onDiscard={vi.fn()}
-        />
-      </div>,
-    )
-
-    const actions = document.querySelector(".review-comment-composer__actions")
-    expect(actions?.querySelectorAll('[class*="Button--size-small"]')).toHaveLength(2)
-  })
-
-  it("keeps a draft on outside click and returns focus after Escape", () => {
-    const onDiscard = vi.fn()
-    const { container } = render(
-      <div style={{ position: "relative", width: 600, height: 500 }}>
-        <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
           bodyMaximumBytes={10_000}
           copy={COPY}
           creating={false}
           onSubmit={vi.fn()}
           onDiscard={onDiscard}
-        />
-      </div>,
-    )
-    const input = screen.getByRole("textbox", { name: "Comment" })
-    const backdrop = container.querySelector(".review-comment-composer-backdrop")
-    if (!backdrop) throw new Error("Expected composer backdrop")
-    fireEvent.change(input, { target: { value: "Don't lose this." } })
-    fireEvent.click(backdrop)
-    expect(screen.getByRole("button", { name: "Keep" })).toHaveFocus()
-    expect(onDiscard).not.toHaveBeenCalled()
+        />,
+      )
+      const dialog = screen.getByRole("alertdialog", { name: COPY.composerHeading })
+      const input = screen.getByRole("textbox", { name: "Comment" })
+      fireEvent.change(input, { target: { value: "Don't lose this." } })
+      if (dismissal === "close button") {
+        fireEvent.click(
+          within(dialog).getAllByRole("button", { name: COPY.closeComposerLabel })[0]!,
+        )
+      } else if (dismissal === "Escape") {
+        fireEvent.keyDown(dialog, { key: "Escape" })
+      } else {
+        const backdrop = dialog.parentElement
+        if (!backdrop) throw new Error("Expected the dialog backdrop")
+        fireEvent.mouseDown(backdrop)
+        fireEvent.click(backdrop)
+      }
 
-    fireEvent.keyDown(screen.getByRole("button", { name: "Keep" }), { key: "Escape" })
-    expect(screen.queryByRole("button", { name: "Keep" })).not.toBeInTheDocument()
-    expect(input).toHaveValue("Don't lose this.")
-    expect(input).toHaveFocus()
-  })
+      const confirmation = screen.getByRole("alertdialog", { name: COPY.discardHeading })
+      expect(confirmation).toBeInTheDocument()
+      expect(
+        within(confirmation).getAllByRole("button", { name: COPY.keepLabel }).at(-1),
+      ).toHaveFocus()
+      expect(onDiscard).not.toHaveBeenCalled()
+    },
+  )
 
-  it("dismisses whitespace-only text on outside click and protects in-flight submissions", () => {
+  it("discards whitespace-only drafts and blocks dismissal while creating", () => {
     const onDiscard = vi.fn()
-    const { container, rerender } = render(
-      <div style={{ position: "relative", width: 600, height: 500 }}>
-        <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
-          bodyMaximumBytes={10_000}
-          copy={COPY}
-          creating={false}
-          onSubmit={vi.fn()}
-          onDiscard={onDiscard}
-        />
-      </div>,
+    const onSubmit = vi.fn().mockResolvedValue(true)
+    const { rerender } = render(
+      <ReviewCommentComposer
+        bodyMaximumBytes={10_000}
+        copy={COPY}
+        creating={false}
+        onSubmit={onSubmit}
+        onDiscard={onDiscard}
+      />,
     )
-    const backdrop = container.querySelector(".review-comment-composer-backdrop")
-    if (!backdrop) throw new Error("Expected composer backdrop")
     fireEvent.change(screen.getByRole("textbox", { name: "Comment" }), {
       target: { value: "   " },
     })
-    fireEvent.click(backdrop)
+    const dialog = screen.getByRole("alertdialog", { name: COPY.composerHeading })
+    const cancelButton = within(dialog)
+      .getAllByRole("button", { name: COPY.closeComposerLabel })
+      .at(-1)
+    if (!cancelButton) throw new Error("Expected composer cancel button")
+    fireEvent.click(cancelButton)
     expect(onDiscard).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("alertdialog", { name: COPY.discardHeading })).not.toBeInTheDocument()
 
     rerender(
-      <div style={{ position: "relative", width: 600, height: 500 }}>
-        <ReviewCommentComposer
-          anchorPoint={{ x: 100, y: 100 }}
-          bodyMaximumBytes={10_000}
-          copy={COPY}
-          creating
-          onSubmit={vi.fn()}
-          onDiscard={onDiscard}
-        />
-      </div>,
+      <ReviewCommentComposer
+        bodyMaximumBytes={10_000}
+        copy={COPY}
+        creating
+        onSubmit={onSubmit}
+        onDiscard={onDiscard}
+      />,
     )
-    fireEvent.click(backdrop)
+    const activeDialog = screen.getByRole("alertdialog", { name: COPY.composerHeading })
+    const activeCancel = within(activeDialog)
+      .getAllByRole("button", { name: COPY.closeComposerLabel })
+      .at(-1)
+    if (!activeCancel) throw new Error("Expected composer cancel button")
+    expect(activeCancel).toBeDisabled()
+    fireEvent.keyDown(activeDialog, { key: "Escape" })
+    fireEvent.mouseDown(activeDialog.parentElement!)
+    fireEvent.click(activeDialog.parentElement!)
+    expect(screen.getByRole("alertdialog", { name: COPY.composerHeading })).toBeInTheDocument()
     expect(onDiscard).toHaveBeenCalledOnce()
+  })
+
+  it("retains the draft when submission fails inline", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(false)
+    const submitError = "The review service is temporarily unavailable."
+    render(
+      <ReviewCommentComposer
+        bodyMaximumBytes={10_000}
+        copy={COPY}
+        creating={false}
+        submitError={submitError}
+        onSubmit={onSubmit}
+        onDiscard={vi.fn()}
+      />,
+    )
+
+    const input = screen.getByRole("textbox", { name: COPY.composerLabel })
+    fireEvent.change(input, { target: { value: "Keep my comment." } })
+    const form = input.closest("form")
+    if (!form) throw new Error("Expected comment form")
+    fireEvent.submit(form)
+
+    await waitFor(() => {
+      expect(screen.getByText(COPY.createErrorLabel)).toBeInTheDocument()
+      expect(screen.getByText(submitError)).toBeInTheDocument()
+    })
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Keep my comment.")
+    expect(input).toHaveValue("Keep my comment.")
+  })
+
+  it("enforces the UTF-8 byte limit at its exact boundary", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true)
+    const { rerender } = render(
+      <ReviewCommentComposer
+        bodyMaximumBytes={4}
+        copy={COPY}
+        creating={false}
+        onSubmit={onSubmit}
+        onDiscard={vi.fn()}
+      />,
+    )
+    const input = screen.getByRole("textbox", { name: COPY.composerLabel })
+    fireEvent.change(input, { target: { value: "😀" } })
+    const submit = screen.getByRole("button", { name: COPY.submitLabel })
+    expect(submit).toBeEnabled()
+    const form = input.closest("form")
+    if (!form) throw new Error("Expected comment form")
+    fireEvent.submit(form)
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledExactlyOnceWith("😀"))
+
+    rerender(
+      <ReviewCommentComposer
+        bodyMaximumBytes={4}
+        copy={COPY}
+        creating={false}
+        onSubmit={onSubmit}
+        onDiscard={vi.fn()}
+      />,
+    )
+    const overLimitInput = screen.getByRole("textbox", { name: COPY.composerLabel })
+    fireEvent.change(overLimitInput, { target: { value: "a😀" } })
+    expect(screen.getByRole("button", { name: COPY.submitLabel })).toBeDisabled()
+    const overLimitForm = overLimitInput.closest("form")
+    if (!overLimitForm) throw new Error("Expected comment form")
+    fireEvent.submit(overLimitForm)
+    expect(onSubmit).toHaveBeenCalledOnce()
   })
 })

@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, Heading, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubAdministrationPage } from "@features/hub-administration-page"
@@ -15,7 +15,7 @@ export function CopilotConnectionPage({ data }: { data: CopilotConnectionPageDat
       ) : (
         <div className="copilot-connection-page">
           <section className="copilot-connection-page__section">
-            <Heading as="h2" size="5">
+            <Heading as="h2" variant="small">
               {data.statusLabel}
             </Heading>
             {data.connected ? (
@@ -42,10 +42,12 @@ export function CopilotConnectionPage({ data }: { data: CopilotConnectionPageDat
                 method="post"
                 className="copilot-connection-page__form"
               >
-                <label className="copilot-connection-page__confirmation">
-                  <input type="checkbox" name="confirmed" value="1" required />
-                  <span>{data.connect.confirmLabel}</span>
-                </label>
+                <FormControl className="copilot-connection-page__confirmation" required>
+                  <Checkbox name="confirmed" value="1" />
+                  <FormControl.Label requiredIndicator={false}>
+                    {data.connect.confirmLabel}
+                  </FormControl.Label>
+                </FormControl>
                 <Button type="submit" variant="primary">
                   {data.connect.label}
                 </Button>
@@ -64,11 +66,13 @@ export function CopilotConnectionPage({ data }: { data: CopilotConnectionPageDat
               >
                 <input type="hidden" name="_method" value="delete" />
 
-                <label className="copilot-connection-page__confirmation">
-                  <input type="checkbox" name="confirmed" value="1" required />
-                  <span>{data.disconnect.confirmLabel}</span>
-                </label>
-                <Button type="submit" variant="secondary">
+                <FormControl className="copilot-connection-page__confirmation" required>
+                  <Checkbox name="confirmed" value="1" />
+                  <FormControl.Label requiredIndicator={false}>
+                    {data.disconnect.confirmLabel}
+                  </FormControl.Label>
+                </FormControl>
+                <Button type="submit" variant="default">
                   {data.disconnect.label}
                 </Button>
               </form>

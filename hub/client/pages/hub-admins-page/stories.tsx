@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
+import { HubSettingsLayout } from "@features/hub-settings-layout"
+import { HubWorkspace } from "@features/hub-workspace"
 import {
   addHubAdministratorsData,
   hubAdministrationData,
+  hubAdministrationWorkspaceData,
+  hubSettingsLayoutData,
 } from "@/storybook/fixtures/hub-administration"
 import { keepFormsLocal } from "@/storybook/keep-forms-local"
 
@@ -131,6 +135,17 @@ export const Multiple: Story = {
       ],
     },
   },
+}
+/** Production nests this page in the Hub sidebar and the Settings section list. */
+export const FullPage: Story = {
+  args: Multiple.args,
+  render: (args) => (
+    <HubWorkspace data={hubAdministrationWorkspaceData}>
+      <HubSettingsLayout data={hubSettingsLayoutData}>
+        <HubAdminsPage {...args} />
+      </HubSettingsLayout>
+    </HubWorkspace>
+  ),
 }
 export const Denied: Story = {
   args: {

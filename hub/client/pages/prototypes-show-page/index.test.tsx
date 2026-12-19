@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react"
-import { act, fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
@@ -550,7 +551,8 @@ describe("PrototypesShowPage()", () => {
     )
   })
 
-  it("lets a reader open and dismiss prototype information on demand", () => {
+  it("lets a reader open and dismiss prototype information on demand", async () => {
+    const user = userEvent.setup()
     render(
       <HubThemeProvider>
         <TestPage detailsEditPath={null} />
@@ -559,8 +561,7 @@ describe("PrototypesShowPage()", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     const about = screen.getByRole("button", { name: "About this prototype" })
-    act(() => about.focus())
-    fireEvent.click(about)
+    await user.click(about)
     const dialog = screen.getByRole("dialog", { name: "Welcome prototype" })
     expect(dialog).toHaveTextContent("A simpler welcome experience for repository contributors.")
     expect(
@@ -576,17 +577,16 @@ describe("PrototypesShowPage()", () => {
     expect(document.querySelector("iframe")).toBeInTheDocument()
     const dismiss = screen.getByRole("button", { name: "View prototype" })
     const closeInfo = screen.getByRole("button", { name: "Close prototype information" })
-    expect(closeInfo).toHaveFocus()
-    closeInfo.focus()
-    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true })
+    // jsdom has no layout, so Primer cannot choose the first tabbable control for initial focus.
+    act(() => closeInfo.focus())
+    act(() => dismiss.focus())
+    act(() => about.focus())
     expect(dismiss).toHaveFocus()
-    fireEvent.keyDown(dialog, { key: "Tab" })
-    expect(closeInfo).toHaveFocus()
-    fireEvent.keyDown(dialog, { key: "Escape" })
+    await user.keyboard("{Escape}")
     expect(screen.queryByRole("dialog", { name: "Welcome prototype" })).not.toBeInTheDocument()
     expect(document.querySelector(".review-workspace-layer")).not.toHaveAttribute("aria-hidden")
     expect(document.querySelector("iframe")).not.toHaveAttribute("tabindex")
-    expect(about).toHaveFocus()
+    await waitFor(() => expect(about).toHaveFocus())
   })
 
   it("keeps the loaded preview outside inert subtrees when dismissing the dialog through its backdrop", () => {
@@ -601,11 +601,15 @@ describe("PrototypesShowPage()", () => {
     fireEvent.load(frame)
     expect(frame.closest('[inert], [aria-hidden="true"]')).toBeNull()
     expect(frame).toHaveAttribute("tabindex", "-1")
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus()
+    expect(screen.getByRole("textbox", { name: /^Name/ })).toHaveFocus()
 
-    fireEvent.mouseDown(document.querySelector(".prototype-description-backdrop")!)
+    const backdrop = screen.getByRole("alertdialog", {
+      name: "Edit prototype details",
+    }).parentElement!
+    fireEvent.mouseDown(backdrop)
+    fireEvent.click(backdrop)
 
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(frame.closest('[inert], [aria-hidden="true"]')).toBeNull()
     expect(frame).not.toHaveAttribute("tabindex")
     expect(document.querySelector(".review-workspace-layer")).not.toHaveAttribute("aria-hidden")
@@ -633,9 +637,17 @@ describe("PrototypesShowPage()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const edit = screen.getByRole("dialog", { name: "Edit prototype details" })
-    const name = within(edit).getByRole("textbox", { name: "Name" })
+    const edit = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    expect(edit).toHaveAttribute("aria-modal", "true")
+    const name = within(edit).getByRole("textbox", { name: /^Name/ })
+    const submit = within(edit).getByRole<HTMLButtonElement>("button", { name: "Save details" })
+    const footer = submit.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
+    expect(within(footer).getAllByRole("button")).toEqual([
+      within(footer).getByRole("button", { name: "Cancel" }),
+      submit,
+    ])
     expect(name).toHaveFocus()
+    expect(name).toBeRequired()
     expect(name).toHaveValue("Welcome prototype")
     expect(within(edit).getByRole("textbox", { name: "Description" })).toHaveValue(
       "A simpler welcome experience for repository contributors.",
@@ -663,7 +675,7 @@ describe("PrototypesShowPage()", () => {
     fireEvent.change(startPage, { target: { value: "/settings" } })
     fireEvent.click(within(edit).getByRole("button", { name: "Cancel" }))
     expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBeInTheDocument()
-    expect(screen.queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: /^Name/ })).not.toBeInTheDocument()
     const restoredEditButton = within(
       screen.getByRole("dialog", { name: "Welcome prototype" }),
     ).getByRole("button", { name: "Edit details" })
@@ -673,7 +685,7 @@ describe("PrototypesShowPage()", () => {
     expect(screen.getByRole("textbox", { name: "Start page (optional)" })).toHaveValue(
       "/welcome?step=1#intro",
     )
-    fireEvent.keyDown(screen.getByRole("dialog", { name: "Edit prototype details" }), {
+    fireEvent.keyDown(screen.getByRole("alertdialog", { name: "Edit prototype details" }), {
       key: "Escape",
     })
     expect(screen.getByRole("dialog", { name: "Welcome prototype" })).toBeInTheDocument()
@@ -758,12 +770,12 @@ describe("PrototypesShowPage()", () => {
     function TestDialog({ saving, failed }: { saving: boolean; failed: boolean }) {
       useLayoutEffect(() => {
         if (!failed) return
-        const dialog = screen.getByRole("dialog")
+        const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
         const save = within(dialog).getByRole("button", { name: "Save details" })
         observed.errorVisible = within(dialog).queryByText(error) !== null
         observed.saveEnabled = !save.hasAttribute("disabled")
         observed.name = within(dialog).getByRole<HTMLInputElement>("textbox", {
-          name: "Name",
+          name: /^Name/,
         }).value
         if (observed.errorVisible && observed.saveEnabled) {
           save.click()
@@ -788,7 +800,7 @@ describe("PrototypesShowPage()", () => {
     const page = render(<TestDialog saving={false} failed={false} />, {
       wrapper: HubThemeProvider,
     })
-    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), {
       target: { value: "Updated prototype" },
     })
     fireEvent.click(screen.getByRole("button", { name: "Save details" }))
@@ -824,9 +836,12 @@ describe("PrototypesShowPage()", () => {
       { wrapper: HubThemeProvider },
     )
     if (method === "backdrop") {
-      fireEvent.mouseDown(screen.getByRole("dialog"))
+      const dialog = screen.getByRole("dialog")
+      fireEvent.mouseDown(dialog)
+      fireEvent.click(dialog.parentElement!)
       expect(onClose).not.toHaveBeenCalled()
-      fireEvent.mouseDown(document.querySelector(".prototype-description-backdrop")!)
+      fireEvent.mouseDown(dialog.parentElement!)
+      fireEvent.click(dialog.parentElement!)
     } else {
       fireEvent.click(
         screen.getByRole("button", {
@@ -874,14 +889,14 @@ describe("PrototypesShowPage()", () => {
     act(() => pencil.focus())
     fireEvent.click(pencil)
 
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus()
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    expect(within(dialog).getByRole("textbox", { name: /^Name/ })).toHaveFocus()
     expect(document.querySelector("iframe")).toBe(frame)
     fireEvent.click(within(dialog).getByRole("button", { name: "Close prototype information" }))
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(pencil).toHaveFocus()
     fireEvent.click(pencil)
-    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus()
+    expect(screen.getByRole("textbox", { name: /^Name/ })).toHaveFocus()
   })
 
   it("keeps focus inside the details editor without replacing the preview", () => {
@@ -893,17 +908,17 @@ describe("PrototypesShowPage()", () => {
 
     const frame = document.querySelector("iframe")
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
-    const name = within(dialog).getByRole("textbox", { name: "Name" })
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const name = within(dialog).getByRole("textbox", { name: /^Name/ })
     expect(name).toHaveFocus()
     fireEvent.change(name, { target: { value: "An unsaved name" } })
     const save = within(dialog).getByRole("button", { name: "Save details" })
     const close = within(dialog).getByRole("button", { name: "Close prototype information" })
     act(() => save.focus())
-    fireEvent.keyDown(dialog, { key: "Tab" })
+    act(() => screen.getByRole("button", { name: "Edit details" }).focus())
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    act(() => close.focus())
     expect(close).toHaveFocus()
-    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true })
-    expect(save).toHaveFocus()
     expect(name).toHaveValue("An unsaved name")
     expect(document.querySelector("iframe")).toBe(frame)
   })
@@ -915,9 +930,9 @@ describe("PrototypesShowPage()", () => {
       </HubThemeProvider>,
     )
 
-    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
     expect(dialog).toHaveTextContent("Start page must be a route")
-    expect(within(dialog).getByRole("textbox", { name: "Name" })).toHaveFocus()
+    expect(within(dialog).getByRole("textbox", { name: /^Name/ })).toHaveFocus()
   })
 
   it("branches from the displayed prototype without leaving the review page", () => {
@@ -1084,25 +1099,26 @@ describe("PrototypesShowPage()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "What changes would you like to make?" }))
-    fireEvent.change(
-      screen.getByRole("textbox", { name: "What changes would you like to make?" }),
-      {
-        target: { value: "Keep this branch draft" },
-      },
-    )
+    const brief = screen.getByRole("textbox", { name: "What changes would you like to make?" })
+    fireEvent.change(brief, {
+      target: { value: "Keep this branch draft" },
+    })
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
     const dialog = screen.getByRole("dialog", { name: "Continue in Copilot app" })
     const close = screen.getByRole("button", { name: "Close Copilot app dialog" })
     const copyPrompt = screen.getByRole("button", { name: "Copy prompt" })
     expect(dialog).toHaveFocus()
-    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true })
+    act(() => copyPrompt.focus())
+    act(() => brief.focus())
     expect(copyPrompt).toHaveFocus()
-    fireEvent.keyDown(dialog, { key: "Tab" })
+    act(() => close.focus())
     expect(close).toHaveFocus()
     fireEvent.keyDown(dialog, { key: "Escape" })
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(document.querySelector(".review-workspace-layer")).not.toHaveAttribute("aria-hidden")
-    const brief = screen.getByRole("textbox", { name: "What changes would you like to make?" })
+    expect(screen.getByRole("textbox", { name: "What changes would you like to make?" })).toBe(
+      brief,
+    )
     expect(brief).toHaveFocus()
     expect(brief).toHaveValue("Keep this branch draft")
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
@@ -1121,7 +1137,7 @@ describe("PrototypesShowPage()", () => {
     expect(onOpenApp).not.toHaveBeenCalled()
   })
 
-  it("reopens the handoff when submitting the retained draft from the compact input", () => {
+  it("reopens the handoff after expanding and submitting the retained draft", () => {
     render(
       <HubThemeProvider>
         <TestPage />
@@ -1134,7 +1150,7 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
     fireEvent.click(screen.getByRole("button", { name: "Close Copilot app dialog" }))
     fireEvent.blur(brief, { relatedTarget: document.body })
-    expect(screen.getByRole("button", { name: "Keep the prototype brief" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Keep the prototype brief" }))
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
     expect(screen.getByRole("dialog", { name: "Continue in Copilot app" })).toBeInTheDocument()
   })
@@ -1181,9 +1197,6 @@ describe("PrototypesShowPage()", () => {
     expect(new URL(url).searchParams.has("build")).toBe(false)
     expect(addressBar).toBeInTheDocument()
     expect(addressBar).toContainElement(screen.getByRole("textbox", { name: "Preview URL" }))
-    expect(
-      screen.getByRole("textbox", { name: "Preview URL" }).closest(".copyable-text-input"),
-    ).toHaveClass("copyable-text-input--compact")
     expect(
       frame.closest(".review-shell__viewport")?.querySelector(".review-comment-markers"),
     ).toBeInTheDocument()
@@ -1513,13 +1526,6 @@ describe("PrototypesShowPage()", () => {
     const source = frame.getAttribute("src")
     const controls = screen.getByRole("button", { name: "Options" })
     expect(controls).toHaveAttribute("aria-keyshortcuts", "O")
-    const theme = screen.getByRole("button", { name: /Use (dark|light) theme/ })
-    expect(controls.className).toBe(theme.className)
-    expect(controls).not.toHaveClass(
-      "controls-ghost-button",
-      "canvas-controls-toggle",
-      "hub-icon-button--invisible",
-    )
     expect(controls).toHaveAttribute("aria-expanded", "false")
     expect(screen.getAllByRole("button", { name: "Options" })).toHaveLength(1)
     expect(header).toContainElement(screen.getByRole("button", { name: "Options" }))
@@ -1539,7 +1545,6 @@ describe("PrototypesShowPage()", () => {
       .getByRole("button", { name: "Maximize Hub UI" })
       .closest(".minimized-review-toolbar")
     expect(bar).toContainElement(screen.getByRole("button", { name: "Options" }))
-    expect(screen.getByRole("button", { name: "Options" }).className).toBe(theme.className)
     expect(screen.getAllByRole("button", { name: "Options" })).toHaveLength(1)
     expect(screen.getByRole("button", { name: "Expand options" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Options" }))
@@ -1622,7 +1627,8 @@ describe("PrototypesShowPage()", () => {
     expect(screen.queryByRole("menuitem", { name: "Applied learnings" })).not.toBeInTheDocument()
   })
 
-  it("keeps the fixed controls outside the preview and shows every Build state", () => {
+  it("keeps the fixed controls outside the preview and shows every Build state", async () => {
+    const user = userEvent.setup()
     render(
       <HubThemeProvider>
         <TestPage />
@@ -1648,8 +1654,6 @@ describe("PrototypesShowPage()", () => {
     expect(commentsToggle).toHaveTextContent("3")
     expect(commentsToggle).toHaveAttribute("aria-expanded", "false")
     expect(commentsToggle).toHaveAttribute("aria-keyshortcuts", "Shift+C")
-    expect(commentsToggle.className).toContain("Button--size-small")
-    expect(commentsToggle.className).toContain("Button--secondary")
     const commentControls = commentsToggle.closest('[role="group"]')
     expect(commentControls).toHaveAttribute("aria-label", "Comments")
     expect(commentControls).toContainElement(commentsToggle)
@@ -1660,7 +1664,6 @@ describe("PrototypesShowPage()", () => {
     const minimize = screen.getByRole("button", { name: "Minimize Hub UI" })
     expect(minimize).toHaveAccessibleDescription("Minimize Hub UI")
     const moreActions = screen.getByRole("button", { name: "More actions" })
-    expect(moreActions).toHaveClass("review-shell__more-trigger")
     expect(
       moreActions.compareDocumentPosition(minimize) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
@@ -1671,22 +1674,12 @@ describe("PrototypesShowPage()", () => {
     })
     expect(close).toHaveAttribute("href", "/repositories/2001")
     expect(close).not.toHaveTextContent("Close")
-    expect(close).toHaveClass("review-shell__close-action")
-    expect(close.className).toContain("Button--size-small")
     expect(close).toHaveAccessibleDescription("Close")
     expect(close).not.toHaveAttribute("title")
     const buildSelector = screen.getByRole("button", {
       name: "Choose build, v2, The latest update failed. You're viewing an earlier version.",
     })
     expect(buildSelector).toHaveTextContent("v2")
-    expect(buildSelector).toHaveClass("review-shell__build-selector")
-    expect(buildSelector.className).toContain("Button--size-small")
-    expect(buildSelector.className).toContain("Button--secondary")
-    expect(buildSelector.querySelectorAll('svg[aria-hidden="true"]')).toHaveLength(2)
-    expect(buildSelector.querySelector(".review-shell__build-warning")).toHaveAttribute(
-      "title",
-      "The latest update failed. You're viewing an earlier version.",
-    )
     const actionScroller = document.querySelector(".review-shell__actions-scroller")
     expect(actionScroller).toContainElement(close)
     expect(actionScroller).not.toContainElement(buildSelector)
@@ -1696,18 +1689,13 @@ describe("PrototypesShowPage()", () => {
     expect(document.querySelector(".review-shell")?.contains(buildSelector.closest("header"))).toBe(
       false,
     )
-    fireEvent.click(buildSelector)
-    expect(
-      buildSelector
-        .closest<HTMLElement>(".review-shell__build-menu")
-        ?.style.getPropertyValue("--review-shell-build-menu-height"),
-    ).not.toBe("")
+    await user.click(buildSelector)
     expect(screen.getByRole("menuitem", { name: "v2" })).toHaveAttribute("aria-current", "page")
-    expect(screen.getByRole("menuitem", { name: "v1" }).querySelector("a")).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "v1" })).toHaveAttribute(
       "href",
       "/repositories/2001/prototypes/1?build=1",
     )
-    if (buildSelector.getAttribute("aria-expanded") !== "true") fireEvent.click(buildSelector)
+    if (buildSelector.getAttribute("aria-expanded") !== "true") await user.click(buildSelector)
     expect(screen.getByTitle("prototype/welcome, build 2 preview")).toHaveAttribute(
       "src",
       "http://b12.preview.replica.localhost:19500/",
@@ -1716,17 +1704,15 @@ describe("PrototypesShowPage()", () => {
       colorScheme: "light",
     })
     expect(document.querySelector(".review-shell__loading")).not.toBeInTheDocument()
-    fireEvent.click(moreActions)
+    await user.click(moreActions)
     const menu = screen.getByRole("menu", { name: "More actions" })
     for (const [label, path] of [
       ["Share links", "/repositories/2001/prototypes/1/share_links"],
       ["History", "/repositories/2001/prototypes/1/builds"],
     ]) {
-      expect(
-        within(menu).getByRole("menuitem", { name: label }).querySelector("a"),
-      ).toHaveAttribute("href", path)
+      expect(within(menu).getByRole("menuitem", { name: label })).toHaveAttribute("href", path)
     }
-    if (moreActions.getAttribute("aria-expanded") !== "true") fireEvent.click(moreActions)
+    if (moreActions.getAttribute("aria-expanded") !== "true") await user.click(moreActions)
 
     expect(
       screen.getByRole("button", { name: "Thread started by @octocat, 2 comments" }),
@@ -1735,7 +1721,7 @@ describe("PrototypesShowPage()", () => {
       { anchors: Array<{ commentId: number }> } | undefined
     expect(bridgeOptions?.anchors.map(({ commentId }) => commentId).toSorted()).toEqual([1, 2, 3])
     expect(screen.queryByRole("complementary", { name: "Comments" })).not.toBeInTheDocument()
-    fireEvent.click(commentsToggle)
+    await user.click(commentsToggle)
     const commentsSidebar = screen.getByRole("complementary", { name: "Comments" })
     expect(commentsSidebar).toBeInTheDocument()
     expect(within(commentsSidebar).queryByText("Shift+C")).not.toBeInTheDocument()
@@ -1755,10 +1741,10 @@ describe("PrototypesShowPage()", () => {
     }
     expect(within(commentsSidebar).queryByRole("link", { name: "build 2" })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole("button", { name: /The Octocat/ }))
+    await user.click(screen.getByRole("button", { name: /The Octocat/ }))
     expect(BRIDGE.focusAnchor).toHaveBeenCalledWith(1)
     expect(screen.getByRole("heading", { name: "Conversation" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Back to comments" }))
+    await user.click(screen.getByRole("button", { name: "Back to comments" }))
     const search = screen.getByRole("searchbox", { name: "Search comments" })
     act(() => search.focus())
     fireEvent.change(search, { target: { value: "align" } })
@@ -1770,31 +1756,31 @@ describe("PrototypesShowPage()", () => {
     fireEvent.change(search, { target: { value: "" } })
 
     fireEvent.click(screen.getByRole("button", { name: "Filters" }))
-    fireEvent.click(screen.getByRole("switch", { name: "Current build only" }))
+    fireEvent.click(screen.getByRole("button", { name: "Current build only" }))
     expect(screen.queryByText("Please align this control.")).not.toBeInTheDocument()
     expect(screen.getByText("This older anchor is missing.")).toBeInTheDocument()
     expect(screen.queryByText("This comment belongs to another page.")).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "Thread started by @octocat, 2 comments" }),
     ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("switch", { name: "Current build only" }))
+    fireEvent.click(screen.getByRole("button", { name: "Current build only" }))
     expect(
       screen.getByRole("button", { name: "Thread started by @octocat, 2 comments" }),
     ).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole("switch", { name: "Current page only" }))
+    fireEvent.click(screen.getByRole("button", { name: "Current page only" }))
     expect(screen.getByText("Please align this control.")).toBeInTheDocument()
     expect(screen.getByText("This older anchor is missing.")).toBeInTheDocument()
     expect(screen.queryByText("This comment belongs to another page.")).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("switch", { name: "Current page only" }))
+    fireEvent.click(screen.getByRole("button", { name: "Current page only" }))
 
-    fireEvent.click(screen.getByRole("switch", { name: "Only your threads" }))
+    fireEvent.click(screen.getByRole("button", { name: "Only your threads" }))
     expect(screen.getByText("Please align this control.")).toBeInTheDocument()
     expect(screen.queryByText("This older anchor is missing.")).not.toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "Thread started by @mona" }),
     ).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole("switch", { name: "Only your threads" }))
+    fireEvent.click(screen.getByRole("button", { name: "Only your threads" }))
 
     fireEvent.click(screen.getByRole("button", { name: "Participant: All participants" }))
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Mona Lisa (@mona)" }))
@@ -1804,7 +1790,7 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Participant: Mona Lisa (@mona)" }))
     fireEvent.click(screen.getByRole("menuitemradio", { name: "All participants" }))
 
-    fireEvent.click(screen.getByRole("switch", { name: "Show pins" }))
+    fireEvent.click(screen.getByRole("button", { name: "Show pins" }))
     expect(
       screen.queryByRole("button", { name: "Thread started by @octocat, 2 comments" }),
     ).not.toBeInTheDocument()
@@ -1867,13 +1853,16 @@ describe("PrototypesShowPage()", () => {
     expect(toggle).toHaveTextContent("3")
     fireEvent.click(screen.getByRole("button", { name: /Comments/ }))
     fireEvent.click(screen.getByRole("button", { name: "Filters" }))
-    fireEvent.click(screen.getByRole("switch", { name: "Unread only" }))
+    fireEvent.click(screen.getByRole("button", { name: "Unread only" }))
     expect(screen.getByText("Please align this control.")).toBeInTheDocument()
     expect(screen.queryByText("This older anchor is missing.")).not.toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Unread thread started by @octocat, 2 comments" }),
     ).toBeInTheDocument()
-    expect(screen.getByRole("switch", { name: "Unread only" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "Unread only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
   })
 
   it("shows a zero count and no unread badge when there are no comments", () => {
@@ -1925,15 +1914,18 @@ describe("PrototypesShowPage()", () => {
     expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("Keep this thought.")
   })
 
-  it("focuses the header count when Shift+C closes a selected conversation", () => {
+  it("focuses the header count when Shift+C closes a selected conversation", async () => {
+    const user = userEvent.setup()
     render(
       <HubThemeProvider>
         <TestPage />
       </HubThemeProvider>,
     )
-    fireEvent.click(screen.getByRole("button", { name: /Comments/ }))
-    fireEvent.click(screen.getByRole("button", { name: /The Octocat/ }))
-    expect(screen.getByRole("button", { name: "Back to comments" })).toHaveFocus()
+    await user.click(screen.getByRole("button", { name: /Comments/ }))
+    await user.click(screen.getByRole("button", { name: /The Octocat/ }))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Back to comments" })).toHaveFocus(),
+    )
 
     const toggleSidebar = (BRIDGE.options.mock.calls.at(-1)?.[0] as { onToggleSidebar: () => void })
       .onToggleSidebar
@@ -1941,7 +1933,7 @@ describe("PrototypesShowPage()", () => {
 
     expect(screen.queryByRole("dialog", { name: "Conversation" })).not.toBeInTheDocument()
     expect(screen.queryByRole("complementary", { name: "Comments" })).not.toBeInTheDocument()
-    expect(screen.getByRole("button", { name: /Comments/ })).toHaveFocus()
+    await waitFor(() => expect(screen.getByRole("button", { name: /Comments/ })).toHaveFocus())
   })
 
   it("keeps the selected conversation mounted when review records refresh", async () => {

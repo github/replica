@@ -5,58 +5,33 @@
   height: 100%;
   overflow-y: auto;
   container-type: inline-size;
-  background: var(--brand-color-canvas-subtle);
-  color: var(--hub-fg-default);
-  animation:
-    canvas-share-fade-in var(--brand-animation-duration-fast) var(--brand-animation-easing-glide)
-      both,
-    canvas-share-slide-up 400ms var(--brand-animation-easing-glide) both;
+  background: var(--bgColor-muted);
+  color: var(--fgColor-default);
 }
 
 .canvas-share-internal {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .canvas-share-internal p,
 .canvas-share-public-header p {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .canvas-share-public-header {
   display: flex;
   flex-direction: column;
-  gap: var(--hub-space-8);
-  padding-block-start: var(--hub-space-24);
-  border-top: 1px solid var(--hub-border-muted);
-}
-
-.canvas-share-page .copyable-text-input__input[readonly] {
-  background-color: var(--hub-canvas-muted);
+  gap: var(--base-size-8);
+  padding-block-start: var(--base-size-24);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .canvas-share-internal-actions {
   width: 100%;
-}
-
-.canvas-share-build-reference {
-  padding: 0;
-  border: 0;
-  border-radius: var(--hub-radius-small);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 0.2em;
-  cursor: help;
-}
-
-.canvas-share-build-reference:focus-visible {
-  outline: 2px solid var(--hub-focus);
-  outline-offset: 2px;
 }
 
 .canvas-share-page .canvas-share-build-tooltip {
@@ -66,43 +41,17 @@
 }
 
 .canvas-share-page .canvas-share-link--older-build .share-link-item__details h3 {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .canvas-share-list-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .canvas-share-close {
   flex-shrink: 0;
   margin-inline-start: auto;
-}
-
-@keyframes canvas-share-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes canvas-share-slide-up {
-  from {
-    transform: translateY(8rem);
-  }
-
-  to {
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .canvas-share-page {
-    animation: none;
-  }
 }

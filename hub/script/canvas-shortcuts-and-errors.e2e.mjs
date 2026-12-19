@@ -88,8 +88,12 @@ async function withReviewCanvas(label, run, initialHub = {}) {
         comments: page.getByRole("button", { name: /^Comments, \d/ }),
         sidebar: page.getByRole("complementary", { name: reviewCommentsCopy.heading }),
         addComment: page.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }),
-        cancelComment: page.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
-        pick: page.getByRole("button", { name: "Pick & polish", exact: true }),
+        cancelComment: page
+          .getByRole("group", { name: reviewCommentsCopy.heading, exact: true })
+          .getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        pick: page
+          .getByRole("group", { name: "Pick & polish", exact: true })
+          .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ }),
         optionsButton: page.getByRole("button", { name: copy.controls, exact: true }),
         options: page.getByRole("complementary", { name: copy.controls, exact: true }),
         move: page.getByRole("button", { name: copy.controlsMove, exact: true }),
@@ -361,7 +365,7 @@ describe("Canvas comment errors", () => {
       // The bridge's selection surface receives this pointer click over the target.
       await preview.locator("[data-replica-canvas-bridge]").first().waitFor()
       await preview.locator("#save").click({ force: true })
-      const composer = page.getByRole("dialog", { name: reviewCommentsCopy.composerLabel })
+      const composer = page.getByRole("alertdialog", { name: reviewCommentsCopy.composerLabel })
       await composer
         .getByRole("textbox", { name: reviewCommentsCopy.composerLabel })
         .fill("Make Save clearer.")

@@ -2,7 +2,7 @@
   container-type: inline-size;
   display: grid;
   min-width: 0;
-  gap: var(--hub-space-24);
+  gap: var(--base-size-24);
 }
 
 .template-catalog .repository-page-header {
@@ -15,7 +15,7 @@
 
 .template-catalog__count {
   flex: none;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
 }
 
@@ -23,13 +23,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
-  gap: var(--hub-space-24);
+  gap: var(--base-size-24);
 }
 
 .template-catalog__empty {
   margin: 0;
-  color: var(--hub-fg-muted);
-  font-size: 0.875rem;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-medium);
 }
 
 @container (min-width: 40rem) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Button, Heading } from "@primer/react-brand"
+import { Button, Heading } from "@primer/react"
 
 import { ReviewThreadMessage } from "@features/review-thread-message"
 import type { ConversationActivity } from "@features/conversation-inbox/types"
@@ -77,11 +77,11 @@ export function InboxPrototypeConversation({
       <header className="inbox-prototype-conversation__header">
         <div>
           <span>{activity.repository} / v1</span>
-          <Heading as="h1" size="6">
+          <Heading as="h1" variant="large">
             {activity.prototype}
           </Heading>
         </div>
-        <Button size="small" variant="subtle" onClick={onBack}>
+        <Button size="small" variant="invisible" onClick={onBack}>
           Back to inbox
         </Button>
       </header>
@@ -99,16 +99,15 @@ export function InboxPrototypeConversation({
               return
             }
             heading.textContent = activity.prototype
-            target.style.outline = "2px solid var(--inbox-target-color)"
-            doc.documentElement.style.setProperty(
-              "--inbox-target-color",
-              getComputedStyle(event.currentTarget).getPropertyValue("--hub-focus"),
-            )
+            const frameStyle = getComputedStyle(event.currentTarget)
+            target.style.borderRadius = frameStyle.getPropertyValue("--borderRadius-medium")
+            target.style.outline = `${frameStyle.getPropertyValue("--borderWidth-thick")} solid ${frameStyle.getPropertyValue("--borderColor-accent-emphasis")}`
+            target.style.outlineOffset = frameStyle.getPropertyValue("--base-size-2")
           }}
         />
         <aside className="inbox-prototype-conversation__thread" aria-label="Conversation">
           <header>
-            <Heading as="h2" size="6">
+            <Heading as="h2" variant="large">
               Conversation
             </Heading>
             <span>Read-only sample</span>

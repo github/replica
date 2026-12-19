@@ -1,22 +1,22 @@
 .build-details-list {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--base-size-20);
   margin: 0;
 }
 
 .build-details-list dt {
-  margin-bottom: 0.375rem;
-  color: var(--brand-color-text-muted, #656d76);
-  font-weight: 600;
+  margin-bottom: var(--base-size-6);
+  color: var(--fgColor-muted);
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .build-details-list dd {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   min-width: 0;
   margin: 0;
-  font-size: var(--brand-text-size-200, 1rem);
+  font-size: var(--text-body-size-large, 1rem);
 }
 
 .build-details-list code {
@@ -27,7 +27,7 @@
 
 .build-details-list dd > svg {
   flex: none;
-  color: var(--brand-color-text-muted, #656d76);
+  color: var(--fgColor-muted);
 }
 
 .build-details-list button {
@@ -36,6 +36,7 @@
 
 .build-details-copy-error {
   display: block;
-  margin-top: 1rem;
-  color: var(--brand-color-danger-fg, #cf222e);
+  margin-top: var(--base-size-16);
+  margin-bottom: var(--base-size-16);
+  color: var(--fgColor-danger);
 }

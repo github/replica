@@ -1,5 +1,5 @@
 import { HistoryIcon, LinkExternalIcon, ScreenFullIcon } from "@primer/octicons-react"
-import { Stack } from "@primer/react-brand"
+import { IconButton, Stack } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -7,8 +7,7 @@ import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
-import { HubEmptyState } from "@components/hub-empty-state"
-import { HubIconButton } from "@components/hub-icon-button"
+import { Blankslate } from "@primer/react/experimental"
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
@@ -200,7 +199,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         <form method="post" action={data.privatePreviewUrl} target="_blank" rel="noopener">
           <input type="hidden" name="start" value="one-click" />
           <input type="hidden" name="buildId" value={data.privatePreviewBuildId} />
-          <HubIconButton
+          <IconButton
             type="submit"
             icon={LinkExternalIcon}
             aria-label={data.openPrivatePreviewInNewTabLabel}
@@ -210,7 +209,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           />
         </form>
         {data.inlinePreviewUrl ? (
-          <HubIconButton
+          <IconButton
             icon={ScreenFullIcon}
             aria-label={data.minimizeHubLabel}
             description={data.minimizeHubLabel}
@@ -344,9 +343,8 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         </div>
       ) : null}
 
-      {review && bridge.selectedAnchor && review.selectedAnchorPoint ? (
+      {review && bridge.selectedAnchor ? (
         <ReviewCommentComposer
-          anchorPoint={review.selectedAnchorPoint}
           bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
           copy={data.reviewComments.copy}
           creating={review.comments.mutation?.kind === "create"}
@@ -460,11 +458,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                       narrowScreenshot={narrowScreenshot}
                     />
                   ) : (
-                    <HubEmptyState
-                      visual={<HistoryIcon size={24} />}
-                      heading={data.emptyHeading}
-                      description={data.emptyLabel}
-                    />
+                    <div className="review-shell__empty-state">
+                      <Blankslate spacious role="status" aria-live="polite">
+                        <Blankslate.Visual aria-hidden="true">
+                          <HistoryIcon size={24} />
+                        </Blankslate.Visual>
+                        <Blankslate.Heading as="h2">{data.emptyHeading}</Blankslate.Heading>
+                        <Blankslate.Description>{data.emptyLabel}</Blankslate.Description>
+                      </Blankslate>
+                    </div>
                   )}
                   {privatePreviewActions}
                   {conversation}

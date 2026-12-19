@@ -33,14 +33,22 @@ it("offers only an explicit committed publication when inspection and retry fail
   )
   fireEvent.click(await screen.findByRole("button", { name: "Publish" }))
   const dialog = await screen.findByRole("dialog", { name: "Could not check local changes" })
+  const committed = within(dialog).getByRole("button", { name: "Publish without committing" })
+  const retry = within(dialog).getByRole("button", { name: "Retry check" })
+  expect([...dialog.querySelectorAll('[data-component="Dialog.Footer"] button')]).toEqual([
+    committed,
+    retry,
+  ])
+  expect(committed).toHaveAttribute("data-variant", "default")
+  expect(retry).toHaveAttribute("data-variant", "primary")
   expect(within(dialog).getByText("Git status timed out.")).toBeVisible()
   expect(
     within(dialog).queryByRole("button", { name: "Commit changes & publish" }),
   ).not.toBeInTheDocument()
   expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument()
-  expect(within(dialog).getByRole("button", { name: "Publish without committing" })).toBeEnabled()
+  expect(committed).toBeEnabled()
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
-  fireEvent.click(within(dialog).getByRole("button", { name: "Retry check" }))
+  fireEvent.click(retry)
   await within(dialog).findByText("Git status still failed.")
   expect(checks).toBe(2)
   expect(within(dialog).getByRole("button", { name: "Retry check" })).toBeEnabled()
@@ -108,7 +116,9 @@ it.each(["clean", "changed"] as const)(
     })
     fireEvent.click(within(unavailable).getByRole("button", { name: "Retry check" }))
     if (workingTree === "changed") {
-      const changed = await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
+      const changed = await screen.findByRole("alertdialog", {
+        name: "Publish uncommitted changes?",
+      })
       expect(within(changed).getByText("src/recovered.tsx")).toBeVisible()
       expect(
         within(changed).getByRole("button", { name: "Commit changes & publish" }),
@@ -129,7 +139,12 @@ it.each(["clean", "changed"] as const)(
       mode: workingTree === "changed" ? "commit-changes" : "committed-only",
     })
     expect(JSON.parse(body)).not.toMatchObject({ remember: true })
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    await waitFor(() => {
+      expect(unavailable).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole("alertdialog", { name: "Publish uncommitted changes?" }),
+      ).not.toBeInTheDocument()
+    })
     view.unmount()
   },
 )
@@ -165,7 +180,7 @@ it("closes an unavailable check without publishing or granting commit permission
 })
 
 it.each(["commit-changes", "committed-only"] as const)(
-  "asks in a dialog on Publish and dispatches the selected %s mode",
+  "offers two publish actions in order and dispatches the selected %s mode",
   async (mode) => {
     const { fixture, fetch } = sharingFixture()
     fixture.state.stats.workingTree = "changed"
@@ -173,29 +188,34 @@ it.each(["commit-changes", "committed-only"] as const)(
       <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
     )
     const publish = await screen.findByRole("button", { name: "Publish" })
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(fetch.mock.calls.some(([path]) => path === "/api/publish/prepare")).toBe(false)
     const frame = screen.getByTitle("Demo prototype")
     fireEvent.click(publish)
-    const dialog = await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
+    const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
+    const close = within(dialog).getByRole("button", { name: "Close publishing dialog" })
+    const committed = within(dialog).getByRole("button", { name: "Publish without committing" })
+    const commit = within(dialog).getByRole("button", { name: "Commit changes & publish" })
+    expect([...dialog.querySelectorAll('[data-component="Dialog.Footer"] button')]).toEqual([
+      committed,
+      commit,
+    ])
+    expect(within(dialog).getAllByRole("button")).toEqual([close, committed, commit])
+    expect(committed).toHaveAttribute("data-variant", "default")
+    expect(commit).toHaveAttribute("data-variant", "primary")
     expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
     expect(
       within(dialog).getByText(
         "Your uncommitted changes won't be included if you publish without committing.",
       ),
     ).toBeVisible()
-    expect(within(dialog).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument()
     expect(within(dialog).queryByText(/On this computer only/)).not.toBeInTheDocument()
     const remember = within(dialog).getByRole("checkbox", {
       name: "Always commit changes before publishing for this prototype",
     })
     expect(remember).not.toBeChecked()
     fireEvent.click(remember)
-    fireEvent.click(
-      within(dialog).getByRole("button", {
-        name: mode === "commit-changes" ? "Commit changes & publish" : "Publish without committing",
-      }),
-    )
+    fireEvent.click(mode === "commit-changes" ? commit : committed)
     await waitFor(() =>
       expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1),
     )
@@ -207,7 +227,7 @@ it.each(["commit-changes", "committed-only"] as const)(
       mode,
       remember: mode === "commit-changes",
     })
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
     expect(screen.getByTitle("Demo prototype")).toBe(frame)
     view.unmount()
   },
@@ -221,10 +241,10 @@ it("closes without dispatching or remembering permission and restores Publish fo
   )
   const publish = await screen.findByRole("button", { name: "Publish" })
   fireEvent.click(publish)
-  const dialog = await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
+  const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
   fireEvent.click(within(dialog).getByRole("checkbox"))
   fireEvent.click(within(dialog).getByRole("button", { name: "Close publishing dialog" }))
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  expect(dialog).not.toBeInTheDocument()
   expect(publish).toHaveFocus()
   expect(
     fetch.mock.calls.some(([path]) => ["/api/publish", "/api/publish/preference"].includes(path)),
@@ -241,15 +261,22 @@ it("coordinates the publishing choice with sharing readiness without stacking di
   await screen.findByRole("button", { name: "Publish" })
   const share = screen.getByRole("button", { name: "Share prototype" })
   fireEvent.click(share)
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publish" }))
-  const dialog = await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
-  expect(screen.getAllByRole("dialog")).toHaveLength(1)
+  const sharingDialog = screen.getByRole("alertdialog", { name: "Publish before sharing" })
+  const publish = within(sharingDialog).getByRole("button", { name: "Publish" })
+  fireEvent.click(publish)
+  const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
+  expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
   fireEvent.click(within(dialog).getByRole("button", { name: "Close publishing dialog" }))
+  expect(dialog).not.toBeInTheDocument()
+  expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
+  expect(screen.getByRole("alertdialog", { name: "Publish before sharing" })).toBeInTheDocument()
   expect(
-    screen.queryByRole("dialog", { name: "Publish uncommitted changes?" }),
-  ).not.toBeInTheDocument()
-  expect(screen.getAllByRole("dialog")).toHaveLength(1)
-  expect(share).toHaveFocus()
+    within(screen.getByRole("alertdialog", { name: "Publish before sharing" })).getByRole(
+      "button",
+      { name: "Publish" },
+    ),
+  ).toHaveFocus()
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   view.unmount()
 })
@@ -269,24 +296,23 @@ it("saves publishing permission from the bottom Settings toggle without publishi
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   const sidebar = screen.getByRole("complementary", { name: "Hub" })
   const settings = within(sidebar).getByRole("region", { name: "Settings" })
-  const toggle = within(settings).getByRole("switch", {
+  const toggle = within(settings).getByRole("button", {
     name: "Always commit changes before publishing",
   })
-  await waitFor(() => expect(toggle).toBeEnabled())
-  expect(toggle).toBeChecked()
-  expect(sidebar.querySelector(".hub-sidebar__content")?.lastElementChild).toBe(settings)
+  await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled", "true"))
+  expect(toggle).toHaveAttribute("aria-pressed", "true")
   expect(screen.queryByRole("button", { name: "Publishing preferences" })).not.toBeInTheDocument()
   fireEvent.click(toggle)
-  await waitFor(() => expect(toggle).not.toBeChecked())
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"))
   expect(fixture.remember).toBe(false)
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   fireEvent.click(toggle)
-  await waitFor(() => expect(toggle).toBeChecked())
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"))
   fireEvent.click(screen.getAllByRole("button", { name: "Publish changes" })[0]!)
   await waitFor(() =>
     expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1),
   )
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
   const serialized = fetch.mock.calls.find(([path]) => path === "/api/publish")?.[1]?.body
   if (typeof serialized !== "string") throw new Error("Expected a JSON publish request.")
   expect(JSON.parse(serialized)).toMatchObject({ mode: "commit-changes" })
@@ -340,14 +366,19 @@ it.each(["toolbar", "sidebar", "sharing"] as const)(
     await screen.findByRole("button", { name: "Publish changes" })
     fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
     const sidebar = screen.getByRole("complementary", { name: "Hub" })
-    const toggle = within(sidebar).getByRole("switch")
-    await waitFor(() => expect(toggle).toBeChecked())
+    const toggle = within(sidebar).getByRole("button", {
+      name: "Always commit changes before publishing",
+    })
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"))
     fireEvent.click(toggle)
     if (entry === "sharing")
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     const publish =
       entry === "sharing"
-        ? within(screen.getByRole("dialog")).getByRole("button", { name: /Publish/ })
+        ? within(screen.getByRole("alertdialog", { name: "Publish before sharing" })).getByRole(
+            "button",
+            { name: /Publish/ },
+          )
         : entry === "sidebar"
           ? within(sidebar).getByRole("button", { name: "Publish changes" })
           : screen.getAllByRole("button", { name: "Publish changes" })[0]!
@@ -361,7 +392,7 @@ it.each(["toolbar", "sidebar", "sharing"] as const)(
     await act(() => Promise.resolve(finish()))
     await waitFor(() => expect(publish).toBeEnabled())
     fireEvent.click(publish)
-    await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
+    await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
     expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
     view.unmount()
   },
@@ -390,8 +421,8 @@ it("reloads the saved permission after closing and reopening Edit details during
   )
   await screen.findByRole("button", { name: "Published" })
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
-  const toggle = screen.getByRole("switch")
-  await waitFor(() => expect(toggle).toBeEnabled())
+  const toggle = screen.getByRole("button", { name: "Always commit changes before publishing" })
+  await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled", "true"))
   fireEvent.click(toggle)
   fireEvent.click(screen.getByRole("button", { name: "Close Hub" }))
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
@@ -399,7 +430,7 @@ it("reloads the saved permission after closing and reopening Edit details during
     await new Promise((resolve) => window.setTimeout(resolve, 0))
   })
   await act(() => Promise.resolve(finish()))
-  await waitFor(() => expect(toggle).toBeChecked())
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"))
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   view.unmount()
 })
@@ -424,11 +455,13 @@ it("retains the saved toggle value after a failed save and retries the read with
   await screen.findByRole("button", { name: "Published" })
   fireEvent.click(screen.getByRole("button", { name: /^(?:Connect to )?Hub$/ }))
   const settings = screen.getByRole("region", { name: "Settings" })
-  const toggle = within(settings).getByRole("switch")
-  await waitFor(() => expect(toggle).toBeEnabled())
+  const toggle = within(settings).getByRole("button", {
+    name: "Always commit changes before publishing",
+  })
+  await waitFor(() => expect(toggle).not.toHaveAttribute("aria-disabled", "true"))
   fireEvent.click(toggle)
   await within(settings).findByText("Settings storage is unavailable.")
-  expect(toggle).not.toBeChecked()
+  expect(toggle).toHaveAttribute("aria-pressed", "false")
   fireEvent.click(within(settings).getByRole("button", { name: "Retry settings" }))
   await waitFor(() =>
     expect(
@@ -451,9 +484,9 @@ it("offers publishing for local edits on an already published commit without rep
     <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
   )
   fireEvent.click(await screen.findByRole("button", { name: "Publish changes" }))
-  const dialog = await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
+  const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
   fireEvent.click(within(dialog).getByRole("button", { name: "Publish without committing" }))
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+  await waitFor(() => expect(dialog).not.toBeInTheDocument())
   fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
   const shared = await screen.findByRole("main", { name: "Share prototype" })
   expect(
@@ -482,12 +515,12 @@ it("keeps the Published status non-interactive until local edits are detected", 
   )
   const published = await screen.findByRole("button", { name: "Published" })
   fireEvent.click(published)
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish/prepare")).toBe(false)
   fixture.state.stats.workingTree = "changed"
   fireEvent.focus(window)
   fireEvent.click(await screen.findByRole("button", { name: "Publish changes" }))
-  await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
+  await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
   expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
   view.unmount()
 })
@@ -522,7 +555,7 @@ it("summarizes the first four changes and keeps local agent skills separate", as
     <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
   )
   fireEvent.click(await screen.findByRole("button", { name: "Publish" }))
-  const dialog = await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
+  const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
   const files = within(dialog).getByRole("region", { name: "Uncommitted changes" })
   expect(within(files).getByRole("code").textContent).toBe(
     "src/App.tsx\nsrc/header.tsx\nsrc/panel.tsx\nsrc/styles.css\n3 more",
@@ -535,19 +568,27 @@ it("keeps a failed publish choice visible and never falls back to publishing the
   const { fixture, fetch } = sharingFixture()
   fixture.state.stats.workingTree = "changed"
   const respond = fetch.getMockImplementation()!
+  let finish!: () => void
+  const publication = new Promise<Response>((resolve) => {
+    finish = () => resolve(Response.json({ error: "The checkout changed." }, { status: 409 }))
+  })
   fetch.mockImplementation((path, options) =>
-    path === "/api/publish"
-      ? Promise.resolve(Response.json({ error: "The checkout changed." }, { status: 409 }))
-      : respond(path, options),
+    path === "/api/publish" ? publication : respond(path, options),
   )
   const view = render(
     <App config={{ name: "Demo", prototypeUrl: "http://localhost:4321/", token: "local" }} />,
   )
   fireEvent.click(await screen.findByRole("button", { name: "Publish" }))
-  const dialog = await screen.findByRole("dialog", { name: "Publish uncommitted changes?" })
-  fireEvent.click(within(dialog).getByRole("button", { name: "Commit changes & publish" }))
+  const dialog = await screen.findByRole("alertdialog", { name: "Publish uncommitted changes?" })
+  const commit = within(dialog).getByRole("button", { name: "Commit changes & publish" })
+  fireEvent.click(commit)
+  expect(dialog).toBeVisible()
+  expect(commit).toBeDisabled()
+  expect(within(dialog).getByRole("button", { name: "Publish without committing" })).toBeDisabled()
+  expect(within(dialog).getByRole("button", { name: "Close publishing dialog" })).toBeDisabled()
+  await act(() => Promise.resolve(finish()))
   await waitFor(() => expect(within(dialog).getByText("The checkout changed.")).toBeVisible())
   expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1)
-  expect(within(dialog).getByRole("button", { name: "Commit changes & publish" })).toBeEnabled()
+  expect(commit).toBeEnabled()
   view.unmount()
 })

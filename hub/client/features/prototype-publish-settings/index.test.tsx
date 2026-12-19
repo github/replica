@@ -1,6 +1,7 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
+
+import { CanvasThemeProvider as ThemeProvider } from "@components/canvas-theme-provider"
 
 import { PublishSettings } from "."
 
@@ -18,14 +19,14 @@ describe("PublishSettings()", () => {
         retry: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
       }
       const view = render(
-        <ThemeProvider>
+        <ThemeProvider colorMode="light">
           <PublishSettings preference={preference} />
         </ThemeProvider>,
       )
-      const toggle = screen.getByRole("switch", { name: "Always commit changes before publishing" })
+      const toggle = screen.getByRole("button", { name: "Always commit changes before publishing" })
       toggle.focus()
       view.rerender(
-        <ThemeProvider>
+        <ThemeProvider colorMode="light">
           <PublishSettings
             preference={{ ...preference, saving: busy === "saving" }}
             disabled={busy === "publishing"}

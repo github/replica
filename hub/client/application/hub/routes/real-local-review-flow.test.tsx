@@ -381,7 +381,7 @@ describe("real local review flow", () => {
       requestId: selection.requestId,
       payload: { anchor },
     })
-    const composer = await screen.findByRole("dialog", { name: "New comment" })
+    const composer = await screen.findByRole("alertdialog", { name: "New comment" })
     fireEvent.change(within(composer).getByRole("textbox", { name: "Comment" }), {
       target: { value: "Conversation from the preview anchor" },
     })

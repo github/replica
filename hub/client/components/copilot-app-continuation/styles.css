@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--base-size-20);
-  color: var(--brand-color-text-default);
+  color: var(--fgColor-default);
 }
 
 .copilot-app-continuation__message {
@@ -19,6 +19,6 @@
 
 .copilot-app-continuation__copy-error {
   margin: 0;
-  color: var(--hub-fg-danger);
-  font-size: 0.875rem;
+  color: var(--fgColor-danger);
+  font-size: var(--text-body-size-medium);
 }

@@ -57,24 +57,38 @@ it("waits for loading, validates compatibility, recovers from late responses, an
   expect(fetch).not.toHaveBeenCalled()
   expect(screen.queryByRole("button", { name: "Fix with Copilot" })).not.toBeInTheDocument()
   act(() => respond(99))
-  expect(screen.getByRole("dialog", { name: "Commenting needs attention" })).toBeInTheDocument()
+  expect(
+    screen.getByRole("alertdialog", { name: "Commenting needs attention" }),
+  ).toBeInTheDocument()
   act(() => respond(1, "https://untrusted.example"))
-  expect(screen.getByRole("dialog", { name: "Commenting needs attention" })).toBeInTheDocument()
+  expect(
+    screen.getByRole("alertdialog", { name: "Commenting needs attention" }),
+  ).toBeInTheDocument()
   act(() => respond(1, "http://localhost:4321"))
-  expect(screen.getByRole("dialog", { name: "Commenting needs attention" })).toBeInTheDocument()
+  expect(
+    screen.getByRole("alertdialog", { name: "Commenting needs attention" }),
+  ).toBeInTheDocument()
   act(() => respond(1, "http://127.0.0.1:12345", window))
-  expect(screen.getByRole("dialog", { name: "Commenting needs attention" })).toBeInTheDocument()
+  expect(
+    screen.getByRole("alertdialog", { name: "Commenting needs attention" }),
+  ).toBeInTheDocument()
   act(() => respond(1, "http://127.0.0.1:12345", null))
-  expect(screen.getByRole("dialog", { name: "Commenting needs attention" })).toBeInTheDocument()
+  expect(
+    screen.getByRole("alertdialog", { name: "Commenting needs attention" }),
+  ).toBeInTheDocument()
   act(() => respond())
-  expect(screen.getByRole("dialog", { name: "Commenting needs attention" })).toBeInTheDocument()
+  expect(
+    screen.getByRole("alertdialog", { name: "Commenting needs attention" }),
+  ).toBeInTheDocument()
   act(() => respond(1))
   expect(screen.queryByRole("button", { name: "Fix with Copilot" })).not.toBeInTheDocument()
   act(() => {
     if (frameRef.current) fireEvent.load(frameRef.current)
   })
   await act(() => vi.advanceTimersByTimeAsync(20_000))
-  expect(screen.getByRole("dialog", { name: "Commenting needs attention" })).toBeInTheDocument()
+  expect(
+    screen.getByRole("alertdialog", { name: "Commenting needs attention" }),
+  ).toBeInTheDocument()
   expect(fetch).not.toHaveBeenCalled()
   act(() => respond(1))
   expect(screen.queryByRole("button", { name: "Fix with Copilot" })).not.toBeInTheDocument()
@@ -309,7 +323,7 @@ it.each(["area", "element"] as const)(
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     respond({ type: "replica:canvas:selected", anchor: validAnchor })
     expect(screen.getByRole("textbox", { name: reviewCommentsCopy.composerLabel })).toBeVisible()
-    const composer = screen.getByRole("dialog", { name: reviewCommentsCopy.composerHeading })
+    const composer = screen.getByRole("alertdialog", { name: reviewCommentsCopy.composerHeading })
     fireEvent.click(within(composer).getByLabelText(reviewCommentsCopy.closeComposerLabel))
     expect(screen.queryByRole("dialog", { name: reviewCommentsCopy.composerHeading })).toBeNull()
     view.unmount()

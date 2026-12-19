@@ -1,12 +1,12 @@
 # ADR 0004: Primer React and Primer Primitives for Hub and the prototype canvas
 
-Status: accepted on December 10, 2026. Migration has not started.
+Status: accepted on December 10, 2026. Migration started with the prototype canvas and its shared components. Existing Hub screens move as they change.
 
 ## Context
 
 Hub and the Replica prototype canvas are product interfaces: people sign in, review Builds, leave comments, and change settings. Both share their interface source under `hub/client/`.
 
-They are built on [Primer Brand](https://primer.style/brand) (`@primer/react-brand`). Brand is GitHub's design system for marketing pages, but needed a good amount of customization to fit our UI needs.
+They were built on [Primer Brand](https://primer.style/brand) (`@primer/react-brand`). Brand is GitHub's design system for marketing pages and needed substantial customization to fit these interfaces.
 
 Hub's [coding conventions](../../hub/docs/coding-conventions.md#interface) told contributors to build their own control when Brand lacked one, rather than import `@primer/react`. As a result:
 

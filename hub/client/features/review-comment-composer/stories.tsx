@@ -14,7 +14,6 @@ const meta = {
   title: "Hub/Features/Review/Comment Composer",
   component: ReviewCommentComposer,
   args: {
-    anchorPoint: { x: 360, y: 180 },
     bodyMaximumBytes: 10_000,
     copy: reviewCommentsCopy,
     creating: false,
@@ -25,7 +24,7 @@ const meta = {
     (Story) => (
       <div
         style={{
-          backgroundColor: "var(--hub-canvas-muted)",
+          backgroundColor: "var(--bgColor-muted)",
           height: "32rem",
           position: "relative",
           width: "52rem",
@@ -49,6 +48,22 @@ export const SubmitShortcut: Story = {
       "Please align this control with the content above it.",
     )
     await userEvent.hover(canvas.getByRole("button", { name: reviewCommentsCopy.submitLabel }))
+  },
+}
+
+export const DiscardConfirmation: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+      "Please align this control with the content above it.",
+    )
+    const cancelButtons = canvas.getAllByRole("button", {
+      name: reviewCommentsCopy.closeComposerLabel,
+    })
+    const cancelButton = cancelButtons.at(-1)
+    if (!cancelButton) throw new Error("Expected the comment composer cancel button")
+    await userEvent.click(cancelButton)
+    await canvas.findByRole("alertdialog", { name: reviewCommentsCopy.discardHeading })
   },
 }
 

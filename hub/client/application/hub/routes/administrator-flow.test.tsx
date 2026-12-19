@@ -207,21 +207,39 @@ describe("administrator frontend integration", () => {
     ])
 
     fireEvent.click(await screen.findByRole("button", { name: "Add administrator" }))
-    const dialog = screen.getByRole("dialog", { name: "Add administrator" })
+    const dialog = screen.getByRole("alertdialog", { name: "Add administrator" })
+    const submit = within(dialog).getByRole<HTMLButtonElement>("button", {
+      name: "Add selected administrators",
+    })
+    const footer = submit.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
+    expect(within(footer).getAllByRole("button")).toEqual([
+      within(footer).getByRole("button", { name: "Cancel" }),
+      submit,
+    ])
+    expect(submit).toBeDisabled()
     fireEvent.change(within(dialog).getByRole("searchbox"), {
       target: { value: "mona" },
     })
     fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Mona Lisa/ }))
+    expect(submit).toBeDisabled()
+    const acknowledgement = within(dialog).getByRole("checkbox", {
+      name: "I confirm adding the selected users as Hub administrators.",
+    })
+    fireEvent.click(acknowledgement)
+    expect(submit).toBeEnabled()
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Mona Lisa/ }))
+    expect(submit).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Mona Lisa/ }))
+    expect(submit).toBeDisabled()
     fireEvent.click(
       within(dialog).getByRole("checkbox", {
         name: "I confirm adding the selected users as Hub administrators.",
       }),
     )
+    expect(submit).toBeEnabled()
 
     expect(candidateRequests).toContain("/api/administrators/candidates?query=mona&limit=50")
-    const form = within(dialog)
-      .getByRole("button", { name: "Add selected administrators" })
-      .closest("form")
+    const form = submit.form
     if (!form) throw new Error("The designation control must belong to a form.")
     expect(new FormData(form).getAll("targetMembershipIds")).toEqual([targetMembershipId])
   })
@@ -259,7 +277,7 @@ describe("administrator frontend integration", () => {
     ])
 
     fireEvent.click(await screen.findByRole("button", { name: "Add administrator" }))
-    const dialog = screen.getByRole("dialog", { name: "Add administrator" })
+    const dialog = screen.getByRole("alertdialog", { name: "Add administrator" })
     fireEvent.change(within(dialog).getByRole("searchbox"), {
       target: { value: "mona" },
     })
@@ -306,7 +324,7 @@ describe("administrator frontend integration", () => {
     ])
 
     fireEvent.click(await screen.findByRole("button", { name: "Add administrator" }))
-    const dialog = screen.getByRole("dialog", { name: "Add administrator" })
+    const dialog = screen.getByRole("alertdialog", { name: "Add administrator" })
     fireEvent.change(within(dialog).getByRole("searchbox"), {
       target: { value: "mona" },
     })

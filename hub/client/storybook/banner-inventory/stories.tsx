@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { Button, Heading, Stack, Text } from "@primer/react-brand"
+import { Button, Heading, Stack, Text } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { HubAlert } from "@components/hub-alert"
@@ -81,7 +81,7 @@ export const AllStates: Story = {
     return (
       <Stack gap="spacious" style={{ maxWidth: "52rem" }}>
         <Stack gap="condensed">
-          <Heading as="h1" size="3">
+          <Heading as="h1" variant="small">
             Banner inventory
           </Heading>
 
@@ -93,13 +93,13 @@ export const AllStates: Story = {
 
         <section aria-labelledby="workflow-banners">
           <Stack gap="normal">
-            <Heading as="h2" size="4" id="workflow-banners">
+            <Heading as="h2" variant="small" id="workflow-banners">
               Repository workflow
             </Heading>
 
             {workflowCases.map(({ label, data }) => (
               <Stack key={label} gap="condensed">
-                <Text as="p" size="100">
+                <Text as="p" size="small">
                   {label}
                 </Text>
 
@@ -113,12 +113,12 @@ export const AllStates: Story = {
 
         <section aria-labelledby="alert-banners">
           <Stack gap="normal">
-            <Heading as="h2" size="4" id="alert-banners">
+            <Heading as="h2" variant="small" id="alert-banners">
               Alerts used in Hub
             </Heading>
 
             <Stack gap="condensed">
-              <Text as="p" size="100">
+              <Text as="p" size="small">
                 Access warning, compact
               </Text>
 
@@ -130,7 +130,7 @@ export const AllStates: Story = {
             </Stack>
 
             <Stack gap="condensed">
-              <Text as="p" size="100">
+              <Text as="p" size="small">
                 Build failure, compact with detail
               </Text>
 
@@ -143,7 +143,7 @@ export const AllStates: Story = {
             </Stack>
 
             <Stack gap="condensed">
-              <Text as="p" size="100">
+              <Text as="p" size="small">
                 Comment failure
               </Text>
 
@@ -157,7 +157,7 @@ export const AllStates: Story = {
 
         <section aria-labelledby="alert-options">
           <Stack gap="normal">
-            <Heading as="h2" size="4" id="alert-options">
+            <Heading as="h2" variant="small" id="alert-options">
               Other alert options
             </Heading>
 

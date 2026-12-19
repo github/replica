@@ -1,4 +1,4 @@
-import type { ElementType, MouseEventHandler } from "react"
+import type { ElementType, HTMLAttributes, MouseEventHandler, Ref } from "react"
 
 import "./styles.css"
 
@@ -6,24 +6,26 @@ type RepositoryNavigationItemProps = {
   icon: ElementType
   label: string
   ariaLabel?: string
-} & (
-  | {
-      href: string
-      selected?: boolean
-      external?: boolean
-      onClick?: MouseEventHandler<HTMLAnchorElement>
-      expanded?: never
-    }
-  | {
-      href?: never
-      selected?: never
-      external?: never
-      onClick: () => void
-      expanded: boolean
-    }
-)
+  ref?: Ref<HTMLAnchorElement & HTMLButtonElement>
+} & Omit<HTMLAttributes<HTMLElement>, "onClick" | "children"> &
+  (
+    | {
+        href: string
+        selected?: boolean
+        external?: boolean
+        onClick?: MouseEventHandler<HTMLAnchorElement>
+        expanded?: never
+      }
+    | {
+        href?: never
+        selected?: never
+        external?: never
+        onClick: () => void
+        expanded: boolean
+      }
+  )
 
-/** Renders a sidebar destination or a control with the same row treatment. */
+/** Renders a sidebar destination or a control with the same row treatment. Tooltips attach through its ref and handlers. */
 export function RepositoryNavigationItem({
   ariaLabel,
   expanded,
@@ -33,6 +35,8 @@ export function RepositoryNavigationItem({
   label,
   onClick,
   selected = false,
+  ref,
+  ...elementProps
 }: RepositoryNavigationItemProps) {
   const content = (
     <>
@@ -45,6 +49,8 @@ export function RepositoryNavigationItem({
 
   return href !== undefined ? (
     <a
+      {...elementProps}
+      ref={ref}
       href={href}
       className="repository-navigation-item"
       data-active={selected ? "true" : undefined}
@@ -58,6 +64,8 @@ export function RepositoryNavigationItem({
     </a>
   ) : (
     <button
+      {...elementProps}
+      ref={ref}
       type="button"
       className="repository-navigation-item"
       aria-expanded={expanded}

@@ -4,8 +4,8 @@
   min-height: 100svh;
   overflow: hidden;
   grid-template-columns: minmax(0, 1fr);
-  color: var(--hub-fg-default);
-  background: var(--hub-canvas-default);
+  color: var(--fgColor-default);
+  background: var(--bgColor-default);
 }
 
 .home__content {
@@ -56,7 +56,7 @@
   margin-block: 0 1.5rem;
   align-items: center;
   gap: 0.5rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.1em;
@@ -72,7 +72,7 @@
 .home .home__description {
   max-width: 32rem;
   margin-block-start: 1.5rem;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 1.125rem;
   line-height: 1.65;
   text-wrap: pretty;
@@ -100,7 +100,7 @@
 
 .home .home__footer-note {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
   line-height: 1.6;
 }

@@ -1,4 +1,4 @@
-import { Button, Text } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, LinkButton, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubAdministrationPage } from "@features/hub-administration-page"
@@ -20,7 +20,7 @@ export function HubAdminConfirmationPage({
         <strong>{data.target.name ?? data.target.login ?? "Profile unavailable"}</strong>
         <Text as="p">{data.target.login ? `@${data.target.login}` : "Login unavailable"}</Text>
         <Text as="p">{data.target.identity}</Text>
-        <Text as="p" size="100">
+        <Text as="p" size="small">
           Membership {data.target.membershipId}
         </Text>
       </section>
@@ -39,21 +39,19 @@ export function HubAdminConfirmationPage({
           <input type="hidden" name="targetMembershipIds" value={data.targetMembershipId} />
         ) : null}
 
-        <label className="hub-admin-confirmation-page__confirmation">
-          <input
-            type="checkbox"
-            name="confirmed"
-            value="1"
-            required
-            disabled={!!data.blockedLabel || pending}
-          />
-          <span>{data.confirmLabel}</span>
-        </label>
+        <FormControl
+          className="hub-admin-confirmation-page__confirmation"
+          disabled={!!data.blockedLabel || pending}
+          required
+        >
+          <Checkbox name="confirmed" value="1" />
+          <FormControl.Label requiredIndicator={false}>{data.confirmLabel}</FormControl.Label>
+        </FormControl>
 
         <div className="hub-administration-page__actions">
-          <Button as="a" href={data.cancelPath} variant="secondary">
+          <LinkButton href={data.cancelPath} variant="default">
             {data.cancelLabel}
-          </Button>
+          </LinkButton>
           <Button type="submit" variant="primary" disabled={!!data.blockedLabel || pending}>
             {data.submitLabel}
           </Button>

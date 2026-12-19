@@ -41,7 +41,7 @@ async function chooseAuthor(
   option: string | RegExp,
 ) {
   fireEvent.click(screen.getByRole("button", { name: /^User:/ }))
-  const choice = await screen.findByRole("menuitemradio", { name: option })
+  const choice = await screen.findByRole("option", { name: option })
   await router.settle(() => fireEvent.click(choice))
 }
 

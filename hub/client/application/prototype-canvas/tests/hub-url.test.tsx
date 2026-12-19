@@ -70,7 +70,9 @@ describe("App()", () => {
     fireEvent.click(within(sidebar).getByRole("button", { name: "Connect to the Hub" }))
     const dialog = await screen.findByRole("dialog", { name: "Connect to the Hub" })
     expect(paths).not.toContain("/api/hub/connect")
-    expect(within(dialog).getByRole("textbox", { name: "Hub URL" })).toHaveFocus()
+    await waitFor(() =>
+      expect(within(dialog).getByRole("textbox", { name: "Hub URL" })).toHaveFocus(),
+    )
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Hub URL" }), {
       target: { value: "https://team.example.com/repositories/1" },
     })

@@ -12,7 +12,7 @@
 }
 
 .scrolling-screenshot:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: -2px;
 }
 
@@ -24,8 +24,8 @@
   gap: 0.25rem;
   place-content: center;
   justify-items: center;
-  background: var(--brand-color-canvas-subtle);
-  color: var(--brand-color-text-muted);
+  background: var(--bgColor-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   line-height: 1.2;
   text-align: center;

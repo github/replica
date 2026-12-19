@@ -3,6 +3,11 @@ import { describe, expect, it, vi } from "vitest"
 
 import { InboxPrototype } from "."
 
+// The Inbox filter is also a list, so count only the unnamed activity list.
+function activityItems(region: HTMLElement) {
+  return within(within(region).getByRole("list", { name: "" })).getAllByRole("listitem")
+}
+
 describe("InboxPrototype()", () => {
   it.each([false, true])(
     "places the hover panel 8 pixels from the Notifications link with collapsed=%s",
@@ -36,22 +41,22 @@ describe("InboxPrototype()", () => {
     expect(screen.queryByRole("region", { name: "Inbox" })).not.toBeInTheDocument()
     fireEvent.mouseEnter(inbox)
     const preview = screen.getByRole("region", { name: "Inbox" })
-    expect(within(preview).getAllByRole("listitem")).toHaveLength(6)
+    expect(activityItems(preview)).toHaveLength(6)
     expect(within(preview).queryByRole("button", { name: "All" })).not.toBeInTheDocument()
     expect(within(preview).queryByRole("button", { name: "Unread" })).not.toBeInTheDocument()
     expect(within(preview).queryByText("Latest conversation activity")).not.toBeInTheDocument()
     expect(within(preview).getByRole("button", { name: "View all" })).toBeInTheDocument()
     fireEvent.click(inbox)
     const page = screen.getByRole("region", { name: "Inbox" })
-    expect(within(page).getAllByRole("listitem")).toHaveLength(16)
+    expect(activityItems(page)).toHaveLength(16)
     expect(within(page).getByRole("heading", { level: 1 })).toHaveTextContent("Inbox")
     expect(
       within(page).queryByText("Keep up with the conversations you are part of."),
     ).not.toBeInTheDocument()
     fireEvent.click(within(page).getByRole("button", { name: "Unread" }))
-    expect(within(page).getAllByRole("listitem")).toHaveLength(6)
+    expect(activityItems(page)).toHaveLength(6)
     fireEvent.click(within(page).getByRole("button", { name: "All" }))
-    expect(within(page).getAllByRole("listitem")).toHaveLength(16)
+    expect(activityItems(page)).toHaveLength(16)
     expect(fetch).not.toHaveBeenCalled()
   })
 
@@ -72,11 +77,11 @@ describe("InboxPrototype()", () => {
     render(<InboxPrototype />)
     fireEvent.mouseEnter(screen.getByRole("link", { name: "Notifications, unread notifications" }))
     const preview = screen.getByRole("region", { name: "Inbox" })
-    const first = within(preview).getAllByRole("listitem")[0]
+    const first = activityItems(preview)[0]
     if (!first) throw new Error("Expected an unread activity row")
 
     fireEvent.click(within(first).getByRole("button", { name: "Mark as read: mona" }))
-    expect(within(preview).getAllByRole("listitem")).toHaveLength(5)
+    expect(activityItems(preview)).toHaveLength(5)
     expect(screen.getByLabelText("5 unread items")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Notifications, unread notifications" })).toBeVisible()
   })
@@ -84,12 +89,12 @@ describe("InboxPrototype()", () => {
   it("shows older unread items in the preview independently of the page filter", () => {
     render(<InboxPrototype initialInbox />)
     const page = screen.getByRole("region", { name: "Inbox" })
-    const last = within(page).getAllByRole("listitem").at(-1)
+    const last = activityItems(page).at(-1)
     if (!last) throw new Error("Expected an older activity row")
 
     fireEvent.click(within(last).getByRole("button", { name: /^Mark as unread:/ }))
     fireEvent.click(within(page).getByRole("button", { name: "Unread" }))
-    expect(within(page).getAllByRole("listitem")).toHaveLength(7)
+    expect(activityItems(page)).toHaveLength(7)
     fireEvent.click(
       within(screen.getByRole("navigation", { name: "Repository navigation" })).getByRole("link", {
         name: "Prototypes",
@@ -98,13 +103,11 @@ describe("InboxPrototype()", () => {
     const inbox = screen.getByRole("link", { name: "Notifications, unread notifications" })
     fireEvent.mouseEnter(inbox)
     const preview = screen.getByRole("region", { name: "Inbox" })
-    expect(within(preview).getAllByRole("listitem")).toHaveLength(7)
+    expect(activityItems(preview)).toHaveLength(7)
     expect(within(preview).getByLabelText("7 unread items")).not.toHaveAttribute("title")
     expect(preview.querySelectorAll('[data-unread="true"]')).toHaveLength(7)
     fireEvent.click(within(preview).getByRole("button", { name: "View all" }))
-    expect(
-      within(screen.getByRole("region", { name: "Inbox" })).getAllByRole("listitem"),
-    ).toHaveLength(7)
+    expect(activityItems(screen.getByRole("region", { name: "Inbox" }))).toHaveLength(7)
   })
 
   it.each([false, true])(
@@ -138,8 +141,8 @@ describe("InboxPrototype()", () => {
         .find((region) => region.dataset.mode === "preview")
       if (!preview) throw new Error("Expected the selected Inbox page's hover preview")
 
-      expect(within(preview).getAllByRole("listitem")).toHaveLength(6)
-      expect(within(page).getAllByRole("listitem")).toHaveLength(6)
+      expect(activityItems(preview)).toHaveLength(6)
+      expect(activityItems(page)).toHaveLength(6)
       expect(within(preview).queryByRole("button", { name: "Unread" })).not.toBeInTheDocument()
     },
   )
@@ -156,7 +159,7 @@ describe("InboxPrototype()", () => {
         )
       }
       const inbox = screen.getByRole("region", { name: "Inbox" })
-      const row = within(inbox).getAllByRole("listitem")[1]
+      const row = activityItems(inbox)[1]
       if (!row) throw new Error("Expected a reply activity")
 
       fireEvent.click(within(row).getByRole("link"))

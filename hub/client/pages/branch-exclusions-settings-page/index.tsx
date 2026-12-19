@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react"
 
 import { CheckIcon, LinkExternalIcon, PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
+import { PageHeader } from "@primer/react"
 import {
   Button,
   FormControl,
@@ -13,7 +14,6 @@ import {
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { branchExclusionsInput } from "@utils/branch-exclusions-input"
 import { branchPrefixError } from "@utils/branch-prefix-error"
@@ -149,11 +149,12 @@ export function BranchExclusionsSettingsPage({
 
   return (
     <section className="branch-exclusions-settings">
-      <HubContentPageHeader
-        headingAs="h1"
-        title="Branch exclusions"
-        description={data.repositoryName}
-      />
+      <PageHeader>
+        <PageHeader.TitleArea>
+          <PageHeader.Title as="h1">Branch exclusions</PageHeader.Title>
+        </PageHeader.TitleArea>
+        <PageHeader.Description>{data.repositoryName}</PageHeader.Description>
+      </PageHeader>
 
       <div className="branch-exclusions-settings__content">
         {permissionProblem ? (
@@ -269,7 +270,6 @@ export function BranchExclusionsSettingsPage({
           title="Edit branch exclusions"
           closeLabel={proposal ? "Close branch exclusions" : "Cancel editing branch exclusions"}
           closeDisabled={busy}
-          closeVariant="invisible"
           descriptionId={`${id}-editor-description`}
           returnFocusRef={editButton}
           onClose={() => setEditing(false)}
@@ -574,7 +574,6 @@ export function BranchExclusionsSettingsPage({
         <CanvasDialog
           title="GitHub permissions"
           closeLabel="Close permission help"
-          closeVariant="invisible"
           onClose={() => setHelp(false)}
           returnFocusRef={helpButton}
           className="branch-exclusions-settings__dialog"

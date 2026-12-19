@@ -2,7 +2,7 @@ import { LinkExternalIcon, ScreenFullIcon } from "@primer/octicons-react"
 import { useEffect, useState } from "react"
 
 import { CopyableTextInput } from "@components/copyable-text-input"
-import { HubIconButton } from "@components/hub-icon-button"
+import { IconButton } from "@primer/react"
 import { getPreviewFrameUrl } from "@utils/get-preview-frame-url"
 import { getUrlOrigin } from "@utils/get-url-origin"
 import { BuildControls } from "@features/build-controls"
@@ -57,7 +57,7 @@ export function PrototypePreview({
         />
 
         {copy.openInNewTabLabel ? (
-          <HubIconButton
+          <IconButton
             as="a"
             href={openAddress}
             target="_blank"
@@ -72,7 +72,7 @@ export function PrototypePreview({
         ) : null}
 
         {minimize ? (
-          <HubIconButton
+          <IconButton
             icon={ScreenFullIcon}
             aria-label={minimize.label}
             description={minimize.label}

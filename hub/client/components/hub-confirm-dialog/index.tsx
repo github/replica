@@ -1,53 +1,95 @@
-import { Button } from "@primer/react-brand"
-import { useEffect, useRef, type RefObject } from "react"
+import type { ComponentProps, ReactNode, RefObject } from "react"
 
 import { CanvasDialog } from "../prototype-canvas-dialog"
 
-import "./styles.css"
-
-/**
- * Asks to confirm a destructive action in Hub's own themed dialog. The browser's confirm() follows
- * the browser theme rather than Hub's, so it stays light in Hub's dark theme.
- */
 export function HubConfirmDialog({
   title,
   confirmLabel,
   cancelLabel,
+  closeLabel = cancelLabel,
   onConfirm,
   onCancel,
+  onClose,
+  onEscape,
   returnFocusRef,
+  initialFocusRef,
+  dialogRef,
+  cancelRef,
+  descriptionId,
+  confirmVariant = "danger",
+  confirmDisabled = false,
+  confirmBusy = false,
+  confirmForm,
+  closeDisabled = false,
+  closeOnBackdropClick = true,
+  width = "medium",
+  className,
+  children,
 }: {
   title: string
   confirmLabel: string
   cancelLabel: string
-  onConfirm: () => void
+  closeLabel?: string
+  onConfirm?: () => void
   onCancel: () => void
+  onClose?: () => void
+  onEscape?: () => void
   returnFocusRef?: RefObject<HTMLElement | null>
+  initialFocusRef?: RefObject<HTMLElement | null>
+  dialogRef?: RefObject<HTMLDivElement | null>
+  cancelRef?: RefObject<HTMLButtonElement | null>
+  descriptionId?: string
+  confirmVariant?: "primary" | "danger"
+  confirmDisabled?: boolean
+  confirmBusy?: boolean
+  /** Submits this form natively, so the form keeps its action, method and hidden fields. */
+  confirmForm?: string
+  closeDisabled?: boolean
+  closeOnBackdropClick?: boolean
+  width?: ComponentProps<typeof CanvasDialog>["width"]
+  className?: string
+  children?: ReactNode
 }) {
-  const cancel = useRef<HTMLButtonElement>(null)
-  // Start on the safe choice; the dialog has already opened in a layout effect.
-  useEffect(() => cancel.current?.focus(), [])
+  // Destructive or unavailable confirmations start on Cancel, matching Primer's ConfirmationDialog.
+  const focusCancel = confirmVariant === "danger" || confirmDisabled || confirmBusy
   return (
     <CanvasDialog
+      role="alertdialog"
+      width={width}
       title={title}
-      closeLabel={cancelLabel}
-      onClose={onCancel}
+      closeLabel={closeLabel}
+      closeDisabled={closeDisabled}
+      closeOnBackdropClick={closeOnBackdropClick}
+      onClose={onClose ?? onCancel}
+      onEscape={onEscape ?? onCancel}
       returnFocusRef={returnFocusRef}
-      className="hub-confirm-dialog"
+      initialFocusRef={initialFocusRef}
+      dialogRef={dialogRef}
+      descriptionId={descriptionId}
+      className={`hub-confirm-dialog${className ? ` ${className}` : ""}`}
+      footerButtons={[
+        {
+          buttonType: "default",
+          content: cancelLabel,
+          type: "button",
+          disabled: closeDisabled,
+          autoFocus: !initialFocusRef && focusCancel,
+          ref: cancelRef,
+          onClick: onCancel,
+        },
+        {
+          buttonType: confirmVariant,
+          content: confirmLabel,
+          type: confirmForm ? "submit" : "button",
+          form: confirmForm,
+          disabled: confirmDisabled || confirmBusy,
+          "aria-busy": confirmBusy || undefined,
+          autoFocus: !initialFocusRef && !focusCancel,
+          onClick: onConfirm,
+        },
+      ]}
     >
-      <div className="hub-confirm-dialog__actions">
-        <Button ref={cancel} type="button" variant="secondary" onClick={onCancel}>
-          {cancelLabel}
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          className="hub-confirm-dialog__confirm"
-          onClick={onConfirm}
-        >
-          {confirmLabel}
-        </Button>
-      </div>
+      {children}
     </CanvasDialog>
   )
 }

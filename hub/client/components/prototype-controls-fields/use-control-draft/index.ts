@@ -18,6 +18,7 @@ export function useControlDraft(
     if (!pending.current) {
       current.current = value
       setDraft(value)
+      setError(null)
     }
   }, [value])
   useLayoutEffect(

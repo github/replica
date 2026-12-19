@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import {
   AlertIcon,
   ArrowLeftIcon,
   CheckCircleIcon,
   CircleIcon,
+  DotFillIcon,
   LightBulbIcon,
   SearchIcon,
   XCircleIcon,
@@ -11,32 +12,33 @@ import {
 } from "@primer/octicons-react"
 import {
   Button,
+  Avatar,
+  CounterLabel,
   FormControl,
   Heading,
+  IconButton,
   Label,
   Pagination,
   Text,
   TextInput,
   Textarea,
+  ToggleSwitch,
   Timeline,
   Tooltip,
-} from "@primer/react-brand"
+  VisuallyHidden,
+} from "@primer/react"
 
 import { AgentScreenshotPair } from "@components/agent-screenshot-pair"
 import { HubAlert } from "@components/hub-alert"
-import { HubCounter } from "@components/hub-counter"
-import { HubEmptyState } from "@components/hub-empty-state"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubSwitch } from "@components/hub-switch"
-import { HubUserAvatar } from "@components/hub-user-avatar"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
+import { Blankslate } from "@primer/react/experimental"
 import {
   fitsLearningGuidanceLimit,
   guidanceLimitMessage,
 } from "@utils/fits-learning-guidance-limit"
 import { ReviewRelativeTime } from "@features/review-relative-time"
 import { diffWords } from "@utils/diff-words"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type {
   LearningDetail,
@@ -64,10 +66,10 @@ const statusIcons: Record<LearningStatus, Icon> = {
   rejected: XCircleIcon,
 }
 
-const statusLabelColors = {
-  suggested: "default",
-  active: "green",
-  rejected: "red",
+const statusLabelVariants = {
+  suggested: "secondary",
+  active: "success",
+  rejected: "danger",
 } as const satisfies Record<LearningStatus, string>
 
 const emptyMessages: Record<LearningStatus, string> = {
@@ -89,7 +91,7 @@ const outcomeIcons: Record<LearningOutcome["result"], Icon> = {
   inconclusive: CircleIcon,
 }
 
-/** Renders a learning's state icon; Brand labels need an element, not a component. */
+/** Renders a learning's state icon. */
 function StatusIcon({ status, className }: { status: LearningStatus; className?: string }) {
   const Glyph = statusIcons[status]
   return <Glyph className={className} size={16} />
@@ -142,7 +144,7 @@ export function LearningsLibrary({
     <LibraryFrame
       header={
         <>
-          <Heading as="h1" size="6">
+          <Heading as="h1" variant="large">
             Learnings
           </Heading>
           {actions}
@@ -190,7 +192,7 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
   return (
     <>
       <section className="learning-library" aria-labelledby="learning-list-heading">
-        <Heading as="h2" size="5" id="learning-list-heading" tabIndex={-1}>
+        <Heading as="h2" variant="medium" id="learning-list-heading" tabIndex={-1}>
           Browse learnings
         </Heading>
         <div className="learning-library__toolbar">
@@ -204,20 +206,20 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
               >
                 <StatusIcon status={status} />
                 {statusLabels[status]}
-                <HubCounter>{data.counts[status]}</HubCounter>
+                <CounterLabel>{data.counts[status]}</CounterLabel>
               </a>
             ))}
           </nav>
           <form action={searchPath} className="learning-library__search" method="get" role="search">
             <input type="hidden" name="status" value={data.status} />
-            <FormControl fullWidth id="learning-search">
+            <FormControl id="learning-search">
               <FormControl.Label visuallyHidden>Search learnings</FormControl.Label>
               <TextInput
                 // Back and forward change the applied search without remounting the
                 // list, so a new search resets what was typed.
                 key={data.query}
                 defaultValue={data.query}
-                fullWidth
+                block
                 leadingVisual={<SearchIcon />}
                 maxLength={200}
                 name="q"
@@ -271,10 +273,14 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
             </table>
           </div>
         ) : (
-          <HubEmptyState
-            heading={`No ${statusLabels[data.status].toLowerCase()} learnings`}
-            description={data.query ? "Try another search." : emptyMessages[data.status]}
-          />
+          <Blankslate spacious role="status" aria-live="polite">
+            <Blankslate.Heading as="h2">
+              No {statusLabels[data.status].toLowerCase()} learnings
+            </Blankslate.Heading>
+            <Blankslate.Description>
+              {data.query ? "Try another search." : emptyMessages[data.status]}
+            </Blankslate.Description>
+          </Blankslate>
         )}
         {data.pageCount > 1 ? (
           <Pagination
@@ -291,52 +297,47 @@ function LearningList({ data }: { data: LearningsLibraryData }) {
 }
 
 type DialogKind = "reject" | "edit" | "retire" | "reinstate" | "apply_update" | "dismiss_update"
+type LearningDecision = { kind: DialogKind; update?: LearningUpdate }
 
 const dialogCopy: Record<
   DialogKind,
-  { title: string; description: string; reason: string; submit: string; primary: boolean }
+  { title: string; description: string; reason: string; submit: string }
 > = {
   reject: {
     title: "Reject suggestion",
     description: "Agents do not get rejected learnings. You can accept it later.",
     reason: "Why reject it?",
     submit: "Reject suggestion",
-    primary: false,
   },
   retire: {
     title: "Reject learning",
     description: "Agents do not get rejected learnings. You can accept it later.",
     reason: "Why reject it?",
     submit: "Reject learning",
-    primary: false,
   },
   edit: {
     title: "Edit learning",
     description: "Agents get the new wording. The decision history keeps your reason.",
     reason: "Why change it?",
     submit: "Save changes",
-    primary: true,
   },
   reinstate: {
     title: "Accept learning",
     description: "Agents get this learning again.",
     reason: "Why accept it now?",
     submit: "Accept learning",
-    primary: true,
   },
   apply_update: {
     title: "Apply update",
     description: "Agents get this wording. You can change it before applying.",
     reason: "Why apply it?",
     submit: "Apply update",
-    primary: true,
   },
   dismiss_update: {
     title: "Dismiss suggested update",
     description: "Copilot suggests it again only when new Builds show the issue.",
     reason: "Why dismiss it?",
     submit: "Dismiss",
-    primary: false,
   },
 }
 
@@ -351,7 +352,7 @@ function LearningDetailView({
   error: { error: string } | null
   notices?: ReactNode
 }) {
-  const [opened, setDialog] = useState<{ kind: DialogKind; update?: LearningUpdate } | null>(null)
+  const [opened, setDialog] = useState<LearningDecision | null>(null)
   // A decided suggested update leaves the refreshed list, so its dialog has nothing to
   // submit. A failed attempt keeps the update, and with it the person's draft.
   const dialog =
@@ -375,7 +376,7 @@ function LearningDetailView({
     <LibraryFrame
       header={
         <>
-          <HubIconButton
+          <IconButton
             as="a"
             aria-label="Back to learnings"
             href={backPath}
@@ -386,7 +387,7 @@ function LearningDetailView({
             as="h1"
             className="learning-library__page-title"
             id="learning-detail-heading"
-            size="6"
+            variant="large"
             tabIndex={-1}
           >
             {learning.title}
@@ -400,16 +401,16 @@ function LearningDetailView({
                       Accept learning
                     </Button>
                   </DecisionForm>
-                  <Button type="button" variant="secondary" onClick={() => open("reject")}>
+                  <Button type="button" variant="default" onClick={() => open("reject")}>
                     Reject suggestion
                   </Button>
                 </>
               ) : learning.status === "active" ? (
                 <>
-                  <Button type="button" variant="secondary" onClick={() => open("edit")}>
+                  <Button type="button" variant="default" onClick={() => open("edit")}>
                     Edit learning
                   </Button>
-                  <Button type="button" variant="secondary" onClick={() => open("retire")}>
+                  <Button type="button" variant="default" onClick={() => open("retire")}>
                     Reject learning
                   </Button>
                 </>
@@ -436,14 +437,15 @@ function LearningDetailView({
       <div className="learning-library__detail">
         <header className="learning-library__detail-header">
           <div>
-            <Label
-              color={statusLabelColors[learning.status]}
-              leadingVisual={<StatusIcon status={learning.status} />}
-            >
+            <Label variant={statusLabelVariants[learning.status]}>
               {statusLabels[learning.status]}
             </Label>
             {learning.source ? (
-              <Text as="p" className="learning-library__shared-source" size="200" variant="muted">
+              <Text
+                as="p"
+                className="learning-library__shared-source primer-text-muted"
+                size="medium"
+              >
                 Shared from {learning.source} · Read-only in this repository.
               </Text>
             ) : null}
@@ -470,14 +472,14 @@ function LearningDetailView({
               ) : null}
               <input type="hidden" name="shared" value={String(!share.shared)} />
               {learning.status === "rejected" ? (
-                <Button type="submit" variant="secondary">
+                <Button type="submit" variant="default">
                   Remove saved share
                 </Button>
               ) : (
                 <Tooltip direction="sw" text={shareHint} type="description">
                   <div className="learning-library__share-toggle">
                     <span id="learning-share-label">Share across Hub</span>
-                    <HubSwitch
+                    <ToggleSwitch
                       aria-describedby="learning-share-hint"
                       aria-labelledby="learning-share-label"
                       checked={share.shared}
@@ -485,7 +487,7 @@ function LearningDetailView({
                       size="small"
                     />
                     {/* The tooltip is visual, so screen readers get the hint here. */}
-                    <HubVisuallyHidden id="learning-share-hint">{shareHint}</HubVisuallyHidden>
+                    <VisuallyHidden id="learning-share-hint">{shareHint}</VisuallyHidden>
                   </div>
                 </Tooltip>
               )}
@@ -500,7 +502,7 @@ function LearningDetailView({
             description="Later Builds kept showing the same issue, so Copilot suggested new wording."
           >
             <div className="learning-library__update-diff">
-              <Text as="p" size="200">
+              <Text as="p" size="medium">
                 <strong>Issue:</strong> {update.issue}
               </Text>
               <dl className="learning-library__update-wording">
@@ -513,7 +515,7 @@ function LearningDetailView({
                 <div>
                   <dt>Guidance</dt>
                   <dd>
-                    <Text as="p" className="learning-library__update-content" size="200">
+                    <Text as="p" className="learning-library__update-content" size="medium">
                       {diffText(learning.guidance, update.content)}
                     </Text>
                   </dd>
@@ -521,7 +523,7 @@ function LearningDetailView({
               </dl>
             </div>
             <div className="learning-library__update-why">
-              <Text as="p" size="200">
+              <Text as="p" size="medium">
                 <strong>Why:</strong> {update.reasoning}
               </Text>
               {update.support.length ? (
@@ -546,7 +548,7 @@ function LearningDetailView({
                 </Button>
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="default"
                   onClick={() => open("dismiss_update", update)}
                 >
                   Dismiss
@@ -574,7 +576,7 @@ function LearningDetailView({
             <ul className="learning-library__evidence-list">
               {learning.replaces.map((target) => (
                 <li className="learning-library__evidence-item" key={target.id}>
-                  <Text as="p" size="200">
+                  <Text as="p" size="medium">
                     {target.content}
                   </Text>
                 </li>
@@ -605,7 +607,7 @@ function LearningDetailView({
           >
             <OutcomeList outcomes={learning.outcomes} />
             {learning.updateNeedsMoreEvidence ? (
-              <Text as="p" size="200" variant="muted">
+              <Text as="p" size="medium" className="primer-text-muted">
                 Not enough Builds show the same issue to suggest new wording yet.
               </Text>
             ) : null}
@@ -620,11 +622,11 @@ function LearningDetailView({
             {learning.earlierGuidance.map((guidance) => (
               <div className="learning-library__earlier" key={guidance.version}>
                 <div className="learning-library__evidence-item">
-                  <Text as="p" size="200" variant="muted">
+                  <Text as="p" size="medium" className="primer-text-muted">
                     Version {guidance.version}
                     {guidance.title ? ` · ${guidance.title}` : null}
                   </Text>
-                  <Text as="p" className="learning-library__update-content" size="200">
+                  <Text as="p" className="learning-library__update-content" size="medium">
                     {guidance.guidance}
                   </Text>
                 </div>
@@ -636,11 +638,18 @@ function LearningDetailView({
 
         {learning.history.length ? (
           <DetailSection heading="Decision history">
-            <Timeline fullWidth>
+            <Timeline clipSidebar>
               {learning.history.map((entry, index) => (
-                <Timeline.Item key={`${entry.label}-${entry.at ?? index}`}>
-                  <span className="learning-library__history-entry">
-                    <span>
+                <Timeline.Item
+                  key={`${entry.label}-${entry.at ?? index}`}
+                  className="learning-library__history-item"
+                  condensed
+                >
+                  <Timeline.Badge className="learning-library__history-badge" aria-hidden="true">
+                    <DotFillIcon />
+                  </Timeline.Badge>
+                  <Timeline.Body className="learning-library__history-entry">
+                    <p>
                       <strong>{entry.label}</strong>
                       {entry.by ? ` by @${entry.by}` : null}
                       {entry.at ? (
@@ -649,11 +658,9 @@ function LearningDetailView({
                           <ReviewRelativeTime value={entry.at} />
                         </>
                       ) : null}
-                    </span>
-                    {entry.reason ? (
-                      <span className="learning-library__history-reason">{entry.reason}</span>
-                    ) : null}
-                  </span>
+                    </p>
+                    {entry.reason ? <p>{entry.reason}</p> : null}
+                  </Timeline.Body>
                 </Timeline.Item>
               ))}
             </Timeline>
@@ -661,87 +668,115 @@ function LearningDetailView({
         ) : null}
 
         {decision && dialog ? (
-          <CanvasDialog
-            title={dialogCopy[dialog.kind].title}
-            closeLabel="Cancel"
-            descriptionId="learning-decision-description"
+          <LearningDecisionDialog
+            dialog={dialog}
+            decision={decision}
+            error={error !== staleError ? error?.error : undefined}
             onClose={() => setDialog(null)}
-          >
-            <p id="learning-decision-description">{dialogCopy[dialog.kind].description}</p>
-            {error && error !== staleError ? (
-              <HubAlert title={error.error} variant="critical" layout="compact" />
-            ) : null}
-            <DecisionForm
-              decision={dialog.kind}
-              digest={dialog.update || dialog.kind === "retire" ? undefined : decision.digest}
-              path={decision.path}
-              proposalId={dialog.update?.id}
-            >
-              {dialog.kind === "edit" || dialog.kind === "apply_update" ? (
-                <>
-                  {/* A blank title would fall back to the suggested one, so a suggested
-                    title must be kept or reworded rather than cleared. */}
-                  <FormControl
-                    id="learning-edit-title"
-                    fullWidth
-                    required={typeof dialog.update?.title === "string"}
-                  >
-                    <FormControl.Label>Title</FormControl.Label>
-                    <TextInput
-                      name="title"
-                      defaultValue={dialog.update?.title ?? decision.title}
-                      maxLength={120}
-                      fullWidth
-                      required={typeof dialog.update?.title === "string"}
-                    />
-                  </FormControl>
-                  <FormControl id="learning-edit-content" fullWidth required>
-                    <FormControl.Label>Guidance</FormControl.Label>
-                    <Textarea
-                      name="content"
-                      defaultValue={dialog.update?.content ?? decision.content}
-                      onChange={({ currentTarget }) =>
-                        currentTarget.setCustomValidity(
-                          fitsLearningGuidanceLimit(currentTarget.value.trim())
-                            ? ""
-                            : guidanceLimitMessage,
-                        )
-                      }
-                      rows={dialog.update ? 6 : 4}
-                      fullWidth
-                      resize="vertical"
-                      required
-                    />
-                  </FormControl>
-                </>
-              ) : null}
-              <FormControl id="learning-decision-reason" fullWidth required>
-                <FormControl.Label>{dialogCopy[dialog.kind].reason}</FormControl.Label>
-                <Textarea
-                  name="reason"
-                  maxLength={500}
-                  rows={3}
-                  fullWidth
-                  resize="vertical"
-                  required
-                />
-              </FormControl>
-              <div className="learning-library__actions">
-                <Button
-                  type="submit"
-                  variant={dialogCopy[dialog.kind].primary ? "primary" : "secondary"}
-                >
-                  {dialogCopy[dialog.kind].submit}
-                </Button>
-                <Button type="button" variant="subtle" onClick={() => setDialog(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </DecisionForm>
-          </CanvasDialog>
+          />
         ) : null}
       </div>
     </LibraryFrame>
+  )
+}
+
+function LearningDecisionDialog({
+  dialog,
+  decision,
+  error,
+  onClose,
+}: {
+  dialog: LearningDecision
+  decision: NonNullable<LearningDetail["decision"]>
+  error?: string
+  onClose: () => void
+}) {
+  const descriptionId = useId()
+  const formId = useId()
+  const titleRef = useRef<HTMLInputElement>(null)
+  const reasonRef = useRef<HTMLTextAreaElement>(null)
+  const copy = dialogCopy[dialog.kind]
+  const editing = dialog.kind === "edit" || dialog.kind === "apply_update"
+  const content = (
+    <div className="learning-library__dialog-content">
+      <p id={descriptionId}>{copy.description}</p>
+      {error ? <HubAlert title={error} variant="critical" layout="compact" /> : null}
+      <DecisionForm
+        id={formId}
+        decision={dialog.kind}
+        digest={dialog.update || dialog.kind === "retire" ? undefined : decision.digest}
+        path={decision.path}
+        proposalId={dialog.update?.id}
+      >
+        {editing ? (
+          <>
+            {/* A blank title falls back to the suggested one, so it must be kept or reworded. */}
+            <FormControl
+              id="learning-edit-title"
+              required={typeof dialog.update?.title === "string"}
+            >
+              <FormControl.Label>Title</FormControl.Label>
+              <TextInput
+                ref={titleRef}
+                name="title"
+                defaultValue={dialog.update?.title ?? decision.title}
+                maxLength={120}
+                block
+                required={typeof dialog.update?.title === "string"}
+              />
+            </FormControl>
+            <FormControl id="learning-edit-content" required>
+              <FormControl.Label>Guidance</FormControl.Label>
+              <Textarea
+                name="content"
+                defaultValue={dialog.update?.content ?? decision.content}
+                onChange={({ currentTarget }) =>
+                  currentTarget.setCustomValidity(
+                    fitsLearningGuidanceLimit(currentTarget.value.trim())
+                      ? ""
+                      : guidanceLimitMessage,
+                  )
+                }
+                rows={dialog.update ? 6 : 4}
+                block
+                resize="vertical"
+                required
+              />
+            </FormControl>
+          </>
+        ) : null}
+        <FormControl id="learning-decision-reason" required>
+          <FormControl.Label>{copy.reason}</FormControl.Label>
+          <Textarea
+            ref={(field) => {
+              reasonRef.current = field
+              // Primer marks this field with aria-required but does not prevent empty submits.
+              if (field) field.required = true
+            }}
+            name="reason"
+            maxLength={500}
+            rows={3}
+            block
+            resize="vertical"
+          />
+        </FormControl>
+      </DecisionForm>
+    </div>
+  )
+
+  return (
+    <HubConfirmDialog
+      title={copy.title}
+      descriptionId={descriptionId}
+      initialFocusRef={editing ? titleRef : reasonRef}
+      cancelLabel="Cancel"
+      confirmLabel={copy.submit}
+      confirmVariant={dialog.kind === "reject" || dialog.kind === "retire" ? "danger" : "primary"}
+      confirmForm={formId}
+      onCancel={onClose}
+    >
+      {content}
+    </HubConfirmDialog>
   )
 }
 
@@ -757,7 +792,7 @@ function DetailSection({
   return (
     <section className="learning-library__section" aria-label={heading}>
       <div className="learning-library__section-header">
-        <Heading as="h2" className="learning-library__section-heading" size="6">
+        <Heading as="h2" className="learning-library__section-heading" variant="large">
           {heading}
         </Heading>
         {description ? <p>{description}</p> : null}
@@ -781,7 +816,7 @@ function diffText(before: string, after: string) {
       <span key={index}>
         {leading}
         <Mark>
-          <HubVisuallyHidden>{label}</HubVisuallyHidden>
+          <VisuallyHidden>{label}</VisuallyHidden>
           {text}
         </Mark>
         {trailing}
@@ -793,7 +828,7 @@ function diffText(before: string, after: string) {
 function OutcomeList({ outcomes }: { outcomes: LearningOutcome[] }) {
   if (!outcomes.length) {
     return (
-      <Text as="p" size="200" variant="muted">
+      <Text as="p" size="medium" className="primer-text-muted">
         Not evaluated yet.
       </Text>
     )
@@ -821,7 +856,7 @@ function OutcomeList({ outcomes }: { outcomes: LearningOutcome[] }) {
               <ReviewRelativeTime value={outcome.evaluatedAt} />
             </div>
             {outcome.summary ? (
-              <Text as="p" size="200">
+              <Text as="p" size="medium">
                 {outcome.summary}
               </Text>
             ) : null}
@@ -847,14 +882,18 @@ function EvidenceList({ evidence, other }: { evidence: LearningEvidence[]; other
           {evidence.map((item) => (
             <li className="learning-library__evidence-item" key={item.eventId}>
               <div className="learning-library__evidence-meta">
-                <HubUserAvatar src={item.authorAvatarUrl} size={20} />
+                <Avatar {...getUserAvatarProps(item.authorAvatarUrl)} size={20} />
                 <strong>@{item.authorLogin}</strong>
                 <span aria-hidden="true">·</span>
                 <a href={item.prototypePath}>{item.prototypeName}</a>
                 <span aria-hidden="true">·</span>
                 <ReviewRelativeTime value={item.createdAt} />
               </div>
-              <Text as="p" size="200" variant={item.body === null ? "muted" : "default"}>
+              <Text
+                as="p"
+                size="medium"
+                className={item.body === null ? "primer-text-muted" : undefined}
+              >
                 {item.body ?? "The user deleted this comment."}
               </Text>
             </li>
@@ -862,7 +901,7 @@ function EvidenceList({ evidence, other }: { evidence: LearningEvidence[]; other
         </ul>
       ) : null}
       {other ? (
-        <Text as="p" size="200" variant="muted">
+        <Text as="p" size="medium" className="primer-text-muted">
           {other}
         </Text>
       ) : null}
@@ -871,12 +910,14 @@ function EvidenceList({ evidence, other }: { evidence: LearningEvidence[]; other
 }
 
 function DecisionForm({
+  id,
   path,
   decision,
   digest,
   proposalId,
   children,
 }: {
+  id?: string
   path: string
   decision:
     "accept" | "reject" | "retire" | "edit" | "reinstate" | "apply_update" | "dismiss_update"
@@ -885,7 +926,7 @@ function DecisionForm({
   children: ReactNode
 }) {
   return (
-    <form action={path} method="post" className="learning-library__form">
+    <form id={id} action={path} method="post" className="learning-library__form">
       <input type="hidden" name="decision" value={decision} />
       {digest ? <input type="hidden" name="digest" value={digest} /> : null}
       {proposalId ? <input type="hidden" name="proposalId" value={proposalId} /> : null}
