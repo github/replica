@@ -394,6 +394,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     }
   }
   try {
+    if (process.platform === "win32")
+      block("Use the guided Update on Windows. The standalone release helper runs on Unix.")
     const required = (name: keyof typeof values) => values[name] ?? block(`--${name} is required.`)
     const image = required("image")
     if (!/^[a-z0-9][a-z0-9.:/-]+@sha256:[a-f0-9]{64}$/.test(image))

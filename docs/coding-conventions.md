@@ -25,6 +25,8 @@ Choose and document the runtime and supported platforms for each workflow. Share
 
 When one program launches another, pass arguments separately and use paths understood by the child process. Do not assume the caller's shell makes a program executable on another platform. For example, a Node.js program on Windows cannot launch the `npm.cmd` wrapper directly, even if Node.js was started in Git Bash.
 
+Prefer the actual executable or the runtime and a known script entry point, such as `process.execPath` for Node. Keep tool-specific resolution at the command boundary so synchronous and asynchronous callers use the same rule. Do not interpolate a variable argument list into a shell command. If the workflow really needs Bash, invoke it explicitly and document its platform requirements.
+
 ## Tests
 
 - Test behavior through public interfaces.

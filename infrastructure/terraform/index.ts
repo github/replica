@@ -18,6 +18,8 @@ import { privateDirectory } from "../installer/private-files/index.ts"
 import { applyOutcomes, type ApplyOutcome } from "./apply-outcomes/index.ts"
 import { changesAccessCondition } from "./access-condition/index.ts"
 import { snapshotFromState } from "./state-snapshot/index.ts"
+import { verifyTerraformWorkingDirectory } from "./working-directory/index.ts"
+import { terraformRecoveryCommand } from "./recovery-command/index.ts"
 
 export type PlannedCreate = { address: string; type?: string; after?: unknown }
 
@@ -32,7 +34,7 @@ const stateUnsafeKinds = new Set<ApplyOutcome["kind"]>(["state-not-saved", "deta
 // Waits before rerunning a plan or apply that could not reach state storage to take its lock.
 const lockRetryDelays = [10_000, 30_000, 60_000]
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+const windows = process.platform === "win32"
 
 function describeOutcome({ address, kind }: ApplyOutcome) {
   const subject = address ?? "Terraform"
@@ -102,6 +104,9 @@ export function terraformModule({
       ...(signal && { signal }),
     })
   }
+  const rethrowInterrupted = (error: unknown) => {
+    if (signal?.aborted || (error instanceof CommandExecutionError && error.aborted)) throw error
+  }
   // Terraform takes the state lock before it reads or changes anything, so the same command can run again.
   // An apply rechecks the caller's leases and state guards first, since they may have changed during the wait.
   let backendFile: string | undefined
@@ -118,8 +123,8 @@ export function terraformModule({
         return true
       } catch (error) {
         if (leaseAlreadyReleased(error)) return true
-        if (attempt >= lockRetryDelays.length || signal?.aborted || !transientFailure(error))
-          return false
+        rethrowInterrupted(error)
+        if (attempt >= lockRetryDelays.length || !transientFailure(error)) return false
         await delay(lockRetryDelays[attempt]!, undefined, signal && { signal })
       }
     }
@@ -154,8 +159,9 @@ export function terraformModule({
       }
     }
   }
-  const manualTerraform = `TF_DATA_DIR=${shellQuote(dataDirectory)} terraform ${shellQuote(`-chdir=${directory}`)}`
-  const listState = async () => (await command(["state", "list"])).split("\n").filter(Boolean)
+  const manualTerraform = (...args: string[]) =>
+    terraformRecoveryCommand(directory, dataDirectory, args)
+  const listState = async () => (await command(["state", "list"])).split(/\r?\n/).filter(Boolean)
   const stateEvidence = async (addresses: string[]) => {
     try {
       const saved = new Set(await listState())
@@ -166,13 +172,14 @@ export function terraformModule({
         ),
       ].join("\n")
     } catch (error) {
-      if (signal?.aborted) throw error
+      rethrowInterrupted(error)
       return "Saved Terraform state could not be read now; this does not mean saved state was lost."
     }
   }
   return {
     async init(backend: string) {
       backendFile = backend
+      await verifyTerraformWorkingDirectory(directory)
       await privateDirectory(dataDirectory)
       while (true) {
         try {
@@ -230,7 +237,7 @@ export function terraformModule({
             const id = await lookup({ address, type, after: change.after })
             if (id) found.push({ address, id })
           } catch (error) {
-            if (signal?.aborted) throw error
+            rethrowInterrupted(error)
             const conflicting = error instanceof Error && error.name === "ConflictingRoleAssignment"
             if (!conflicting && !requireUntrackedCheck && !uncertainAddresses.has(address)) {
               ui.status(
@@ -258,9 +265,15 @@ export function terraformModule({
           ...found.map(({ address, id }) => `${address}: ${id}`),
           "A previous apply probably completed these writes after their responses were lost. Nothing from this plan was applied, nothing was imported, and saved progress and leases are kept.",
           `To recover: exit the wizard and keep the lease; make sure no other installer or release is running; save an owner-only backup of state with terraform state pull, because state contains secrets; confirm each listed ID is the exact resource this installation intended. Then run these commands, which use the same module, data directory, backend, and workspace${inputVariables.length ? `, with ${inputVariables.join(", ")} set to the values this installation uses` : ""}:`,
-          ...found.map(
-            ({ address, id }) =>
-              `${manualTerraform} import -input=false ${shellQuote(`-var-file=${variables}`)} -lock-timeout=60s ${shellQuote(address)} ${shellQuote(id)}`,
+          ...found.map(({ address, id }) =>
+            manualTerraform(
+              "import",
+              "-input=false",
+              `-var-file=${variables}`,
+              "-lock-timeout=60s",
+              address,
+              id,
+            ),
           ),
           "Run the wizard again and confirm the fresh plan has no deletions or replacements. Do not delete the existing resources to make the plan pass.",
         ].join("\n")
@@ -404,8 +417,8 @@ export function terraformModule({
           const message = [
             ...outcomes.map(describeOutcome),
             "Terraform may have applied some changes that saved state does not record. This step will not replan or retry, because a new plan or import against the old state could fork it. Nothing was rolled back; saved progress and leases are kept.",
-            `To recover: exit the wizard and keep the lease; make sure no other installer or release is running. If Terraform wrote errored.tfstate in ${directory}, do not delete, edit, or replace it. It contains secrets, so keep it owner-only (chmod 600). Save an owner-only backup of the current backend state with terraform state pull. Then push the errored state to the same backend and workspace:`,
-            `${manualTerraform} state push -lock-timeout=60s errored.tfstate`,
+            `To recover: exit the wizard and keep the lease; make sure no other installer or release is running. If Terraform wrote errored.tfstate in ${directory}, do not delete, edit, or replace it. It contains secrets, so keep it private (${windows ? "Windows access controls" : "chmod 600"}). Save a private backup of the current backend state with terraform state pull. Then push the errored state to the same backend and workspace:`,
+            manualTerraform("state", "push", "-lock-timeout=60s", "errored.tfstate"),
             "Run the wizard again only after the push succeeds. If errored.tfstate is missing, do not rerun the wizard until saved state has been checked against Azure.",
           ].join("\n")
           if (!ui.select) ui.status(message)

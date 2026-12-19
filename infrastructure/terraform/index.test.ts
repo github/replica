@@ -5,7 +5,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { CommandExecutionError } from "../installer/command/index.ts"
+import { CommandExecutionError, CommandStopError } from "../installer/command/index.ts"
 import type { CommandOptions, InstallerUI, RunCommand } from "../installer/types.ts"
 import { terraformModule } from "./index.ts"
 
@@ -347,6 +347,34 @@ describe("Terraform module", () => {
       )
     },
   )
+
+  it("stops without replanning when its state-lock release is interrupted", async () => {
+    const interrupted = new CommandStopError("Release the Terraform state lease", "unconfirmed")
+    const retryApply = vi.fn(() => true)
+    const test = await scenario({
+      preapproved: true,
+      failure: "apply",
+      failureCount: 1,
+      error: unlockReset,
+      retryApply,
+    })
+    await initialized(test)
+    const run = test.run.getMockImplementation()!
+    const release = vi.fn(() => {
+      throw interrupted
+    })
+    test.run.mockImplementation((executable, args, options) =>
+      executable === "az" ? release() : run(executable, args, options),
+    )
+    test.ui.select = vi.fn<Select>(async () => "retry")
+
+    await expect(test.module.apply("installation.tfvars")).rejects.toBe(interrupted)
+
+    expect(test.events).toEqual(["plan", "show", "apply"])
+    expect(release).toHaveBeenCalledOnce()
+    expect(retryApply).not.toHaveBeenCalled()
+    expect(test.ui.select).not.toHaveBeenCalled()
+  })
 
   it("leaves a lease it can't prove is its own and reports the original failure", async () => {
     const test = await scenario({
@@ -1463,6 +1491,39 @@ describe("Terraform module", () => {
       ].join("\n"),
     )
 
+    it("does not offer a fresh plan when the follow-up state read is interrupted", async () => {
+      const interruption = new CommandStopError("Read Terraform state", "unconfirmed")
+      const test = await scenario({ failure: "apply", error: lostResponse, failureCount: 1 })
+      const run = test.run.getMockImplementation()!
+      test.run.mockImplementation(async (executable, args, options) => {
+        if (args[1] === "state") throw interruption
+        return run(executable, args, options)
+      })
+      test.ui.select = vi.fn<Select>(async () => "retry")
+
+      await expect(test.module.apply("installation.tfvars")).rejects.toBe(interruption)
+
+      expect(test.events).toEqual(["plan", "show", "confirm", "apply"])
+      expect(test.ui.select).not.toHaveBeenCalled()
+    })
+
+    it("does not apply when the untracked-resource check is interrupted", async () => {
+      const interruption = new CommandStopError("Check existing Azure role assignment", "forced")
+      const test = await scenario({
+        preapproved: true,
+        resourceChanges: [grantChange(["create"])],
+        findUntracked: async () => {
+          throw interruption
+        },
+      })
+      test.ui.select = vi.fn<Select>(async () => "retry")
+
+      await expect(test.module.apply("installation.tfvars")).rejects.toBe(interruption)
+
+      expect(test.events).toEqual(["plan", "show"])
+      expect(test.ui.select).not.toHaveBeenCalled()
+    })
+
     it("does not retry automatically and reports saved state and DNS separately", async () => {
       const test = await scenario({
         failure: "apply",
@@ -1607,6 +1668,28 @@ describe("Terraform module", () => {
         grantId,
       ])
     })
+
+    it.each(["forced", "unconfirmed", "output-limit"] as const)(
+      "stops without offering another plan after an interrupted apply (%s)",
+      async (reason) => {
+        const interruption = new CommandStopError("Apply Terraform plan", reason)
+        const retryApply = vi.fn(() => true)
+        const test = await scenario({
+          failure: "apply",
+          error: interruption,
+          failureCount: 1,
+          preapproved: true,
+          retryApply,
+        })
+        test.ui.select = vi.fn<Select>(async () => "retry")
+
+        await expect(test.module.apply("installation.tfvars")).rejects.toBe(interruption)
+
+        expect(test.events).toEqual(["plan", "show", "apply"])
+        expect(test.ui.select).not.toHaveBeenCalled()
+        expect(retryApply).not.toHaveBeenCalled()
+      },
+    )
 
     it("requires state recovery instead of replanning when Terraform could not save state", async () => {
       const stateNotSaved = new CommandExecutionError(

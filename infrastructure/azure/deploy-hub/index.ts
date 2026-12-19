@@ -1,4 +1,3 @@
-import childProcess from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { mkdir, readFile, rm } from "node:fs/promises"
@@ -8,6 +7,7 @@ import { pathToFileURL } from "node:url"
 import { parseArgs, stripVTControlCharacters } from "node:util"
 
 import { CommandExecutionError } from "../../installer/command/index.ts"
+import { execToolSync } from "../../installer/command/exec-sync/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
 import { transientLockFailure } from "../../installer/command/transient-lock-failure/index.ts"
 import { transientFailure } from "../../installer/command/transient-failure/index.ts"
@@ -18,6 +18,8 @@ import {
   stateBlob,
 } from "../../installer/command/own-lock-left/index.ts"
 import { changesAccessCondition } from "../../terraform/access-condition/index.ts"
+import { verifyTerraformWorkingDirectory } from "../../terraform/working-directory/index.ts"
+import { privateDirectory } from "../../installer/private-files/index.ts"
 import { stopHub } from "../stop-hub/index.ts"
 import { keptSettingsChanged } from "./kept-settings/index.ts"
 import type { ContainerApp, DeploymentPlan, Installation, JobExecution, Revision } from "./types.ts"
@@ -115,7 +117,7 @@ export async function deployHub(
   function command(executable: string, arguments_: string[], capture = false): string {
     for (let attempt = 0; ; attempt++) {
       try {
-        const output = childProcess.execFileSync(executable, arguments_, {
+        const output = execToolSync(executable, arguments_, {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"],
           maxBuffer: 32 * 1024 * 1024,
@@ -160,7 +162,7 @@ export async function deployHub(
     if (!blob) return false
     for (let attempt = 0; ; attempt++) {
       try {
-        childProcess.execFileSync("az", releaseLeaseArgs(blob, id, subscriptionId), {
+        execToolSync("az", releaseLeaseArgs(blob, id, subscriptionId), {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "pipe"],
         })
@@ -502,7 +504,10 @@ export async function deployHub(
   }
 
   try {
-    await mkdir(planDirectory, { recursive: true, mode: 0o700 })
+    if (process.platform === "win32") {
+      await verifyTerraformWorkingDirectory(root)
+      await privateDirectory(planDirectory)
+    } else await mkdir(planDirectory, { recursive: true, mode: 0o700 })
     terraform(["init", "-input=false", `-backend-config=${resolve(backend)}`])
     if (azure<{ id: string }>("account", "show").id !== subscription) {
       throw new Error("Azure returned a different subscription.")

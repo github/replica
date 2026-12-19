@@ -1,4 +1,5 @@
 import type { DeploymentConfig, InstallerUI, RunCommand } from "../../../installer/types.ts"
+import { CommandExecutionError } from "../../../installer/command/index.ts"
 import { parseAzureId } from "../../../installer/config/fields/index.ts"
 
 export async function azurePreflight(run: RunCommand, ui: InstallerUI) {
@@ -43,8 +44,16 @@ export async function azurePreflight(run: RunCommand, ui: InstallerUI) {
           }
         }
         break
-      } catch {
-        await ui.wait(`${instructions}\nComplete this prerequisite, then continue to recheck it.`)
+      } catch (error) {
+        if (
+          (error instanceof CommandExecutionError && error.aborted) ||
+          (error instanceof DOMException && error.name === "AbortError")
+        )
+          throw error
+        const detail = error instanceof CommandExecutionError ? `\n${error.message}` : ""
+        await ui.wait(
+          `${instructions}${detail}\nComplete this prerequisite, then continue to recheck it.`,
+        )
       }
     }
   }
