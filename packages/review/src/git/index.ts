@@ -50,3 +50,41 @@ export async function treePaths(cwd: string, ref: string) {
   const listing = await readGit(cwd, ["ls-tree", "-r", "-z", "--name-only", ref])
   return new Set(Buffer.from(listing, "latin1").toString("utf8").split("\0").filter(Boolean))
 }
+
+// The files `git cat-file --batch` sends, in the order they were asked for, however its output
+// is split into chunks.
+export async function* readBlobs(output: AsyncIterable<Buffer>) {
+  let header = Buffer.alloc(0)
+  let body: Buffer[] = []
+  // The bytes left of the current file and the line break after it, or -1 between files.
+  let left = -1
+  for await (const chunk of output) {
+    let rest = chunk
+    while (rest.length > 0) {
+      if (left < 0) {
+        const end = rest.indexOf(10)
+        if (end === -1) {
+          header = Buffer.concat([header, rest])
+          break
+        }
+        const line = Buffer.concat([header, rest.subarray(0, end)]).toString("latin1")
+        header = Buffer.alloc(0)
+        rest = rest.subarray(end + 1)
+        const size = /^[0-9a-f]+ blob (\d+)$/.exec(line)?.[1]
+        if (size === undefined) throw new Error(`Git couldn't send a file: ${line}`)
+        left = Number(size) + 1
+        body = []
+      } else {
+        const taken = rest.subarray(0, left)
+        body.push(taken)
+        rest = rest.subarray(taken.length)
+        left -= taken.length
+        if (left === 0) {
+          left = -1
+          yield Buffer.concat(body).subarray(0, -1)
+        }
+      }
+    }
+  }
+  if (left >= 0 || header.length > 0) throw new Error("Git stopped partway through a file.")
+}

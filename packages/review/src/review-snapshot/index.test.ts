@@ -3,6 +3,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rm,
@@ -12,13 +13,14 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { makeSnapshot } from "./index.ts"
 
 const folders: string[] = []
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(folders.splice(0).map((folder) => rm(folder, { recursive: true, force: true })))
 })
 
@@ -38,6 +40,8 @@ function git(cwd: string, ...args: string[]) {
       "user.email=test@example.com",
       "-c",
       "commit.gpgsign=false",
+      "-c",
+      "core.safecrlf=false",
       ...args,
     ],
     {
@@ -50,12 +54,16 @@ function git(cwd: string, ...args: string[]) {
 
 // Commits the files and links, then fetches the commit into a repository with an empty working
 // folder, as the review workflow does.
-async function commit(base: string, files: Record<string, string>, links: Record<string, string>) {
+async function commit(
+  base: string,
+  files: Record<string, string | Buffer>,
+  links: Record<string, string>,
+) {
   const source = join(base, "source")
   const data = join(base, "data")
-  for (const [path, text] of Object.entries(files)) {
+  for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(source, path)), { recursive: true })
-    await writeFile(join(source, path), text)
+    await writeFile(join(source, path), content)
   }
   for (const [path, target] of Object.entries(links)) {
     await mkdir(dirname(join(source, path)), { recursive: true })
@@ -141,6 +149,43 @@ describe("makeSnapshot", () => {
     }
   })
 
+  it("keeps each file's committed line endings, whatever the attributes or the repository's settings ask for", async () => {
+    const base = await tempFolder()
+    const files = {
+      ".gitattributes": "lf.txt eol=crlf\n",
+      "lf.txt": "one\ntwo\n",
+      "crlf.txt": "one\r\ntwo\r\n",
+    }
+    const { data, head } = await commit(base, files, {})
+    git(data, "config", "core.autocrlf", "true")
+
+    const snapshot = await makeSnapshot(head, [], data)
+    folders.push(dirname(snapshot.root))
+
+    for (const [path, text] of Object.entries(files)) {
+      expect(await readFile(join(snapshot.root, path), "utf8"), path).toBe(text)
+    }
+  })
+
+  it("copies each file's exact bytes and name, however large the file", async () => {
+    const base = await tempFolder()
+    const files: Record<string, string | Buffer> = {
+      "binary.bin": Buffer.from([0x00, 0x0a, 0xff, 0x0d, 0x0a, 0x00]),
+      "empty.txt": "",
+      "docs/café.md": "# Café\n",
+      // Larger than Git sends through a pipe at once.
+      "large.bin": Buffer.from(Array.from({ length: 300_000 }, (_, index) => index % 256)),
+    }
+    const { data, head } = await commit(base, files, {})
+
+    const snapshot = await makeSnapshot(head, [], data)
+    folders.push(dirname(snapshot.root))
+
+    for (const [path, content] of Object.entries(files)) {
+      expect(await readFile(join(snapshot.root, path)), path).toEqual(Buffer.from(content))
+    }
+  })
+
   it("gives each guide its trusted text, whatever the change made of it or its folder", async () => {
     const base = await tempFolder()
     const { data, head } = await commit(
@@ -212,5 +257,22 @@ describe("makeSnapshot", () => {
 
     await expect(makeSnapshot(head, [], data, trusted(path))).rejects.toThrow()
     expect(await readFile(join(base, "victim.md"), "utf8")).toBe("Outside the snapshot.\n")
+  })
+
+  it("refuses a commit with a Git folder, whatever its case, and leaves no snapshot behind", async () => {
+    const base = await tempFolder()
+    const { data, head } = await commit(base, { "README.md": "Read me.\n" }, {})
+    // Git won't add a Git folder from a working folder, so the commit's tree is made directly.
+    const mktree = (entries: string) =>
+      execFileSync("git", ["mktree"], { cwd: data, input: entries, encoding: "utf8" }).trim()
+    const blob = git(data, "rev-parse", `${head}:README.md`)
+    const gitFolder = mktree(`100644 blob ${blob}\tconfig\n`)
+    const tree = mktree(`040000 tree ${gitFolder}\t.GIT\n100644 blob ${blob}\tREADME.md\n`)
+    const change = git(data, "commit-tree", tree, "-m", "change")
+    const temporary = await tempFolder()
+    vi.stubEnv("TMPDIR", temporary)
+
+    await expect(makeSnapshot(change, [], data)).rejects.toThrow(/\.GIT/)
+    expect(await readdir(temporary)).toEqual([])
   })
 })

@@ -4,10 +4,7 @@ import { lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
-import { gitSettings, runGit } from "../git/index.ts"
-
-// Git's empty tree, which has no .gitattributes file.
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+import { gitSettings, readBlobs, readGit, runGit } from "../git/index.ts"
 
 export interface Snapshot {
   // The repository the reviewer reads, with no Git history.
@@ -17,27 +14,74 @@ export interface Snapshot {
   remove: () => Promise<void>
 }
 
-// Extracts a commit's or tree's files without its .git folder, so a reviewer can't read history.
-// By default, Git reads export attributes from the archived tree itself, so a change could hide
-// or rewrite its own files. Git 2.41 and later read them from the empty tree instead. Older Git
-// ignores that setting and reads them from the working folder, which keeps every file as
-// committed only when that folder is empty, as it is in GitHub Actions.
-async function extract(repository: string, base: string, root: string) {
-  const args = ["-C", repository, "archive", "--worktree-attributes", "--format=tar", base]
-  const archive = spawn("git", args, {
-    stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, ...gitSettings, GIT_ATTR_SOURCE: emptyTree },
+// Refuses a path that could leave the snapshot or write into a Git folder.
+function pathParts(path: string) {
+  const parts = path.split("/")
+  const unsafe = (part: string) =>
+    part === "" || part === "." || part === ".." || part.toLowerCase() === ".git"
+  if (parts.some(unsafe)) {
+    throw new Error(`${JSON.stringify(path)} isn't a path in the review snapshot.`)
+  }
+  return parts
+}
+
+interface TreeFile {
+  oid: string
+  parts: string[]
+  executable: boolean
+}
+
+// The regular and executable files in a commit or tree, leaving out links and submodules.
+async function treeFiles(repository: string, tree: string) {
+  const listing = await readGit(repository, ["ls-tree", "-r", "-z", "--full-tree", tree])
+  const files: TreeFile[] = []
+  for (const entry of listing.split("\0").filter(Boolean)) {
+    const tab = entry.indexOf("\t")
+    const [mode, type, oid] = entry.slice(0, tab).split(" ")
+    if (type !== "blob" || (mode !== "100644" && mode !== "100755")) continue
+    const path = Buffer.from(entry.slice(tab + 1), "latin1").toString("utf8")
+    files.push({ oid, parts: pathParts(path), executable: mode === "100755" })
+  }
+  return files
+}
+
+// Copies a commit's or tree's files as committed, without its .git folder, so a reviewer can't
+// read history. The bytes come straight from Git's object store, so no attributes, filters or
+// line ending settings, whether from the change or the checkout, can hide or rewrite a file.
+async function extract(repository: string, tree: string, root: string) {
+  const files = await treeFiles(repository, tree)
+  const git = spawn("git", ["-C", repository, "cat-file", "--batch", "--buffer"], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { ...process.env, ...gitSettings },
   })
-  const tar = spawn("tar", ["-x", "-C", root], { stdio: ["pipe", "ignore", "pipe"] })
   const errors: string[] = []
-  archive.stderr.on("data", (chunk) => errors.push(String(chunk)))
-  tar.stderr.on("data", (chunk) => errors.push(String(chunk)))
-  // tar exiting early closes the pipe; the exit codes report it.
-  tar.stdin.on("error", () => {})
-  archive.stdout.pipe(tar.stdin)
-  const [[archiveCode], [tarCode]] = await Promise.all([once(archive, "close"), once(tar, "close")])
-  if (archiveCode !== 0 || tarCode !== 0) {
-    throw new Error(`Couldn't extract ${base}: ${errors.join("").trim()}`)
+  git.stderr.on("data", (chunk) => errors.push(String(chunk)))
+  // Git exiting early closes the pipe; its exit code reports it.
+  git.stdin.on("error", () => {})
+  git.stdin.end(files.map(({ oid }) => `${oid}\n`).join(""))
+  const write = async () => {
+    const folders = new Set<string>()
+    let next = 0
+    for await (const bytes of readBlobs(git.stdout)) {
+      const file = files[next++]
+      if (!file) throw new Error("Git sent more files than were asked for.")
+      const target = join(root, ...file.parts)
+      if (!folders.has(dirname(target))) {
+        await mkdir(dirname(target), { recursive: true })
+        folders.add(dirname(target))
+      }
+      await writeFile(target, bytes, { mode: file.executable ? 0o755 : 0o644 })
+    }
+    return next
+  }
+  try {
+    const [[code], written] = await Promise.all([once(git, "close"), write()])
+    if (code !== 0 || written !== files.length) {
+      throw new Error(`Couldn't copy the files of ${tree}: ${errors.join("").trim()}`)
+    }
+  } catch (error) {
+    git.kill()
+    throw error
   }
 }
 
@@ -66,14 +110,6 @@ export interface TrustedFiles {
   files: SnapshotFile[]
   // Paths the trusted copy has no file at.
   absent?: string[]
-}
-
-function pathParts(path: string) {
-  const parts = path.split("/")
-  if (parts.some((part) => part === "" || part === "." || part === "..")) {
-    throw new Error(`${JSON.stringify(path)} isn't a path in the review snapshot.`)
-  }
-  return parts
 }
 
 // Puts trusted text at a path in the snapshot. Whatever the change left at that path, or at a
