@@ -72,6 +72,7 @@ describe("MentionInput()", () => {
     act(() => input.focus())
     fireEvent.change(input, { target: { value: "Please @mo" } })
     await screen.findByRole("option", { name: "@mona" })
+    expect(input).toHaveAttribute("aria-controls", screen.getByRole("listbox").id)
     fireEvent.keyDown(input, { key: "Enter" })
     expect(input).toHaveValue("Please @mona ")
     await waitFor(() => expect(input).toHaveFocus())

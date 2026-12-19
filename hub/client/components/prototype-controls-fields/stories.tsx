@@ -333,7 +333,7 @@ export const NumericLabels = {
   render: () => (
     <FieldsExample
       definition={numericLabelsDeclaration}
-      description="Number inputs and sliders keep their bounds and step. Sliders show their current value beside the label. Try short and long labels at a narrow viewport."
+      description="Number inputs and sliders keep their bounds and step. Sliders keep an exact number entry beside the track. Try short and long labels at a narrow viewport."
     />
   ),
 } satisfies Story

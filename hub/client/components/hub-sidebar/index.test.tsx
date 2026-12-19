@@ -63,6 +63,24 @@ describe("HubSidebar()", () => {
     expect(sidebar).not.toHaveAttribute("inert")
   })
 
+  it("shows the close label and shortcut in the close button tooltip", () => {
+    render(
+      <HubSidebar
+        title="Comments"
+        open
+        closeLabel="Close comments"
+        closeShortcut="Shift+C"
+        onClose={vi.fn()}
+      >
+        Content
+      </HubSidebar>,
+    )
+    const close = screen.getByRole("button", { name: "Close comments" })
+    expect(close).toHaveAccessibleDescription(/Close comments.*shift c/i)
+    const tooltip = document.getElementById(close.getAttribute("aria-describedby")!)!
+    expect(tooltip.closest('[data-component="Tooltip"]')).toHaveTextContent(/Close comments.*C/)
+  })
+
   it("keeps a blocked close action disabled and labelled", () => {
     const onClose = vi.fn()
     render(

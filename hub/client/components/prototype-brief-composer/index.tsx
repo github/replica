@@ -49,6 +49,8 @@ export function PrototypeBriefComposer({
 }: PrototypeBriefComposerProps) {
   const localField = useRef<HTMLTextAreaElement>(null)
   const field = inputRef ?? localField
+  const expandButton = useRef<HTMLButtonElement>(null)
+  const returnFocusOnCollapse = useRef(false)
   const isExpanded = variant === "new" || expanded
 
   useLayoutEffect(() => {
@@ -64,6 +66,13 @@ export function PrototypeBriefComposer({
   useLayoutEffect(() => {
     if (variant === "branch" && expanded) field.current?.focus({ preventScroll: true })
   }, [variant, expanded, field])
+
+  useLayoutEffect(() => {
+    if (isExpanded || !returnFocusOnCollapse.current) return
+    returnFocusOnCollapse.current = false
+    // Escape leaves keyboard users on the collapsed composer rather than the page body.
+    expandButton.current?.focus({ preventScroll: true })
+  }, [isExpanded])
 
   return (
     <div
@@ -81,6 +90,7 @@ export function PrototypeBriefComposer({
         if (variant !== "branch" || !expanded || !onCollapse || event.key !== "Escape") return
         event.preventDefault()
         event.stopPropagation()
+        returnFocusOnCollapse.current = true
         if (
           document.activeElement instanceof HTMLElement &&
           event.currentTarget.contains(document.activeElement)
@@ -98,6 +108,7 @@ export function PrototypeBriefComposer({
           inert={isExpanded}
         >
           <Button
+            ref={expandButton}
             type="button"
             className={`prototype-brief-composer__expand${value ? "" : " prototype-brief-composer__expand--empty"}`}
             alignContent="start"

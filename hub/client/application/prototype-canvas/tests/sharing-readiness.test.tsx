@@ -29,22 +29,22 @@ describe("App()", () => {
     const share = screen.getByRole("button", { name: "Share prototype" })
     fetch.mockClear()
     fireEvent.click(share)
-    const dialog = screen.getByRole("alertdialog", { name: "Publish before sharing" })
+    const dialog = screen.getByRole("dialog", { name: "Publish before sharing" })
     expect(within(dialog).getByText(/Your local preview stays private/)).toBeInTheDocument()
     expect(frame.closest("main")).not.toHaveAttribute("inert")
     expect(screen.queryByRole("main", { name: "Share prototype" })).not.toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
     fireEvent.keyDown(dialog, { key: "Escape", code: "Escape" })
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(document.activeElement).toBe(share)
     fireEvent.click(share)
     fireEvent.click(screen.getByRole("button", { name: "Close sharing readiness" }))
     expect(document.activeElement).toBe(share)
     fireEvent.click(share)
-    const backdrop = screen.getByRole("alertdialog").parentElement!
+    const backdrop = screen.getByRole("dialog").parentElement!
     fireEvent.mouseDown(backdrop)
     fireEvent.click(backdrop)
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(document.activeElement).toBe(share)
     expect(screen.getByTitle("Demo prototype")).toBe(frame)
     view.unmount()
@@ -60,7 +60,7 @@ describe("App()", () => {
     const notifications = await screen.findByRole("region", { name: "Comment notifications" })
     expect(notifications.closest("main")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Publish before sharing" })
+    const dialog = screen.getByRole("dialog", { name: "Publish before sharing" })
     const moved = await within(dialog).findByRole("region", { name: "Comment notifications" })
     expect(within(moved).getByRole("button", { name: "Dismiss notification" })).toBeEnabled()
     view.unmount()
@@ -78,28 +78,20 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     expect(
-      within(screen.getByRole("alertdialog", { name: "Connect before sharing" })).getByRole(
-        "button",
-        {
-          name: "Connect to Hub",
-        },
-      ),
+      within(screen.getByRole("dialog", { name: "Connect before sharing" })).getByRole("button", {
+        name: "Connect to Hub",
+      }),
     ).toBeInTheDocument()
     expect(
       fetch.mock.calls.some(([path]) => path === "/api/hub/connect" || path === "/api/publish"),
     ).toBe(false)
     fireEvent.click(
-      within(screen.getByRole("alertdialog", { name: "Connect before sharing" })).getByRole(
-        "button",
-        {
-          name: "Connect to Hub",
-        },
-      ),
+      within(screen.getByRole("dialog", { name: "Connect before sharing" })).getByRole("button", {
+        name: "Connect to Hub",
+      }),
     )
     expect(screen.getByRole("dialog", { name: "Connect to the Hub" })).toBeInTheDocument()
-    expect(
-      screen.queryByRole("alertdialog", { name: "Connect before sharing" }),
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog", { name: "Connect before sharing" })).not.toBeInTheDocument()
     expect(
       fetch.mock.calls.some(([path]) => path === "/api/hub/connect" || path === "/api/publish"),
     ).toBe(false)
@@ -113,7 +105,7 @@ describe("App()", () => {
     )
     await screen.findByRole("button", { name: "Retry status" })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Sharing status unavailable" })
+    const dialog = screen.getByRole("dialog", { name: "Sharing status unavailable" })
     expect(
       within(dialog).getByText("Hub status unavailable: Initial Hub verification failed."),
     ).toBeInTheDocument()
@@ -166,18 +158,18 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
     const share = screen.getByRole("button", { name: "Share prototype" })
     fireEvent.click(share)
-    expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
+    expect(screen.getAllByRole("dialog")).toHaveLength(1)
     expect(fetch.mock.calls.some(([path]) => path === "/api/hub/connect")).toBe(false)
     fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Connect to Hub" }),
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Connect to Hub" }),
     )
     await screen.findByText("ABCD")
     expect(screen.getAllByRole("dialog")).toHaveLength(1)
     expect(fetch.mock.calls.filter(([path]) => path === "/api/hub/connect")).toHaveLength(1)
     fixture.hub = { ...publicationHub }
     fireEvent.focus(window)
-    await screen.findByRole("alertdialog", { name: "Publish before sharing" })
-    expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
+    await screen.findByRole("dialog", { name: "Publish before sharing" })
+    expect(screen.getAllByRole("dialog")).toHaveLength(1)
     expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
     fireEvent.click(screen.getByRole("button", { name: "Close sharing readiness" }))
     expect(document.activeElement).toBe(share)
@@ -192,10 +184,9 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close connection dialog" }))
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     fireEvent.click(
-      within(screen.getByRole("alertdialog", { name: "Connect before sharing" })).getByRole(
-        "button",
-        { name: "Connect to Hub" },
-      ),
+      within(screen.getByRole("dialog", { name: "Connect before sharing" })).getByRole("button", {
+        name: "Connect to Hub",
+      }),
     )
     await screen.findByText("ABCD")
     fireEvent.click(await screen.findByRole("button", { name: "Cancel and change Hub" }))
@@ -228,15 +219,15 @@ describe("App()", () => {
     await screen.findByRole("button", { name: "Retry status" })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     expect(
-      within(screen.getByRole("alertdialog")).getByText("Hub verification timed out"),
+      within(screen.getByRole("dialog")).getByText("Hub verification timed out"),
     ).toBeInTheDocument()
     expect(
-      within(screen.getByRole("alertdialog")).queryByRole("button", { name: /Publish/ }),
+      within(screen.getByRole("dialog")).queryByRole("button", { name: /Publish/ }),
     ).not.toBeInTheDocument()
     fixture.hub = publicationExamples["Awaiting Hub import"]!.hub!
     fixture.state = publicationExamples["Awaiting Hub import"]!.state!
     fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Retry status" }),
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Retry status" }),
     )
     await screen.findByRole("dialog", { name: "Preparing your prototype" })
     expect(
@@ -254,16 +245,16 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
     fixture.hubError = "Hub temporarily unavailable"
     fireEvent.focus(window)
-    await screen.findByRole("alertdialog", { name: "Sharing status unavailable" })
+    await screen.findByRole("dialog", { name: "Sharing status unavailable" })
     expect(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Retry status" }),
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Retry status" }),
     ).toBeInTheDocument()
     expect(screen.queryByRole("dialog", { name: "Sharing target changed" })).not.toBeInTheDocument()
     fixture.hubError = ""
     fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Retry status" }),
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Retry status" }),
     )
-    await screen.findByRole("alertdialog", { name: "Publish before sharing" })
+    await screen.findByRole("dialog", { name: "Publish before sharing" })
     view.unmount()
   })
   it("shows a Manage confirmation after checking sharing readiness without navigating", async () => {
@@ -295,7 +286,7 @@ describe("App()", () => {
       )
       await pendingHub
     })
-    const dialog = await screen.findByRole("alertdialog", { name: "Ready to share" })
+    const dialog = await screen.findByRole("dialog", { name: "Ready to share" })
     const manage = await waitFor(() => {
       const button = screen
         .getAllByRole("button", { name: "Share prototype" })
@@ -324,14 +315,12 @@ describe("App()", () => {
     )
     await screen.findByRole("button", { name: "Publish" })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-    fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Publish" }),
-    )
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publish" }))
     await waitFor(() =>
       expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1),
     )
     fireEvent.click(screen.getByRole("button", { name: "Close sharing readiness" }))
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     await act(async () => {
       await finishPublish()
     })

@@ -476,12 +476,10 @@ describe("App()", () => {
       fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
       if (olderHub)
         expect(
-          within(screen.getByRole("alertdialog")).getByText(
-            /has not confirmed publishing permission/,
-          ),
+          within(screen.getByRole("dialog")).getByText(/has not confirmed publishing permission/),
         ).toBeInTheDocument()
       expect(fetch.mock.calls.some(([path]) => path === "/api/publish")).toBe(false)
-      const publish = within(screen.getByRole("alertdialog")).getByRole("button", {
+      const publish = within(screen.getByRole("dialog")).getByRole("button", {
         name: "Publish",
       })
       fireEvent.click(publish)
@@ -504,7 +502,7 @@ describe("App()", () => {
         prototype: { ...importedPrototype, canManageShareLinks: true },
       }
       fireEvent.focus(window)
-      const manageDialog = await screen.findByRole("alertdialog", { name: "Ready to share" })
+      const manageDialog = await screen.findByRole("dialog", { name: "Ready to share" })
       const manage = await waitFor(() => {
         const button = screen
           .getAllByRole("button", { name: "Share prototype" })
@@ -543,19 +541,17 @@ describe("App()", () => {
     )
     await screen.findByRole("button", { name: "Publish" })
     fireEvent.click(screen.getByRole("button", { name: "Share prototype" }))
-    fireEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Publish" }),
-    )
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publish" }))
     await waitFor(() =>
       expect(
-        within(screen.getByRole("alertdialog")).getByText("Repository write access denied."),
+        within(screen.getByRole("dialog")).getByText("Repository write access denied."),
       ).toBeInTheDocument(),
     )
     expect(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Retry publish" }),
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Retry publish" }),
     ).toBeEnabled()
     expect(
-      within(screen.getByRole("alertdialog")).queryByRole("button", { name: "Share prototype" }),
+      within(screen.getByRole("dialog")).queryByRole("button", { name: "Share prototype" }),
     ).not.toBeInTheDocument()
     expect(fetch.mock.calls.filter(([path]) => path === "/api/publish")).toHaveLength(1)
     expect(fetch.mock.calls.some(([path]) => path.includes("/share-links/"))).toBe(false)

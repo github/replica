@@ -165,7 +165,7 @@ describe("PrototypeMetadataManagement()", () => {
 
     const add = screen.getByRole("button", { name: "Add to Hub: prototype/new" })
     fireEvent.click(add)
-    const dialog = screen.getByRole("alertdialog", { name: "Add branch to Hub" })
+    const dialog = screen.getByRole("dialog", { name: "Add branch to Hub" })
     const submit = within(dialog).getByRole<HTMLButtonElement>("button", { name: "Add to Hub" })
     const form = submit.form
     const footer = submit.closest<HTMLElement>('[data-component="Dialog.Footer"]')!
@@ -186,7 +186,7 @@ describe("PrototypeMetadataManagement()", () => {
     })
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }))
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     expect(add).toHaveFocus()
   })
 
@@ -194,7 +194,7 @@ describe("PrototypeMetadataManagement()", () => {
     render(<PrototypeMetadataManagement data={data} />)
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details: prototype/welcome" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
     const form = within(dialog).getByRole<HTMLButtonElement>("button", {
       name: "Save details",
     }).form
@@ -210,6 +210,11 @@ describe("PrototypeMetadataManagement()", () => {
       target: { value: "" },
     })
     expect(form).toHaveFormValues({ "prototype[start_page]": "" })
+    expect(form?.checkValidity()).toBe(true)
+    const name = within(dialog).getByRole<HTMLInputElement>("textbox", { name: /^Name/ })
+    fireEvent.change(name, { target: { value: "" } })
+    expect(name.validity.valueMissing).toBe(true)
+    expect(form?.checkValidity()).toBe(false)
   })
 
   it("keeps the editor open while saving, then closes and restores focus", async () => {
@@ -217,7 +222,7 @@ describe("PrototypeMetadataManagement()", () => {
     const edit = screen.getByRole("button", { name: "Edit details: prototype/welcome" })
     fireEvent.click(edit)
 
-    const dialog = screen.getByRole("alertdialog", { name: "Edit prototype details" })
+    const dialog = screen.getByRole("dialog", { name: "Edit prototype details" })
     fireEvent.click(dialog.parentElement!)
     expect(dialog).toBeInTheDocument()
 
@@ -228,7 +233,7 @@ describe("PrototypeMetadataManagement()", () => {
     expect(within(dialog).getByRole("button", { name: data.cancelLabel })).toBeDisabled()
 
     view.rerender(<PrototypeMetadataManagement data={data} saved />)
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
     expect(edit).toHaveFocus()
   })
 

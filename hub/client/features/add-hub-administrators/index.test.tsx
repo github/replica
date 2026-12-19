@@ -62,7 +62,7 @@ describe("AddHubAdministrators()", () => {
         />
       </ThemeProvider>,
     )
-    const dialog = screen.getByRole("alertdialog")
+    const dialog = screen.getByRole("dialog")
     const body = dialog.querySelector<HTMLElement>(".add-hub-administrators__body")!
     const results = dialog.querySelector<HTMLElement>(".add-hub-administrators__results")!
     const observedElements = [body, body.firstElementChild, results, results.firstElementChild]
@@ -370,7 +370,7 @@ describe("AddHubAdministrators()", () => {
 
     fireEvent.click(await screen.findByRole("checkbox", { name: /The Octocat/ }))
     fireEvent.click(screen.getByRole("checkbox", { name: addHubAdministratorsData.confirmLabel }))
-    const dialog = screen.getByRole("alertdialog", { name: addHubAdministratorsData.heading })
+    const dialog = screen.getByRole("dialog", { name: addHubAdministratorsData.heading })
     const form = screen.getByRole<HTMLButtonElement>("button", {
       name: "Add selected administrators",
     }).form!

@@ -323,7 +323,7 @@ it.each(["area", "element"] as const)(
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     respond({ type: "replica:canvas:selected", anchor: validAnchor })
     expect(screen.getByRole("textbox", { name: reviewCommentsCopy.composerLabel })).toBeVisible()
-    const composer = screen.getByRole("alertdialog", { name: reviewCommentsCopy.composerHeading })
+    const composer = screen.getByRole("dialog", { name: reviewCommentsCopy.composerHeading })
     fireEvent.click(within(composer).getByLabelText(reviewCommentsCopy.closeComposerLabel))
     expect(screen.queryByRole("dialog", { name: reviewCommentsCopy.composerHeading })).toBeNull()
     view.unmount()

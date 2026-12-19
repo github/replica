@@ -1224,7 +1224,7 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
     target: { value: "Please update this heading." },
   })
   fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.submitLabel }))
-  const composer = screen.getByRole("alertdialog", { name: reviewCommentsCopy.composerHeading })
+  const composer = screen.getByRole("dialog", { name: reviewCommentsCopy.composerHeading })
   expect(await within(composer).findByRole("alert")).toHaveTextContent(recoveryDetail)
   expect(within(composer).getByRole("alert")).toBeVisible()
   expect(

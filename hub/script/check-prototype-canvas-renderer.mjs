@@ -243,7 +243,7 @@ await withCanvasBrowser(
     assert.equal(dispatched.length, 2)
 
     setPhase("prepare isolated blocked notes for overlapping row menus")
-    // A fixture-only author extends beneath the menu; no profile or Hub request is made.
+    // Keep the blocked badge on the author's line while the name extends beneath the menu.
     const menuStore = createImprovementNotes(
       () => context,
       session,
@@ -255,7 +255,7 @@ await withCanvasBrowser(
           repository: context.target.repository,
           branch: context.target.branch,
           viewerId: 1,
-          viewerLogin: "renderer-menu-fixture-author",
+          viewerLogin: "menu-overlap-reviewer",
         }),
       }),
       { directory, readProfile: async () => ({ avatarUrl: null, error: null }) },
@@ -295,6 +295,7 @@ await withCanvasBrowser(
         await page.reload()
         await page.getByRole("button", { name: /^Open improvement notes \(/ }).click()
         await cards.nth(1).waitFor()
+        await page.evaluate(() => document.fonts.ready)
         const rows = page.locator(".thread-sample__card")
         const firstActions = rows.first().getByRole("button", {
           name: /^Improvement actions:/,

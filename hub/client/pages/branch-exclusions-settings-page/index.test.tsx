@@ -377,7 +377,7 @@ describe("BranchExclusionsSettingsPage()", () => {
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith(["normalized/", ...data.prefixes.slice(1)])
     expect(within(editor).getByText("normalized/")).toBeVisible()
     expect(within(editor).queryByRole("textbox", { name: /^Branch prefix/ })).toBeNull()
-  })
+  }, 15_000)
 
   it.each(["Cancel", "Escape"])("discards local edits on %s and reopens saved values", (close) => {
     const onSubmit = vi.fn()

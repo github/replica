@@ -62,49 +62,49 @@ export function EditableField({
     },
   }
   let input
+  const numberInput = numeric ? (
+    <TextInput
+      {...common}
+      id={id}
+      disabled={disabled}
+      className={styles.number}
+      type="number"
+      min={control.min}
+      max={control.max}
+      step={control.step ?? 1}
+      validationStatus={error ? "error" : undefined}
+      style={{ width: numericInputWidth(control) }}
+    />
+  ) : null
   if (control.type === "textarea") input = <Textarea {...common} block rows={2} resize="vertical" />
   else if (control.type === "slider")
     input = (
-      <input
-        {...common}
-        id={id}
-        disabled={disabled}
-        className={`controls-native-slider ${styles.slider}`}
-        type="range"
-        min={control.min}
-        max={control.max}
-        step={control.step ?? 1}
-      />
+      // The number input keeps exact entry beside the slider; both share the field's label.
+      <div className={styles.sliderRow}>
+        <input
+          {...common}
+          // An invalid exact value stays in the number input until it is corrected or reset.
+          value={issue ? String(value) : String(field.draft)}
+          disabled={disabled}
+          aria-labelledby={`${id}-label`}
+          aria-invalid={undefined}
+          className={`controls-native-slider ${styles.slider}`}
+          type="range"
+          min={control.min}
+          max={control.max}
+          step={control.step ?? 1}
+        />
+        {numberInput}
+      </div>
     )
-  else if (numeric)
-    input = (
-      <TextInput
-        {...common}
-        className={styles.number}
-        type="number"
-        min={control.min}
-        max={control.max}
-        step={control.step ?? 1}
-        validationStatus={error ? "error" : undefined}
-        style={{ width: numericInputWidth(control) }}
-      />
-    )
+  else if (numeric) input = numberInput
   else if (control.type === "color")
     input = <input {...common} id={id} disabled={disabled} type="color" />
   else input = <TextInput {...common} block type="text" />
   return (
     <FormControl id={id} disabled={disabled} className={`controls-field ${styles.field}`}>
-      <FormControl.Label
-        htmlFor={id}
-        className={control.type === "slider" ? styles.sliderLabel : undefined}
-      >
+      <FormControl.Label id={`${id}-label`} htmlFor={id}>
         {control.label}
-        {control.type === "slider" ? (
-          // The native slider already announces its value, so this readout is visual only.
-          <span aria-hidden="true" className={styles.sliderValue}>
-            {String(field.draft)}
-          </span>
-        ) : null}
       </FormControl.Label>
       {input}
       {message ? (

@@ -37,6 +37,7 @@ import {
   guidanceLimitMessage,
 } from "@utils/fits-learning-guidance-limit"
 import { ReviewRelativeTime } from "@features/review-relative-time"
+import { useNativeRequired } from "@hooks/use-native-required"
 import { diffWords } from "@utils/diff-words"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
 
@@ -695,8 +696,14 @@ function LearningDecisionDialog({
   const formId = useId()
   const titleRef = useRef<HTMLInputElement>(null)
   const reasonRef = useRef<HTMLTextAreaElement>(null)
+  // A blank title falls back to the suggested one, so it must be kept or reworded.
+  const titleRequired = typeof dialog.update?.title === "string"
+  const requiredTitleRef = useNativeRequired(titleRequired, titleRef)
+  const requiredContentRef = useNativeRequired<HTMLTextAreaElement>(true)
+  const requiredReasonRef = useNativeRequired(true, reasonRef)
   const copy = dialogCopy[dialog.kind]
   const editing = dialog.kind === "edit" || dialog.kind === "apply_update"
+  const discarding = ["reject", "retire", "dismiss_update"].includes(dialog.kind)
   const content = (
     <div className="learning-library__dialog-content">
       <p id={descriptionId}>{copy.description}</p>
@@ -710,24 +717,20 @@ function LearningDecisionDialog({
       >
         {editing ? (
           <>
-            {/* A blank title falls back to the suggested one, so it must be kept or reworded. */}
-            <FormControl
-              id="learning-edit-title"
-              required={typeof dialog.update?.title === "string"}
-            >
+            <FormControl id="learning-edit-title" required={titleRequired}>
               <FormControl.Label>Title</FormControl.Label>
               <TextInput
-                ref={titleRef}
+                ref={requiredTitleRef}
                 name="title"
                 defaultValue={dialog.update?.title ?? decision.title}
                 maxLength={120}
                 block
-                required={typeof dialog.update?.title === "string"}
               />
             </FormControl>
             <FormControl id="learning-edit-content" required>
               <FormControl.Label>Guidance</FormControl.Label>
               <Textarea
+                ref={requiredContentRef}
                 name="content"
                 defaultValue={dialog.update?.content ?? decision.content}
                 onChange={({ currentTarget }) =>
@@ -740,7 +743,6 @@ function LearningDecisionDialog({
                 rows={dialog.update ? 6 : 4}
                 block
                 resize="vertical"
-                required
               />
             </FormControl>
           </>
@@ -748,11 +750,7 @@ function LearningDecisionDialog({
         <FormControl id="learning-decision-reason" required>
           <FormControl.Label>{copy.reason}</FormControl.Label>
           <Textarea
-            ref={(field) => {
-              reasonRef.current = field
-              // Primer marks this field with aria-required but does not prevent empty submits.
-              if (field) field.required = true
-            }}
+            ref={requiredReasonRef}
             name="reason"
             maxLength={500}
             rows={3}
@@ -766,6 +764,7 @@ function LearningDecisionDialog({
 
   return (
     <HubConfirmDialog
+      role={discarding ? "alertdialog" : "dialog"}
       title={copy.title}
       descriptionId={descriptionId}
       initialFocusRef={editing ? titleRef : reasonRef}

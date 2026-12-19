@@ -41,6 +41,8 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
     review,
     reviewUnavailableLabel,
     initialComposerExpanded = false,
+    onCommentDraftChange,
+    pendingCommentNavigation,
     onNotificationMessageOpened,
     onOpenApp,
     authorizeHandoff,
@@ -343,11 +345,15 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         </div>
       ) : null}
 
-      {review && bridge.selectedAnchor ? (
+      {review && bridge.selectedAnchor && review.selectedAnchorPoint ? (
         <ReviewCommentComposer
+          anchorPoint={review.selectedAnchorPoint}
           bodyMaximumBytes={data.reviewComments.bodyMaximumBytes}
           copy={data.reviewComments.copy}
           creating={review.comments.mutation?.kind === "create"}
+          returnFocusRef={iframeRef}
+          onDraftChange={onCommentDraftChange}
+          pendingNavigation={pendingCommentNavigation}
           onSubmit={review.createComment}
           onDiscard={review.bridge.clearSelection}
         />

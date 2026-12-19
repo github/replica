@@ -1,6 +1,5 @@
 import { XIcon } from "@primer/octicons-react"
-import { Heading, IconButton, VisuallyHidden } from "@primer/react"
-import { useId } from "react"
+import { Heading, IconButton } from "@primer/react"
 
 import type { HubSidebarProps } from "./types"
 import styles from "./styles.module.css"
@@ -19,7 +18,6 @@ export function HubSidebar({
   contentClassName,
   children,
 }: HubSidebarProps) {
-  const closeDescriptionId = useId()
   return (
     <aside
       className={`${styles.sidebar}${className ? ` ${className}` : ""}`}
@@ -38,15 +36,19 @@ export function HubSidebar({
         <IconButton
           ref={closeRef}
           icon={XIcon}
-          aria-labelledby={closeDescriptionId}
+          aria-label={closeLabel}
           aria-keyshortcuts={closeShortcut}
+          description={closeDisabled ? undefined : closeLabel}
+          keybindingHint={closeDisabled ? undefined : closeShortcut}
+          // Disabled buttons cannot show tooltips, so keep a native title instead.
+          title={closeDisabled ? closeLabel : undefined}
+          unsafeDisableTooltip={closeDisabled}
           variant="invisible"
           size="small"
           className="hub-sidebar__close"
           disabled={closeDisabled}
           onClick={onClose}
         />
-        <VisuallyHidden id={closeDescriptionId}>{closeLabel}</VisuallyHidden>
       </header>
       <div className={`${styles.content}${contentClassName ? ` ${contentClassName}` : ""}`}>
         {children}

@@ -69,6 +69,7 @@ export function ShareReadinessDialog({
   if (action)
     return (
       <HubConfirmDialog
+        role="dialog"
         title={readiness.title}
         confirmLabel={action.label}
         cancelLabel={copy.cancel}

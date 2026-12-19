@@ -7,6 +7,7 @@ import {
   Active,
   Member,
   Rejected,
+  SuggestedUpdate,
   Suggestion,
   SuggestionWithOpposingEvidence,
 } from "./detail/stories"
@@ -159,9 +160,36 @@ describe("LearningsPage()", () => {
     expect(content).toBeInvalid()
     fireEvent.change(content, { target: { value: fullGuidance } })
     expect(content).toBeValid()
+    const title = screen.getByRole("textbox", { name: /^Title/ })
+    fireEvent.change(title, { target: { value: "" } })
+    expect(title).toBeValid()
+    fireEvent.change(content, { target: { value: "" } })
+    expect((content as HTMLTextAreaElement).validity.valueMissing).toBe(true)
     expect(screen.getByRole("textbox", { name: /^Why change it\?/ })).toBeRequired()
     expect(form?.querySelector('[name="decision"]')).toHaveValue("edit")
     expect(form?.querySelector('[name="digest"]')).toHaveValue(`sha256:${"b".repeat(64)}`)
+  })
+
+  it("requires a suggested update's new title before applying it", () => {
+    const data = SuggestedUpdate.args!.data!
+    if (data.accessDenied) throw new Error("Expected the learnings library")
+    const selected = data.library.selected!
+    renderPage({
+      ...data,
+      library: {
+        ...data.library,
+        selected: {
+          ...selected,
+          updates: [{ ...selected.updates[0]!, title: "Show progress on small screens" }],
+        },
+      },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Apply update" }))
+    const title = screen.getByRole<HTMLInputElement>("textbox", { name: /^Title/ })
+
+    expect(title).toHaveValue("Show progress on small screens")
+    fireEvent.change(title, { target: { value: "" } })
+    expect(title.validity.valueMissing).toBe(true)
   })
 
   it("rejects an active learning without needing its digest", () => {

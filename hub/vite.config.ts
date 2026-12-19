@@ -8,6 +8,7 @@ import {
   controlsValidatorModule,
   controlsValidatorPath,
 } from "./controls-validator-plugin.ts"
+import { fontLicensePlugin } from "./font-license-plugin.ts"
 
 const apiProxy = Object.fromEntries(
   ["/api", "/mcp", "/register", "/authorize", "/token", "/revoke", "/.well-known"].map((path) => [
@@ -17,18 +18,13 @@ const apiProxy = Object.fromEntries(
 )
 
 export default defineConfig({
-  plugins: [reactRouter(), controlsValidatorPlugin()],
+  plugins: [reactRouter(), controlsValidatorPlugin(), fontLicensePlugin()],
   ssr: {
     // Keep React Router's browser conditions out of Node's Primer imports.
     resolve: { conditions: [...defaultServerConditions] },
-    noExternal: ["@primer/react-brand", "@primer/react", "@primer/octicons-react"],
+    noExternal: ["@primer/react", "@primer/octicons-react"],
     optimizeDeps: {
-      include: [
-        "@primer/react-brand",
-        "@primer/react",
-        "@primer/octicons-react",
-        controlsValidatorModule,
-      ],
+      include: ["@primer/react", "@primer/octicons-react", controlsValidatorModule],
       exclude: ["react", "react-dom"],
     },
   },

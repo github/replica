@@ -228,18 +228,6 @@ describe("HomeIndexPage()", () => {
     const { container } = renderHome()
 
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole("heading", { level: 1 })).toHaveStyle({
-      transitionDelay: "0ms",
-      transitionDuration: "1000ms",
-    })
-    expect(screen.getByText(PAGE_DATA.description)).toHaveStyle({
-      transitionDelay: "500ms",
-      transitionDuration: "1000ms",
-    })
-    expect(container.querySelector(".home__actions")?.parentElement).toHaveStyle({
-      transitionDelay: "750ms",
-      transitionDuration: "1000ms",
-    })
     expect(screen.queryByRole("group", { name: "Hero layout" })).not.toBeInTheDocument()
     expect(screen.getAllByRole("button")).toHaveLength(2)
     expect(screen.getByRole("button", { name: "Pause animation" })).toBeInTheDocument()

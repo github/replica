@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, useRouteError } from "react-router"
-import monaSansFont from "@primer/react-brand/fonts/MonaSansVF-wdth-wght-opsz.woff2?url"
 
 import { HubThemeProvider } from "@components/hub-theme-provider"
 
@@ -23,18 +22,6 @@ export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
 
 export function meta() {
   return [{ title: "Replica Hub" }]
-}
-
-export function links() {
-  return [
-    {
-      rel: "preload",
-      href: monaSansFont,
-      as: "font",
-      type: "font/woff2",
-      crossOrigin: "anonymous",
-    },
-  ]
 }
 
 export function Layout({ children }: { children: ReactNode }) {

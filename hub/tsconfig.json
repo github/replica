@@ -41,6 +41,7 @@
     "prisma7.config.ts",
     "vite-aliases.ts",
     "controls-validator-plugin.ts",
+    "font-license-plugin.ts",
     "react-router.config.ts",
     "vite.config.ts",
     "vitest.config.ts"

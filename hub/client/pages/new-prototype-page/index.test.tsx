@@ -475,7 +475,9 @@ describe("NewPrototypePage()", () => {
     act(() => closeButton.focus())
     act(() => addDetails.focus())
     expect(closeButton).toHaveFocus()
-    fireEvent.change(screen.getByRole("textbox", { name: PAGE_DATA.copy.changeLabel }), {
+    const changeField = screen.getByRole("textbox", { name: PAGE_DATA.copy.changeLabel })
+    act(() => changeField.focus())
+    fireEvent.change(changeField, {
       target: { value: " Unsaved change " },
     })
     fireEvent.keyDown(dialog, { key: "Escape" })

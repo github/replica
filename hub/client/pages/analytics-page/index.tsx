@@ -15,6 +15,7 @@ import {
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
 import { RepositoryWorkspace } from "@features/repository-workspace"
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import { CustomFields } from "./custom-fields"
 import type { AnalyticsPageData, AnalyticsProvider } from "./types"
@@ -25,6 +26,8 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
   const [adding, setAdding] = useState(false)
   const [newProvider, setNewProvider] = useState<AnalyticsProvider>("segment")
   const addButton = useRef<HTMLButtonElement>(null)
+  // Saved destinations keep their credentials when these fields are left blank.
+  const requiredCredentialRef = useNativeRequired<HTMLInputElement>(true)
   const copy = data.copy
   const available: AnalyticsProvider[] = [
     ...(["segment", "mixpanel"] as const).filter(
@@ -232,12 +235,12 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                         <FormControl key={key} id={`${prefix}-${key}`} required={!destination}>
                           <FormControl.Label>{label}</FormControl.Label>
                           <TextInput
+                            ref={destination ? undefined : requiredCredentialRef}
                             aria-label={label}
                             type="password"
                             autoComplete="new-password"
                             name={`destination[credentials][${key}]`}
                             maxLength={1024}
-                            required={!destination}
                             disabled={data.readOnly}
                           />
                         </FormControl>

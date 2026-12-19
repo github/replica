@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url"
 export async function checkAssets({
   assets = new URL("../", import.meta.url),
   build = () => execSync("npm run extension:build", { stdio: "inherit" }),
+  fonts = ["assets/MonaSansVF-opsz-wght.woff2"],
+  fontLicense = "MonaSans-LICENSE.txt",
 } = {}) {
   const before = await snapshot(assets)
   await build()
@@ -17,6 +19,20 @@ export async function checkAssets({
   if (differences.length) {
     throw new Error(
       `Extension assets differ after build (changed, missing, or unexpected): ${differences.sort().join(", ")}`,
+    )
+  }
+  const packagedFonts = [...after.keys()]
+    .filter((name) => /\.(?:woff2?|ttf|otf)$/i.test(name))
+    .sort()
+  if (packagedFonts.join("\n") !== [...fonts].sort().join("\n")) {
+    throw new Error(
+      `Extension fonts must be exactly ${fonts.join(", ") || "none"}; found ${packagedFonts.join(", ") || "none"}`,
+    )
+  }
+  const unlicensed = packagedFonts.filter((name) => !after.has(name.replace(/[^/]*$/, fontLicense)))
+  if (unlicensed.length) {
+    throw new Error(
+      `Extension fonts must ship with ${fontLicense} beside them: ${unlicensed.join(", ")}`,
     )
   }
 }

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { repliedReviewThread } from "@/storybook/fixtures/review/comments"
-import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { canvasCommentDraftCopy, reviewCommentsCopy } from "@utils/review-comment/en"
 
 import { CanvasReviewOverlays } from "."
 
@@ -81,6 +81,7 @@ export const CommentComposer: Story = {
     rateLimitNotice: null,
     conversation: null,
     composer: {
+      anchorPoint: { x: 300, y: 200 },
       bodyMaximumBytes: 10_000,
       copy: reviewCommentsCopy,
       creating: false,
@@ -89,6 +90,23 @@ export const CommentComposer: Story = {
     },
   },
 }
+
+export const CommentOnDifferentPage: Story = {
+  args: {
+    ...CommentComposer.args,
+    composer: {
+      ...CommentComposer.args!.composer!,
+      unavailableReason: canvasCommentDraftCopy.targetMoved,
+    },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(
+      canvas.getByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
+      "Keep the spacing consistent.",
+    )
+  },
+}
+
 export const CommentSubmitting: Story = {
   ...CommentComposer,
   args: {

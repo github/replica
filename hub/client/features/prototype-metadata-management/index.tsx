@@ -5,6 +5,7 @@ import { Button, FormControl, Heading, Pagination, Spinner, Text, TextInput } fr
 
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
 
@@ -36,6 +37,7 @@ export function PrototypeMetadataManagement({
   } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
+  const requiredNameRef = useNativeRequired(true, nameInput)
   const unlistedHeadingId = useId()
   const registeredHeadingId = useId()
   const formId = useId()
@@ -153,6 +155,7 @@ export function PrototypeMetadataManagement({
 
       {selected ? (
         <HubConfirmDialog
+          role="dialog"
           title={selected.registered ? data.editDialogHeading : data.addDialogHeading}
           closeLabel={data.closeDialogLabel}
           cancelLabel={data.cancelLabel}
@@ -197,7 +200,7 @@ export function PrototypeMetadataManagement({
               <FormControl id={`prototype-name-${selected.entry.id}`} required>
                 <FormControl.Label>{data.nameLabel}</FormControl.Label>
                 <TextInput
-                  ref={nameInput}
+                  ref={requiredNameRef}
                   name="prototype[name]"
                   defaultValue={selected.entry.name}
                   maxLength={data.nameMaximumLength}

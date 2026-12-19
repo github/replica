@@ -58,7 +58,7 @@ Preserve the existing `client/{application,pages,features,components,hooks,utils
 - Build a focused, accessible Hub-owned control only when Primer React has no suitable component or composition.
 - Put necessary canvas layout styles in CSS Modules. Preserve domain-specific geometry and behavior when no stock component provides them.
 - Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
-- Keep `HubThemeProvider` around Hub application and Storybook content. Use `CanvasThemeProvider` for canvas base styles, scoped tokens and portals. Keep Brand styles out of the canvas entry.
+- Keep `HubThemeProvider` around Hub application and Storybook content. Use `CanvasThemeProvider` for canvas base styles, scoped tokens and portals. Keep Hub-only base styles, such as `client/tokens/base.css`, out of the canvas entry.
 - Use Storybook as the presentation workbench and add or update colocated stories for meaningful visual changes.
 - Keep fixtures isolated from APIs and saved data. Preserve the canonical synthetic personas in the TypeScript fixture modules.
 - Use mobile-first layouts, container queries when size depends on a component, and `rem` or `em` for type and related spacing.

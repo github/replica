@@ -28,8 +28,9 @@ import { ReviewCommentMarkers } from "@features/review-comment-markers"
 import { ReviewCommentsSidebar } from "@features/review-comments-sidebar"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
 import { DEFAULT_REVIEW_COMMENT_FILTERS } from "@hooks/use-prototype-review/constants"
-import { reviewCommentsCopy } from "@utils/review-comment/en"
+import { canvasCommentDraftCopy, reviewCommentsCopy } from "@utils/review-comment/en"
 import { dialogRoleSelector } from "@utils/dialog-role-selector"
+import { getSelectedAnchorPoint } from "@utils/get-selected-anchor-point"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
 import { REVIEW_ANCHOR_SCHEMA } from "@utils/review-anchor/schemas"
 import type { AnchorResolution, ReviewAnchor, ReviewRoute } from "@utils/review-anchor/types"
@@ -49,6 +50,7 @@ import { useReviewError } from "@hooks/use-review-error"
 import { useNativeRequired } from "@hooks/use-native-required"
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
 import { reviewThreadMatchesFilters } from "@utils/review-thread-matches-filters"
+import { reviewRoutesMatch } from "@utils/review-routes-match"
 import { githubLoginPattern } from "@utils/github/constants"
 import { MENTION_CANDIDATES_SCHEMA } from "@utils/mention-candidate/schemas"
 import { request } from "@utils/prototype-canvas-request"
@@ -89,6 +91,7 @@ type Props = {
   onActivate?: () => void
   selectionDisabled?: boolean
   onInteractionChange?: (blocked: boolean) => void
+  onComposerOpenChange?: (open: boolean) => void
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -131,6 +134,7 @@ export function PrototypeCanvasHubPanel({
   onActivate,
   selectionDisabled = false,
   onInteractionChange,
+  onComposerOpenChange,
 }: Props) {
   const [commentState, setCommentState] = useState<{
     identity: string
@@ -396,6 +400,11 @@ export function PrototypeCanvasHubPanel({
   const selectionUnavailable =
     selectedAnchor !== null || draftActive || mutation !== null || selectionDisabled
   const selectionBlocked = selectionUnavailable || preparingSelection
+  const composerOpen = selectedAnchor !== null
+  useLayoutEffect(() => {
+    onComposerOpenChange?.(composerOpen)
+  }, [composerOpen, onComposerOpenChange])
+
   useLayoutEffect(() => {
     onInteractionChange?.(
       selectedAnchor !== null ||
@@ -417,6 +426,9 @@ export function PrototypeCanvasHubPanel({
   const hubVisible = open && !commentsOpen
   const reviewControlsTarget =
     typeof document === "undefined" ? null : document.getElementById("canvas-review-controls")
+  const selectedAnchorPoint = getSelectedAnchorPoint(selectedAnchor)
+  const commentTargetMoved =
+    selectedAnchor && previewRoute && !reviewRoutesMatch(selectedAnchor.route, previewRoute)
   useLayoutEffect(() => {
     identityRef.current = identity
     scopeEpochRef.current += 1
@@ -1176,7 +1188,8 @@ export function PrototypeCanvasHubPanel({
       return false
     }
     const selectedRevision = selectionRevisionRef.current
-    if (!selectedRevision || !selectedAnchor || mutationRef.current) return false
+    if (!selectedRevision || !selectedAnchor || commentTargetMoved || mutationRef.current)
+      return false
     const requestedIdentity = identity
     const requestedEpoch = scopeEpochRef.current
     const requestedCommentIdentity = commentIdentity
@@ -1941,12 +1954,17 @@ export function PrototypeCanvasHubPanel({
         }
         rateLimitNotice={!hubVisible ? (!selectedAnchor && createError) || null : null}
         composer={
-          selectedAnchor
+          selectedAnchorPoint
             ? {
+                anchorPoint: selectedAnchorPoint,
                 bodyMaximumBytes: 10000,
                 copy: reviewCommentsCopy,
                 creating: mutation?.kind === "create",
                 submitError: createError,
+                unavailableReason: commentTargetMoved
+                  ? canvasCommentDraftCopy.targetMoved
+                  : undefined,
+                returnFocusRef: frameRef,
                 notice: selectionRevision?.id
                   ? copy.localCommentNotice(selectionRevision.prototypeId !== null)
                   : undefined,
