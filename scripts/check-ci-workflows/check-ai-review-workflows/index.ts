@@ -8,13 +8,22 @@ const defaultBranch = "${{ github.event.repository.default_branch }}"
 const workflowToken = "${{ secrets.GITHUB_TOKEN }}"
 // Base branch changes request a review, but title and description edits don't.
 const requestCondition = "github.event.action != 'edited' || github.event.changes.base != null"
+// Where a shell command can start: a line, a separator or a keyword such as `then`.
+const commandStart = String.raw`(?:^|[;&|(])\s*(?:(?:if|then|else|elif|do|while|until|!)\s+)*`
 // A fetched or downloaded path in command position, or right after an interpreter and its options.
-const runsTemporaryFile =
-  /(?:^|[;&|(])\s*(?:(?:node|npm|npx|bash|sh|source|\.)(?:\s+-\S+)*\s+)?"?\$RUNNER_TEMP\/(?:pull-request|ai-review)/m
+const runsTemporaryFile = new RegExp(
+  commandStart +
+    String.raw`(?:(?:node|npm|npx|bash|sh|source|\.)(?:\s+-\S+)*\s+)?"?\$RUNNER_TEMP\/(?:pull-request|ai-review)`,
+  "m",
+)
+// A command that moves a step out of the trusted checkout.
+const changesFolder = new RegExp(String.raw`${commandStart}(?:cd|pushd)\b`, "m")
 
 // Writes the runner's temporary folder one way, so the checks see every spelling of it.
 const sameTemporaryFolder = (run: string) =>
-  run.replace(/\$\{RUNNER_TEMP\}|\$\{\{\s*runner\.temp\s*\}\}/gi, () => "$RUNNER_TEMP")
+  run
+    .replace(/\$\{RUNNER_TEMP\}|\$\{\{\s*runner\.temp\s*\}\}/gi, () => "$RUNNER_TEMP")
+    .replace(/"\$RUNNER_TEMP"(?=\/)/g, () => "$RUNNER_TEMP")
 
 function steps(job: Job | undefined): Step[] {
   return job?.steps ?? []
@@ -143,6 +152,21 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
     "The AI review must publish only to the base branch it reviewed",
   )
 
+  // Only the fetch and review commands may name the pull request's folder. A mention anywhere
+  // else, such as in another command, an input, an environment or a default, could reach its files.
+  const reviewers = new Set<Step>([fetchStep, reviewStep])
+  const outsideReviewers = JSON.stringify(review, (_key, value) =>
+    reviewers.has(value) ? { ...value, run: undefined } : value,
+  )
+  assert(
+    !/(?<![\w-])pull-request(?![\w-])/.test(outsideReviewers),
+    "AI review: only the reviewers may read the pull request's files",
+  )
+  assert(
+    !JSON.stringify(review).includes('"working-directory"'),
+    "AI review: run every step from the trusted checkout",
+  )
+
   for (const [id, job] of Object.entries(review.jobs)) {
     for (const step of steps(job)) {
       const run = step.run && sameTemporaryFolder(step.run)
@@ -159,8 +183,8 @@ export function checkAiReviewWorkflows(request: Workflow, review: Workflow): voi
         `AI review/${id}: never check out the pull request`,
       )
       assert(
-        step === fetchStep || step === reviewStep || !run?.includes("$RUNNER_TEMP/pull-request"),
-        `AI review/${id}: only the reviewers may read the pull request's files`,
+        !run?.match(changesFolder),
+        `AI review/${id}: run every step from the trusted checkout`,
       )
       assert(
         !run?.match(runsTemporaryFile),

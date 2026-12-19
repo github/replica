@@ -132,6 +132,75 @@ describe("checkAiReviewWorkflows()", () => {
       },
     },
     {
+      name: "names the pull request's folder in a step's environment",
+      error: /only the reviewers may read the pull request's files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.steps!.push({
+          run: 'npm ci --prefix "$PULL_REQUEST"',
+          env: { PULL_REQUEST: "${{ runner.temp }}/pull-request" },
+        })
+      },
+    },
+    {
+      name: "passes the pull request's folder to an action",
+      error: /only the reviewers may read the pull request's files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.steps!.push({
+          uses: "octo/scan@0123456789abcdef0123456789abcdef01234567",
+          with: { path: "${{ runner.temp }}/pull-request" },
+        })
+      },
+    },
+    {
+      name: "runs the reviewers from the pull request's folder",
+      error: /only the reviewers may read the pull request's files/,
+      mutate(_request: Workflow, review: Workflow) {
+        const reviewers = step(review.jobs.review.steps, (candidate) => candidate.id === "review")
+        reviewers["working-directory"] = "${{ runner.temp }}/pull-request"
+      },
+    },
+    {
+      name: "runs a step outside the trusted checkout",
+      error: /run every step from the trusted checkout/,
+      mutate(_request: Workflow, review: Workflow) {
+        const publish = step(review.jobs.publish.steps, (candidate) =>
+          Boolean(candidate.run?.includes("publish-review/index.ts")),
+        )
+        publish["working-directory"] = "${{ runner.temp }}/ai-review"
+      },
+    },
+    {
+      name: "names the pull request's folder after a quoted variable",
+      error: /only the reviewers may read the pull request's files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.steps!.push({ run: 'npm ci --prefix "$RUNNER_TEMP"/pull-request' })
+      },
+    },
+    {
+      name: "names the pull request's folder in a job's environment",
+      error: /only the reviewers may read the pull request's files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.review.env!.PULL_REQUEST = "${{ runner.temp }}/pull-request"
+        review.jobs.review.steps!.push({ run: 'npm ci --prefix "$PULL_REQUEST"' })
+      },
+    },
+    {
+      name: "sets a job's working folder",
+      error: /run every step from the trusted checkout/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.publish.defaults = {
+          run: { "working-directory": "${{ runner.temp }}/ai-review" },
+        }
+      },
+    },
+    {
+      name: "changes to a downloaded folder",
+      error: /run every step from the trusted checkout/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.publish.steps!.push({ run: 'cd "$RUNNER_TEMP/ai-review" && bash publish.sh' })
+      },
+    },
+    {
       name: "runs a downloaded file",
       error: /never run fetched or downloaded files/,
       mutate(_request: Workflow, review: Workflow) {
@@ -143,6 +212,22 @@ describe("checkAiReviewWorkflows()", () => {
       error: /never run fetched or downloaded files/,
       mutate(_request: Workflow, review: Workflow) {
         review.jobs.publish.steps!.push({ run: 'bash "${{ runner.temp }}/ai-review/publish.sh"' })
+      },
+    },
+    {
+      name: "runs a downloaded file after a quoted variable",
+      error: /never run fetched or downloaded files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.publish.steps!.push({ run: 'bash "$RUNNER_TEMP"/ai-review/publish.sh' })
+      },
+    },
+    {
+      name: "runs a downloaded file inside a condition",
+      error: /never run fetched or downloaded files/,
+      mutate(_request: Workflow, review: Workflow) {
+        review.jobs.publish.steps!.push({
+          run: 'if [ -f "$RUNNER_TEMP/ai-review/publish.sh" ]; then bash "$RUNNER_TEMP/ai-review/publish.sh"; fi',
+        })
       },
     },
     {
