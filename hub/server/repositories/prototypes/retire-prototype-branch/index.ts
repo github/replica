@@ -19,7 +19,7 @@ export async function retirePrototypeBranch(
     WHERE "id" = ${input.repositoryId}::uuid AND "removed_at" IS NULL
     FOR UPDATE
   `
-  if (!repository) return "conflict"
+  if (!repository) return false
   const identity = {
     id: input.prototypeId,
     repositoryId: repository.id,
@@ -41,11 +41,11 @@ export async function retirePrototypeBranch(
       where: { id: repository.id },
       data: { updatedAt: new Date() },
     })
-    return "retired"
+    return true
   }
   const retired = await database.prototype.findFirst({
     where: { ...identity, branchDeletedAt: { not: null } },
     select: { id: true },
   })
-  return retired ? "already-retired" : "conflict"
+  return retired !== null
 }

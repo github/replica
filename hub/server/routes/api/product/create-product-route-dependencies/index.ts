@@ -900,13 +900,13 @@ export function createProductRouteDependencies({
           ),
         retire: (deleted) =>
           prisma.$transaction(async (transaction) => {
-            const retirement = await retirePrototypeBranch(transaction, {
+            const retired = await retirePrototypeBranch(transaction, {
               ...deleted,
               ...(deleted.githubRepositoryId === null
                 ? {}
                 : { expectedBranchPresenceRevision: deleted.branchPresenceRevision }),
             })
-            if (retirement === "conflict") {
+            if (!retired) {
               throw new PrototypeDeletionError(
                 "conflict",
                 "The branch was deleted, but the prototype changed before Hub could retire it. Refresh the page to see its current status.",
