@@ -185,6 +185,14 @@ describe("selectJourneyArtifactTargets()", () => {
       "a malformed attempt suffix",
       [{ id: 1, name: `journey-media-${headSha}-x`, expired: false }],
     ],
+    [
+      "a suffix with a numeric prefix",
+      [
+        { id: 1, name: `journey-media-${headSha}-2-extra`, expired: false },
+        { id: 2, name: `journey-media-${headSha}-2.5`, expired: false },
+        { id: 3, name: `journey-media-${headSha}-2e3`, expired: false },
+      ],
+    ],
   ])(
     "keeps a successful media upload eligible when its only artifact is %s",
     (_description, artifacts) => {

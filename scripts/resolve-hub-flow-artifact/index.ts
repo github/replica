@@ -120,15 +120,14 @@ export function selectJourneyArtifactTargets({
   // newest unexpired artifact whose attempt is at or below this run's.
   const mediaPrefix = `journey-media-${workflowRun.head_sha}-`
   const candidates = artifacts
-    .filter((artifact) => !artifact.expired && artifact.name.startsWith(mediaPrefix))
-    .map((artifact) => ({
-      id: artifact.id,
-      attempt: Number.parseInt(artifact.name.slice(mediaPrefix.length), 10),
-    }))
-    .filter(
-      ({ attempt }) =>
-        Number.isSafeInteger(attempt) && attempt >= 1 && attempt <= workflowRun.run_attempt,
-    )
+    .flatMap((artifact) => {
+      if (artifact.expired || !artifact.name.startsWith(mediaPrefix)) return []
+      // A malformed suffix such as `2e3`, `2.5` or `2-extra` is not an attempt
+      // number; Number.parseInt would read each of them as 2.
+      const suffix = artifact.name.slice(mediaPrefix.length)
+      return /^\d+$/.test(suffix) ? [{ id: artifact.id, attempt: Number(suffix) }] : []
+    })
+    .filter(({ attempt }) => attempt >= 1 && attempt <= workflowRun.run_attempt)
     .sort((left, right) => right.attempt - left.attempt || left.id - right.id)
 
   if (!candidates.length) {
