@@ -251,46 +251,48 @@ export async function runLearningCommand(
       if (learningDatabaseUrl && text.includes(learningDatabaseUrl)) return true
       return passwordPattern?.test(text) ?? false
     }
+    // Only a password made of ASCII word characters can be part of a name like
+    // "replica-learning". A label such as "password=" or a JSON key such as "pwd" marks what
+    // follows it as a credential; "passwordHash" is a name, not a label.
+    const passwordLabel = /(?:password|passwd|pwd)(?![a-z0-9])/i
+    const passwordKey = /passw(?:or)?d|pwd/i
     /**
-     * Replaces every known credential in failure output. A standalone password is kept only
-     * when it is part of an ASCII name such as "replica-learning"; every other case is
-     * redacted. `passwordField` marks values under a JSON key that names a password.
+     * Replaces every known credential in failure output. A password match is kept only inside
+     * an ASCII name, before any password label, and when no other credential overlaps it;
+     * every other match is redacted. `passwordField` marks values under a password key.
      */
     function redact(value: string, passwordField = false) {
       const matches = redactionSecrets
-        .map(({ secret, standalone }) => ({ secret, standalone, index: value.indexOf(secret) }))
+        .map(({ secret, standalone }) => ({
+          secret,
+          keepable: standalone && !passwordField && /^\w+$/.test(secret),
+          index: value.indexOf(secret),
+        }))
         .filter(({ index }) => index !== -1)
       if (!matches.length) return value
 
       // A boundary is inside a name when ASCII word characters surround it, possibly joined
-      // by separators; separators at a name's edge are punctuation. Linear scans keep large
-      // results within the stack and the event loop responsive.
+      // by separators; separators at a name's edge are punctuation. A full URL or token is
+      // never part of a name. Linear scans keep large results within the stack and the
+      // event loop responsive.
       let nameBefore: Uint8Array | undefined
       let nameAfter: Uint8Array | undefined
-      let credentialsBefore: Uint32Array | undefined
-      if (!passwordField && matches.some(({ standalone }) => standalone)) {
+      let firstLabel = -1
+      if (matches.some(({ keepable }) => keepable)) {
         const kinds = new Uint8Array(value.length)
         for (let index = 0; index < value.length; index += 1) {
           const character = value[index] ?? ""
           kinds[index] = /\w/.test(character) ? 2 : /[./-]/.test(character) ? 1 : 0
         }
-        // A full URL or token is never part of a name, and nothing overlapping it is either.
-        const isCredential = new Uint8Array(value.length)
-        for (const { secret, standalone } of matches) {
-          if (standalone) continue
+        for (const { secret, keepable } of matches) {
+          if (keepable) continue
           for (
             let index = value.indexOf(secret);
             index !== -1;
             index = value.indexOf(secret, index + 1)
-          ) {
+          )
             kinds.fill(0, index, index + secret.length)
-            isCredential.fill(1, index, index + secret.length)
-          }
         }
-        credentialsBefore = new Uint32Array(value.length + 1)
-        for (let index = 0; index < value.length; index += 1)
-          credentialsBefore[index + 1] =
-            (credentialsBefore[index] ?? 0) + (isCredential[index] ?? 0)
         nameBefore = new Uint8Array(value.length + 1)
         nameAfter = new Uint8Array(value.length + 1)
         for (let index = 1; index <= value.length; index += 1)
@@ -299,41 +301,50 @@ export async function runLearningCommand(
         for (let index = value.length - 1; index >= 0; index -= 1)
           nameAfter[index] =
             kinds[index] === 2 || (kinds[index] === 1 && nameAfter[index + 1]) ? 1 : 0
+        firstLabel = value.search(passwordLabel)
       }
       function isPartOfName(start: number, end: number) {
-        if (!nameBefore || !nameAfter || !credentialsBefore) return false
-        if ((credentialsBefore[end] ?? 0) !== (credentialsBefore[start] ?? 0)) return false
+        if (!nameBefore || !nameAfter) return false
+        if (firstLabel !== -1 && end > firstLabel) return false
         if ((value.charCodeAt(start - 1) || 0) > 0x7f || (value.charCodeAt(end) || 0) > 0x7f)
           return false
-        if (!(nameBefore[start] && nameAfter[start]) && !(nameBefore[end] && nameAfter[end]))
-          return false
-        // A labeled value such as `password=replica.Retrying` or `"password": "replica"` is
-        // a credential. The label needs a separator so `passwordHash` stays a name.
-        let labelEnd = start
-        while (labelEnd > 0 && /[\s=:"']/.test(value[labelEnd - 1] ?? "")) labelEnd -= 1
-        return !(
-          labelEnd < start &&
-          value.slice(Math.max(0, labelEnd - 8), labelEnd).toLowerCase() === "password"
+        return Boolean(
+          (nameBefore[start] && nameAfter[start]) || (nameBefore[end] && nameAfter[end]),
         )
       }
-
-      let redacted = ""
-      let redactedThrough = 0
-      // Find every match in the original text so overlapping credentials are fully removed.
-      while (true) {
+      function nextOccurrence() {
         let next
         for (const match of matches) {
           if (match.index !== -1 && (!next || match.index < next.index)) next = match
         }
-        if (!next) return redacted + value.slice(redactedThrough)
-
-        const start = next.index
-        const end = start + next.secret.length
-        next.index = value.indexOf(next.secret, start + 1)
-        if (next.standalone && isPartOfName(start, end)) continue
-        if (start >= redactedThrough) redacted += `${value.slice(redactedThrough, start)}[redacted]`
-        redactedThrough = Math.max(redactedThrough, end)
+        if (!next) return undefined
+        const occurrence = {
+          start: next.index,
+          end: next.index + next.secret.length,
+          keepable: next.keepable,
+        }
+        next.index = value.indexOf(next.secret, next.index + 1)
+        return occurrence
       }
+
+      let redacted = ""
+      let redactedThrough = 0
+      let previousEnd = 0
+      // Occurrences arrive in start order, so overlap needs only the furthest earlier end and
+      // the next start. Overlapping credentials are always redacted together.
+      for (let current = nextOccurrence(); current;) {
+        const following = nextOccurrence()
+        const { start, end } = current
+        const overlaps = start < previousEnd || (following !== undefined && following.start < end)
+        if (!current.keepable || overlaps || !isPartOfName(start, end)) {
+          if (start >= redactedThrough)
+            redacted += `${value.slice(redactedThrough, start)}[redacted]`
+          redactedThrough = Math.max(redactedThrough, end)
+        }
+        previousEnd = Math.max(previousEnd, end)
+        current = following
+      }
+      return redacted + value.slice(redactedThrough)
     }
     function redactResult(value: unknown, passwordField = false): unknown {
       if (typeof value === "string") return redact(value, passwordField)
@@ -341,8 +352,8 @@ export async function runLearningCommand(
       if (value && typeof value === "object")
         return Object.fromEntries(
           Object.entries(value).map(([key, item]) => [
-            redact(key, passwordField),
-            redactResult(item, passwordField || /password/i.test(key)),
+            redact(key),
+            redactResult(item, passwordField || passwordKey.test(key)),
           ]),
         )
       return value

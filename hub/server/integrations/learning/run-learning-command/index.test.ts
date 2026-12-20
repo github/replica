@@ -634,6 +634,30 @@ describe("runLearningCommand()", () => {
       expected: "[redacted]".repeat(200_000),
     },
     {
+      name: "redacts a multiword password joined to text",
+      learningDatabaseUrl: "postgresql://learning:two%20words@127.0.0.1:5432/learning",
+      text: '"Database connection failed: two words.Retrying two%20words.Retrying"',
+      expected: "Database connection failed: [redacted].Retrying [redacted].Retrying",
+    },
+    {
+      name: "redacts a password after a passwd label",
+      learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+      text: '"passwd=replica.Retrying"',
+      expected: "passwd=[redacted].Retrying",
+    },
+    {
+      name: "redacts a password in a serialized password array",
+      learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+      text: 'JSON.stringify({ password: ["replica.Retrying"] })',
+      expected: '{"password":["[redacted].Retrying"]}',
+    },
+    {
+      name: "redacts every part of overlapping passwords",
+      learningDatabaseUrl: "postgresql://learning:abcdef@127.0.0.1:5432/learning?password=defghi",
+      text: '"key=abcdefghi"',
+      expected: "key=[redacted]",
+    },
+    {
       name: "keeps a public name that starts with password",
       learningDatabaseUrl: "postgresql://learning:Hash@127.0.0.1:5432/learning",
       text: '"passwordHash"',
@@ -666,7 +690,7 @@ describe("runLearningCommand()", () => {
       expect(error.result).toEqual({ diagnostic: expected })
     })
 
-  it("redacts a password under a nested password field in a failed result", async () => {
+  it("redacts values under nested password fields and keeps their public keys", async () => {
     const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
     await mkdir(directory)
     onTestFinished(() => rm(directory, { force: true, recursive: true }))
@@ -676,6 +700,8 @@ describe("runLearningCommand()", () => {
       `
         process.stdout.write(JSON.stringify({
           details: { password: "replica.Retrying", attempts: [{ dbPassword: ["replica.Retrying"] }] },
+          connection: { pwd: "replica.Retrying" },
+          passwordDetails: { replicaVersion: 1 },
           schema: "replica.learning-config/v1",
         }))
         process.stderr.write("error (learning_failed): Database connection failed.")
@@ -695,6 +721,8 @@ describe("runLearningCommand()", () => {
           password: "[redacted].Retrying",
           attempts: [{ dbPassword: ["[redacted].Retrying"] }],
         },
+        connection: { pwd: "[redacted].Retrying" },
+        passwordDetails: { replicaVersion: 1 },
         schema: "replica.learning-config/v1",
       },
     })
