@@ -1,0 +1,51 @@
+.pill {
+  position: fixed;
+  z-index: 21;
+  display: flex;
+  inset-inline-start: 50%;
+  bottom: var(--base-size-24);
+  translate: -50% 0;
+  border-radius: var(--borderRadius-full);
+  box-shadow:
+    0 var(--base-size-8) var(--base-size-16)
+      color-mix(in srgb, var(--bgColor-black) 32%, transparent),
+    0 var(--base-size-2) var(--base-size-4)
+      color-mix(in srgb, var(--bgColor-black) 24%, transparent);
+  animation: canvas-fix-pill-enter 180ms ease-out;
+}
+
+.pill:has(> button:disabled) {
+  box-shadow:
+    0 var(--base-size-8) var(--base-size-16)
+      color-mix(in srgb, var(--bgColor-black) 12%, transparent),
+    0 var(--base-size-2) var(--base-size-4) color-mix(in srgb, var(--bgColor-black) 8%, transparent);
+}
+
+.button {
+  --control-small-gap: var(--base-size-8);
+  --button-primary-borderColor-rest: transparent;
+  --button-primary-borderColor-hover: transparent;
+  --button-primary-borderColor-active: transparent;
+  --button-primary-borderColor-disabled: transparent;
+  --shadow-resting-small: none;
+
+  border-radius: var(--borderRadius-full);
+}
+
+@keyframes canvas-fix-pill-enter {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill {
+    animation: none;
+  }
+}

@@ -49,7 +49,10 @@ describe("GithubAppSetupShowPage()", () => {
   it("shows the callback URL for reusing an existing App", () => {
     render(<GithubAppSetupShowPage {...props()} />)
 
-    expect(screen.getByRole("radio", { name: "Reuse an existing App" })).toBeChecked()
+    expect(screen.getByRole("button", { name: "Reuse an existing App" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     expect(screen.getByDisplayValue(urls.callback)).toBeVisible()
     expect(screen.getByText(/webhooks to one URL/i)).toBeVisible()
   })
@@ -57,7 +60,7 @@ describe("GithubAppSetupShowPage()", () => {
   it("explains that the prefilled form cannot supply the webhook secret", () => {
     render(<GithubAppSetupShowPage {...props()} />)
 
-    fireEvent.click(screen.getByRole("radio", { name: "Create from a prefilled form" }))
+    fireEvent.click(screen.getByRole("button", { name: "Create from a prefilled form" }))
 
     expect(screen.getByText(/webhook secret cannot be prefilled/i)).toBeVisible()
   })
@@ -99,7 +102,7 @@ describe("GithubAppSetupShowPage()", () => {
   it("switches the secret guide to local development", () => {
     render(<GithubAppSetupShowPage {...props()} />)
 
-    fireEvent.click(screen.getByRole("radio", { name: "Local development (.env)" }))
+    fireEvent.click(screen.getByRole("button", { name: "Local development (.env)" }))
 
     expect(screen.getByText(/npm run env:init/)).toBeVisible()
   })

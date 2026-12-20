@@ -5,20 +5,20 @@
 
 .share-link-item__password > summary {
   cursor: pointer;
-  color: var(--hub-fg-link);
+  color: var(--fgColor-link);
 }
 
 .share-link-item__password-form {
-  padding-top: var(--hub-space-8);
+  padding-top: var(--base-size-8);
 }
 
 .share-link-item__password-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .share-link-item__remove-note {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }

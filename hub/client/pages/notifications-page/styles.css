@@ -1,9 +1,9 @@
 .notifications-page {
   width: min(100%, 62rem);
   margin-inline: auto;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
 }
 
 .notifications-page > button {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }

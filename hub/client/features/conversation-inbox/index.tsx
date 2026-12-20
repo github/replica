@@ -6,12 +6,12 @@ import {
   CheckCircleIcon,
   SyncIcon,
 } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
+import { Avatar, Button, Heading, SegmentedControl } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ReviewRelativeTime } from "@features/review-relative-time"
 import { reviewReactionEmoji } from "@utils/review-reaction-emoji"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ConversationActivity, ConversationInboxCopy } from "./types"
 
@@ -65,7 +65,7 @@ export function ConversationInbox({
     <section className="conversation-inbox" data-mode={mode} aria-label={copy.heading}>
       <header className="conversation-inbox__header">
         <div className="conversation-inbox__title">
-          <Heading as={mode === "page" ? "h1" : "h2"} size="6">
+          <Heading as={mode === "page" ? "h1" : "h2"} variant="large">
             {copy.heading}
           </Heading>
           {unreadCount ? (
@@ -82,20 +82,25 @@ export function ConversationInbox({
             as={viewAllPath ? "a" : "button"}
             href={viewAllPath}
             size="small"
-            variant="subtle"
+            variant="invisible"
             onClick={onViewAll}
           >
             {copy.viewAll}
           </Button>
         ) : (
-          <div className="conversation-inbox__filters" role="group" aria-label={copy.heading}>
-            <button type="button" aria-pressed={!unreadOnly} onClick={() => onFilter(false)}>
+          <SegmentedControl
+            aria-label={copy.heading}
+            className="conversation-inbox__filters"
+            onChange={(index) => onFilter(index === 1)}
+            size="small"
+          >
+            <SegmentedControl.Button selected={!unreadOnly} type="button">
               {copy.all}
-            </button>
-            <button type="button" aria-pressed={unreadOnly} onClick={() => onFilter(true)}>
+            </SegmentedControl.Button>
+            <SegmentedControl.Button selected={unreadOnly} type="button">
               {copy.unread}
-            </button>
-          </div>
+            </SegmentedControl.Button>
+          </SegmentedControl>
         )}
       </header>
 
@@ -119,7 +124,7 @@ export function ConversationInbox({
             return (
               <li key={item.id} className="conversation-inbox__item" data-unread={!item.read}>
                 <div className="conversation-inbox__avatar">
-                  <HubUserAvatar src={item.actor.avatarUrl} size={32} />
+                  <Avatar {...getUserAvatarProps(item.actor.avatarUrl)} size={32} />
                   <span
                     className="conversation-inbox__kind"
                     data-kind={item.kind}

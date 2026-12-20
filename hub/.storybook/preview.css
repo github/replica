@@ -6,9 +6,14 @@ body,
 }
 
 body {
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
 }
 
 #storybook-root {
   container-type: inline-size;
+}
+
+body:has(.canvas-base) {
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
 }

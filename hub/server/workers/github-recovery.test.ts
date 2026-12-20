@@ -57,6 +57,9 @@ describe("GitHub recovery workers", () => {
     vi.stubEnv("DATABASE_URL", "postgresql://localhost/test")
     vi.mocked(createGitHubActionsClient).mockImplementation(() => ({
       getBuildWorkflowPaths: vi.fn(() => Promise.resolve([".github/workflows/replica.yml"])),
+      getBuildBranchPolicy: vi.fn(() =>
+        Promise.resolve({ defaultBranch: "main", excludedBranches: [] }),
+      ),
       listBranchHeads: vi.fn(() => Promise.resolve([])),
       isAncestor: vi.fn(() => Promise.resolve(false)),
       getWorkflowRun: vi.fn(() => Promise.resolve(null)),

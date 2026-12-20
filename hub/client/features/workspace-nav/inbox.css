@@ -4,12 +4,12 @@
 
 .repository-navigation__unread {
   position: absolute;
-  top: 0.5rem;
-  left: 1.5rem;
+  top: var(--base-size-8);
+  left: var(--base-size-24);
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--hub-fg-success);
+  background: var(--bgColor-accent-emphasis);
 }
 
 .repository-navigation__inbox-preview {

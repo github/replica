@@ -1,15 +1,15 @@
 import { PencilIcon, SyncIcon } from "@primer/octicons-react"
-import { Button, TextInput } from "@primer/react-brand"
-import { useEffect, useId, useRef, useState, type RefObject } from "react"
+import { Button, IconButton, TextInput } from "@primer/react"
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react"
 
-import { HubIconButton } from "@components/hub-icon-button"
+import { useNativeRequired } from "@hooks/use-native-required"
 import { HubAlert } from "@components/hub-alert"
 
 import { CanvasDialog } from "../prototype-canvas-dialog"
 import { copy } from "@utils/prototype-canvas/en"
-import { HubApproval } from "../prototype-hub-approval"
 import type { HubStatus } from "@utils/prototype-canvas/types"
 
+import { HubApproval } from "../prototype-hub-approval"
 import "./styles.css"
 
 type Props = {
@@ -24,7 +24,6 @@ type Props = {
   onClose: () => void
   hubButtonRef: RefObject<HTMLButtonElement | null>
 }
-
 export function HubConnectionDialog({
   status,
   pairing,
@@ -46,6 +45,7 @@ export function HubConnectionDialog({
   const [cancelling, setCancelling] = useState(false)
   const [selectionError, setSelectionError] = useState("")
   const inputRef = useRef<HTMLInputElement>(null)
+  const requiredInputRef = useNativeRequired(true, inputRef)
   const editButtonRef = useRef<HTMLButtonElement>(null)
   const editing = explicitEditing || !status?.hubOrigin || (draft !== null && !initialSubmitted)
   const origin = draft ?? status?.hubOrigin ?? ""
@@ -63,7 +63,7 @@ export function HubConnectionDialog({
       : ""
   const alert = selectionError || error || discoveryError
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (transactionPending) return
     if (showInput) inputRef.current?.focus()
     else if (previousEditing.current) editButtonRef.current?.focus()
@@ -75,7 +75,6 @@ export function HubConnectionDialog({
     const timeout = window.setTimeout(() => setDraft(null), 0)
     return () => window.clearTimeout(timeout)
   }, [draft, explicitEditing, initialSubmitted, status?.hubOrigin])
-
   async function submit() {
     if (busy || approvalPending || !status?.repository) return
     setSelectionError("")
@@ -97,7 +96,6 @@ export function HubConnectionDialog({
     if (!status.hubOrigin) setInitialSubmitted(true)
     void onConnect(status.hubOrigin ? undefined : origin)
   }
-
   async function reset() {
     if (busy || !onResetHub) return
     setResetting(true)
@@ -111,7 +109,6 @@ export function HubConnectionDialog({
       setResetting(false)
     }
   }
-
   async function cancelApproval() {
     if (!onCancelPairing || cancelling || selectionPending || resetting) return
     setCancelling(true)
@@ -127,13 +124,13 @@ export function HubConnectionDialog({
       setCancelling(false)
     }
   }
-
   return (
     <CanvasDialog
       title={copy.connectToHub}
       closeLabel={copy.closeConnectionDialog}
       onClose={onClose}
       returnFocusRef={hubButtonRef}
+      initialFocusRef={showInput ? inputRef : undefined}
     >
       <p>{copy.connectionDescription}</p>
       {alert ? (
@@ -155,7 +152,8 @@ export function HubConnectionDialog({
           {showInput ? (
             <div className="hub-connection-origin-input">
               <TextInput
-                ref={inputRef}
+                ref={requiredInputRef}
+                autoFocus={showInput}
                 id={originId}
                 type="url"
                 value={origin}
@@ -164,16 +162,17 @@ export function HubConnectionDialog({
                   setDraft(event.target.value)
                 }}
                 required
-                fullWidth
+                block
                 disabled={busy}
                 placeholder="https://hub.example.com"
               />
               {onResetHub ? (
-                <HubIconButton
+                <IconButton
                   icon={SyncIcon}
                   variant="invisible"
                   size="small"
                   aria-label={copy.resetHubUrl}
+                  type="button"
                   disabled={busy}
                   aria-busy={resetting}
                   onClick={() => void reset()}
@@ -189,12 +188,13 @@ export function HubConnectionDialog({
               >
                 {selectedOrigin}
               </a>
-              <HubIconButton
+              <IconButton
                 ref={editButtonRef}
                 icon={PencilIcon}
                 variant="invisible"
                 size="small"
                 aria-label={copy.editHubUrl}
+                type="button"
                 disabled={
                   selectionPending ||
                   resetting ||
@@ -235,7 +235,7 @@ export function HubConnectionDialog({
             {approvalPending && onCancelPairing ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant="default"
                 size="medium"
                 disabled={cancelling || selectionPending || resetting}
                 aria-busy={cancelling}

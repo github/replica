@@ -1,28 +1,28 @@
 .review-comment-composer-backdrop {
-  background: transparent;
-  border: 0;
   position: absolute;
   z-index: 39;
   inset: 0;
+  border: 0;
+  background: transparent;
 }
 
 .review-comment-composer {
-  width: min(20rem, calc(100% - var(--hub-space-16)));
-  max-height: calc(100% - var(--hub-space-16));
-  overflow: auto;
-  padding: 0.75rem 1rem 1rem;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: 0.5625rem;
-  background: var(--hub-canvas-subtle);
   position: absolute;
   z-index: 40;
-  box-shadow: var(--hub-shadow-review-overlay);
+  width: min(20rem, calc(100% - var(--base-size-16)));
+  max-height: calc(100% - var(--base-size-16));
+  overflow: auto;
+  padding: var(--base-size-12) var(--base-size-16) var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-large);
+  background: var(--overlay-bgColor);
+  box-shadow: var(--shadow-floating-medium);
 }
 
 .review-comment-composer__form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .review-comment-composer__header,
@@ -30,33 +30,29 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
-.review-comment-composer__header h2 {
+.review-comment-composer__heading {
   margin: 0;
-  font-size: var(--brand-text-size-100);
-  font-weight: 600;
+  font-size: var(--text-body-size-medium);
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .review-comment-composer__actions {
   justify-content: flex-end;
-}
-
-.review-comment-composer textarea {
-  font-size: var(--brand-text-size-100);
-  line-height: var(--brand-text-lineHeight-100);
+  gap: var(--base-size-8);
 }
 
 .review-comment-composer__error {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .review-comment-composer__notice {
   margin: 0;
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
-  line-height: 1.5;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-comment-composer__banner {

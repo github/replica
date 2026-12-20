@@ -1,7 +1,7 @@
 .canvas-branch-publication {
   display: grid;
   justify-items: start;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   overflow-wrap: anywhere;
 }
 
@@ -17,17 +17,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
+  gap: var(--base-size-8);
+  margin-top: var(--base-size-4);
 }
 
 .canvas-branch-publication > p {
-  color: var(--hub-fg-muted);
-}
-
-.canvas-branch-publication .canvas-branch-publication__workflow-link {
-  --brand-InlineLink-color-rest: var(--hub-accent);
-  --brand-InlineLink-color-pressed: var(--hub-accent);
+  color: var(--fgColor-muted);
 }
 
 .canvas-branch-publication__actions [aria-busy="true"] svg {

@@ -13,7 +13,7 @@ describe("HubToast()", () => {
       <>
         <input aria-label="Prototype name" />
         <HubToast title="Prototype details saved." />
-        <HubToast title="Your export is ready." variant="info" />
+        <HubToast title="Your export is ready." />
       </>,
     )
 
@@ -21,15 +21,46 @@ describe("HubToast()", () => {
     expect(container).not.toContainElement(notifications)
     expect(within(notifications).getAllByRole("status")).toHaveLength(2)
     expect(field).toHaveFocus()
-    const saved = within(notifications)
-      .getByText("Prototype details saved.")
-      .closest<HTMLElement>('[role="status"]')
-    if (!saved) throw new Error("A notification must announce its status.")
-
-    fireEvent.click(within(saved).getByRole("button", { name: "Dismiss notification" }))
+    const [dismissFirst] = within(notifications).getAllByRole("button", {
+      name: "Dismiss notification",
+    })
+    if (!dismissFirst) throw new Error("The first notification must be dismissible.")
+    fireEvent.click(dismissFirst)
 
     expect(screen.queryByText("Prototype details saved.")).not.toBeInTheDocument()
     expect(within(notifications).getByRole("status")).toHaveTextContent("Your export is ready.")
+  })
+
+  it("announces the error and its description without announcing the action controls", () => {
+    render(
+      <HubToast
+        title="Build failed"
+        description="The workflow did not finish."
+        variant="error"
+        action={{ label: "View build", onClick: vi.fn() }}
+      />,
+    )
+
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent("Build failed")
+    expect(alert).toHaveTextContent("The workflow did not finish.")
+    expect(within(alert).queryByRole("button")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Dismiss notification" })).not.toBeInTheDocument()
+  })
+
+  it("closes an actionable toast on either choice and only runs the action on confirmation", () => {
+    const onClick = vi.fn()
+    const action = { label: "View build", onClick }
+    const { rerender } = render(<HubToast title="Build published" action={action} />)
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(onClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+
+    rerender(<HubToast title="Another build published" action={action} />)
+    fireEvent.click(screen.getByRole("button", { name: "View build" }))
+    expect(onClick).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
   })
 
   it("keeps the same ongoing message dismissed and displays a changed message", () => {

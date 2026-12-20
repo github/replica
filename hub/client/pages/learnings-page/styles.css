@@ -5,47 +5,41 @@
 .learnings-page__denied {
   max-width: 60rem;
   margin-inline: auto;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
 }
 
-.learnings-page__header-actions,
-.learnings-page__run-actions {
+.learnings-page__header-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .learnings-page__agent-connection {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   padding: 0.625rem 0.875rem;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-medium);
-  color: var(--hub-fg-muted);
-  font-size: 0.875rem;
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-medium);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-medium);
 }
 
 .learnings-page__agent-connection p {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: var(--base-size-4) var(--base-size-12);
   margin: 0;
 }
 
 .learnings-page__agent-connection-icon {
   flex: none;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learnings-page__agent-connection a {
   margin-inline-start: auto;
-  color: var(--hub-fg-link);
-  font-weight: 600;
-}
-
-.learnings-page__run-actions {
-  justify-content: flex-end;
-  margin-block-start: 1.25rem;
+  color: var(--fgColor-link);
+  font-weight: var(--base-text-weight-semibold);
 }

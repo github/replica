@@ -45,8 +45,8 @@ describe("ServerConnection stories", () => {
   )
 
   it.each([
-    ["starting", "Start dev server", /^Starting npm run dev/],
-    ["start-failed", "Start dev server", /^Could not start/],
+    ["starting", /^Start dev server/, /^Starting npm run dev/],
+    ["start-failed", /^Start dev server/, /^Could not start/],
     ["connecting", "Connect to http://localhost:5173/", /^Connecting/],
     ["connect-failed", "Connect to http://localhost:5173/", /^Could not connect/],
   ] as const)("keeps %s entirely inside the fixture", async (scenario, action, message) => {

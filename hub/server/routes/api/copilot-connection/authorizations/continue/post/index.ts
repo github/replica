@@ -29,13 +29,15 @@ export function post(dependencies: CopilotConnectionRouteDependencies): RequestH
       response.status(403).json({ error: "Administrator access is required." })
       return
     }
+    const disconnected = new AbortController()
+    response.once("close", () => disconnected.abort())
     try {
       const result = await dependencies.continueAuthorization({
         authorizationId: body.data.authorizationId,
         hubSessionId: session.id,
         operation: body.data.operation,
         sessionDigest,
-        signal: request.signal,
+        signal: disconnected.signal,
       })
       response.json(result)
     } catch (error) {

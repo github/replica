@@ -282,7 +282,7 @@ describe("findPrivatePreviewTarget()", () => {
     })
   })
 
-  it("selects an unpublished Build only with its recorded digest and branch prefix", async () => {
+  it("selects an unpublished Build only with its recorded digest and a non-excluded branch", async () => {
     const repositoryId = 451n
     const runId = 452n
     const distDigest = `sha256:${"a".repeat(64)}`
@@ -296,7 +296,7 @@ describe("findPrivatePreviewTarget()", () => {
     const prototype = await prisma.prototype.create({
       data: {
         repositoryId: repository.id,
-        branchName: "proto/retained",
+        branchName: "topic/retained",
         builds: { create: { ...workflowBuild(runId), privatePreviewState: null, distDigest } },
       },
       select: { builds: { select: { id: true } } },
@@ -304,12 +304,12 @@ describe("findPrivatePreviewTarget()", () => {
     const address = privatePreviewAddress(String(repositoryId), String(runId))!
 
     await expect(
-      findPrivatePreviewTarget(prisma, address, null, { distDigest, branchPrefix: "proto/" }),
+      findPrivatePreviewTarget(prisma, address, null, { distDigest, excludedBranches: ["fix/"] }),
     ).resolves.toMatchObject({ buildId: prototype.builds[0]!.id })
     await expect(find(repositoryId, runId)).resolves.toBeNull()
     for (const filter of [
       { distDigest: `sha256:${"b".repeat(64)}` },
-      { distDigest, branchPrefix: "prototype/" },
+      { distDigest, excludedBranches: ["topic/"] },
     ]) {
       await expect(findPrivatePreviewTarget(prisma, address, null, filter)).resolves.toBeNull()
     }

@@ -1,11 +1,10 @@
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { ArrowLeftIcon } from "@primer/octicons-react"
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, IconButton, Text } from "@primer/react"
 
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
-import { HubIconButton } from "@components/hub-icon-button"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 import { HubToast } from "@components/hub-toast"
 
 import type { AgentConnectionsPageData } from "./types"
@@ -24,12 +23,13 @@ export function AgentConnectionsPage({
 }) {
   const [connectionToRevoke, setConnectionToRevoke] = useState<string | null>(null)
   const connectionsHeadingRef = useRef<HTMLHeadingElement>(null)
+  const revokeFormId = useId()
 
   if (data.view === "approval") {
     return (
       <main className="agent-connections">
         <section aria-labelledby="agent-approval-title" className="agent-connections__approval">
-          <Heading as="h1" id="agent-approval-title" size="5">
+          <Heading as="h1" id="agent-approval-title" variant="small">
             Connect {data.requestingAgent} to Hub?
           </Heading>
           <Text as="p">
@@ -56,7 +56,13 @@ export function AgentConnectionsPage({
           <Text as="p">{data.expiresLabel}</Text>
           <form action={data.decisionPath} className="agent-connections__actions" method="post">
             <input type="hidden" name="session" value={data.session} />
-            <Button disabled={busy} name="decision" type="submit" value="cancel" variant="subtle">
+            <Button
+              disabled={busy}
+              name="decision"
+              type="submit"
+              value="cancel"
+              variant="invisible"
+            >
               Cancel
             </Button>
             <Button disabled={busy} name="decision" type="submit" value="approve" variant="primary">
@@ -73,24 +79,24 @@ export function AgentConnectionsPage({
   return (
     <div className="agent-connections-page">
       <header className="repository-page-header agent-connections__header">
-        <HubIconButton
+        <IconButton
           as="a"
           href={data.learningsPath}
           aria-label="Back to learnings"
           icon={ArrowLeftIcon}
           variant="invisible"
         />
-        <Heading as="h1" size="6">
+        <Heading as="h1" variant="small">
           Connect an agent
         </Heading>
       </header>
       <div className="agent-connections">
-        <Text as="p" variant="muted">
+        <Text as="p" className="agent-connections__intro">
           Set up an agent to use learning guidance from <strong>{data.repositoryName}</strong>.
         </Text>
 
         <section aria-labelledby="agent-setup-title" className="agent-connections__section">
-          <Heading as="h2" id="agent-setup-title" size="4">
+          <Heading as="h2" id="agent-setup-title" variant="small">
             Add Hub to your agent
           </Heading>
           {data.mcpUrl ? (
@@ -114,7 +120,13 @@ export function AgentConnectionsPage({
         </section>
 
         <section aria-labelledby="agent-list-title" className="agent-connections__section">
-          <Heading as="h2" id="agent-list-title" ref={connectionsHeadingRef} size="4" tabIndex={-1}>
+          <Heading
+            as="h2"
+            id="agent-list-title"
+            ref={connectionsHeadingRef}
+            tabIndex={-1}
+            variant="small"
+          >
             Your connected agents
           </Heading>
           <Text as="p">
@@ -136,7 +148,7 @@ export function AgentConnectionsPage({
                     disabled={busy}
                     onClick={() => setConnectionToRevoke(connection.id)}
                     type="button"
-                    variant="secondary"
+                    variant="default"
                   >
                     Revoke
                   </Button>
@@ -149,15 +161,18 @@ export function AgentConnectionsPage({
         </section>
 
         {selectedConnection ? (
-          <CanvasDialog
+          <HubConfirmDialog
             title="Revoke agent access?"
             closeLabel="Close revoke confirmation"
+            cancelLabel="Cancel"
+            confirmLabel="Revoke access"
+            confirmForm={revokeFormId}
             returnFocusRef={connectionsHeadingRef}
-            onClose={() => setConnectionToRevoke(null)}
+            onCancel={() => setConnectionToRevoke(null)}
           >
             <form
+              id={revokeFormId}
               action={selectedConnection.revokePath}
-              className="agent-connections__revoke-dialog"
               method="post"
               onSubmit={() => setConnectionToRevoke(null)}
             >
@@ -166,16 +181,8 @@ export function AgentConnectionsPage({
                 {selectedConnection.name} will no longer be able to use your Hub account. This does
                 not sign you out of Hub or change your repository access.
               </Text>
-              <div className="agent-connections__actions">
-                <Button onClick={() => setConnectionToRevoke(null)} type="button" variant="subtle">
-                  Cancel
-                </Button>
-                <Button type="submit" variant="primary">
-                  Revoke access
-                </Button>
-              </div>
             </form>
-          </CanvasDialog>
+          </HubConfirmDialog>
         ) : null}
         {data.notice ? <HubToast title={data.notice} /> : null}
       </div>

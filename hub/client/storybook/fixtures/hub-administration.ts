@@ -1,4 +1,15 @@
+import {
+  CopilotIcon,
+  LinkIcon,
+  MarkGithubIcon,
+  PaintbrushIcon,
+  PeopleIcon,
+  ShieldCheckIcon,
+  SignOutIcon,
+} from "@primer/octicons-react"
+
 import type { HubAdministrationWorkspaceData } from "@features/hub-administration-workspace/types"
+import type { HubSettingsLayoutData } from "@features/hub-settings-layout/types"
 import type { HubWorkspaceData } from "@features/hub-workspace/types"
 
 import { signedInRepository, signedInWorkspace } from "./signed-in-workspace"
@@ -82,4 +93,68 @@ export const addHubAdministratorsData = {
   searchFailedLabel: "Hub could not search users. Try again. No role changes were made.",
   retryLabel: "Try again",
   cancelLabel: "Cancel",
+}
+
+export const hubSettingsPersonalGroup = {
+  label: "Personal",
+  items: [
+    {
+      section: "appearance",
+      label: "Appearance",
+      path: "/settings/appearance",
+      icon: PaintbrushIcon,
+    },
+    { section: "canvas", label: "Canvas connections", path: "/canvas/connections", icon: LinkIcon },
+  ],
+}
+
+const hubSettingsAdministrationGroup = {
+  label: "Administration",
+  items: [
+    {
+      section: "admins",
+      label: "Hub administrators",
+      path: "/settings/administrators",
+      icon: PeopleIcon,
+    },
+    { section: "sharing", label: "Public sharing", path: "/settings/sharing", icon: LinkIcon },
+    {
+      section: "sessions",
+      label: "End all Hub sessions",
+      path: "/settings/sessions",
+      icon: SignOutIcon,
+    },
+    {
+      section: "copilot",
+      label: "Copilot connection",
+      path: "/settings/copilot",
+      icon: CopilotIcon,
+    },
+    {
+      section: "github",
+      label: "GitHub App",
+      path: "/settings/github/setup",
+      icon: MarkGithubIcon,
+      opensPage: true,
+    },
+    {
+      section: "audit",
+      label: "Security audit",
+      path: "/settings/audit?scope=hub",
+      icon: ShieldCheckIcon,
+      opensPage: true,
+    },
+  ],
+}
+
+/** The Settings section list an administrator sees, with Hub administrators selected. */
+export const hubSettingsLayoutData: HubSettingsLayoutData = {
+  title: "Settings",
+  backLabel: "All settings",
+  backPath: "/settings",
+  navigationLabel: "Settings sections",
+  opensPageLabel: "opens a full page",
+  groups: [hubSettingsPersonalGroup, hubSettingsAdministrationGroup],
+  selectedSection: "admins",
+  view: "section",
 }

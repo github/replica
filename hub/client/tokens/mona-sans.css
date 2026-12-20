@@ -1,0 +1,8 @@
+/* Mona Sans v2.0.27 from github/mona-sans; unchanged, under fonts/MonaSans-LICENSE.txt. Primer's sans-serif stacks name this family first. */
+@font-face {
+  font-family: "Mona Sans VF";
+  src: url("./fonts/MonaSansVF-opsz-wght.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}

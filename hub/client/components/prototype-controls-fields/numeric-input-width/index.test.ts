@@ -14,7 +14,7 @@ describe("numericInputWidth()", () => {
         default: 1,
         step: 0.1,
       }),
-    ).toBe("calc(3ch + var(--hub-space-8) * 2)")
+    ).toBe("calc(3ch + var(--base-size-8) * 2)")
   })
 
   it.each([
@@ -30,7 +30,7 @@ describe("numericInputWidth()", () => {
   ])("fits bounds and step precision for $min..$max with step $step", (example) => {
     const { characters, ...bounds } = example
     expect(numericInputWidth({ id: "value", label: "Value", type: "number", ...bounds })).toBe(
-      `calc(${characters}ch + var(--hub-space-8) * 2 + 1.25rem)`,
+      `calc(${characters}ch + var(--base-size-8) * 2 + 1.25rem)`,
     )
   })
 })

@@ -6,10 +6,12 @@ import {
   SunIcon,
   SyncIcon,
 } from "@primer/octicons-react"
-import { useState, useSyncExternalStore, type Ref, type SubmitEvent } from "react"
-import { ThemeProvider } from "@primer/react-brand"
+import { useState, type Ref, type SubmitEvent } from "react"
+import { IconButton, SegmentedControl, TextInput } from "@primer/react"
+import { ThemeProvider } from "@primer/react/next"
 
 import { browserDisconnected, copy } from "@utils/prototype-canvas/en"
+import { canvasCommentDraftCopy } from "@utils/review-comment/en"
 
 import "./styles.css"
 
@@ -25,18 +27,9 @@ type Navigation = {
   onReload: () => void
 }
 type Props = Partial<Navigation> & {
+  navigationBlocked?: boolean
   appearance: "light" | "dark"
   onAppearanceChange: (appearance: "light" | "dark") => void
-}
-
-function subscribeToSystemTheme(onChange: () => void) {
-  const preference = window.matchMedia("(prefers-color-scheme: dark)")
-  preference.addEventListener("change", onChange)
-  return () => preference.removeEventListener("change", onChange)
-}
-
-function systemIsDark() {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
 }
 
 export function BrowserBar({
@@ -44,6 +37,7 @@ export function BrowserBar({
   addressRef,
   canGoBack,
   canGoForward,
+  navigationBlocked = false,
   appearance,
   onAppearanceChange,
   onBack,
@@ -53,14 +47,13 @@ export function BrowserBar({
   onReload,
 }: Props) {
   const [edit, setEdit] = useState<{ address: string; value: string; error: string } | null>(null)
-  const systemDark = useSyncExternalStore(subscribeToSystemTheme, systemIsDark, () => false)
   const activeEdit = edit?.address === address ? edit : null
   const draft = activeEdit?.value ?? address ?? ""
   const error = activeEdit?.error ?? ""
 
   function navigate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!address || !onNavigate) return
+    if (navigationBlocked || !address || !onNavigate) return
     try {
       const url = new URL(draft.trim(), address)
       if (
@@ -80,44 +73,53 @@ export function BrowserBar({
   }
 
   return (
-    <ThemeProvider colorMode={systemDark ? "dark" : "light"} className="canvas-browser-theme">
-      <nav className="canvas-browser-bar" aria-label={copy.browserNavigation}>
+    <ThemeProvider colorMode="auto">
+      <nav
+        className="canvas-browser-bar"
+        aria-label={copy.browserNavigation}
+        aria-description={navigationBlocked ? canvasCommentDraftCopy.navigationBlocked : undefined}
+      >
         <div className="canvas-browser-bar__navigation">
-          <button
+          <IconButton
             type="button"
             aria-label={copy.browserBack}
-            disabled={!canGoBack || !onBack}
+            disabled={navigationBlocked || !canGoBack || !onBack}
             onClick={onBack}
-          >
-            <ArrowLeftIcon size={16} />
-          </button>
-          <button
+            icon={ArrowLeftIcon}
+            size="small"
+            variant="invisible"
+          />
+          <IconButton
             type="button"
             aria-label={copy.browserForward}
-            disabled={!canGoForward || !onForward}
+            disabled={navigationBlocked || !canGoForward || !onForward}
             onClick={onForward}
-          >
-            <ArrowRightIcon size={16} />
-          </button>
-          <button
+            icon={ArrowRightIcon}
+            size="small"
+            variant="invisible"
+          />
+          <IconButton
             type="button"
             aria-label={copy.browserReload}
-            disabled={!address || !onReload}
+            disabled={navigationBlocked || !address || !onReload}
             onClick={onReload}
-          >
-            <SyncIcon size={16} />
-          </button>
+            icon={SyncIcon}
+            size="small"
+            variant="invisible"
+          />
         </div>
 
         <form className="canvas-browser-bar__address" onSubmit={navigate}>
-          <input
+          <TextInput
+            block
+            size="small"
             ref={addressRef}
             aria-label={copy.browserAddress}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? "canvas-browser-address-error" : undefined}
             spellCheck={false}
             value={draft}
-            disabled={!address || !onNavigate}
+            disabled={navigationBlocked || !address || !onNavigate}
             placeholder={address ? undefined : browserDisconnected}
             onChange={(event) => {
               if (address) setEdit({ address, value: event.target.value, error: "" })
@@ -142,7 +144,7 @@ export function BrowserBar({
         </form>
 
         <div className="canvas-browser-bar__tools">
-          <button
+          <IconButton
             type="button"
             aria-label={copy.browserOpenTab}
             title={copy.browserOpenTab}
@@ -157,31 +159,30 @@ export function BrowserBar({
                 })
               })
             }}
-          >
-            <LinkExternalIcon size={16} />
-          </button>
-          <div
-            className="canvas-browser-bar__appearance"
-            role="group"
+            icon={LinkExternalIcon}
+            size="small"
+            variant="invisible"
+          />
+          <SegmentedControl
+            size="small"
             aria-label={copy.browserAppearance}
+            onChange={(index) => onAppearanceChange(index === 0 ? "light" : "dark")}
           >
-            <button
+            <SegmentedControl.IconButton
               type="button"
               aria-label={copy.browserLight}
               aria-pressed={appearance === "light"}
-              onClick={() => onAppearanceChange("light")}
-            >
-              <SunIcon size={16} />
-            </button>
-            <button
+              selected={appearance === "light"}
+              icon={SunIcon}
+            />
+            <SegmentedControl.IconButton
               type="button"
               aria-label={copy.browserDark}
               aria-pressed={appearance === "dark"}
-              onClick={() => onAppearanceChange("dark")}
-            >
-              <MoonIcon size={16} />
-            </button>
-          </div>
+              selected={appearance === "dark"}
+              icon={MoonIcon}
+            />
+          </SegmentedControl>
         </div>
       </nav>
     </ThemeProvider>

@@ -1,161 +1,50 @@
 .canvas-toolbar {
-  --hub-toolbar-selected-bg: var(--brand-button-secondary-bgColor-hover);
-  --hub-toolbar-selected-hover-bg: var(--brand-button-secondary-bgColor-active);
-
   position: relative;
   z-index: 50;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   min-width: 0;
   min-height: 2.75rem;
-  padding-block: 0.375rem;
-  padding-inline: 0.5rem;
-  background: var(--brand-color-canvas-subtle);
-  border-bottom: var(--brand-borderWidth-thin) solid var(--brand-color-border-muted);
+  padding: var(--base-size-8);
+  background: var(--bgColor-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
-.canvas-toolbar .canvas-publish-share {
+.canvas-review-controls-slot {
   display: flex;
-  flex: none;
-  flex-direction: row;
   align-items: center;
-  gap: 0;
-}
-
-.canvas-publish-share:has(.hub-icon-button) .canvas-publish-button {
-  border-start-end-radius: 0;
-  border-end-end-radius: 0;
-}
-
-.canvas-publish-share .hub-icon-button {
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-  margin-inline-start: -1px;
-}
-
-.canvas-publish-share button:focus-visible {
-  position: relative;
-  z-index: 1;
-}
-
-.canvas-publish-share .hub-icon-button,
-.canvas-publish-share .canvas-publish-button {
-  height: var(--brand-control-small-size);
-  min-height: var(--brand-control-small-size);
+  gap: var(--base-size-4);
 }
 
 .canvas-toolbar .canvas-title {
   flex: 1 1 0;
-  width: fit-content;
   max-width: max-content;
-  margin-right: auto;
+  margin-inline-end: auto;
   min-width: 0;
-  overflow: hidden;
-  border: 0;
-  background: transparent;
-  color: var(--brand-color-text-muted, #656d76);
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: var(--brand-text-size-100);
-  font-weight: 700;
-  justify-content: flex-start;
-  letter-spacing: -0.015em;
-  line-height: 1.25rem;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.canvas-toolbar .canvas-title > span {
+.canvas-title > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.canvas-toolbar .canvas-title:hover {
-  background: var(--brand-button-subtle-bgColor-hover);
-}
-
-.canvas-toolbar .canvas-title:focus-visible {
-  outline: 2px solid var(--hub-accent);
-  outline-offset: 2px;
 }
 
 .canvas-toolbar button {
   flex-shrink: 0;
 }
 
-.canvas-toolbar .hub-counter {
-  background: color-mix(in srgb, var(--hub-fg-default) 14%, transparent);
-  color: var(--hub-fg-default);
-}
-
-.canvas-toolbar button:is(:disabled, [aria-disabled="true"]) .hub-counter {
-  background: color-mix(in srgb, var(--hub-fg-muted) 10%, transparent);
-  color: var(--hub-fg-muted);
-}
-
-.canvas-toolbar
-  button:is([aria-pressed="true"], [aria-expanded="true"]):not(
-    .canvas-title,
-    .canvas-publish-button
-  ):not(:disabled):not([aria-disabled="true"]) {
-  background-color: var(--hub-toolbar-selected-bg);
-}
-
-.canvas-toolbar
-  button:is([aria-pressed="true"], [aria-expanded="true"]):not(
-    .canvas-title,
-    .canvas-publish-button
-  ):not(:disabled):not([aria-disabled="true"]):is(:hover, :active) {
-  background-color: var(--hub-toolbar-selected-hover-bg);
-}
-
-.canvas-review-controls-slot {
-  display: flex;
-  align-items: center;
-}
-
 .canvas-feedback-message {
   flex-basis: 100%;
   margin: 0;
-  color: var(--hub-fg-danger);
-  font-size: var(--brand-text-size-100);
+  color: var(--fgColor-danger);
+  font-size: var(--text-body-size-small);
 }
 
-.canvas-publish-button[aria-busy="true"] svg {
-  animation: canvas-publish-spin 1s linear infinite;
-}
-
-@keyframes canvas-publish-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .canvas-publish-button[aria-busy="true"] svg {
-    animation: none;
-  }
-}
-
-@media (max-width: 30rem) {
-  .canvas-toolbar {
-    padding-inline: 0.625rem;
-  }
-}
-
-@media (width < 1024px) {
-  .canvas-toolbar .canvas-toolbar-compact-button {
-    width: var(--brand-control-small-size);
-    min-width: var(--brand-control-small-size);
-    padding-inline: 0;
-    gap: 0;
-  }
-
-  .canvas-toolbar .canvas-toolbar-button-label {
+@media (width < 64rem) {
+  .canvas-toolbar-button-label {
     display: none;
   }
 }

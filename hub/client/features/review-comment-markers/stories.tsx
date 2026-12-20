@@ -46,8 +46,8 @@ const meta = {
     (Story) => (
       <div
         style={{
-          background: "linear-gradient(135deg, var(--hub-canvas-default), var(--hub-canvas-muted))",
-          border: "1px solid var(--hub-border-default)",
+          background: "linear-gradient(135deg, var(--bgColor-default), var(--bgColor-muted))",
+          border: "1px solid var(--borderColor-default)",
           height: "30rem",
           overflow: "hidden",
           position: "relative",

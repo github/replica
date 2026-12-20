@@ -202,7 +202,10 @@ describe("PrototypeCanvasHubPanel()", () => {
         },
         <iframe ref={frameRef} title="Prototype" src="about:blank" onLoad={onFrameLoad} />,
       )
-      const toggle = await screen.findByRole("button", { name: /^Comments, 1/ })
+      await screen.findByRole("button", { name: /^Comments, 1/ })
+      function toggle() {
+        return screen.getByRole("button", { name: /^Comments,/ })
+      }
       await waitFor(() => expect(onFrameLoad).toHaveBeenCalled())
       Object.defineProperties(frameRef.current, {
         clientWidth: { value: 800 },
@@ -245,14 +248,14 @@ describe("PrototypeCanvasHubPanel()", () => {
         })
       }
       resolveMarkers([1])
-      if (commentsOpen) fireEvent.click(toggle)
+      if (commentsOpen) fireEvent.click(toggle())
       fireEvent.click(
         await screen.findByRole("button", { name: "Unread thread started by @octocat" }),
       )
 
       const dialog = screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading })
       expect(dialog).toHaveClass("review-thread-conversation--anchored")
-      expect(toggle).toHaveAttribute("aria-expanded", String(commentsOpen))
+      expect(toggle()).toHaveAttribute("aria-expanded", String(commentsOpen))
       expect(document.querySelector(".canvas-comments-sidebar-shell")).toHaveAttribute(
         "aria-hidden",
         String(!commentsOpen),
@@ -269,7 +272,7 @@ describe("PrototypeCanvasHubPanel()", () => {
       fireEvent.change(within(dialog).getByRole("textbox", { name: "Reply" }), {
         target: { value: "I will update it." },
       })
-      expect(toggle).toBeDisabled()
+      expect(toggle()).toBeDisabled()
       fireEvent.click(within(dialog).getByRole("button", { name: "Reply" }))
       await waitFor(() =>
         expect(fetchMock).toHaveBeenCalledWith(
@@ -280,12 +283,12 @@ describe("PrototypeCanvasHubPanel()", () => {
       await waitFor(() =>
         expect(within(dialog).getByRole("textbox", { name: "Reply" })).toHaveValue(""),
       )
-      expect(toggle).toHaveAttribute("aria-expanded", String(commentsOpen))
+      expect(toggle()).toHaveAttribute("aria-expanded", String(commentsOpen))
       receive({ type: "replica:canvas:conversation-dismiss-requested", nonce: "wrong-frame" })
       expect(dialog).toBeInTheDocument()
       receive({ type: "replica:canvas:conversation-dismiss-requested" })
       expect(dialog).not.toBeInTheDocument()
-      expect(toggle).toHaveAttribute("aria-expanded", String(commentsOpen))
+      expect(toggle()).toHaveAttribute("aria-expanded", String(commentsOpen))
 
       resolveMarkers([1])
       fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }))
@@ -305,7 +308,7 @@ describe("PrototypeCanvasHubPanel()", () => {
         await screen.findByRole("menuitem", { name: reviewCommentsCopy.commentMenuLabel }),
       )
       await screen.findByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel })
-      expect(toggle).toHaveAttribute("aria-expanded", String(commentsOpen))
+      expect(toggle()).toHaveAttribute("aria-expanded", String(commentsOpen))
       receive({ type: "replica:canvas:selected", anchor: created.anchor })
       fireEvent.change(screen.getByRole("textbox", { name: reviewCommentsCopy.composerLabel }), {
         target: { value: created.body },
@@ -317,14 +320,14 @@ describe("PrototypeCanvasHubPanel()", () => {
       resolveMarkers([1, 2])
       expect(createdDialog).toHaveClass("review-thread-conversation--anchored")
       expect(within(createdDialog).getByText(created.body)).toBeInTheDocument()
-      expect(toggle).toHaveAttribute("aria-expanded", String(commentsOpen))
+      expect(toggle()).toHaveAttribute("aria-expanded", String(commentsOpen))
       expect(document.querySelector(".canvas-comments-sidebar-shell")).toHaveAttribute(
         "aria-hidden",
         String(!commentsOpen),
       )
       receive({ type: "replica:canvas:conversation-dismiss-requested" })
       expect(createdDialog).not.toBeInTheDocument()
-      expect(toggle).toHaveAttribute("aria-expanded", String(commentsOpen))
+      expect(toggle()).toHaveAttribute("aria-expanded", String(commentsOpen))
       expect(fetchMock.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false)
       fireEvent.click(screen.getByRole("button", { name: "Thread started by @octocat" }))
       createdDialog = screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading })
@@ -337,9 +340,9 @@ describe("PrototypeCanvasHubPanel()", () => {
           expect.objectContaining({ method: "POST" }),
         ),
       )
-      expect(toggle).toHaveAttribute("aria-expanded", String(commentsOpen))
-      fireEvent.click(toggle)
-      expect(toggle).toHaveAttribute("aria-expanded", String(!commentsOpen))
+      expect(toggle()).toHaveAttribute("aria-expanded", String(commentsOpen))
+      fireEvent.click(toggle())
+      expect(toggle()).toHaveAttribute("aria-expanded", String(!commentsOpen))
       if (commentsOpen)
         expect(
           screen.queryByRole("dialog", { name: reviewCommentsCopy.threadHeading }),
@@ -421,7 +424,7 @@ describe("PrototypeCanvasHubPanel()", () => {
     expect(readPin()).toBeVisible()
     fireEvent.click(comments)
     fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.filterLabel }))
-    fireEvent.click(screen.getByRole("switch", { name: reviewCommentsCopy.unreadOnlyLabel }))
+    fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.unreadOnlyLabel }))
     expect(unreadPin()).toBeVisible()
     expect(readPin()).not.toBeInTheDocument()
 

@@ -1,10 +1,10 @@
 .shared-build {
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   height: 100vh;
   height: 100dvh;
-  color: var(--hub-fg-default);
+  color: var(--fgColor-default);
 }
 
 .shared-build__viewport {
@@ -15,11 +15,11 @@
 .shared-build__unavailable {
   display: grid;
   place-items: center;
-  padding: 2rem;
+  padding: var(--base-size-32);
 }
 
 .shared-build__frame {
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
   display: block;
   width: 100%;
   height: 100%;

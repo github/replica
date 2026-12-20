@@ -1,10 +1,10 @@
 .canvas-server-connection {
   width: min(100%, 36rem);
   margin: auto;
-  padding: clamp(1rem, 3vw, 1.5rem);
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-large);
-  background: var(--hub-canvas-default);
+  padding: clamp(var(--base-size-16), 3vw, var(--base-size-24));
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-large);
+  background: var(--bgColor-default);
 }
 
 .canvas-server-connection h1 {
@@ -12,9 +12,9 @@
 }
 
 .canvas-server-connection > p {
-  margin: 0.75rem 0;
-  color: var(--hub-fg-muted);
-  font-size: 0.875rem;
+  margin: var(--base-size-12) 0;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-medium);
 }
 
 .canvas-server-connection > p:empty {
@@ -22,56 +22,48 @@
 }
 
 .canvas-server-connection__actions,
-.canvas-server-connection__scripts > li,
-.canvas-server-connection__servers > li {
+.canvas-server-connection__servers > li,
+.canvas-server-connection__scripts > li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+  gap: var(--base-size-12);
+  margin-top: var(--base-size-12);
 }
 
-.canvas-server-connection__status {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.canvas-server-connection__scripts > li,
 .canvas-server-connection__servers > li {
   justify-content: space-between;
   overflow-wrap: anywhere;
 }
 
-.canvas-server-connection__scripts,
-.canvas-server-connection__servers {
+.canvas-server-connection__servers,
+.canvas-server-connection__scripts {
   padding: 0;
   list-style: none;
 }
 
-.canvas-server-connection__scripts code {
-  font-family: var(--brand-fontStack-monospace);
-  font-size: 1rem;
-}
-
-.canvas-server-connection__scripts button,
-.canvas-server-connection__servers button {
-  margin-left: auto;
-}
-
 .canvas-server-connection > .hub-alert {
-  margin-top: 0.75rem;
+  margin-top: var(--base-size-12);
+}
+
+.canvas-server-connection__scripts {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.canvas-server-connection__scripts > li {
+  justify-content: space-between;
 }
 
 .canvas-server-connection__output {
   max-height: 12rem;
-  margin: 0.75rem 0 0;
-  padding: 0.75rem;
+  margin: var(--base-size-12) 0 0;
+  padding: var(--base-size-12);
   overflow: auto;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-small);
-  background: var(--hub-canvas-muted);
-  color: var(--hub-fg-default);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-small);
+  background: var(--bgColor-muted);
+  color: var(--fgColor-default);
   font-size: 0.8125rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

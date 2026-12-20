@@ -78,6 +78,7 @@ describe("isAnnotationShortcut()", () => {
       <div contenteditable="true"><span></span></div>
       <div role="menu"><button></button></div>
       <div role="dialog"><button></button></div>
+      <div role="alertdialog"><button></button></div>
       <div role="textbox"></div>
       <div role="combobox"></div>
     `

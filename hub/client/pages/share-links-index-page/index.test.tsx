@@ -243,11 +243,13 @@ describe("ShareLinksIndexPage()", () => {
       "/repositories/2001/prototypes/1?build=2",
     )
     expect(
-      screen.getByRole("heading", { name: "Share prototype", level: 2 }).closest("header"),
-    ).toHaveClass("hub-content-page-header")
+      screen
+        .getByRole("heading", { name: "Share prototype", level: 2 })
+        .closest('[data-component="TitleArea"]'),
+    ).not.toBeNull()
     expect(screen.getByRole("button", { name: "Choose build, v2" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
-    expect(screen.getByRole("menuitem", { name: "History" }).querySelector("a")).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "History" })).toHaveAttribute(
       "href",
       "/repositories/2001/prototypes/1/builds",
     )
@@ -382,15 +384,19 @@ describe("ShareLinksIndexPage()", () => {
     expect(form?.querySelector('input[name="management_build"]')).toHaveValue("2")
     // The browser's confirm() keeps the browser theme, so Hub asks inside its own theme instead.
     fireEvent.click(deleteButton)
-    const dialog = screen.getByRole("dialog", { name: link.deletePrompt })
-    expect(dialog.closest(".hub-theme")).not.toBeNull()
+    const dialog = screen.getByRole("alertdialog", { name: link.deletePrompt })
+    expect(dialog.closest("[data-color-mode]")).toHaveAttribute(
+      "data-color-mode",
+      document.documentElement.getAttribute("data-color-mode"),
+    )
     expect(submitted).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(dialog).not.toBeInTheDocument()
     expect(submitted).not.toHaveBeenCalled()
 
     fireEvent.click(deleteButton)
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete link" }))
+    const reopened = screen.getByRole("alertdialog", { name: link.deletePrompt })
+    fireEvent.click(within(reopened).getByRole("button", { name: "Delete link" }))
     expect(submitted).toHaveBeenCalledOnce()
     expect(confirm).not.toHaveBeenCalled()
     confirm.mockRestore()
