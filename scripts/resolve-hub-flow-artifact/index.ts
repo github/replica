@@ -114,17 +114,28 @@ export function selectJourneyArtifactTargets({
     return skipped(workflowRun, "No open same-repository pull request matches this exact head.")
   }
 
-  const expectedName = `journey-media-${workflowRun.head_sha}-${workflowRun.run_attempt}`
-  const matchingArtifacts = artifacts.filter(
-    (artifact) => artifact.name === expectedName && !artifact.expired,
-  )
-  if (matchingArtifacts.length !== 1) {
+  // A rerun of only the failed jobs copies the passing Journey evidence job
+  // into the new attempt without rerunning its upload, so the newest artifact
+  // for this head can carry an attempt number below the run's. Publish the
+  // newest unexpired artifact whose attempt is at or below this run's.
+  const mediaPrefix = `journey-media-${workflowRun.head_sha}-`
+  const candidates = artifacts
+    .filter((artifact) => !artifact.expired && artifact.name.startsWith(mediaPrefix))
+    .map((artifact) => ({
+      id: artifact.id,
+      attempt: Number.parseInt(artifact.name.slice(mediaPrefix.length), 10),
+    }))
+    .filter(
+      ({ attempt }) =>
+        Number.isSafeInteger(attempt) && attempt >= 1 && attempt <= workflowRun.run_attempt,
+    )
+    .sort((left, right) => right.attempt - left.attempt || left.id - right.id)
+
+  if (!candidates.length) {
     return {
       ...skipped(
         workflowRun,
-        matchingArtifacts.length
-          ? "More than one unexpired journey media artifact matches this run."
-          : "The successful media upload step has no unexpired artifact for this run.",
+        "The successful media upload step has no unexpired artifact for this run.",
       ),
       shouldPublish: true,
       pullRequestNumbers,
@@ -138,7 +149,7 @@ export function selectJourneyArtifactTargets({
     runId: workflowRun.id,
     runAttempt: workflowRun.run_attempt,
     pullRequestNumbers,
-    artifactId: matchingArtifacts[0]!.id,
+    artifactId: candidates[0]!.id,
   }
 }
 

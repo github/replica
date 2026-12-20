@@ -140,7 +140,7 @@ describe("selectJourneyArtifactTargets()", () => {
     })
   })
 
-  it("selects only the artifact for the exact head and run attempt", () => {
+  it("selects the newest unexpired artifact at or below the run's attempt, for the exact head only", () => {
     const value = input()
     value.artifacts = [
       { id: 1, name: `journey-media-${headSha}-1`, expired: false },
@@ -150,6 +150,54 @@ describe("selectJourneyArtifactTargets()", () => {
 
     expect(selectJourneyArtifactTargets(value).artifactId).toBe(3)
   })
+
+  it("publishes the copied evidence's artifact after a rerun of only the failed jobs", () => {
+    // The issue #744 case: attempt 2 reran only a failed job and GitHub copied
+    // the passing Journey evidence job into it, so the run's only artifact
+    // carries the earlier attempt number.
+    const value = input()
+    value.artifacts = [
+      { id: 7, name: `journey-media-${headSha}-1`, expired: false },
+    ]
+
+    expect(selectJourneyArtifactTargets(value)).toMatchObject({
+      shouldPublish: true,
+      artifactId: 7,
+    })
+  })
+
+  it("falls back to an older artifact when the newest one has expired", () => {
+    const value = input()
+    value.artifacts = [
+      { id: 1, name: `journey-media-${headSha}-1`, expired: false },
+      { id: 2, name: `journey-media-${headSha}-2`, expired: true },
+    ]
+
+    expect(selectJourneyArtifactTargets(value).artifactId).toBe(1)
+  })
+
+  it.each([
+    [
+      "an artifact from a later attempt",
+      [{ id: 1, name: `journey-media-${headSha}-3`, expired: false }],
+    ],
+    [
+      "a malformed attempt suffix",
+      [{ id: 1, name: `journey-media-${headSha}-x`, expired: false }],
+    ],
+  ])(
+    "keeps a successful media upload eligible when its only artifact is %s",
+    (_description, artifacts) => {
+      const value = input()
+      value.artifacts = artifacts
+
+      expect(selectJourneyArtifactTargets(value)).toMatchObject({
+        shouldPublish: true,
+        pullRequestNumbers: [12],
+      })
+      expect(selectJourneyArtifactTargets(value)).not.toHaveProperty("artifactId")
+    },
+  )
 
   it.each([
     ["missing", []],
