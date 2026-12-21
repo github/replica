@@ -13,7 +13,7 @@ const migrationNote = "Call out who reviews migration notes."
 const result = "Recording-only result. Copilot did not change this prototype."
 const blocked = "Recording-only result. The request needs another pass."
 
-it("follows up, fixes, and resolves Pick & polish notes in the packaged canvas", async () => {
+it("follows up, fixes, resolves, and deletes Pick & polish notes in the packaged canvas", async () => {
   let notes: ReturnType<typeof createImprovementNotes> | undefined
   let dispatched: readonly { prompt: string }[] = []
 
@@ -219,6 +219,23 @@ it("follows up, fixes, and resolves Pick & polish notes in the packaged canvas",
       ])
       expect(dispatched).toHaveLength(3)
       await checkpoint("resolved", "The Resolved filter shows all three completed notes")
+
+      await step("Delete all resolved notes")
+      await pause()
+      await click(page.getByRole("button", { name: "Delete all", exact: true }))
+      const confirmation = page.getByRole("alertdialog", {
+        name: "Delete all resolved improvements?",
+        exact: true,
+      })
+      await confirmation
+        .getByText("This permanently deletes 3 resolved improvements.", { exact: true })
+        .waitFor()
+      await pause()
+      await click(confirmation.getByRole("button", { name: "Delete all", exact: true }))
+      await confirmation.waitFor({ state: "hidden" })
+      await page.getByText("No improvements in this view.", { exact: true }).waitFor()
+      expect((await store.load()).notes).toEqual([])
+      await checkpoint("deleted", "After Delete all, the Resolved view is empty")
     },
     (record) =>
       withCanvasServer(
