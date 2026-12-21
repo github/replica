@@ -150,8 +150,26 @@ describe("groupReviewCommentsIntoThreads()", () => {
     }
     const now = Date.parse("2026-09-15T12:00:00Z")
 
-    expect(groupReviewCommentsIntoThreads([deleted])).toEqual([])
-    expect(listRestorableReviewThreads([deleted, ROOT], now)).toEqual([deleted])
+    const reply: ReviewComment = {
+      id: 9,
+      kind: "reply",
+      rootId: deleted.id,
+      body: "Agreed.",
+      createdAt: "2026-09-14T14:00:00Z",
+      updatedAt: "2026-09-14T14:00:00Z",
+      editedAt: null,
+      deletedAt: null,
+      undoExpiresAt: null,
+      author: { login: "mona", name: "Mona Lisa", avatarUrl: null },
+      viewerCanEdit: false,
+      viewerCanDelete: false,
+      reactions: [],
+    }
+
+    expect(groupReviewCommentsIntoThreads([deleted, reply])).toEqual([])
+    expect(listRestorableReviewThreads([deleted, reply, ROOT], now)).toEqual([
+      { root: deleted, replies: [reply] },
+    ])
     expect(listRestorableReviewThreads([deleted], Date.parse(deleted.undoExpiresAt!))).toEqual([])
   })
 

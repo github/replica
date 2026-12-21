@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { ownDeletedReviewThreadRoot } from "@/storybook/fixtures/review/comments"
+import { ownDeletedReviewThread } from "@/storybook/fixtures/review/comments"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 
 import { ReviewDeletedThreadRow } from "."
@@ -17,7 +17,8 @@ const meta = {
     },
   },
   args: {
-    root: ownDeletedReviewThreadRoot,
+    root: ownDeletedReviewThread.root,
+    replies: ownDeletedReviewThread.replies,
     copy: reviewCommentsCopy,
     disabled: false,
     onRestore: () => Promise.resolve(true),
@@ -35,6 +36,13 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+
+export const Expanded: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { expanded: false }))
+    await canvas.findByText(reviewCommentsCopy.deletedReplyLabel)
+  },
+}
 
 export const Disabled: Story = {
   args: { disabled: true },

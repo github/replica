@@ -171,10 +171,11 @@ function message(input: unknown, repositoryScope = false): ReviewMessage {
   const improvement = value.kind === "improvement_note"
   const deletedAt = date(value.deletedAt, true)
   const body = text(value.body, 10000, deletedAt !== null)
-  if (deletedAt && body !== null) invalid()
+  // Hub returns deleted review text to its author for Undo; agents never receive it.
+  if (deletedAt && body !== null && improvement) invalid()
   const result: Omit<MessageBase, "editedAt"> = {
     id: value.id,
-    body,
+    body: deletedAt ? null : body,
     author: author(value.author),
     createdAt: date(value.createdAt),
     updatedAt: date(value.updatedAt),

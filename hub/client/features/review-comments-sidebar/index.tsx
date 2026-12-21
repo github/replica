@@ -60,10 +60,11 @@ export function ReviewCommentsSidebar({
       <div className="review-comments-sidebar__body" aria-live="polite">
         {!loadFailed && onRestoreThread && deletedThreads.length ? (
           <div className="review-comments-sidebar__threads">
-            {deletedThreads.map((root) => (
+            {deletedThreads.map(({ root, replies }) => (
               <ReviewDeletedThreadRow
                 key={root.id}
                 root={root}
+                replies={replies}
                 copy={copy}
                 disabled={restoreDisabled}
                 onRestore={onRestoreThread}

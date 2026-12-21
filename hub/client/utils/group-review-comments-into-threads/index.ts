@@ -13,11 +13,17 @@ export function isRestorableReviewThread(root: ReviewRootComment, now = Date.now
   )
 }
 
+/** A thread the viewer deleted and can still review and restore. */
+export interface RestorableReviewThread {
+  root: ReviewRootComment
+  replies: ReviewReply[]
+}
+
 /** Lists threads the viewer deleted and can still restore, newest deletion first. */
 export function listRestorableReviewThreads(
   comments: ReviewComment[],
   now = Date.now(),
-): ReviewRootComment[] {
+): RestorableReviewThread[] {
   return comments
     .filter(
       (comment): comment is ReviewRootComment =>
@@ -28,6 +34,18 @@ export function listRestorableReviewThreads(
         Date.parse(second.deletedAt ?? "") - Date.parse(first.deletedAt ?? "") ||
         second.id - first.id,
     )
+    .map((root) => ({
+      root,
+      replies: comments
+        .filter(
+          (comment): comment is ReviewReply =>
+            comment.kind === "reply" && comment.rootId === root.id,
+        )
+        .sort(
+          (first, second) =>
+            Date.parse(first.createdAt) - Date.parse(second.createdAt) || first.id - second.id,
+        ),
+    }))
 }
 
 /**

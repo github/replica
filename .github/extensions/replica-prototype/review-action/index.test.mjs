@@ -1789,7 +1789,7 @@ describe("reviewAction()", () => {
           reply(100 + item.id * 20 + i, item.id, "x".repeat(10000)),
         ),
       )
-      replies[0] = { ...replies[0], body: null, deletedAt: time }
+      replies[0] = { ...replies[0], body: "Deleted reply text", deletedAt: time }
       const hub = client([...replies, ...roots])
       let result = await reviewAction(hub, "list_comments", {}, store)
       assert.equal(result.scanComplete, true)
@@ -1798,6 +1798,7 @@ describe("reviewAction()", () => {
         assert.equal(result.threads.length, 1)
         assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 64 * 1024)
         assert.equal(JSON.stringify(result).includes("secret"), false)
+        assert.equal(JSON.stringify(result).includes("Deleted reply text"), false)
         let thread = result.threads[0]
         assert.equal(thread.threadComplete, false)
         messages.push(thread, ...thread.replies)

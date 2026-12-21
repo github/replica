@@ -1,3 +1,4 @@
+import type { RestorableReviewThread } from "@utils/group-review-comments-into-threads"
 import type {
   ReviewCommentFilters,
   ReviewReply,
@@ -133,4 +134,13 @@ export const ownDeletedReviewThreadRoot: ReviewRootComment = {
   viewerCanEdit: false,
   viewerCanDelete: false,
   reactions: [],
+}
+
+/** The viewer's deleted thread with its replies, as only they receive it while Undo lasts. */
+export const ownDeletedReviewThread: RestorableReviewThread = {
+  root: ownDeletedReviewThreadRoot,
+  replies: [
+    { ...repliedReviewThread.replies[0]!, id: 5, rootId: 4 },
+    { ...otherDeletedReviewReply, id: 6, rootId: 4, author: mona },
+  ],
 }

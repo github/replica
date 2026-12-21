@@ -1,3 +1,4 @@
+import type { RestorableReviewThread } from "@utils/group-review-comments-into-threads"
 import type { AnchorResolution } from "@utils/review-anchor/types"
 import type { ReactNode } from "react"
 import type {
@@ -38,7 +39,7 @@ export interface ReviewCommentsSidebarProps {
   onRetry: () => void
   onSelect: (thread: ReviewThread) => void
   /** Threads the viewer deleted and can still restore; only they receive these. */
-  deletedThreads?: ReviewRootComment[]
+  deletedThreads?: RestorableReviewThread[]
   restoreDisabled?: boolean
   onRestoreThread?: (root: ReviewRootComment) => Promise<boolean>
 }

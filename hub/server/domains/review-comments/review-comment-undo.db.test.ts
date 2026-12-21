@@ -86,14 +86,17 @@ describe("review comment Undo", () => {
       actor: author,
     })
     expect(deleted.root.body).toBe("Private root text")
-    expect(deleted.replies).toEqual([])
+    expect(deleted.replies.map(({ body }) => body)).toEqual(["Reader reply text"])
     expect(deleted.root.undoExpiresAt!.getTime()).toBeGreaterThanOrEqual(before + day - 1_000)
 
     await expect(
       service.listPrototypeThreads(repository.id, prototype.id, reader.userId),
     ).resolves.toEqual([])
     const [own] = await service.listPrototypeThreads(repository.id, prototype.id, author.userId)
-    expect(own).toMatchObject({ root: { body: "Private root text" }, replies: [] })
+    expect(own).toMatchObject({
+      root: { body: "Private root text" },
+      replies: [{ body: "Reader reply text", undoExpiresAt: null }],
+    })
     expect(own?.anchor).toMatchObject({ accessibleName: "", selectedText: "" })
     await expect(
       listRepositoryReviewThreads(prisma, repository, reader.userId),

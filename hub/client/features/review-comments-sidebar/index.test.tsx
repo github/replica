@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
   defaultReviewFilters,
+  ownDeletedReviewThread,
   ownDeletedReviewThreadRoot,
   repliedReviewThread,
 } from "@/storybook/fixtures/review/comments"
@@ -39,7 +40,7 @@ describe("ReviewCommentsSidebar()", () => {
     render(
       <ReviewCommentsSidebar
         {...props}
-        deletedThreads={[ownDeletedReviewThreadRoot]}
+        deletedThreads={[ownDeletedReviewThread]}
         onRestoreThread={onRestoreThread}
       />,
     )
@@ -56,8 +57,28 @@ describe("ReviewCommentsSidebar()", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
   })
 
+  it("expands a deleted thread to review its replies", () => {
+    render(
+      <ReviewCommentsSidebar
+        {...props}
+        deletedThreads={[ownDeletedReviewThread]}
+        onRestoreThread={vi.fn()}
+      />,
+    )
+
+    const toggle = screen.getByRole("button", {
+      name: new RegExp(ownDeletedReviewThreadRoot.body!.slice(0, 20)),
+    })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByText(ownDeletedReviewThread.replies[0]!.body!)).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText(ownDeletedReviewThread.replies[0]!.body!)).toBeInTheDocument()
+    expect(screen.getByText(reviewCommentsCopy.deletedReplyLabel)).toBeInTheDocument()
+  })
+
   it("leaves deleted threads out when restoring is unavailable", () => {
-    render(<ReviewCommentsSidebar {...props} deletedThreads={[ownDeletedReviewThreadRoot]} />)
+    render(<ReviewCommentsSidebar {...props} deletedThreads={[ownDeletedReviewThread]} />)
     expect(
       screen.queryByRole("button", { name: reviewCommentsCopy.undoLabel }),
     ).not.toBeInTheDocument()
