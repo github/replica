@@ -12,7 +12,12 @@ import { seedLocalWorkspace } from "../local-smoke/seed-local-workspace"
 
 /** Owns a disposable built Hub, including its storage and server process. */
 export async function withLocalHub(
-  run: (hub: { url: string; root: string; artifactDirectory: string }) => Promise<void>,
+  run: (hub: {
+    url: string
+    root: string
+    artifactDirectory: string
+    prototypeRoot: string
+  }) => Promise<void>,
 ) {
   const hubRoot = fileURLToPath(new URL("../../", import.meta.url))
   const clientDirectory = join(hubRoot, "dist/client")
@@ -44,8 +49,8 @@ export async function withLocalHub(
   try {
     const artifactDirectory = join(root, "artifacts")
     await mkdir(artifactDirectory)
-    const prototypeRoot = join(root, "prototypes")
-    await mkdir(prototypeRoot)
+    const prototypeRoot = join(root, ".local", "prototypes")
+    await mkdir(prototypeRoot, { recursive: true })
     // Keep local startup from bootstrapping another prototype repository.
     await writeFile(join(prototypeRoot, ".fixture"), "")
     // macOS cannot pin directories through /proc/self/fd; this test owns the directory.
@@ -98,7 +103,7 @@ export async function withLocalHub(
           throw new Error(`Local Hub did not become ready.\n${output}`)
         })(),
       ])
-      await run({ url, root, artifactDirectory })
+      await run({ url, root, artifactDirectory, prototypeRoot })
     } finally {
       if (server.exitCode === null && server.signalCode === null) {
         server.kill("SIGTERM")

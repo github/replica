@@ -8,6 +8,12 @@ export function withCanvasServer(
     prototypeHtml: string
     controls?: Record<string, unknown>
     route?: string
+    checkout?: {
+      workspace: string
+      repository: string
+      hubOrigin: string
+      sessionDirectory: string
+    }
   },
   run: (fixture: {
     canvas: { url: string }
