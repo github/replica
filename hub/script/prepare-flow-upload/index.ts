@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process"
-import { lstat, open, readFile, readdir, realpath, writeFile } from "node:fs/promises"
-import { join, relative, resolve, sep } from "node:path"
+import { randomUUID } from "node:crypto"
+import { constants } from "node:fs"
+import { lstat, open, readFile, readdir, realpath, rename, unlink } from "node:fs/promises"
+import { basename, dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 
@@ -8,6 +10,42 @@ import { z } from "zod"
 
 import { flowJourneySchema, flowRunSchema } from "../../test/flows/schemas.ts"
 import { readVideoUploadLimit } from "../read-video-upload-limit/index.ts"
+
+// Rename replaces an output symlink itself instead of opening its target.
+async function writeOutput(path: string, contents: string) {
+  const temporaryPath = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`)
+  let temporaryCreated = false
+  try {
+    const handle = await open(
+      temporaryPath,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+      0o600,
+    )
+    temporaryCreated = true
+    try {
+      await handle.writeFile(contents)
+    } finally {
+      await handle.close()
+    }
+    await rename(temporaryPath, path)
+    temporaryCreated = false
+  } catch (error) {
+    if (temporaryCreated) {
+      try {
+        await unlink(temporaryPath)
+      } catch (cleanupError) {
+        if ((cleanupError as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw new AggregateError(
+            [error, cleanupError],
+            "Failed to write flow upload output and remove its temporary file.",
+            { cause: cleanupError },
+          )
+        }
+      }
+    }
+    throw error
+  }
+}
 
 export async function prepareFlowUpload(
   pr: string,
@@ -62,7 +100,7 @@ export async function prepareFlowUpload(
   )
   if (!entries.length) throw new Error("The run has no recorded journeys.")
   const attachments: string[] = []
-  const body = [
+  const header = [
     "## Recorded Hub flows",
     "",
     `Recorded commit: \`${run.before.commit}\`. Uncommitted changes: **${run.before.dirty ? "yes" : "no"}**.`,
@@ -75,6 +113,8 @@ export async function prepareFlowUpload(
     "Real local Hub with disposable synthetic data. Hosted sign-in and Copilot execution are not covered.",
     "Videos follow the screenshots in the same journey order.",
   ]
+  const body = [...header]
+  const journeys: { id: string; bodyFile: string; attachments: string[] }[] = []
   function markdown(text: string) {
     return text.replace(/[\r\n]/g, " ").replace(/[\\`*_[\]<>]/g, "\\$&")
   }
@@ -92,12 +132,15 @@ export async function prepareFlowUpload(
     ) {
       throw new Error(`Journey ${entry.name} is incomplete or failed.`)
     }
-    body.push(
+    const journeyAttachments: string[] = []
+    const heading = [
       "",
       `### ${markdown(journey.title)}`,
       "",
       `${journey.viewport.width} × ${journey.viewport.height}, ${journey.theme} theme.`,
-    )
+    ]
+    body.push(...heading)
+    const journeyBody = [...header, ...heading]
     const files = [
       ...journey.screenshots.map((screenshot) => ({ ...screenshot, extension: "png" })),
       { file: journey.video, label: "", extension: "mp4" },
@@ -137,19 +180,32 @@ export async function prepareFlowUpload(
       }
       if (attachments.includes(filename)) throw new Error("Evidence files must not be repeated.")
       attachments.push(filename)
+      journeyAttachments.push(filename)
       if (file.extension === "png") {
-        body.push("", `![${markdown(file.label)}](./${entry.name}/${file.file})`)
+        const image = `![${markdown(file.label)}](./${entry.name}/${file.file})`
+        body.push("", image)
+        journeyBody.push("", image)
       }
     }
+    if (options.expectedHead !== undefined) {
+      if (journeyAttachments.length > 50) {
+        throw new Error("GitHub accepts at most 50 attachments per PR Artifact.")
+      }
+      const journeyBodyFile = join(root, `comment-${journey.id}.md`)
+      await writeOutput(journeyBodyFile, journeyBody.join("\n") + "\n")
+      journeys.push({ id: journey.id, bodyFile: journeyBodyFile, attachments: journeyAttachments })
+    }
   }
-  if (attachments.length > 50) throw new Error("GitHub accepts at most 50 attachments per comment.")
+  if (options.expectedHead === undefined && attachments.length > 50) {
+    throw new Error("GitHub accepts at most 50 attachments per comment.")
+  }
   const bodyFile = join(root, "comment.md")
-  await writeFile(bodyFile, body.join("\n") + "\n")
-  await writeFile(
+  await writeOutput(bodyFile, body.join("\n") + "\n")
+  await writeOutput(
     join(root, "upload.json"),
     JSON.stringify({ pr, bodyFile, attachments, limit }, null, 2),
   )
-  return { pr, bodyFile, attachments, limit }
+  return { pr, bodyFile, attachments, journeys, limit }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
