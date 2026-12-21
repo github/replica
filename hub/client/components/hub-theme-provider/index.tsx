@@ -23,11 +23,23 @@ function subscribeToNothing() {
   return () => {}
 }
 
+const storageKey = "replica:color-mode:v1"
+
+function readSavedMode(): HubColorMode | undefined {
+  try {
+    const saved = localStorage.getItem(storageKey)
+    return saved === "auto" || saved === "light" || saved === "dark" ? saved : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// An explicit colorMode (Storybook) controls the theme; otherwise the reviewer's choice is saved.
 export function HubThemeProvider({
   children,
-  colorMode = "auto",
+  colorMode,
 }: PropsWithChildren<{ colorMode?: HubColorMode }>) {
-  const [mode, setMode] = useState<HubColorMode>(colorMode)
+  const [mode, setMode] = useState<HubColorMode>(colorMode ?? "auto")
   const [previousColorMode, setPreviousColorMode] = useState(colorMode)
   const systemDark = useSyncExternalStore(subscribeToSystemTheme, systemIsDark, () => false)
   const hydrated = useSyncExternalStore(
@@ -38,7 +50,26 @@ export function HubThemeProvider({
 
   if (colorMode !== previousColorMode) {
     setPreviousColorMode(colorMode)
-    setMode(colorMode)
+    setMode(colorMode ?? "auto")
+  }
+  const remembered = colorMode === undefined
+  const [restored, setRestored] = useState(false)
+
+  // Restore only after hydration so the first client render matches the prerendered shell.
+  if (remembered && hydrated && !restored) {
+    setRestored(true)
+    const saved = readSavedMode()
+    if (saved) setMode(saved)
+  }
+
+  function changeColorMode(next: HubColorMode) {
+    setMode(next)
+    if (!remembered) return
+    try {
+      localStorage.setItem(storageKey, next)
+    } catch {
+      // The choice still applies to this page when storage is unavailable.
+    }
   }
 
   // Primer overlays otherwise portal under <body> at z-index 1, below the fixed sidebar.
@@ -80,7 +111,7 @@ export function HubThemeProvider({
     <ThemeProvider colorMode={resolvedColorMode} contextOnly>
       <div className="hub-theme" data-color-mode={resolvedColorMode}>
         <HubThemeContext.Provider
-          value={{ colorMode: mode, resolvedColorMode, setColorMode: setMode }}
+          value={{ colorMode: mode, resolvedColorMode, setColorMode: changeColorMode }}
         >
           <PortalContext value={portalContext}>
             <div ref={registerPortal} className={styles.portals} />

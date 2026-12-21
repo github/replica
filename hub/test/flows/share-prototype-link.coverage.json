@@ -1,0 +1,25 @@
+{
+  "id": "share-prototype-link",
+  "paths": [
+    "hub/client/application/hub/routes/product-public/",
+    "hub/client/application/hub/routes/product-share-links/",
+    "hub/client/application/hub/routes/product-sharing-settings/",
+    "hub/client/application/hub/view-models/product-public-data/",
+    "hub/client/application/hub/view-models/product-share-links-data/",
+    "hub/client/components/prototype-controls-panel/",
+    "hub/client/features/build-controls/",
+    "hub/client/features/prototype-canvas-share-links/",
+    "hub/client/features/prototype-workspace-header/",
+    "hub/client/features/share-link-item/",
+    "hub/client/features/share-links-form/",
+    "hub/client/hooks/use-prototype-control-query/",
+    "hub/client/hooks/use-prototype-share-control-settings/",
+    "hub/client/pages/share-links-index-page/",
+    "hub/client/pages/shared-builds-show-page/",
+    "hub/client/pages/sharing-settings-page/",
+    "hub/client/utils/prototype-controls-url/",
+    "hub/server/domains/public-sharing/",
+    "hub/server/routes/api/public-sharing/",
+    "hub/test/local-smoke/seed-local-workspace/"
+  ]
+}
