@@ -1,5 +1,5 @@
 {
-  "id": "follow-review-notification",
+  "id": "manage-review-notifications",
   "paths": [
     "hub/client/application/hub/requests/acknowledge-inbox-activity/",
     "hub/client/application/hub/requests/get-prototype/",
@@ -18,6 +18,7 @@
     "hub/client/features/review-thread-conversation/",
     "hub/client/features/review-thread-message/",
     "hub/client/features/workspace-nav/",
+    "hub/client/hooks/use-hover-preview/",
     "hub/client/hooks/use-notification-inbox/",
     "hub/client/hooks/use-prototype-review/",
     "hub/client/hooks/use-review-comments/",
@@ -25,6 +26,7 @@
     "hub/client/pages/prototypes-show-page/",
     "hub/client/utils/notification/",
     "hub/client/utils/review-comment/",
+    "hub/client/utils/review-reaction-emoji/",
     "hub/schema/review-comment.prisma",
     "hub/schema/review-notification.prisma",
     "hub/schema/review-thread.prisma",

@@ -170,18 +170,18 @@ describe("detectHubCiChanges()", () => {
       ["hub/client/pages/home-index-page/index.tsx", "hub-local-sign-in"],
       [
         "hub/client/application/hub/requests/get-workspace/index.ts",
-        ["dismiss-welcome", "follow-review-notification"],
+        ["dismiss-welcome", "manage-review-notifications"],
       ],
       ["hub/client/application/hub/requests/get-authors/index.ts", "find-prototype"],
       [
         "hub/client/application/hub/requests/get-prototype/index.ts",
-        ["follow-review-notification", "open-older-build"],
+        ["manage-review-notifications", "open-older-build"],
       ],
       ["hub/client/application/hub/requests/get-build-history/index.ts", "open-older-build"],
       ["hub/client/application/hub/screens/build-history-screen/index.tsx", "open-older-build"],
       [
         "hub/server/routes/build-preview/serve/get/index.ts",
-        ["follow-review-notification", "hub-local-sign-in", "open-older-build"],
+        ["hub-local-sign-in", "manage-review-notifications", "open-older-build"],
       ],
       [
         "hub/server/domains/prototypes/edit-prototype-metadata/index.ts",
@@ -201,20 +201,20 @@ describe("detectHubCiChanges()", () => {
       ],
       [
         "hub/client/application/hub/screens/prototype-screen/index.tsx",
-        ["follow-review-notification", "hub-local-sign-in", "open-older-build"],
+        ["hub-local-sign-in", "manage-review-notifications", "open-older-build"],
       ],
       [
         "hub/client/pages/prototypes-show-page/index.tsx",
         [
           "canvas-review-in-hub",
-          "follow-review-notification",
           "hub-local-sign-in",
+          "manage-review-notifications",
           "open-older-build",
         ],
       ],
       [
         "hub/server/routes/api/auth/start/post/index.ts",
-        ["follow-review-notification", "hub-local-sign-in"],
+        ["hub-local-sign-in", "manage-review-notifications"],
       ],
     ])("selects the registered journeys for %s", (path, ids) => {
       const repository = fixture()
