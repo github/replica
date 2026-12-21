@@ -3,22 +3,16 @@ import { Avatar, Link, PageHeader, Stack, Text, Timeline } from "@primer/react"
 import { Blankslate } from "@primer/react/experimental"
 
 import { BuildStateLabel } from "@components/build-state-label"
-import type { BuildState } from "@components/build-state-label/types"
 import { CopyBuildLinkButton } from "@features/copy-build-link-button"
 import { PrototypeWorkspace } from "@features/prototype-workspace"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
 import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 
+import { badgeVariants } from "./constants"
 import type { BuildsIndexPageData } from "./types"
 
 import "./styles.css"
-
-const badgeVariants: Partial<Record<BuildState, "success" | "danger" | "attention">> = {
-  successful: "success",
-  failed: "danger",
-  running: "attention",
-}
 
 /** Lists every Build recorded for one prototype branch. */
 export function BuildsIndexPage({
