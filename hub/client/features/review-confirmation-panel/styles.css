@@ -29,8 +29,8 @@
 }
 
 .review-confirmation-panel--condensed .review-confirmation-panel__copy strong {
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-confirmation-panel--condensed .review-confirmation-panel__actions {

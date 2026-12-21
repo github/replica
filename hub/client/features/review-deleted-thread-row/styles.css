@@ -6,8 +6,6 @@
   border: var(--borderWidth-thin) dashed var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
   color: var(--fgColor-muted);
-  font-size: var(--text-body-size-medium);
-  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-deleted-thread-row__header {
@@ -95,10 +93,6 @@
   gap: var(--base-size-8);
   border-block-start: var(--borderWidth-thin) solid var(--borderColor-muted);
   list-style: none;
-}
-
-.review-deleted-thread-row__replies .review-thread-message__identity {
-  font-weight: var(--base-text-weight-normal);
 }
 
 .review-deleted-thread-row__reply-body {
