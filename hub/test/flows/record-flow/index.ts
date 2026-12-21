@@ -92,7 +92,7 @@ export async function recordFlow(
             url,
             artifactDirectory,
             pause: () => interactions.pause(),
-            step: interactions.step,
+            step: (label, placement) => interactions.step(label, placement),
             hover: (target) => interactions.hover(target),
             click: (target) => interactions.click(target),
             drag: (source, destination) => interactions.drag(source, destination),
