@@ -203,6 +203,17 @@ describe("prepareFlowUpload()", () => {
     expect(pickAndPolishBody).not.toContain("canvas-controls")
   })
 
+  it("keeps the combined comment limit and output for an oversized manual journey", async () => {
+    const root = await prepareStrictFixture()
+    await rm(join(root, "create"), { recursive: true })
+    await writeStrictJourney(root, "large-journey", 50)
+
+    await expect(prepareFlowUpload("https://github.com/team/app/pull/12", root)).rejects.toThrow(
+      "GitHub accepts at most 50 attachments per comment.",
+    )
+    await expect(readFile(join(root, "comment-large-journey.md"))).rejects.toThrow("ENOENT")
+  })
+
   it("rejects an automatic journey that still exceeds 50 attachments", async () => {
     const root = await prepareStrictFixture()
     await rm(join(root, "create"), { recursive: true })

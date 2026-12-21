@@ -285,4 +285,29 @@ describe("publishFlowArtifacts()", () => {
       publications.map((args) => args.filter((argument) => argument === "--attach").length),
     ).toEqual([27, 27])
   })
+
+  it.each([
+    ["a closed PR", pullRequest({ state: "closed" })],
+    ["a changed head", pullRequest({ sha: "b".repeat(40) })],
+  ])(
+    "stops publishing later journeys after %s during an earlier publication",
+    async (_description, afterFirstPublication) => {
+      const events: string[] = []
+      respondWithPullRequests({ 12: [pullRequest(), pullRequest(), afterFirstPublication] }, events)
+      mocks.prepareFlowUpload.mockResolvedValue({
+        attachments: ["run-media/a.png", "run-media/b.png"],
+        bodyFile: "run-media/comment.md",
+        journeys: [
+          { id: "first", attachments: ["run-media/a.png"], bodyFile: "run-media/first.md" },
+          { id: "second", attachments: ["run-media/b.png"], bodyFile: "run-media/second.md" },
+        ],
+      })
+
+      await expect(publishFlowArtifacts([12], directory, headSha)).resolves.toEqual({
+        published: false,
+        publishedPullRequests: [],
+      })
+      expect(events).toEqual(["check:12", "check:12", "publish:12", "check:12"])
+    },
+  )
 })

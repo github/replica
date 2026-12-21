@@ -149,11 +149,13 @@ export async function prepareFlowUpload(
         journeyBody.push("", image)
       }
     }
-    const journeyBodyFile = join(root, `comment-${journey.id}.md`)
-    await writeFile(journeyBodyFile, journeyBody.join("\n") + "\n")
-    journeys.push({ id: journey.id, bodyFile: journeyBodyFile, attachments: journeyAttachments })
-    if (journeyAttachments.length > 50) {
-      throw new Error("GitHub accepts at most 50 attachments per PR Artifact.")
+    if (options.expectedHead !== undefined) {
+      if (journeyAttachments.length > 50) {
+        throw new Error("GitHub accepts at most 50 attachments per PR Artifact.")
+      }
+      const journeyBodyFile = join(root, `comment-${journey.id}.md`)
+      await writeFile(journeyBodyFile, journeyBody.join("\n") + "\n")
+      journeys.push({ id: journey.id, bodyFile: journeyBodyFile, attachments: journeyAttachments })
     }
   }
   if (options.expectedHead === undefined && attachments.length > 50) {

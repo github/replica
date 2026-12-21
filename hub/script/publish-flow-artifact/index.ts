@@ -36,6 +36,16 @@ async function readPullRequest(prNumber: string, repository: string) {
     .parse(JSON.parse(stdout))
 }
 
+async function isExactPullRequest(prNumber: string, repository: string, expectedHead: string) {
+  const pullRequest = await readPullRequest(prNumber, repository)
+  return (
+    pullRequest.state === "open" &&
+    pullRequest.head.sha === expectedHead &&
+    pullRequest.head.repo?.full_name === repository &&
+    pullRequest.base.repo?.full_name === repository
+  )
+}
+
 export async function publishFlowArtifacts(
   pullRequestNumbers: number[],
   directory: string,
@@ -57,30 +67,16 @@ export async function publishFlowArtifacts(
   for (const number of pullRequestNumbers) {
     const prNumber = String(number)
     const pr = `https://github.com/${repository}/pull/${prNumber}`
-    const before = await readPullRequest(prNumber, repository)
-    if (
-      before.state !== "open" ||
-      before.head.sha !== expectedHead ||
-      before.head.repo?.full_name !== repository ||
-      before.base.repo?.full_name !== repository
-    ) {
-      continue
-    }
+    if (!(await isExactPullRequest(prNumber, repository, expectedHead))) continue
 
     const prepared = await prepareFlowUpload(pr, directory, { expectedHead })
-    const current = await readPullRequest(prNumber, repository)
-    if (
-      current.state !== "open" ||
-      current.head.sha !== expectedHead ||
-      current.head.repo?.full_name !== repository ||
-      current.base.repo?.full_name !== repository
-    ) {
-      continue
-    }
-
     if (!prepared.journeys.length) throw new Error("The run has no recorded journeys.")
     // Keep each pull request Artifact below GitHub's 50-attachment limit.
+    let current = true
     for (const journey of prepared.journeys) {
+      // Each publication can take minutes; recheck authority before every write.
+      current = await isExactPullRequest(prNumber, repository, expectedHead)
+      if (!current) break
       const attachments = journey.attachments.flatMap((file) => ["--attach", file])
       await execute(
         "gh",
@@ -101,7 +97,7 @@ export async function publishFlowArtifacts(
         { timeout: 120_000 },
       )
     }
-    publishedPullRequests.push(number)
+    if (current) publishedPullRequests.push(number)
   }
   return { published: publishedPullRequests.length > 0, publishedPullRequests }
 }
