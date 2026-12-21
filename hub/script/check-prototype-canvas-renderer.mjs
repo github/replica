@@ -295,6 +295,10 @@ await withCanvasBrowser(
         await page.reload()
         await page.getByRole("button", { name: /^Open improvement notes \(/ }).click()
         await cards.nth(1).waitFor()
+        // The restored sync warning can shift every row after opening the sidebar.
+        await page.getByText(/^This local improvement has no captured source\./).waitFor({
+          state: "hidden",
+        })
         await page.evaluate(() => document.fonts.ready)
         const rows = page.locator(".thread-sample__card")
         const firstActions = rows.first().getByRole("button", {
