@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process"
-import { lstat, open, readFile, readdir, realpath, writeFile } from "node:fs/promises"
+import { constants } from "node:fs"
+import { lstat, open, readFile, readdir, realpath } from "node:fs/promises"
 import { join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
@@ -8,6 +9,20 @@ import { z } from "zod"
 
 import { flowJourneySchema, flowRunSchema } from "../../test/flows/schemas.ts"
 import { readVideoUploadLimit } from "../read-video-upload-limit/index.ts"
+
+// Never follow a link placed at an output path inside the run directory.
+async function writeOutput(path: string, contents: string) {
+  const handle = await open(
+    path,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
+    0o644,
+  )
+  try {
+    await handle.writeFile(contents)
+  } finally {
+    await handle.close()
+  }
+}
 
 export async function prepareFlowUpload(
   pr: string,
@@ -154,7 +169,7 @@ export async function prepareFlowUpload(
         throw new Error("GitHub accepts at most 50 attachments per PR Artifact.")
       }
       const journeyBodyFile = join(root, `comment-${journey.id}.md`)
-      await writeFile(journeyBodyFile, journeyBody.join("\n") + "\n")
+      await writeOutput(journeyBodyFile, journeyBody.join("\n") + "\n")
       journeys.push({ id: journey.id, bodyFile: journeyBodyFile, attachments: journeyAttachments })
     }
   }
@@ -162,8 +177,8 @@ export async function prepareFlowUpload(
     throw new Error("GitHub accepts at most 50 attachments per comment.")
   }
   const bodyFile = join(root, "comment.md")
-  await writeFile(bodyFile, body.join("\n") + "\n")
-  await writeFile(
+  await writeOutput(bodyFile, body.join("\n") + "\n")
+  await writeOutput(
     join(root, "upload.json"),
     JSON.stringify({ pr, bodyFile, attachments, limit }, null, 2),
   )

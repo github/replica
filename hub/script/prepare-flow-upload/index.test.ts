@@ -214,6 +214,17 @@ describe("prepareFlowUpload()", () => {
     await expect(readFile(join(root, "comment-large-journey.md"))).rejects.toThrow("ENOENT")
   })
 
+  it("does not follow a linked output file out of the run directory", async () => {
+    const root = await prepareStrictFixture()
+    const outside = join(root, "create/diagnostics/trace.zip")
+    await symlink(outside, join(root, "comment-create.md"))
+
+    await expect(
+      prepareFlowUpload("https://github.com/team/app/pull/12", root, { expectedHead: headSha }),
+    ).rejects.toThrow("ELOOP")
+    expect(await readFile(outside, "utf8")).toBe("private diagnostic")
+  })
+
   it("rejects an automatic journey that still exceeds 50 attachments", async () => {
     const root = await prepareStrictFixture()
     await rm(join(root, "create"), { recursive: true })
