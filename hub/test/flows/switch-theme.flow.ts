@@ -23,6 +23,7 @@ it("switches the Hub theme and keeps the choice after reload", async () => {
       await page
         .getByRole("menuitemradio", { name: "System", checked: true, exact: true })
         .waitFor()
+      await checkpoint("system-theme-initial", "System is selected by default")
       await click(page.getByRole("menuitemradio", { name: "Light", exact: true }))
       await expect.poll(() => root.getAttribute("data-color-mode")).toBe("light")
       await click(accountMenu)
