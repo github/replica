@@ -1,4 +1,5 @@
 import {
+  lstat,
   mkdtemp,
   mkdir,
   readFile,
@@ -214,15 +215,48 @@ describe("prepareFlowUpload()", () => {
     await expect(readFile(join(root, "comment-large-journey.md"))).rejects.toThrow("ENOENT")
   })
 
-  it("does not follow a linked output file out of the run directory", async () => {
+  it("replaces linked output files without changing their targets", async () => {
     const root = await prepareStrictFixture()
     const outside = join(root, "create/diagnostics/trace.zip")
-    await symlink(outside, join(root, "comment-create.md"))
+    const outputs = [
+      join(root, "comment-create.md"),
+      join(root, "comment.md"),
+      join(root, "upload.json"),
+    ]
+    await Promise.all(outputs.map((output) => symlink(outside, output)))
 
     await expect(
       prepareFlowUpload("https://github.com/team/app/pull/12", root, { expectedHead: headSha }),
-    ).rejects.toThrow("ELOOP")
+    ).resolves.toMatchObject({ pr: "https://github.com/team/app/pull/12" })
     expect(await readFile(outside, "utf8")).toBe("private diagnostic")
+    for (const output of outputs) {
+      expect((await lstat(output)).isSymbolicLink()).toBe(false)
+    }
+    expect(await readFile(outputs[0]!, "utf8")).toContain("Create from a template")
+    expect(await readFile(outputs[1]!, "utf8")).toContain("Create from a template")
+    expect(JSON.parse(await readFile(outputs[2]!, "utf8"))).toMatchObject({
+      pr: "https://github.com/team/app/pull/12",
+    })
+  })
+
+  it("overwrites regular existing output files", async () => {
+    const root = await prepareStrictFixture()
+    const outputs = [
+      join(root, "comment-create.md"),
+      join(root, "comment.md"),
+      join(root, "upload.json"),
+    ]
+    await Promise.all(outputs.map((output) => writeFile(output, "old output")))
+
+    await prepareFlowUpload("https://github.com/team/app/pull/12", root, {
+      expectedHead: headSha,
+    })
+
+    expect(await readFile(outputs[0]!, "utf8")).toContain("Create from a template")
+    expect(await readFile(outputs[1]!, "utf8")).toContain("Create from a template")
+    expect(JSON.parse(await readFile(outputs[2]!, "utf8"))).toMatchObject({
+      pr: "https://github.com/team/app/pull/12",
+    })
   })
 
   it("rejects an automatic journey that still exceeds 50 attachments", async () => {

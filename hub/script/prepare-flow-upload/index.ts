@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process"
+import { randomUUID } from "node:crypto"
 import { constants } from "node:fs"
-import { lstat, open, readFile, readdir, realpath } from "node:fs/promises"
-import { join, relative, resolve, sep } from "node:path"
+import { lstat, open, readFile, readdir, realpath, rename, unlink } from "node:fs/promises"
+import { basename, dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 
@@ -10,17 +11,39 @@ import { z } from "zod"
 import { flowJourneySchema, flowRunSchema } from "../../test/flows/schemas.ts"
 import { readVideoUploadLimit } from "../read-video-upload-limit/index.ts"
 
-// Never follow a link placed at an output path inside the run directory.
+// Rename replaces an output symlink itself instead of opening its target.
 async function writeOutput(path: string, contents: string) {
-  const handle = await open(
-    path,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW,
-    0o644,
-  )
+  const temporaryPath = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`)
+  let temporaryCreated = false
   try {
-    await handle.writeFile(contents)
-  } finally {
-    await handle.close()
+    const handle = await open(
+      temporaryPath,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+      0o600,
+    )
+    temporaryCreated = true
+    try {
+      await handle.writeFile(contents)
+    } finally {
+      await handle.close()
+    }
+    await rename(temporaryPath, path)
+    temporaryCreated = false
+  } catch (error) {
+    if (temporaryCreated) {
+      try {
+        await unlink(temporaryPath)
+      } catch (cleanupError) {
+        if ((cleanupError as NodeJS.ErrnoException).code !== "ENOENT") {
+          throw new AggregateError(
+            [error, cleanupError],
+            "Failed to write flow upload output and remove its temporary file.",
+            { cause: cleanupError },
+          )
+        }
+      }
+    }
+    throw error
   }
 }
 
