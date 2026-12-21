@@ -2,7 +2,15 @@ import { useId, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 
 import { TrashIcon } from "@primer/octicons-react"
-import { Button, FormControl, IconButton, Pagination, Spinner, Text, TextInput } from "@primer/react"
+import {
+  Button,
+  FormControl,
+  IconButton,
+  Pagination,
+  Spinner,
+  Text,
+  TextInput,
+} from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
