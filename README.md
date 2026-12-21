@@ -17,6 +17,8 @@ With consent, [Replica learning (preview)](packages/learning/README.md#what-the-
 
 Replica is MIT-licensed. You can prototype locally without a server. Hub adds an optional shared service for sign-in, saved Builds, previews, reviews, and deployment.
 
+<img width="1920" height="1080" alt="Create a prototype in a repository with an AI agent, preview and refine it in the Replica canvas, then optionally publish and share it through Hub." src="https://github.com/user-attachments/assets/2da66753-ba77-4f64-9b45-f43c90751ec3" />
+
 ## Try Replica
 
 Explore Replica before setting anything up.
