@@ -73,7 +73,11 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   ? "Verify the GitHub account you used to sign into Hub. The destination has not changed."
                   : "Your GitHub account was verified. Continue to apply the original change."}
               </Text>
-              <form action={data.createPath} method="post" className="analytics-page__actions">
+              <form
+                action={data.createPath}
+                method="post"
+                className="analytics-page__actions analytics-page__authorization-actions"
+              >
                 <input type="hidden" name="authorizationId" value={data.authorization.id} />
                 {data.authorization.authorizationUrl ? (
                   <LinkButton href={data.authorization.authorizationUrl} variant="primary">
@@ -302,12 +306,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                       </form>
                       <form action={destination.path} method="post">
                         <input type="hidden" name="_method" value="delete" />
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          className="analytics-page__disconnect"
-                          disabled={data.readOnly}
-                        >
+                        <Button type="submit" variant="danger" disabled={data.readOnly}>
                           {copy.disconnect}
                         </Button>
                       </form>

@@ -18,12 +18,12 @@ describe("PrototypeManagementPage()", () => {
     expect(back).toHaveAttribute("href", data.prototypesPath)
     expect(back.textContent).toBe("")
     expect(
-      screen.getByRole("heading", { name: "Edit prototype listings", level: 2 }),
-    ).toBeInTheDocument()
+      screen.queryByRole("heading", { name: "Edit prototype listings" }),
+    ).not.toBeInTheDocument()
     expect(
-      screen.getByRole("heading", { name: "Available branches", level: 3 }),
+      screen.getByRole("heading", { name: "Available branches", level: 2 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "Prototypes in Hub", level: 3 })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Prototypes in Hub", level: 2 })).toBeInTheDocument()
     expect(
       screen
         .getByText("Add a branch to Hub to make your prototype available for others to explore.")
@@ -53,7 +53,7 @@ describe("PrototypeManagementPage()", () => {
         "No branches available to add. When you create a new branch, it will appear here so you can add it to Hub.",
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole("heading", { name: "Prototypes in Hub", level: 3 })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Prototypes in Hub", level: 2 })).toBeInTheDocument()
     expect(
       screen.getByText(
         "No prototypes in Hub yet. Once you add a branch, it will appear here so you can manage its details.",

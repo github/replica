@@ -1,10 +1,11 @@
 import { useId, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 
-import { Button, FormControl, Heading, Pagination, Spinner, Text, TextInput } from "@primer/react"
+import { Button, FormControl, Pagination, Spinner, Text, TextInput } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
+import { SettingsHeading } from "@components/settings-heading"
 import { useNativeRequired } from "@hooks/use-native-required"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
@@ -41,6 +42,8 @@ export function PrototypeMetadataManagement({
   const unlistedHeadingId = useId()
   const registeredHeadingId = useId()
   const formId = useId()
+  const checkFailed = loadFailed || data.candidateCheckFailed
+  const hasAvailableBranches = data.unlisted.length > 0
   const [previousSaveState, setPreviousSaveState] = useState({ saved, saving })
   if (previousSaveState.saved !== saved || previousSaveState.saving !== saving) {
     setPreviousSaveState({ saved, saving })
@@ -58,26 +61,25 @@ export function PrototypeMetadataManagement({
 
   return (
     <section className="prototype-metadata">
-      <div className="prototype-metadata__intro">
-        <Heading as="h2" variant="medium">
-          {data.heading}
-        </Heading>
-      </div>
-
       <section
         className="prototype-metadata__section"
         aria-labelledby={unlistedHeadingId}
         aria-busy={loading}
       >
-        <Heading as="h3" variant="large" id={unlistedHeadingId}>
-          {data.unlistedHeading}
-        </Heading>
+        <SettingsHeading
+          as="h2"
+          id={unlistedHeadingId}
+          title={data.unlistedHeading}
+          description={
+            !loading && !checkFailed && hasAvailableBranches ? data.unlistedDescription : undefined
+          }
+        />
         {loading ? (
           <div className="prototype-metadata__loading" role="status">
             <Spinner size="small" srText={null} />
             <Text>{data.candidateLoadingLabel}</Text>
           </div>
-        ) : loadFailed || data.candidateCheckFailed ? (
+        ) : checkFailed ? (
           <>
             <HubAlert title={data.candidateCheckFailedLabel} variant="warning" layout="compact" />
             {onRetry ? (
@@ -86,32 +88,29 @@ export function PrototypeMetadataManagement({
               </Button>
             ) : null}
           </>
-        ) : data.unlisted.length ? (
-          <>
-            <Text as="p">{data.unlistedDescription}</Text>
-            <ul className="prototype-metadata__list">
-              {data.unlisted.map((entry) => (
-                <li className="prototype-metadata__branch" key={entry.id}>
-                  <span>{entry.branchName}</span>
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="small"
-                    disabled={saving || readOnly || entry.readOnly}
-                    aria-label={`${data.addLabel}: ${entry.branchName}`}
-                    onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, false, event)}
-                  >
-                    {data.addLabel}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </>
+        ) : hasAvailableBranches ? (
+          <ul className="prototype-metadata__list">
+            {data.unlisted.map((entry) => (
+              <li className="prototype-metadata__branch" key={entry.id}>
+                <span>{entry.branchName}</span>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="small"
+                  disabled={saving || readOnly || entry.readOnly}
+                  aria-label={`${data.addLabel}: ${entry.branchName}`}
+                  onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, false, event)}
+                >
+                  {data.addLabel}
+                </Button>
+              </li>
+            ))}
+          </ul>
         ) : (
           <Text as="p">{data.emptyLabel}</Text>
         )}
 
-        {!loading && !loadFailed && !data.candidateCheckFailed && data.candidatePageCount > 1 ? (
+        {!loading && !checkFailed && data.candidatePageCount > 1 ? (
           <Pagination
             pageCount={data.candidatePageCount}
             currentPage={data.candidatePage}
@@ -124,9 +123,7 @@ export function PrototypeMetadataManagement({
       </section>
 
       <section className="prototype-metadata__section" aria-labelledby={registeredHeadingId}>
-        <Heading as="h3" variant="large" id={registeredHeadingId}>
-          {data.registeredHeading}
-        </Heading>
+        <SettingsHeading as="h2" id={registeredHeadingId} title={data.registeredHeading} />
         {data.registered.length ? (
           <ul className="prototype-metadata__list">
             {data.registered.map((entry) => (

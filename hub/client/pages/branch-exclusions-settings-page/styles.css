@@ -55,14 +55,18 @@
   flex-shrink: 0;
 }
 
-.branch-exclusions-settings__saved-list,
-.branch-exclusions-settings__rows {
-  padding: 0;
+.branch-exclusions-settings__saved-list {
+  display: grid;
+  gap: var(--base-size-8);
+  margin: 0;
+  padding: var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
   list-style: none;
 }
 
 .branch-exclusions-settings__saved-list li {
-  padding-block: var(--base-size-4);
   overflow-wrap: anywhere;
 }
 
@@ -70,6 +74,8 @@
   display: grid;
   gap: var(--base-size-8);
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .branch-exclusions-settings__row-bar {
@@ -116,11 +122,6 @@
 
 .branch-exclusions-settings__dialog {
   width: min(38rem, calc(100vw - 2rem));
-}
-
-.branch-exclusions-settings__help,
-.branch-exclusions-settings__editor {
-  padding: var(--base-size-24);
 }
 
 .branch-exclusions-settings details > p {
