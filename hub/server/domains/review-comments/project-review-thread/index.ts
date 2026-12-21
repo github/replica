@@ -13,8 +13,8 @@ function removeAnchorText(anchor: ReviewAnchor): ReviewAnchor {
 
 /**
  * Shapes a thread for one viewer. Only the author of a deleted message learns when its
- * Undo ends. A deleted thread is hidden from everyone except its author, who gets a
- * text-free row to restore it until Undo ends. Returns null when the viewer cannot see it.
+ * Undo ends. A deleted thread is hidden from everyone except its author, who gets its
+ * first comment to restore until Undo ends. Returns null when the viewer cannot see it.
  */
 export function projectReviewThread(
   thread: ReviewThread,
@@ -30,7 +30,12 @@ export function projectReviewThread(
       resolvedAt: null,
       resolvedBy: null,
       resolutionHistory: [],
-      root: { ...thread.root, body: null, mentions: [], reactions: [], undoExpiresAt: deadline },
+      root: {
+        ...thread.root,
+        mentions: thread.root.mentions ?? [],
+        reactions: [],
+        undoExpiresAt: deadline,
+      },
       replies: [],
     }
   }

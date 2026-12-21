@@ -5,7 +5,15 @@ import {
   TrashIcon,
   UndoIcon,
 } from "@primer/octicons-react"
-import { ActionMenu, Avatar, Button, ActionList, IconButton, VisuallyHidden } from "@primer/react"
+import {
+  ActionMenu,
+  Avatar,
+  Button,
+  ActionList,
+  IconButton,
+  Label,
+  VisuallyHidden,
+} from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 
 import { MentionInput } from "@components/mention-input"
@@ -79,8 +87,11 @@ export function ReviewThreadMessage({
   const author = comment.author.name || `@${comment.author.login}`
   const actionLabel = copy.commentActionsLabel.replace("%{author}", `@${comment.author.login}`)
   const menuDisabled = actionsDisabled && (!onMarkUnread || markUnreadDisabled)
-  const canEdit = Boolean(comment.body && comment.viewerCanEdit)
-  const canDelete = Boolean(comment.body && comment.viewerCanDelete)
+  const deleted = comment.deletedAt !== null
+  // Hub returns deleted text only to its author while Undo lasts.
+  const privateDeletedBody = deleted && Boolean(comment.body)
+  const canEdit = Boolean(!deleted && comment.body && comment.viewerCanEdit)
+  const canDelete = Boolean(!deleted && comment.body && comment.viewerCanDelete)
   useEffect(() => {
     if (pendingFocus.current === "undo" && canUndo) {
       pendingFocus.current = null
@@ -117,7 +128,11 @@ export function ReviewThreadMessage({
         metadata={
           <>
             <ReviewRelativeTime value={comment.createdAt} />
-            {comment.editedAt ? <span>{copy.editedLabel}</span> : null}
+            {comment.editedAt && !deleted ? <span>{copy.editedLabel}</span> : null}
+            {privateDeletedBody ? <span>{copy.deletedLabel}</span> : null}
+            {privateDeletedBody ? (
+              <Label variant="secondary">{copy.onlyVisibleToYouLabel}</Label>
+            ) : null}
             {comment.kind === "root" && comment.buildNumber === null ? (
               <span>{copy.localOnlyLabel}</span>
             ) : null}
@@ -268,9 +283,11 @@ export function ReviewThreadMessage({
         <>
           <p
             className={
-              comment.body
-                ? "review-thread-message__body"
-                : "review-thread-message__body review-thread-message__body--deleted"
+              privateDeletedBody
+                ? "review-thread-message__body review-thread-message__body--private"
+                : comment.body
+                  ? "review-thread-message__body"
+                  : "review-thread-message__body review-thread-message__body--deleted"
             }
           >
             {comment.body ? (
@@ -319,6 +336,7 @@ export function ReviewThreadMessage({
       {onAddReaction &&
       onRemoveReaction &&
       comment.body &&
+      !deleted &&
       !(comment.kind === "root" && comment.buildNumber === null) ? (
         <ReviewCommentReactions
           comment={comment}

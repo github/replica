@@ -1,5 +1,5 @@
 import { TrashIcon, UndoIcon } from "@primer/octicons-react"
-import { Button, VisuallyHidden } from "@primer/react"
+import { Button, Label, VisuallyHidden } from "@primer/react"
 import { useId, useState } from "react"
 
 import { useReviewError } from "@hooks/use-review-error"
@@ -36,12 +36,17 @@ export function ReviewDeletedThreadRow({
         <TrashIcon size={16} />
       </span>
       <div className="review-deleted-thread-row__copy">
-        <span id={`${id}-title`} className="review-deleted-thread-row__title">
-          {copy.deletedThreadLabel}
+        <span className="review-deleted-thread-row__heading">
+          <span id={`${id}-title`} className="review-deleted-thread-row__title">
+            {copy.deletedThreadLabel}
+          </span>
+          <Label variant="secondary">{copy.onlyVisibleToYouLabel}</Label>
         </span>
-        <span id={`${id}-description`} className="review-deleted-thread-row__description">
-          {copy.deletedThreadDescription}
-        </span>
+        {root.body ? (
+          <span id={`${id}-description`} className="review-deleted-thread-row__description">
+            {root.body}
+          </span>
+        ) : null}
         {showError ? (
           <span role="alert" className="review-deleted-thread-row__error">
             {copy.undoErrorLabel}
@@ -51,7 +56,7 @@ export function ReviewDeletedThreadRow({
       <Button
         size="small"
         leadingVisual={UndoIcon}
-        aria-describedby={`${id}-title ${id}-description`}
+        aria-describedby={root.body ? `${id}-title ${id}-description` : `${id}-title`}
         disabled={disabled || restoring}
         aria-busy={restoring}
         onClick={() => void restore()}

@@ -106,10 +106,12 @@ describe("ReviewThreadMessage()", () => {
     expect(onDelete).not.toHaveBeenCalled()
   })
 
-  it("replaces the action menu with Undo on the author's deleted reply", () => {
+  it("shows the author their deleted reply privately and replaces its menu with Undo", () => {
     const onUndo = vi.fn()
     render(<ReviewThreadMessage {...props} comment={ownDeletedReviewReply} onUndo={onUndo} />)
-    expect(screen.getByText(reviewCommentsCopy.deletedReplyLabel)).toBeInTheDocument()
+    expect(screen.getByText(ownDeletedReviewReply.body!)).toBeInTheDocument()
+    expect(screen.getByText(reviewCommentsCopy.deletedLabel)).toBeInTheDocument()
+    expect(screen.getByText(reviewCommentsCopy.onlyVisibleToYouLabel)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /Actions for comment/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Undo deleting comment by @octocat" }))
     expect(onUndo).toHaveBeenCalledOnce()
@@ -118,6 +120,7 @@ describe("ReviewThreadMessage()", () => {
   it("shows other readers only the author of a deleted reply", () => {
     render(<ReviewThreadMessage {...props} comment={otherDeletedReviewReply} onUndo={vi.fn()} />)
     expect(screen.getByText(reviewCommentsCopy.deletedReplyLabel)).toBeInTheDocument()
+    expect(screen.queryByText(reviewCommentsCopy.onlyVisibleToYouLabel)).not.toBeInTheDocument()
     expect(screen.getByText("The Octocat")).toBeInTheDocument()
     expect(screen.queryByRole("button")).not.toBeInTheDocument()
   })

@@ -72,10 +72,11 @@ export interface ReviewCommentsCopy {
   resolvedByLabel: string
   editedLabel: string
   localOnlyLabel: string
+  deletedLabel: string
   deletedCommentLabel: string
   deletedReplyLabel: string
   deletedThreadLabel: string
-  deletedThreadDescription: string
+  onlyVisibleToYouLabel: string
   undoLabel: string
   undoActionLabel: string
   undoingLabel: string

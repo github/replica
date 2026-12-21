@@ -21,6 +21,13 @@
   gap: var(--base-size-2);
 }
 
+.review-deleted-thread-row__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--base-size-8);
+}
+
 .review-deleted-thread-row__title {
   font-size: var(--text-body-size-medium);
   line-height: var(--text-body-lineHeight-medium);
@@ -29,8 +36,14 @@
 }
 
 .review-deleted-thread-row__description {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: var(--text-body-size-small);
   line-height: var(--text-body-lineHeight-small);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .review-deleted-thread-row__error {

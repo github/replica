@@ -5,6 +5,13 @@ import { serializeReviewThread } from "../serialize-review-thread/index.ts"
 import { reviewReactionContents } from "../types.ts"
 import type { ReviewMessage, ReviewThread } from "../types.ts"
 
+function presentMentions(stored: CollaborationThread["comments"][number]) {
+  return stored.mentions.map(({ login, recipientKey }) => ({
+    login,
+    githubId: githubReviewId(recipientKey),
+  }))
+}
+
 /** Serializes a thread for one viewer, or returns null when its deletion hides it from them. */
 export function serializeReviewCollaboration(
   stored: CollaborationThread,
@@ -15,11 +22,18 @@ export function serializeReviewCollaboration(
   const messages = new Map(stored.comments.map((comment) => [comment.id, comment]))
   function present(message: ReviewMessage) {
     const stored = messages.get(message.storageId)
-    if (!stored || message.deletedAt) return message
-    const mentions = stored.mentions.map(({ login, recipientKey }) => ({
-      login,
-      githubId: githubReviewId(recipientKey),
-    }))
+    if (!stored) return message
+    if (message.deletedAt) {
+      // Only the author keeps the deleted text, and only while they can still restore it.
+      const restorable =
+        message.author.userId === viewerId &&
+        message.undoExpiresAt !== null &&
+        message.undoExpiresAt > now &&
+        stored.body !== ""
+      return restorable
+        ? { ...message, body: stored.body, mentions: presentMentions(stored) }
+        : message
+    }
     const reactions = reviewReactionContents.flatMap((content) => {
       const users = stored.reactions.filter((reaction) => reaction.content === content)
       return users.length
@@ -32,7 +46,7 @@ export function serializeReviewCollaboration(
           ]
         : []
     })
-    return { ...message, mentions, reactions }
+    return { ...message, mentions: presentMentions(stored), reactions }
   }
   return projectReviewThread(
     {

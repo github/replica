@@ -172,7 +172,6 @@ describe("real local review flow", () => {
     }
     let nextId = 2
     let comments: ReviewComment[] = [rootComment(1, "Persisted conversation")]
-    const deletedBodies = new Map<number, string | null>()
     let failNextReply = false
     const createdAnchors: (typeof anchor)[] = []
     function listResponse() {
@@ -289,10 +288,8 @@ describe("real local review flow", () => {
         const id = Number(params.commentId)
         const current = comments.find((comment) => comment.id === id)
         if (!current) return Response.json({ error: "Not found." }, { status: 404 })
-        deletedBodies.set(id, current.body)
         const deleted = {
           ...current,
-          body: null,
           deletedAt: "2026-11-16T20:04:00.000Z",
           undoExpiresAt: "2099-11-17T20:04:00.000Z",
         }
@@ -305,7 +302,6 @@ describe("real local review flow", () => {
         if (!current) return Response.json({ error: "Not found." }, { status: 404 })
         const restored = {
           ...current,
-          body: deletedBodies.get(id) ?? null,
           deletedAt: null,
           undoExpiresAt: null,
         }
@@ -434,17 +430,22 @@ describe("real local review flow", () => {
       }),
     )
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-    await waitFor(() =>
-      expect(within(conversation).queryByText("Edited reply")).not.toBeInTheDocument(),
-    )
-    expect(within(conversation).getByText("Reply deleted")).toBeInTheDocument()
+    expect(await within(conversation).findByText("Only visible to you")).toBeInTheDocument()
+    expect(
+      within(conversation).getByText("Edited reply", {
+        selector: ".review-thread-message__body--private",
+      }),
+    ).toBeInTheDocument()
     fireEvent.click(
       within(conversation).getByRole("button", {
         name: `Undo deleting comment by @${author.login}`,
       }),
     )
+    await waitFor(() =>
+      expect(within(conversation).queryByText("Only visible to you")).not.toBeInTheDocument(),
+    )
     expect(
-      await within(conversation).findByText("Edited reply", {
+      within(conversation).getByText("Edited reply", {
         selector: ".review-thread-message__body",
       }),
     ).toBeInTheDocument()

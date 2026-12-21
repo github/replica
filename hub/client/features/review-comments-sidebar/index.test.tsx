@@ -45,7 +45,8 @@ describe("ReviewCommentsSidebar()", () => {
     )
 
     const row = screen.getByRole("article", { name: reviewCommentsCopy.deletedThreadLabel })
-    expect(row).toHaveTextContent(reviewCommentsCopy.deletedThreadDescription)
+    expect(row).toHaveTextContent(reviewCommentsCopy.onlyVisibleToYouLabel)
+    expect(row).toHaveTextContent(ownDeletedReviewThreadRoot.body!)
     const undo = screen.getByRole("button", { name: reviewCommentsCopy.undoLabel })
     fireEvent.click(undo)
     expect(await screen.findByRole("alert")).toHaveTextContent(reviewCommentsCopy.undoErrorLabel)

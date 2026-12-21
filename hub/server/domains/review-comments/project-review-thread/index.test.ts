@@ -59,7 +59,7 @@ function thread(root: ReviewMessage, replies: ReviewMessage[] = []): ReviewThrea
 }
 
 describe("projectReviewThread()", () => {
-  const hidden = thread(message({ body: null, deletedAt, undoExpiresAt: later }), [
+  const hidden = thread(message({ body: "Root", deletedAt, undoExpiresAt: later }), [
     message({ id: 2, storageId: "comment-2", rootId: 1, author: reader, body: "Reply" }),
   ])
 
@@ -69,13 +69,12 @@ describe("projectReviewThread()", () => {
     expect(projectReviewThread(hidden, author.userId, later)).toBeNull()
   })
 
-  it("gives the author a restorable row without text, replies, or anchor content", () => {
+  it("gives the author a restorable row with its first comment but no replies or anchor content", () => {
     const projected = projectReviewThread(hidden, author.userId, now)
 
     expect(projected?.replies).toEqual([])
     expect(projected?.root).toMatchObject({
-      body: null,
-      mentions: [],
+      body: "Root",
       reactions: [],
       undoExpiresAt: later,
     })

@@ -126,7 +126,7 @@ it("lets the unchanged extension start, discuss, resolve and delete a review thr
     expect(listed).toMatchObject({ hasMore: false, nextCursor: null })
     expect(listed.comments.map(({ id, body }) => [id, body])).toEqual([
       [threadId, "Move @nobody's button"],
-      [replyId, null],
+      [replyId, "Done now"],
     ])
     const repository = (await extension.request(`${repositoryBase}/review_comments`)) as {
       comments: { prototype: unknown }[]
@@ -656,7 +656,9 @@ it("hides a deleted thread from teammates, withdraws its notices, and lets its a
     const deleted = (await extension.request(`${prototypeBase}/review_comments/${threadId}`, {
       method: "DELETE",
     })) as { comments: { body: string | null; anchor: { accessibleName: string } }[] }
-    expect(deleted.comments).toMatchObject([{ body: null, anchor: { accessibleName: "" } }])
+    expect(deleted.comments).toMatchObject([
+      { body: "Private @mona note", anchor: { accessibleName: "" } },
+    ])
     expect(await prisma.reviewNotification.count()).toBe(0)
     const listed = (await extension.request(`${prototypeBase}/review_comments`)) as {
       comments: { id: number; undoExpiresAt: string | null }[]
