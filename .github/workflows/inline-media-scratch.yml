@@ -1,0 +1,48 @@
+name: Inline media scratch probe
+
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish-handoff:
+    if: >-
+      github.repository == 'github/replica' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'lukasoppermann-inline-media-scratch-pr' &&
+      github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Read handoff file and post inline media
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          echo "Triggered by $ACTOR at $HEAD_SHA"
+          if ! gh api "repos/github/replica/contents/.github/journey-evidence-handoff.json?ref=$HEAD_SHA" \
+            --jq .content > "$RUNNER_TEMP/encoded.txt"; then
+            echo "No handoff file at this commit."
+            exit 0
+          fi
+          base64 --decode "$RUNNER_TEMP/encoded.txt" > "$RUNNER_TEMP/handoff.json"
+          image=$(jq -er '.image' "$RUNNER_TEMP/handoff.json")
+          video=$(jq -er '.video' "$RUNNER_TEMP/handoff.json")
+          pattern='^https://github\.com/user-attachments/assets/[0-9a-f-]{36}$'
+          if [[ ! "$image" =~ $pattern || ! "$video" =~ $pattern ]]; then
+            echo "Handoff links are not GitHub attachment URLs." >&2
+            exit 1
+          fi
+          body=$(printf 'Automatic handoff test: the hosted agent uploaded these files and this workflow posted them.\n\nRecorded at commit %s, triggered by %s.\n\n![Synthetic handoff image](%s)\n\n%s\n' \
+            "$HEAD_SHA" "$ACTOR" "$image" "$video")
+          gh pr comment "$PR_NUMBER" --repo github/replica --body "$body"
