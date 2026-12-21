@@ -6,16 +6,20 @@ import { recordFlow } from "./record-flow"
 
 const name = "Release checklist"
 const body = "Make the publish action easier to find."
+const followUp = "Clarify that publishing makes the release public."
+const draftNote = "Explain where saved drafts can be found."
+const migrationNote = "Call out who reviews migration notes."
 // The stand-in session never reaches Copilot, so the recorded result must not claim a real fix.
 const result = "Recording-only result. Copilot did not change this prototype."
+const blocked = "Recording-only result. The request needs another pass."
 
-it("fixes and resolves a Pick & polish note in the packaged canvas", async () => {
+it("follows up, fixes, and resolves Pick & polish notes in the packaged canvas", async () => {
   let notes: ReturnType<typeof createImprovementNotes> | undefined
   let dispatched: readonly { prompt: string }[] = []
 
   await recordFlow(
-    { id: "canvas-pick-and-polish", title: "Fix a prototype note with Pick & polish" },
-    async ({ page, url, step, pause, click, checkpoint }) => {
+    { id: "canvas-pick-and-polish", title: "Review and fix prototype notes with Pick & polish" },
+    async ({ page, url, step, pause, click, hover, checkpoint }) => {
       if (!notes) throw new Error("The canvas notes store is unavailable.")
       const store = notes
       await Promise.all([
@@ -31,29 +35,66 @@ it("fixes and resolves a Pick & polish note in the packaged canvas", async () =>
       const picker = page
         .getByRole("group", { name: "Pick & polish", exact: true })
         .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ })
+      const crosshair = preview.locator('[data-replica-canvas-bridge][style*="cursor: crosshair"]')
+      const composer = page.getByRole("dialog", { name: "Add improvement note", exact: true })
+      const dialog = page.getByRole("dialog", { name: "Improvement", exact: true })
+      const field = composer.getByRole("textbox", { name: "What should change?", exact: true })
+      const filter = page.getByRole("button", { name: /^Filter improvement notes:/ })
+      const selection = page.getByRole("region", { name: "Selected notes", exact: true })
+      function card(note: string) {
+        return page.getByRole("button", { name: `Open improvement: ${note}`, exact: true })
+      }
+      async function selectNote(note: string) {
+        await hover(card(note))
+        await click(page.getByRole("checkbox", { name: `Select note: ${note}`, exact: true }))
+      }
+      async function show(label: string) {
+        await click(filter)
+        await click(page.getByRole("menuitemradio", { name: label, exact: true }))
+      }
+      async function save(note: string) {
+        await click(field)
+        await field.fill(note)
+        await click(composer.getByRole("button", { name: "Save", exact: true }))
+        await composer.waitFor({ state: "hidden" })
+      }
+      async function closeThread() {
+        await click(dialog.getByRole("button", { name: "Close improvement", exact: true }))
+        await dialog.waitFor({ state: "hidden" })
+      }
+      async function reportResults(expected: string[], blockedNote?: string) {
+        const { activeBatch } = await store.load()
+        const batch = await store.batch({ batchId: activeBatch })
+        expect(batch.notes.map((note) => note.body).sort()).toEqual([...expected].sort())
+        await store.results({
+          batchId: batch.id,
+          results: batch.notes.map(({ body, localId, revision }) => ({
+            localId,
+            revision,
+            status: body === blockedNote ? "blocked" : "ready",
+            message: body === blockedNote ? blocked : result,
+          })),
+        })
+      }
       await expect.poll(() => picker.getAttribute("aria-pressed")).toBe("false")
 
       await step("Pick the publish button")
       await pause()
       await click(picker)
-      await preview.locator('[data-replica-canvas-bridge][style*="cursor: crosshair"]').waitFor()
+      await crosshair.waitFor()
       await click(publish)
-      const composer = page.getByRole("dialog", { name: "Add improvement note", exact: true })
-      const field = composer.getByRole("textbox", { name: "What should change?", exact: true })
       await field.waitFor()
       await checkpoint("target-selected", "The publish button is selected for a note")
 
-      await step("Write and save the note")
+      await step("Write and save the note", "top")
       await pause()
-      await click(field)
-      await field.fill(body)
-      await click(composer.getByRole("button", { name: "Save", exact: true }))
-      await composer.waitFor({ state: "hidden" })
+      await save(body)
+      await page.getByRole("button", { name: "Fix 1", exact: true }).waitFor()
+      await checkpoint("fix-pill", "Saving a note reveals the floating Fix button")
       await click(picker)
       await expect.poll(() => picker.getAttribute("aria-pressed")).toBe("false")
       await click(page.getByRole("button", { name: "Open improvement notes (1)", exact: true }))
-      const card = page.getByRole("button", { name: /^Open improvement:/ })
-      await card.waitFor()
+      await card(body).waitFor()
       const [saved] = (await store.load()).notes
       expect(saved).toMatchObject({ body, status: "open", anchor: { selector: "#publish" } })
       expect(dispatched).toHaveLength(0)
@@ -66,38 +107,118 @@ it("fixes and resolves a Pick & polish note in the packaged canvas", async () =>
       expect(dispatched).toHaveLength(1)
       await checkpoint("fix-requested", "The note is in progress after Fix all")
 
-      const { activeBatch } = await store.load()
-      const batch = await store.batch({ batchId: activeBatch })
-      await store.results({
-        batchId: batch.id,
-        results: batch.notes.map(({ localId, revision }) => ({
-          localId,
-          revision,
-          status: "ready",
-          message: result,
-        })),
-      })
+      await reportResults([body])
       await page.getByText("Ready to review", { exact: true }).waitFor()
-      const dialog = page.getByRole("dialog", { name: "Improvement", exact: true })
       await step("Review the result")
       await pause()
-      await click(card)
+      await click(card(body))
       await dialog.getByText(result, { exact: true }).waitFor()
       await checkpoint("result", "The note shows the synthetic Copilot result")
 
-      await step("Resolve the note")
+      await step("Request a follow-up on the publish note")
       await pause()
-      await click(dialog.getByRole("button", { name: "Close improvement", exact: true }))
-      await dialog.waitFor({ state: "hidden" })
-      await click(page.getByRole("button", { name: /^Improvement actions:/ }))
-      await click(page.getByRole("menuitem", { name: "Mark as resolved", exact: true }))
-      await card.waitFor({ state: "hidden" })
-      await click(page.getByRole("button", { name: /^Filter improvement notes:/ }))
-      await click(page.getByRole("menuitemradio", { name: "Resolved", exact: true }))
-      await card.waitFor()
-      await expect.poll(async () => (await store.load()).notes[0]?.status).toBe("resolved")
+      const reply = dialog.getByRole("textbox", { name: "Follow-up", exact: true })
+      await click(reply)
+      await reply.fill(followUp)
+      await click(dialog.getByRole("button", { name: "Add follow-up", exact: true }))
+      await dialog.getByText(followUp, { exact: true }).waitFor()
+      await checkpoint("follow-up", "The follow-up stays in the original conversation")
+      await closeThread()
+
+      await step("Pick two more improvements")
+      await pause()
+      await click(picker)
+      await crosshair.waitFor()
+      await click(preview.getByRole("button", { name: "Save draft", exact: true }))
+      await save(draftNote)
+      await crosshair.waitFor()
+      await click(preview.getByText("Migration notes published", { exact: true }))
+      await save(migrationNote)
+      await page.getByRole("button", { name: "Fix 3", exact: true }).waitFor()
       expect(dispatched).toHaveLength(1)
-      await checkpoint("resolved", "The note is listed as resolved")
+      await click(picker)
+      await click(page.getByRole("button", { name: "Open improvement notes (3)", exact: true }))
+      await card(migrationNote).waitFor()
+
+      await step("Select two notes and click Fix selected")
+      await pause()
+      await selectNote(body)
+      await selectNote(draftNote)
+      await selection.getByText("2 selected", { exact: true }).waitFor()
+      await checkpoint("selected", "The selection bar offers to fix only the two selected notes")
+      await click(selection.getByRole("button", { name: "Fix selected (2)", exact: true }))
+      await card(draftNote).getByText("In progress", { exact: true }).waitFor()
+      expect(dispatched).toHaveLength(2)
+      await reportResults([body, draftNote], draftNote)
+      await card(draftNote).getByText("Blocked", { exact: true }).waitFor()
+      await checkpoint("blocked", "The active list shows a blocked note alongside the other notes")
+
+      await step("Filter to Ready to review")
+      await pause()
+      await show("Ready to review")
+      await card(body).waitFor()
+      await card(draftNote).waitFor({ state: "hidden" })
+      await card(migrationNote).waitFor({ state: "hidden" })
+      await checkpoint("ready", "The Ready to review filter hides blocked and open requests")
+
+      await step("Return to Active notes and retry the blocked note")
+      await pause()
+      await show("Active notes")
+      await selectNote(draftNote)
+      await click(
+        selection.getByRole("button", { name: "Actions for selected notes", exact: true }),
+      )
+      await click(page.getByRole("menuitem", { name: "Retry", exact: true }))
+      await card(draftNote).getByText("Blocked", { exact: true }).waitFor({ state: "hidden" })
+      expect(dispatched).toHaveLength(2)
+
+      await step("Use the floating Fix button for the two open requests", "top")
+      await pause()
+      await click(picker)
+      const fixPill = page.getByRole("button", { name: "Fix 2", exact: true })
+      await fixPill.waitFor()
+      await click(fixPill)
+      await fixPill.waitFor({ state: "hidden" })
+      await click(picker)
+      await click(page.getByRole("button", { name: "Open improvement notes (3)", exact: true }))
+      await card(migrationNote).getByText("In progress", { exact: true }).waitFor()
+      expect(dispatched).toHaveLength(3)
+      await checkpoint(
+        "pill-dispatched",
+        "The floating Fix button queues the retry and remaining note",
+      )
+      await reportResults([draftNote, migrationNote])
+      await card(migrationNote).getByText("Ready to review", { exact: true }).waitFor()
+
+      await step("Resolve two selected notes, then resolve the last note")
+      await pause()
+      await show("Ready to review")
+      await selectNote(body)
+      await selectNote(draftNote)
+      await click(selection.getByRole("button", { name: "Mark as resolved (2)", exact: true }))
+      await card(body).waitFor({ state: "hidden" })
+      await card(draftNote).waitFor({ state: "hidden" })
+      await card(migrationNote).waitFor()
+      await checkpoint(
+        "resolved-selected",
+        "Resolving the selection leaves the unselected note ready",
+      )
+      await click(page.getByRole("button", { name: "Mark all as resolved", exact: true }))
+      await card(migrationNote).waitFor({ state: "hidden" })
+
+      await step("Show the resolved notes")
+      await pause()
+      await show("Resolved")
+      for (const note of [body, draftNote, migrationNote]) {
+        await card(note).getByText("Resolved", { exact: true }).waitFor()
+      }
+      expect((await store.load()).notes.map((note) => note.status)).toEqual([
+        "resolved",
+        "resolved",
+        "resolved",
+      ])
+      expect(dispatched).toHaveLength(3)
+      await checkpoint("resolved", "The Resolved filter shows all three completed notes")
     },
     (record) =>
       withCanvasServer(

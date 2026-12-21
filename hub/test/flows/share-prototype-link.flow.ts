@@ -1,3 +1,4 @@
+import type { Page } from "playwright"
 import { expect, it } from "vitest"
 
 import { recordFlow } from "./record-flow"
@@ -70,26 +71,40 @@ it("shares a prototype with its current options, then deletes the link", async (
       const shareLinksUrl = page.url()
       await checkpoint("link", "The share link is ready")
 
-      await step("Sign out and open the share link")
-      await pause()
-      await click(page.getByRole("button", { name: /^Account menu for / }))
-      await click(page.getByRole("menuitem", { name: "Sign out", exact: true }))
-      await page.getByRole("button", { name: "Sign in as local developer", exact: true }).waitFor()
-      await page.goto(shareUrl)
-      const shared = page.getByTitle("Welcome · Build 1", { exact: true }).contentFrame()
-      await shared.getByRole("heading", { name: "Welcome prototype", exact: true }).waitFor()
-      await expect
-        .poll(() => shared.getByRole("textbox", { name: "Visitor name", exact: true }).inputValue())
-        .toBe(visitor)
-      await checkpoint("shared", "The signed-out page shows the shared option")
+      async function verifyAsGuest(verify: (visitorPage: Page) => Promise<void>) {
+        const browser = page.context().browser()
+        if (!browser) throw new Error("A browser is required to verify the share link as a guest.")
+        const visitorPage = await browser.newPage()
+        try {
+          await visitorPage.goto(shareUrl)
+          await verify(visitorPage)
+        } finally {
+          await visitorPage.close()
+        }
+      }
+      async function verifySharedOption(target: Page) {
+        const shared = target.getByTitle("Welcome · Build 1", { exact: true }).contentFrame()
+        await shared.getByRole("heading", { name: "Welcome prototype", exact: true }).waitFor()
+        await expect
+          .poll(() =>
+            shared.getByRole("textbox", { name: "Visitor name", exact: true }).inputValue(),
+          )
+          .toBe(visitor)
+      }
+      async function verifyRevoked(target: Page) {
+        await target.getByRole("heading", { name: "This link was revoked", exact: true }).waitFor()
+        expect(await target.getByTitle("Welcome · Build 1", { exact: true }).count()).toBe(0)
+      }
 
-      await step("Sign in and delete the share link")
+      await verifyAsGuest(verifySharedOption)
+      await step("Open the public share link")
       await pause()
-      await page.goto(url)
-      await click(page.getByRole("button", { name: "Sign in as local developer", exact: true }))
-      await page
-        .getByRole("button", { name: "Choose repository. local/validation selected", exact: true })
-        .waitFor()
+      await page.goto(shareUrl)
+      await verifySharedOption(page)
+      await checkpoint("shared", "The public page shows the shared option")
+
+      await step("Return to Share links and delete the link")
+      await pause()
       await page.goto(shareLinksUrl)
       const item = page
         .getByRole("listitem")
@@ -107,11 +122,11 @@ it("shares a prototype with its current options, then deletes the link", async (
       await expect.poll(() => item.count()).toBe(0)
       await checkpoint("deleted", "The share link is no longer listed")
 
+      await verifyAsGuest(verifyRevoked)
       await step("Open the deleted share link")
       await pause()
       await page.goto(shareUrl)
-      await page.getByRole("heading", { name: "This link was revoked", exact: true }).waitFor()
-      expect(await page.getByTitle("Welcome · Build 1", { exact: true }).count()).toBe(0)
+      await verifyRevoked(page)
       await checkpoint("revoked", "The saved public URL shows that the link was revoked")
     },
   )
