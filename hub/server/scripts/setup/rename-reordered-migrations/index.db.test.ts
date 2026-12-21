@@ -314,13 +314,19 @@ describe("renameReorderedMigrations()", () => {
         await blocker.query("SELECT * FROM _prisma_migrations FOR UPDATE")
         const { rows } = await blocker.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
         const controller = new AbortController()
-        const renaming = renameReorderedMigrations({ client: renamer, signal: controller.signal })
+        const renaming = renameReorderedMigrations({
+          client: renamer,
+          signal: controller.signal,
+        }).then(
+          (value) => ({ value }),
+          (error: unknown) => ({ error }),
+        )
         await waitForBlockedQuery(client, rows[0]!.pid, "FOR UPDATE")
 
         controller.abort()
         await blocker.query("COMMIT")
 
-        await expect(renaming).rejects.toMatchObject({ name: "AbortError" })
+        await expect(renaming).resolves.toMatchObject({ error: { name: "AbortError" } })
         expect(await readLedger(client)).toEqual([valid.from])
       } finally {
         await blocker.end()

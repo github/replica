@@ -28,6 +28,8 @@ const prototypeHtml = `<!doctype html>
         if (source !== window.parent || data?.type !== "replica:canvas:request-ready") return
         for (const key of ["commentShortcut", "selectionShortcut"])
           if (typeof data[key] === "boolean") document.documentElement.dataset[key] = String(data[key])
+        if (data.commentShortcut === true)
+          document.documentElement.dataset.commentShortcutNonce = data.nonce
       })
       function toggleMenu() {
         const current = document.getElementById("project-menu")
@@ -344,7 +346,53 @@ describe("Canvas comment navigation", () => {
       setPhase("prepare history on both sides of the draft")
       await openAddress("/projects")
       await openAddress("/archive")
-      await back.click()
+
+      const previewOrigin = await projectName.evaluate(() => window.location.origin)
+      const archiveBridge = preview.locator("html[data-comment-shortcut-nonce]")
+      const archiveNonce = await archiveBridge.getAttribute("data-comment-shortcut-nonce")
+      const projectsUrl = new URL("/projects", previewOrigin).href
+      const releaseProjects = Promise.withResolvers()
+      await page.route(
+        projectsUrl,
+        async (route) => {
+          const response = await route.fetch()
+          await releaseProjects.promise
+          await route.fulfill({ response })
+        },
+        { times: 1 },
+      )
+      try {
+        setPhase("wait for the old preview to reply while Back is loading")
+        await Promise.all([
+          page.waitForRequest(
+            (request) => request.url() === projectsUrl && request.isNavigationRequest(),
+          ),
+          back.click(),
+        ])
+        // Keep /archive alive long enough to reply to a real bridge heartbeat.
+        await page.waitForFunction(
+          ({ origin, title, nonce }) =>
+            new Promise((resolve) => {
+              const iframe = document.querySelector(`iframe[title="${title}"]`)
+              function receive(event) {
+                if (
+                  event.source !== iframe?.contentWindow ||
+                  event.origin !== origin ||
+                  event.data?.type !== "replica:canvas:ready" ||
+                  event.data.nonce !== nonce ||
+                  event.data.route?.pathname !== "/archive"
+                )
+                  return
+                window.removeEventListener("message", receive)
+                resolve(true)
+              }
+              window.addEventListener("message", receive)
+            }),
+          { origin: previewOrigin, title: copy.prototypeFrameTitle(name), nonce: archiveNonce },
+        )
+      } finally {
+        releaseProjects.resolve()
+      }
       await expectPreviewPath("/projects")
 
       setPhase("open an anchored comment")

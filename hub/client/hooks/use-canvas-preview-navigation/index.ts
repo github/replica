@@ -27,6 +27,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
   })
   const { appearance, setAppearance } = useCanvasAppearance()
   const [liveRoute, setLiveRoute] = useState<PreviewRoute | null>(null)
+  const awaitingDocument = useRef(false)
   const initialized = useRef<string | null>(null)
   const currentNavigation =
     navigation.input === prototypeUrl
@@ -81,6 +82,17 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     reloadAddress(address)
   }
 
+  function loadAddress(url: string) {
+    const currentSource = preview.input === prototypeUrl ? preview.url : prototypeUrl
+    if (frameRef.current && url !== currentSource) {
+      const current = liveRoute ?? new URL(currentSource)
+      const destination = new URL(url)
+      awaitingDocument.current =
+        current.pathname !== destination.pathname || current.search !== destination.search
+    }
+    setPreview({ input: prototypeUrl, url })
+  }
+
   function navigate(url: string) {
     if (url === address) {
       reload()
@@ -95,7 +107,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
         index: history.index + 1,
       }
     })
-    setPreview({ input: prototypeUrl, url })
+    loadAddress(url)
   }
 
   function travel(index: number) {
@@ -103,11 +115,13 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     if (!url) return
 
     setNavigation({ ...currentNavigation, index })
-    setPreview({ input: prototypeUrl, url })
+    loadAddress(url)
   }
 
   const reportRoute = useCallback(
     (route: PreviewRoute, replace = false) => {
+      // The outgoing document can still answer the bridge until the new one loads.
+      if (awaitingDocument.current) return
       setLiveRoute(route)
       setNavigation((current) => {
         const history =
@@ -139,6 +153,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     if (!frame) return
 
     function onLoad() {
+      awaitingDocument.current = false
       cancelPendingClick()
       setLiveRoute(null)
     }

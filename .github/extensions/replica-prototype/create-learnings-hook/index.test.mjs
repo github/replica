@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, it } from "node:test"
 
 import { rankForRecall, renderRecall } from "../../../../packages/learning/src/recall.mjs"
 import { createHubOriginStore } from "../create-hub-origin-store/index.mjs"
+import { createPrivateStore } from "../private-store/index.mjs"
 import { createLearningsHook, hasLearningsHubOrigin } from "./index.mjs"
 
 const RENEWAL = "/api/canvas/connection/renewal"
@@ -307,6 +308,8 @@ esac
       "nor does a refused one",
     )
     await eventually(async () => (await storedToken()) === "renewed-2")
+    // The token is visible before the renewal finishes its final read and releases the lock.
+    await createPrivateStore(directory).lock(path.basename(credentialFile()), () => undefined)
     assert.deepEqual(await prompt(hook, "Add a field", "session-3"), { additionalContext: CONTEXT })
     assert.equal(requests.filter((request) => request.route === RENEWAL).length, 2)
   })
