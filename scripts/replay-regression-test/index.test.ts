@@ -156,7 +156,31 @@ test("keeps the [draft] label when publishing", () => {
     expect(report.beforeResults).toEqual([expect.objectContaining({ outcome: "blocked" })])
   })
 
-  it("blocks an assertion failure that does not match the reported defect", () => {
+  it.each(["AssertionError: ", "AssertionError [ERR_ASSERTION]: "])(
+    "observes an assertion excerpt starting with %j",
+    (prefix) => {
+      const repo = repository()
+      repo.write(source, 'export const readLabel = () => "Untitled"\n')
+      const before = repo.commit("Keep the faulty label")
+      repo.write(source, 'export const readLabel = () => "Draft"\n')
+      repo.write(file, labelTest())
+      const head = repo.commit("Fix the label")
+
+      const report = repo.replay(
+        before,
+        head,
+        evidence({ ...request, assertion: `${prefix}${assertion}` }),
+      )
+
+      expect(report.status).toBe("observed")
+    },
+  )
+
+  it.each([
+    "label is lost on reload",
+    "AssertionError: label should remain Draft",
+    "AssertionError: ",
+  ])("blocks %j when it does not identify the reported defect", (unmatched) => {
     const repo = repository()
     repo.write(source, 'export const readLabel = () => "Untitled"\n')
     const before = repo.commit("Keep the faulty label")
@@ -164,11 +188,7 @@ test("keeps the [draft] label when publishing", () => {
     repo.write(file, labelTest())
     const head = repo.commit("Fix the label")
 
-    const report = repo.replay(
-      before,
-      head,
-      evidence({ ...request, assertion: "label is lost on reload" }),
-    )
+    const report = repo.replay(before, head, evidence({ ...request, assertion: unmatched }))
 
     expect(report.status).toBe("blocked")
     expect(report.beforeResults).toEqual([expect.objectContaining({ outcome: "blocked" })])
