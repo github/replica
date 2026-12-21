@@ -486,11 +486,8 @@ function TestPage({
         alert,
         deletePrototype: {
           label: "Delete prototype",
-          heading: "Delete Welcome prototype?",
-          branch: "Branch: prototype/welcome",
-          consequences: [
-            "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
-          ],
+          heading: "Delete Welcome prototype",
+          branchName: "prototype/welcome",
           confirmLabel: "Delete prototype and branch",
           pendingLabel: "Deleting…",
           cancelLabel: "Cancel",
@@ -1694,8 +1691,9 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
     const deleteItem = screen.getByRole("menuitem", { name: "Delete prototype" })
     fireEvent.click(deleteItem)
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome prototype?" })
-    expect(within(dialog).getByText("Branch: prototype/welcome")).toBeVisible()
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome prototype" })
+    expect(dialog).toHaveAccessibleDescription("Are you sure you want to delete prototype/welcome?")
+    expect(within(dialog).getByText("prototype/welcome", { selector: "strong" })).toBeVisible()
     expect(within(dialog).getByText("deletes this branch")).toBeVisible()
     expect(onDeletePrototype).not.toHaveBeenCalled()
 
@@ -1721,7 +1719,7 @@ describe("PrototypesShowPage()", () => {
       </HubThemeProvider>,
     )
     expect(
-      within(screen.getByRole("alertdialog", { name: "Delete Welcome prototype?" })).getByText(
+      within(screen.getByRole("alertdialog", { name: "Delete Welcome prototype" })).getByText(
         "GitHub refused to delete prototype/welcome: protected branch.",
       ),
     ).toBeVisible()

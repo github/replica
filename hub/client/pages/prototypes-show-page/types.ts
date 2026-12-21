@@ -37,8 +37,7 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
   deletePrototype?: {
     label: string
     heading: string
-    branch: string
-    consequences: string[]
+    branchName: string
     confirmLabel: string
     pendingLabel: string
     cancelLabel: string

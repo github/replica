@@ -24,10 +24,6 @@ const data: PrototypeMetadataManagementData = {
   deleteConfirmLabel: "Delete prototype and branch",
   deletePendingLabel: "Deleting…",
   deleteDialogHeading: "Delete",
-  deleteConsequences: [
-    "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
-    "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
-  ],
   saveLabel: "Save details",
   cancelLabel: "Cancel",
   addDialogHeading: "Add branch to Hub",
@@ -111,18 +107,19 @@ describe("PrototypeMetadataManagement()", () => {
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
 
     fireEvent.click(deleteButton)
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome?" })
-    expect(within(dialog).getByText("prototype/welcome")).toBeVisible()
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome" })
+    expect(dialog).toHaveAccessibleDescription("Are you sure you want to delete prototype/welcome?")
+    expect(within(dialog).getByText("prototype/welcome", { selector: "strong" })).toBeVisible()
     expect(within(dialog).getByText("deletes this branch", { selector: "strong" })).toBeVisible()
-    for (const consequence of data.deleteConsequences) {
-      expect(within(dialog).getByText(consequence)).toBeVisible()
-    }
+    const consequences = within(dialog).getByRole("list")
+    expect(consequences).toHaveTextContent(/exported links may work briefly/)
+    expect(consequences).toHaveTextContent(/Builds and reviews stay in Hub/)
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
     expect(submitted).not.toHaveBeenCalled()
 
     fireEvent.click(deleteButton)
     fireEvent.click(
-      within(screen.getByRole("alertdialog", { name: "Delete Welcome?" })).getByRole("button", {
+      within(screen.getByRole("alertdialog", { name: "Delete Welcome" })).getByRole("button", {
         name: "Delete prototype and branch",
       }),
     )
@@ -139,7 +136,7 @@ describe("PrototypeMetadataManagement()", () => {
     }
     const { rerender } = render(listing(false))
     fireEvent.click(screen.getByRole("button", { name: "Delete prototype: prototype/welcome" }))
-    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome?" })
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome" })
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete prototype and branch" }))
 
     rerender(listing(true))

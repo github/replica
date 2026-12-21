@@ -47,10 +47,6 @@ export function productManagementData(
       deleteConfirmLabel: "Delete prototype and branch",
       deletePendingLabel: "Deleting…",
       deleteDialogHeading: "Delete",
-      deleteConsequences: [
-        "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
-        "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
-      ],
       saveLabel: "Save details",
       cancelLabel: "Cancel",
       addDialogHeading: "Add branch to Hub",

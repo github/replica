@@ -524,12 +524,8 @@ export const DeletePrototype: Story = {
       ...data,
       deletePrototype: {
         label: "Delete prototype",
-        heading: `Delete ${data.prototypeName}?`,
-        branch: "Branch: prototype/welcome",
-        consequences: [
-          "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
-          "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
-        ],
+        heading: `Delete ${data.prototypeName}`,
+        branchName: "prototype/welcome",
         confirmLabel: "Delete prototype and branch",
         pendingLabel: "Deleting…",
         cancelLabel: "Cancel",

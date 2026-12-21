@@ -14,7 +14,7 @@ import {
 
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
-import { PrototypeDeletionConsequences } from "@components/prototype-deletion-consequences"
+import { PrototypeDeletionDetails } from "@components/prototype-deletion-details"
 import { SettingsHeading } from "@components/settings-heading"
 import { useNativeRequired } from "@hooks/use-native-required"
 
@@ -41,6 +41,7 @@ function DeletePrototypeButton({
   const confirmed = useRef(false)
   const [confirming, setConfirming] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const questionId = useId()
   const pending = submitted && saving
   return (
     <>
@@ -72,7 +73,8 @@ function DeletePrototypeButton({
       </form>
       {confirming ? (
         <HubConfirmDialog
-          title={`${data.deleteDialogHeading} ${entry.name}?`}
+          title={`${data.deleteDialogHeading} ${entry.name}`}
+          descriptionId={questionId}
           confirmLabel={pending ? data.deletePendingLabel : data.deleteConfirmLabel}
           confirmBusy={pending}
           closeDisabled={pending}
@@ -86,10 +88,10 @@ function DeletePrototypeButton({
             form.current?.requestSubmit()
           }}
         >
-          <Text as="p">{entry.branchName}</Text>
-          <PrototypeDeletionConsequences
+          <PrototypeDeletionDetails
+            branchName={entry.branchName}
             className="prototype-metadata__consequences"
-            consequences={data.deleteConsequences}
+            questionId={questionId}
           />
           {submitted && !pending && saveError ? (
             <HubAlert title={saveError} variant="critical" layout="compact" />

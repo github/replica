@@ -12,7 +12,7 @@ import { Blankslate } from "@primer/react/experimental"
 import { CopyableTextInput } from "@components/copyable-text-input"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
-import { PrototypeDeletionConsequences } from "@components/prototype-deletion-consequences"
+import { PrototypeDeletionDetails } from "@components/prototype-deletion-details"
 import { PrototypePreview } from "@features/prototype-preview"
 import { PreviewUnavailable } from "@features/preview-unavailable"
 import { MinimizedReviewToolbar } from "@features/minimized-review-toolbar"
@@ -66,6 +66,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
   const [agentReportedUseOpen, setAgentReportedUseOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const deletion = onDeletePrototype ? data.deletePrototype : undefined
+  const deleteQuestionId = useId()
   const appliedLearningsCaptionId = useId()
   const [controlsToolbar, setControlsToolbar] = useState<HTMLSpanElement | null>(null)
   const [workspaceControlsToolbar, setWorkspaceControlsToolbar] = useState<HTMLSpanElement | null>(
@@ -599,6 +600,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
       {deleteOpen && deletion && onDeletePrototype ? (
         <HubConfirmDialog
           title={deletion.heading}
+          descriptionId={deleteQuestionId}
           confirmLabel={deletingPrototype ? deletion.pendingLabel : deletion.confirmLabel}
           confirmBusy={deletingPrototype}
           closeDisabled={deletingPrototype}
@@ -609,10 +611,10 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           }}
           onCancel={() => setDeleteOpen(false)}
         >
-          <p>{deletion.branch}</p>
-          <PrototypeDeletionConsequences
+          <PrototypeDeletionDetails
+            branchName={deletion.branchName}
             className="review-page__delete-consequences"
-            consequences={deletion.consequences}
+            questionId={deleteQuestionId}
           />
           {deletePrototypeError ? (
             <HubAlert title={deletePrototypeError} variant="critical" layout="compact" />

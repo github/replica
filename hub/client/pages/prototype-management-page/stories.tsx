@@ -66,10 +66,6 @@ const data: PrototypeManagementPageData = {
     deleteConfirmLabel: "Delete prototype and branch",
     deletePendingLabel: "Deleting…",
     deleteDialogHeading: "Delete",
-    deleteConsequences: [
-      "The prototype leaves the gallery and its share links stop working. Exported share links may keep working briefly while Hub revokes them.",
-      "Its Builds and reviews stay in Hub. Prototypes branched from it are not affected.",
-    ],
     saveLabel: "Save details",
     cancelLabel: "Cancel",
     addDialogHeading: "Add branch to Hub",
@@ -225,7 +221,7 @@ export const DeleteInProgress: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Delete prototype: prototype/welcome" }),
     )
-    const dialog = within(canvas.getByRole("alertdialog", { name: "Delete Welcome?" }))
+    const dialog = within(canvas.getByRole("alertdialog", { name: "Delete Welcome" }))
     await userEvent.click(dialog.getByRole("button", { name: "Delete prototype and branch" }))
   },
 }
