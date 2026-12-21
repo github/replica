@@ -1,11 +1,6 @@
 import type { HTMLAttributes, ReactNode } from "react"
-
-import { AlertIcon, CheckCircleIcon, InfoIcon, StopIcon, XIcon } from "@primer/octicons-react"
-import { Text } from "@primer/react-brand"
-
-import { HubIconButton } from "../hub-icon-button"
-
-import "./styles.css"
+import { XIcon } from "@primer/octicons-react"
+import { Banner, IconButton } from "@primer/react"
 
 type Props = Omit<HTMLAttributes<HTMLElement>, "title" | "children" | "role"> & {
   title: ReactNode
@@ -14,6 +9,7 @@ type Props = Omit<HTMLAttributes<HTMLElement>, "title" | "children" | "role"> & 
   action?: ReactNode
   variant: "critical" | "warning" | "info" | "success"
   layout?: "compact"
+  flush?: boolean
 } & ({ onDismiss: () => void; dismissLabel: string } | { onDismiss?: never; dismissLabel?: never })
 
 export function HubAlert({
@@ -23,52 +19,38 @@ export function HubAlert({
   action,
   variant,
   layout,
+  flush,
   onDismiss,
   dismissLabel,
   className,
   ...props
 }: Props) {
-  const Icon =
-    variant === "critical"
-      ? StopIcon
-      : variant === "success"
-        ? CheckCircleIcon
-        : variant === "info"
-          ? InfoIcon
-          : AlertIcon
-
   return (
-    <div
+    <Banner
       {...props}
       role={variant === "critical" || variant === "warning" ? "alert" : "status"}
-      className={`hub-alert hub-alert--${variant}${layout === "compact" ? " hub-alert--compact" : ""}${className ? ` ${className}` : ""}`}
+      variant={variant}
+      layout={layout}
+      flush={flush}
+      className={`hub-alert${className ? ` ${className}` : ""}`}
+      primaryAction={action}
+      secondaryAction={
+        onDismiss && dismissLabel ? (
+          <IconButton
+            icon={XIcon}
+            aria-label={dismissLabel}
+            variant="invisible"
+            size="small"
+            onClick={onDismiss}
+          />
+        ) : undefined
+      }
     >
-      <Icon className="hub-alert__icon" size={20} aria-hidden="true" />
-
-      <div className="hub-alert__content">
-        <Text as="p" size="100" className="hub-alert__message">
-          <strong className="hub-alert__title">{title}</strong>
-          {description ? <span className="hub-alert__description">{description}</span> : null}
-        </Text>
-
-        {children}
-      </div>
-
-      {action || onDismiss ? (
-        <div className="hub-alert__action">
-          {action}
-          {onDismiss && dismissLabel ? (
-            <HubIconButton
-              icon={XIcon}
-              aria-label={dismissLabel}
-              title={dismissLabel}
-              variant="invisible"
-              size="small"
-              onClick={onDismiss}
-            />
-          ) : null}
-        </div>
+      <Banner.Title className="hub-alert__title">{title}</Banner.Title>
+      {description ? (
+        <Banner.Description className="hub-alert__description">{description}</Banner.Description>
       ) : null}
-    </div>
+      {children}
+    </Banner>
   )
 }

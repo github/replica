@@ -1,18 +1,3 @@
-.add-hub-administrators {
-  width: min(100% - 2rem, 36rem);
-  max-height: calc(100dvh - 2rem);
-  padding: 1.5rem;
-  overflow: hidden;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-}
-
-.add-hub-administrators::backdrop {
-  background: rgb(0 0 0 / 60%);
-}
-
 .add-hub-administrators__content > *,
 .add-hub-administrators form > * {
   margin: 0;
@@ -20,20 +5,20 @@
 
 .add-hub-administrators__content > * + *,
 .add-hub-administrators form > * + * {
-  margin-top: 1rem;
+  margin-top: var(--base-size-16);
 }
 
 .add-hub-administrators__results {
   max-height: 18rem;
   margin-inline: -0.25rem;
-  padding: 0.25rem;
+  padding: var(--base-size-4);
   overflow: auto;
 }
 
 .add-hub-administrators__body {
   max-height: calc(100dvh - 4.5rem - 2px);
   margin: -0.25rem;
-  padding: 0.25rem;
+  padding: var(--base-size-4);
   overflow: auto;
 }
 
@@ -78,48 +63,41 @@
 .add-hub-administrators__search-error {
   display: grid;
   justify-items: start;
-  gap: var(--hub-space-12);
+  gap: var(--base-size-12);
 }
 
 .add-hub-administrators__confirmation {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.75rem 0;
+  gap: var(--base-size-12);
+  padding: var(--base-size-12) 0;
   overflow-wrap: anywhere;
 }
 
 .add-hub-administrators__user {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   min-height: 2rem;
-  padding: 0.25rem 0;
-  font-size: 0.875rem;
+  padding: var(--base-size-4) 0;
+  font-size: var(--text-body-size-medium);
 }
 
 .add-hub-administrators__identity {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 0.125rem 0.5rem;
+  gap: var(--base-size-2) var(--base-size-8);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .add-hub-administrators__identity > span {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .add-hub-administrators__user > :first-child,
 .add-hub-administrators__confirmation > :first-child {
   display: flex;
   flex-shrink: 0;
-}
-
-.add-hub-administrators__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--hub-space-8);
 }

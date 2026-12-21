@@ -1,9 +1,6 @@
 import { CheckIcon, CopyIcon } from "@primer/octicons-react"
-import { Button } from "@primer/react-brand"
+import { Button, ButtonGroup, IconButton, VisuallyHidden } from "@primer/react"
 import { useEffect, useRef, useState } from "react"
-
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 
 import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
@@ -19,11 +16,9 @@ type Props = {
 export function HubApproval({ pairing, onCancelPairing, cancelling = false }: Props) {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle")
   const groupRef = useRef<HTMLDivElement>(null)
-
   useEffect(() => {
     groupRef.current?.querySelector<HTMLAnchorElement>("a")?.focus()
   }, [])
-
   async function copyApprovalLink() {
     try {
       await navigator.clipboard.writeText(pairing.verificationUrl)
@@ -32,14 +27,13 @@ export function HubApproval({ pairing, onCancelPairing, cancelling = false }: Pr
       setCopyStatus("failed")
     }
   }
-
   return (
     <section className="hub-connection-approval" aria-label={copy.connectionApproval}>
       <p role="status">
         {copy.connectionWaiting} <strong>{pairing.userCode}</strong>.
       </p>
       <div className="hub-connection-approval-action-row">
-        <div
+        <ButtonGroup
           ref={groupRef}
           className="hub-connection-approval-actions"
           role="group"
@@ -55,18 +49,19 @@ export function HubApproval({ pairing, onCancelPairing, cancelling = false }: Pr
           >
             {copy.connectToHub}
           </Button>
-          <HubIconButton
+          <IconButton
             icon={copyStatus === "copied" ? CheckIcon : CopyIcon}
             size="medium"
             className="hub-connection-approval-copy"
             aria-label={copyStatus === "copied" ? copy.approvalLinkCopied : copy.copyApprovalLink}
+            type="button"
             onClick={() => void copyApprovalLink()}
           />
-        </div>
+        </ButtonGroup>
         {onCancelPairing ? (
           <Button
             type="button"
-            variant="secondary"
+            variant="default"
             size="medium"
             disabled={cancelling}
             aria-busy={cancelling}
@@ -76,9 +71,9 @@ export function HubApproval({ pairing, onCancelPairing, cancelling = false }: Pr
           </Button>
         ) : null}
       </div>
-      <HubVisuallyHidden role="status">
+      <VisuallyHidden role="status">
         {copyStatus === "copied" ? copy.approvalLinkCopied : ""}
-      </HubVisuallyHidden>
+      </VisuallyHidden>
       {copyStatus === "failed" ? <p role="alert">{copy.approvalCopyFailed}</p> : null}
     </section>
   )

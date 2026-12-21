@@ -13,12 +13,14 @@ import { flowJourneySchema } from "../schemas"
 
 type RecordedInteractionHelpers = Pick<
   ReturnType<typeof createRecordedInteractions>,
-  "pause" | "step" | "click" | "press"
+  "pause" | "step" | "hover" | "click" | "drag" | "press"
 >
 
 type FlowEnvironment = (
   use: (target: { url: string; artifactDirectory: string }) => Promise<void>,
 ) => Promise<void>
+
+type CheckpointOptions = { includeOverlays?: boolean }
 
 /** Records a disposable local target, by default Hub; never attaches to a user's browser. */
 export async function recordFlow(
@@ -29,7 +31,7 @@ export async function recordFlow(
       context: BrowserContext
       url: string
       artifactDirectory: string
-      checkpoint: (name: string, label: string) => Promise<void>
+      checkpoint: (name: string, label: string, options?: CheckpointOptions) => Promise<void>
     } & RecordedInteractionHelpers,
   ) => Promise<void>,
   environment: FlowEnvironment = withLocalHub,
@@ -83,40 +85,61 @@ export async function recordFlow(
           const recordedPage = page
           const interactions = createRecordedInteractions(page)
           disposeInteractions = () => interactions.dispose()
+          let checkpointInProgress = false
           await run({
             page,
             context,
             url,
             artifactDirectory,
             pause: () => interactions.pause(),
-            step: (label) => interactions.step(label),
+            step: (label, placement) => interactions.step(label, placement),
+            hover: (target) => interactions.hover(target),
             click: (target) => interactions.click(target),
+            drag: (source, destination) => interactions.drag(source, destination),
             press: (key) => interactions.press(key),
-            async checkpoint(name, label) {
-              if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
-                throw new Error("Checkpoint names must be lowercase words separated by hyphens.")
-              }
-              const file = `media/${name}.png`
-              if (journey.screenshots.some((screenshot) => screenshot.file === file)) {
-                throw new Error(`Duplicate checkpoint: ${name}.`)
-              }
-              await recordedPage.evaluate(async () => {
-                await document.fonts.ready
-                const animations = document
-                  .getAnimations()
-                  .filter(
-                    (animation) =>
-                      animation.playState === "running" &&
-                      Number.isFinite(animation.effect?.getTiming().iterations),
-                  )
-                await Promise.all(
-                  animations.map((animation) => animation.finished.catch(() => undefined)),
+            async checkpoint(name, label, options = {}) {
+              if (checkpointInProgress) {
+                throw new Error(
+                  "Wait for the previous checkpoint to finish before starting another.",
                 )
-              })
-              await recordedPage.screenshot({ path: join(directory, file) })
-              journey.screenshots.push({ file, label })
-              // Keep verified checkpoints visible in the recording, not as a readiness wait.
-              await delay(750)
+              }
+              checkpointInProgress = true
+              try {
+                if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+                  throw new Error("Checkpoint names must be lowercase words separated by hyphens.")
+                }
+                const file = `media/${name}.png`
+                if (journey.screenshots.some((screenshot) => screenshot.file === file)) {
+                  throw new Error(`Duplicate checkpoint: ${name}.`)
+                }
+                await recordedPage.evaluate(async () => {
+                  await document.fonts.ready
+                  const animations = document
+                    .getAnimations()
+                    .filter(
+                      (animation) =>
+                        animation.playState === "running" &&
+                        Number.isFinite(animation.effect?.getTiming().iterations),
+                    )
+                  await Promise.all(
+                    animations.map((animation) => animation.finished.catch(() => undefined)),
+                  )
+                })
+                async function capture() {
+                  await recordedPage.screenshot({ path: join(directory, file) })
+                }
+
+                if (options.includeOverlays === false) {
+                  await interactions.withOverlaysHidden(capture)
+                } else {
+                  await capture()
+                }
+                journey.screenshots.push({ file, label })
+                // Keep verified checkpoints visible in the recording, not as a readiness wait.
+                await delay(750)
+              } finally {
+                checkpointInProgress = false
+              }
             },
           })
           if (journey.screenshots.length === 0) throw new Error("A flow must capture its outcome.")

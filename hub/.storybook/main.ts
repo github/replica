@@ -4,6 +4,7 @@ import type { StorybookConfig } from "@storybook/react-vite"
 import { mergeConfig, type Plugin } from "vite"
 
 import { viteAliases } from "../vite-aliases.ts"
+import { fontLicensePlugin } from "../font-license-plugin.ts"
 import { usagePlugin } from "./usage-plugin/index.ts"
 import {
   controlsValidatorPlugin,
@@ -45,6 +46,7 @@ const config = {
       plugins: [
         usagePlugin(resolve(import.meta.dirname, "..")),
         controlsValidatorPlugin(),
+        fontLicensePlugin(),
         {
           name: "storybook:rolldown-entry-names",
           enforce: "post",

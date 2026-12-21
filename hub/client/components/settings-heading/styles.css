@@ -1,0 +1,8 @@
+.settings-heading {
+  display: grid;
+  gap: var(--base-size-8);
+}
+
+.settings-heading__description {
+  margin: 0;
+}

@@ -6,7 +6,7 @@ body,
 }
 
 body {
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
 }
 
 #storybook-root {

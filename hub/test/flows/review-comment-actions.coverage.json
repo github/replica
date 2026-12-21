@@ -1,0 +1,25 @@
+{
+  "id": "review-comment-actions",
+  "paths": [
+    "hub/client/application/hub/routes/prototype/",
+    "hub/client/features/prototype-review-controls/",
+    "hub/client/features/prototype-workspace-header/review-comment-control/",
+    "hub/client/features/review-comment-composer/",
+    "hub/client/features/review-comment-filter-controls/",
+    "hub/client/features/review-comment-markers/",
+    "hub/client/features/review-comment-reactions/",
+    "hub/client/features/review-comment-row/",
+    "hub/client/features/review-comments-sidebar/",
+    "hub/client/features/review-confirmation-panel/",
+    "hub/client/features/review-thread-conversation/",
+    "hub/client/features/review-thread-message/",
+    "hub/client/features/review-thread-reply-form/",
+    "hub/client/hooks/use-prototype-review/",
+    "hub/client/hooks/use-review-comments/",
+    "hub/client/utils/review-comment/",
+    "hub/server/domains/review-comments/",
+    "hub/server/routes/api/repositories/prototypes/review-comments/",
+    "hub/server/routes/api/review-comments/",
+    "hub/test/local-smoke/seed-local-workspace/"
+  ]
+}

@@ -1,5 +1,5 @@
 import { CheckCircleFillIcon, QuestionIcon, XCircleFillIcon } from "@primer/octicons-react"
-import { Button, Heading, Text } from "@primer/react-brand"
+import { Button, Heading, LinkButton, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 
@@ -47,10 +47,10 @@ export function GithubAppConnectionStatus({
   const passed = checks !== null && checks.every((check) => check.result === "pass")
   return (
     <section className="setup-section" aria-labelledby="github-app-status-heading">
-      <Heading as="h2" size="5" id="github-app-status-heading">
+      <Heading as="h2" variant="medium" id="github-app-status-heading">
         3. Check the connection
       </Heading>
-      <Text as="p" size="100">
+      <Text as="p" size="small">
         These are the values this server read at startup. Secret values are never shown.
       </Text>
       <ul className="github-app-settings" aria-label="GitHub App settings">
@@ -68,7 +68,7 @@ export function GithubAppConnectionStatus({
 
       {configured ? (
         <div className="setup__form">
-          <Button type="button" variant="secondary" onClick={onTest} disabled={testing}>
+          <Button type="button" variant="default" onClick={onTest} disabled={testing}>
             {testing ? "Testing…" : "Test connection"}
           </Button>
           {testError ? (
@@ -95,7 +95,7 @@ export function GithubAppConnectionStatus({
                   )}
                   <div>
                     <strong>{checkLabels[check.name] ?? check.name}</strong>
-                    <Text as="p" size="100">
+                    <Text as="p" size="small">
                       {check.detail}
                     </Text>
                     {check.result === "fail" && check.settingsUrl ? (
@@ -122,9 +122,9 @@ export function GithubAppConnectionStatus({
           variant={passed ? "success" : "info"}
           title="GitHub sign-in is enabled"
           action={
-            <Button as="a" href={signInPath} variant="primary" size="small">
+            <LinkButton href={signInPath} variant="primary" size="small">
               Sign in with GitHub
-            </Button>
+            </LinkButton>
           }
         />
       ) : null}

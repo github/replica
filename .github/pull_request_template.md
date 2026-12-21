@@ -3,6 +3,7 @@
 ## Why
 
 <!-- Explain the problem and why this change matters in a short, plain-English paragraph. Link the issue when applicable. -->
+<!-- Bug fix? After writing or reusing the test that proves the fix, add a regression-evidence:v1 record for that test to this description; see https://github.com/github/replica/blob/main/docs/testing-and-review.md#replay-in-pull-request-ci for the format. Add no record otherwise. -->
 
 ## What changes
 

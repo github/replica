@@ -1,4 +1,5 @@
 import {
+  lstat,
   mkdtemp,
   mkdir,
   readFile,
@@ -97,6 +98,31 @@ async function prepareStrictFixture() {
   return root
 }
 
+async function writeStrictJourney(root: string, id: string, screenshotCount: number) {
+  const directory = join(root, id)
+  const media = join(directory, "media")
+  const screenshots = Array.from({ length: screenshotCount }, (_, index) => ({
+    file: `media/checkpoint-${index}.png`,
+    label: `Checkpoint ${index}`,
+  }))
+  await mkdir(media, { recursive: true })
+  await Promise.all(screenshots.map(({ file }) => writeFile(join(directory, file), pngSignature)))
+  await writeFile(join(media, "flow.mp4"), mp4Signature)
+  await writeFile(
+    join(directory, "journey.json"),
+    JSON.stringify({
+      id,
+      title: id,
+      status: "passed",
+      viewport: { width: 1280, height: 720 },
+      theme: "light",
+      screenshots,
+      video: "media/flow.mp4",
+      duration: 2,
+    }),
+  )
+}
+
 describe("prepareFlowUpload()", () => {
   it("prepares only public media and labels dirty runs without posting a comment", async () => {
     const { root } = await fixture()
@@ -152,6 +178,95 @@ describe("prepareFlowUpload()", () => {
     })
     expect(readPullRequest).not.toHaveBeenCalled()
     expect(limit).not.toHaveBeenCalled()
+  })
+
+  it("prepares all automatic media when separate journeys exceed the combined attachment limit", async () => {
+    const root = await prepareStrictFixture()
+    await rm(join(root, "create"), { recursive: true })
+    await writeStrictJourney(root, "canvas-controls", 26)
+    await writeStrictJourney(root, "canvas-pick-and-polish", 26)
+
+    const prepared = await prepareFlowUpload("https://github.com/team/app/pull/12", root, {
+      expectedHead: headSha,
+    })
+
+    expect(prepared.attachments).toHaveLength(54)
+    expect(prepared.journeys.map(({ id, attachments }) => [id, attachments.length])).toEqual([
+      ["canvas-controls", 27],
+      ["canvas-pick-and-polish", 27],
+    ])
+    const [controlsBody, pickAndPolishBody] = await Promise.all(
+      prepared.journeys.map(({ bodyFile }) => readFile(bodyFile, "utf8")),
+    )
+    expect(controlsBody).toContain("./canvas-controls/media/checkpoint-0.png")
+    expect(controlsBody).not.toContain("canvas-pick-and-polish")
+    expect(pickAndPolishBody).toContain("./canvas-pick-and-polish/media/checkpoint-0.png")
+    expect(pickAndPolishBody).not.toContain("canvas-controls")
+  })
+
+  it("keeps the combined comment limit and output for an oversized manual journey", async () => {
+    const root = await prepareStrictFixture()
+    await rm(join(root, "create"), { recursive: true })
+    await writeStrictJourney(root, "large-journey", 50)
+
+    await expect(prepareFlowUpload("https://github.com/team/app/pull/12", root)).rejects.toThrow(
+      "GitHub accepts at most 50 attachments per comment.",
+    )
+    await expect(readFile(join(root, "comment-large-journey.md"))).rejects.toThrow("ENOENT")
+  })
+
+  it("replaces linked output files without changing their targets", async () => {
+    const root = await prepareStrictFixture()
+    const outside = join(root, "create/diagnostics/trace.zip")
+    const outputs = [
+      join(root, "comment-create.md"),
+      join(root, "comment.md"),
+      join(root, "upload.json"),
+    ]
+    await Promise.all(outputs.map((output) => symlink(outside, output)))
+
+    await expect(
+      prepareFlowUpload("https://github.com/team/app/pull/12", root, { expectedHead: headSha }),
+    ).resolves.toMatchObject({ pr: "https://github.com/team/app/pull/12" })
+    expect(await readFile(outside, "utf8")).toBe("private diagnostic")
+    for (const output of outputs) {
+      expect((await lstat(output)).isSymbolicLink()).toBe(false)
+    }
+    expect(await readFile(outputs[0]!, "utf8")).toContain("Create from a template")
+    expect(await readFile(outputs[1]!, "utf8")).toContain("Create from a template")
+    expect(JSON.parse(await readFile(outputs[2]!, "utf8"))).toMatchObject({
+      pr: "https://github.com/team/app/pull/12",
+    })
+  })
+
+  it("overwrites regular existing output files", async () => {
+    const root = await prepareStrictFixture()
+    const outputs = [
+      join(root, "comment-create.md"),
+      join(root, "comment.md"),
+      join(root, "upload.json"),
+    ]
+    await Promise.all(outputs.map((output) => writeFile(output, "old output")))
+
+    await prepareFlowUpload("https://github.com/team/app/pull/12", root, {
+      expectedHead: headSha,
+    })
+
+    expect(await readFile(outputs[0]!, "utf8")).toContain("Create from a template")
+    expect(await readFile(outputs[1]!, "utf8")).toContain("Create from a template")
+    expect(JSON.parse(await readFile(outputs[2]!, "utf8"))).toMatchObject({
+      pr: "https://github.com/team/app/pull/12",
+    })
+  })
+
+  it("rejects an automatic journey that still exceeds 50 attachments", async () => {
+    const root = await prepareStrictFixture()
+    await rm(join(root, "create"), { recursive: true })
+    await writeStrictJourney(root, "large-journey", 50)
+
+    await expect(
+      prepareFlowUpload("https://github.com/team/app/pull/12", root, { expectedHead: headSha }),
+    ).rejects.toThrow("GitHub accepts at most 50 attachments per PR Artifact.")
   })
 
   it("rejects an automatic PR Artifact video one byte over 10 MB", async () => {

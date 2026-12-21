@@ -6,6 +6,12 @@ export const reviewCommentVisibilityCopy = {
   showLabel: "Show comments",
 }
 
+export const canvasCommentDraftCopy = {
+  navigationBlocked: "Post or discard your comment before changing the preview.",
+  targetMoved:
+    "The preview moved to a different page. This draft still belongs to the original page.",
+}
+
 export const reviewCommentsCopy: ReviewCommentsCopy = {
   heading: "Comments",
   closeLabel: "Close comments",

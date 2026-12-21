@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useRef } from "react"
-import { Tooltip } from "@primer/react-brand"
 
+import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ReviewParticipantStack } from "@features/review-participant-stack"
 import { getAreaAnchorGeometry } from "@utils/get-area-anchor-geometry"
-import type { ReviewCommentMarkersProps } from "./types"
 
+import type { ReviewCommentMarkersProps } from "./types"
 import "./styles.css"
 
 export function ReviewCommentMarkers({
@@ -22,26 +22,21 @@ export function ReviewCommentMarkers({
   const markerRefs = useRef(new Map<number, HTMLButtonElement>())
   const selectedStatus =
     selectedThreadId === null ? undefined : resolutions.get(selectedThreadId)?.status
-
   useLayoutEffect(() => {
     const layer = layerRef.current
     if (!layer) return
-
     function positionMarkers() {
       const layerWidth = layer?.clientWidth ?? 0
       if (!layerWidth) return
-
       for (const marker of markerRefs.current.values()) {
         const anchorX = Number.parseFloat(marker.style.left)
         const markerWidth = marker.offsetWidth
         if (!Number.isFinite(anchorX) || !markerWidth) continue
-
         const markerLeft = anchorX - anchorInset
         const offset = Math.max(0, Math.min(markerLeft, layerWidth - markerWidth)) - markerLeft
         marker.style.setProperty("--review-marker-offset-x", `${offset}px`)
       }
     }
-
     positionMarkers()
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(positionMarkers)
@@ -53,7 +48,6 @@ export function ReviewCommentMarkers({
       window.removeEventListener("resize", positionMarkers)
     }
   }, [resolutions, threads])
-
   useEffect(() => {
     if (
       !focusSelectedMarker ||
@@ -62,10 +56,8 @@ export function ReviewCommentMarkers({
     ) {
       return
     }
-
     markerRefs.current.get(selectedThreadId)?.focus({ preventScroll: true })
   }, [focusSelectedMarker, selectedStatus, selectedThreadId])
-
   return (
     <div ref={layerRef} className="review-comment-markers" role="group" aria-label={copy.heading}>
       {threads.map((thread) => {
@@ -74,7 +66,6 @@ export function ReviewCommentMarkers({
         if (!resolution || (resolution.status !== "resolved" && resolution.status !== "moved")) {
           return null
         }
-
         const hasReplies = thread.replies.length > 0
         const label = (
           thread.unread
@@ -111,22 +102,15 @@ export function ReviewCommentMarkers({
               </svg>
             ) : null}
 
-            <Tooltip
-              text={tooltipText}
-              type="description"
-              ref={(element) => {
-                if (element instanceof HTMLButtonElement) markerRefs.current.set(root.id, element)
-                else markerRefs.current.delete(root.id)
-              }}
-            >
+            <ShortcutTooltip text={tooltipText} type="description">
               <button
+                ref={(element) => {
+                  if (element) markerRefs.current.set(root.id, element)
+                  else markerRefs.current.delete(root.id)
+                }}
                 type="button"
                 data-review-thread-id={root.id}
-                className={`review-comment-marker${
-                  selectedThreadId === root.id ? " review-comment-marker--selected" : ""
-                }${root.resolvedAt ? " review-comment-marker--resolved" : ""}${
-                  thread.unread ? " review-comment-marker--unread" : ""
-                }${
+                className={`review-comment-marker${selectedThreadId === root.id ? " review-comment-marker--selected" : ""}${root.resolvedAt ? " review-comment-marker--resolved" : ""}${thread.unread ? " review-comment-marker--unread" : ""}${
                   selectionBlocked && selectedThreadId !== root.id
                     ? " review-comment-marker--blocked"
                     : ""
@@ -141,7 +125,7 @@ export function ReviewCommentMarkers({
               >
                 <ReviewParticipantStack participants={thread.participants} size="small" />
               </button>
-            </Tooltip>
+            </ShortcutTooltip>
           </Fragment>
         )
       })}

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react"
 
-import { Button } from "@primer/react-brand"
+import { Button, LinkButton, PageHeader, Text } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { HubToast } from "@components/hub-toast"
+import { SettingsHeading } from "@components/settings-heading"
 import { HubAdministrationWorkspace } from "@features/hub-administration-workspace"
 import { HubWorkspace } from "@features/hub-workspace"
 
@@ -21,17 +21,30 @@ export function HubAdministrationPage({
 }) {
   const content = (
     <section className="hub-administration-page">
-      <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
+      {data.settingsHeading ? (
+        <SettingsHeading title={data.heading} description={data.description} />
+      ) : (
+        <PageHeader>
+          <PageHeader.TitleArea>
+            <PageHeader.Title as="h1">{data.heading}</PageHeader.Title>
+          </PageHeader.TitleArea>
+          <PageHeader.Description>
+            <Text as="p" size="medium" className="primer-text-muted">
+              {data.description}
+            </Text>
+          </PageHeader.Description>
+        </PageHeader>
+      )}
 
       {!data.signedOut && !data.administrationWorkspace && !data.authenticatedWorkspace ? (
         <nav className="hub-administration-page__actions" aria-label={data.heading}>
-          <Button as="a" href={data.repositoriesPath} variant="secondary">
+          <LinkButton href={data.repositoriesPath} variant="default">
             {data.repositoriesLabel}
-          </Button>
+          </LinkButton>
           <form action={data.signOutPath} method="post">
             <input type="hidden" name="_method" value="delete" />
 
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="default">
               {data.signOutLabel}
             </Button>
           </form>

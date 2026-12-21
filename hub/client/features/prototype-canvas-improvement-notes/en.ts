@@ -6,6 +6,7 @@ export const copy = {
   sourceUnavailable:
     "You can still save this improvement locally, but it cannot sync without a captured source.",
   annotate: "Pick & polish",
+  cancelSelection: "Cancel selection",
   openNotes: (count: number) => `Open improvement notes (${count})`,
   notes: "Pick & polish",
   selectHint:

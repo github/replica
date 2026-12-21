@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { chunkArray } from "@utils/chunk-array"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 import { getPreviewFrameUrl } from "@utils/get-preview-frame-url"
 import { getUrlOrigin } from "@utils/get-url-origin"
 import { inlinePreviewMount } from "@utils/inline-preview-mount"
@@ -192,7 +193,8 @@ export function usePreviewBridge({
           .composedPath()
           .some(
             (target) =>
-              target instanceof Element && target.closest('[role="dialog"], dialog, [role="menu"]'),
+              target instanceof Element &&
+              target.closest(`${dialogRoleSelector}, dialog, [role="menu"]`),
           ) ||
         event.defaultPrevented ||
         event.repeat ||

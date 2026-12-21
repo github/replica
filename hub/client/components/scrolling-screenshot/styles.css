@@ -4,14 +4,38 @@
   --scrolling-screenshot-ramp-duration: 0s;
   --scrolling-screenshot-linear-duration: 0s;
 
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .scrolling-screenshot:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: -2px;
+}
+
+.scrolling-screenshot__placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: 0.25rem;
+  gap: 0.25rem;
+  place-content: center;
+  justify-items: center;
+  background: var(--bgColor-muted);
+  color: var(--fgColor-muted);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+@container (max-width: 8rem) {
+  .scrolling-screenshot__placeholder {
+    gap: 0.125rem;
+    font-size: 0.625rem;
+  }
 }
 
 .scrolling-screenshot__motion,
@@ -24,6 +48,10 @@
 
 .scrolling-screenshot img {
   height: auto;
+}
+
+.scrolling-screenshot img[aria-hidden="true"] {
+  visibility: hidden;
 }
 
 .scrolling-screenshot[data-fits] .scrolling-screenshot__motion,

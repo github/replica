@@ -83,7 +83,7 @@ function workflowRun(id: number, createdAt = "2026-01-02T00:00:00Z") {
 }
 
 describe("createGitHubActionsClient", () => {
-  it("pins selection to the actual default branch commit and caches it only for one client", async () => {
+  it("reads workflow selection and branch exclusions from the same default branch commit", async () => {
     let filename = "publish-proto.yml"
     const fetch = respond(
       () => Response.json({ workflow_runs: [] }),
@@ -92,7 +92,7 @@ describe("createGitHubActionsClient", () => {
           ? configurationFile(
               JSON.stringify({
                 version: 1,
-                hub: { origin: "https://hub.example.test" },
+                hub: { origin: "https://hub.example.test", excludedBranches: ["fix/", "ops"] },
                 templates: [],
                 builds: { workflows: [`.github/workflows/${filename}`] },
               }),
@@ -102,10 +102,10 @@ describe("createGitHubActionsClient", () => {
     const client = createGitHubActionsClient(input, { fetch })
 
     await expect(
-      Promise.all([client.getBuildWorkflowPaths(), client.getBuildWorkflowPaths()]),
+      Promise.all([client.getBuildWorkflowPaths(), client.getBuildBranchPolicy()]),
     ).resolves.toEqual([
       [".github/workflows/publish-proto.yml"],
-      [".github/workflows/publish-proto.yml"],
+      { defaultBranch: "trunk", excludedBranches: ["fix/", "ops"] },
     ])
     filename = "next.yaml"
     await client.listWorkflowRuns(new Date("2026-01-01T00:00:00Z"))

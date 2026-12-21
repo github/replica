@@ -35,7 +35,7 @@ export function CanvasPreviewFrame({
         className="prototype-frame"
         title={title}
         src={source}
-        style={{ colorScheme: appearance, backgroundColor: "var(--hub-canvas-default)" }}
+        style={{ colorScheme: appearance, backgroundColor: "var(--bgColor-default)" }}
       />
       {healthError || visibleStartPageError ? (
         <div className="canvas-shell__alerts">

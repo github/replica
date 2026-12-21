@@ -1,0 +1,12 @@
+{
+  "id": "switch-theme",
+  "paths": [
+    "hub/client/application/hub/root.tsx",
+    "hub/client/application/hub/view-models/workspace-navigation/",
+    "hub/client/components/hub-theme-provider/",
+    "hub/client/components/repository-user-menu/",
+    "hub/client/components/workspace-navigation/index.tsx",
+    "hub/client/hooks/use-hub-theme/",
+    "hub/client/hooks/use-optional-hub-theme/"
+  ]
+}

@@ -38,14 +38,18 @@ describe("AnalyticsPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add destination" }))
     expect(screen.getByLabelText("When should delivery begin?")).toHaveValue("new")
     expect(screen.getByLabelText("Source write key")).toHaveAttribute("type", "password")
-    expect(screen.getByLabelText("Source write key")).toBeRequired()
+    expect(screen.getByLabelText<HTMLInputElement>("Source write key").validity.valueMissing).toBe(
+      true,
+    )
     for (const event of story.args.data.eventTypes) {
       expect(screen.getByLabelText(event.label)).toBeChecked()
     }
     fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "mixpanel" } })
     expect(screen.getByLabelText("Service account username")).toHaveAttribute("type", "password")
-    expect(screen.getByLabelText("Service account secret")).toBeRequired()
-    expect(screen.getByLabelText("Project ID")).toBeRequired()
+    expect(
+      screen.getByLabelText<HTMLInputElement>("Service account secret").validity.valueMissing,
+    ).toBe(true)
+    expect(screen.getByLabelText<HTMLInputElement>("Project ID").validity.valueMissing).toBe(true)
     expect(screen.getByRole("option", { name: "India" })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "segment" } })
     expect(screen.queryByRole("option", { name: "India" })).not.toBeInTheDocument()
@@ -74,7 +78,6 @@ describe("AnalyticsPage()", () => {
     expect(pauseForm?.querySelector('input[name="operation"]')).toHaveValue("pause")
     const disconnect = within(card).getByRole("button", { name: "Disconnect" })
     const disconnectForm = disconnect.closest("form")
-    expect(disconnect).toHaveClass("analytics-page__disconnect")
     expect(disconnectForm).toHaveAttribute("action", data.destinations[0]!.path)
     expect(disconnectForm?.querySelector('input[name="_method"]')).toHaveValue("delete")
     expect(
@@ -124,13 +127,15 @@ describe("AnalyticsPage()", () => {
     expect(
       within(added).queryByText(story.args.data.copy.customHeaderRetention),
     ).not.toBeInTheDocument()
-    expect(within(added).getByLabelText("Destination name")).toBeRequired()
+    expect(
+      within(added).getByLabelText<HTMLInputElement>("Destination name").validity.valueMissing,
+    ).toBe(true)
     expect(within(added).getByLabelText("Public HTTPS URL")).toHaveAttribute("type", "url")
     expect(
       JSON.parse(within(added).getByLabelText<HTMLTextAreaElement>("Headers (JSON object)").value),
     ).toEqual({})
-    expect(within(added).getByLabelText("Headers (JSON object)").parentElement?.className).toMatch(
-      /Textarea-wrapper--monospace/,
+    expect(getComputedStyle(within(added).getByLabelText("Headers (JSON object)")).fontFamily).toBe(
+      "var(--fontStack-monospace)",
     )
     expect(
       JSON.parse(
@@ -142,8 +147,8 @@ describe("AnalyticsPage()", () => {
       properties: { $field: "properties" },
     })
     expect(
-      within(added).getByLabelText("Request body (JSON template)").parentElement?.className,
-    ).toMatch(/Textarea-wrapper--monospace/)
+      getComputedStyle(within(added).getByLabelText("Request body (JSON template)")).fontFamily,
+    ).toBe("var(--fontStack-monospace)")
     fireEvent.click(within(added).getByRole("button", { name: "Add secret" }))
     fireEvent.change(within(added).getByLabelText("Secret name"), {
       target: { value: "api_token" },
@@ -234,6 +239,25 @@ describe("AnalyticsPage()", () => {
     expect(new FormData(form).get("destination[secrets][0][value]")).toBe("")
     expect(new FormData(form).get("destination[success_value]")).toBe("true")
     expect(new FormData(form).has("destination[history]")).toBe(false)
+  })
+
+  it("requires a value only for secret names that are not already saved", () => {
+    render(<AnalyticsPage data={CustomConfigured.args!.data!} />, { wrapper: HubThemeProvider })
+    const card = screen.getByRole("region", { name: "Custom HTTP: Product events" })
+    const form = within(card).getByRole<HTMLButtonElement>("button", {
+      name: "Save configuration",
+    }).form!
+    const name = within(card).getByLabelText("Secret name")
+    const value = within(card).getByLabelText<HTMLInputElement>("Secret value")
+    expect(form.checkValidity()).toBe(true)
+
+    fireEvent.change(name, { target: { value: "replacement_token" } })
+    expect(value.validity.valueMissing).toBe(true)
+    expect(form.checkValidity()).toBe(false)
+
+    fireEvent.change(name, { target: { value: "api_token" } })
+    expect(value).not.toBeRequired()
+    expect(form.checkValidity()).toBe(true)
   })
 
   it("submits only the named custom secrets still present after a removal", () => {

@@ -1,36 +1,34 @@
-import { StopIcon } from "@primer/octicons-react"
-import { Label } from "@primer/react-brand"
-
-import { HubSpinner } from "@components/hub-spinner"
+import { Label, Spinner } from "@primer/react"
 
 import type { BuildStateLabelProps } from "./types"
 
 import "./styles.css"
 
 const stateVariants = {
-  failed: "red",
-  queued: "gray",
-  running: "gray",
-  successful: "green",
+  failed: "danger",
+  queued: "secondary",
+  running: "secondary",
+  successful: "success",
   superseded: "default",
 } as const
 
-/** Shows each Build state with a consistent label color and progress or failure icon. */
+/** Shows each Build state with a consistent label color and a spinner while running. */
 export function BuildStateLabel({ label, state }: BuildStateLabelProps) {
   return (
     <Label
       className={`build-state-label build-state-label--${state}`}
-      color={stateVariants[state]}
+      variant={stateVariants[state]}
       size="small"
-      leadingVisual={
-        state === "running" ? (
-          <HubSpinner decorative size="small" />
-        ) : state === "failed" ? (
-          <StopIcon size={12} />
-        ) : undefined
-      }
     >
-      {label}
+      {state === "running" ? (
+        <Spinner
+          size="small"
+          srText={null}
+          aria-hidden="true"
+          className="build-state-label__spinner"
+        />
+      ) : null}
+      <span className="build-state-label__text">{label}</span>
     </Label>
   )
 }

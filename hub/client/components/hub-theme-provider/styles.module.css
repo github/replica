@@ -1,0 +1,4 @@
+.portals {
+  position: relative;
+  z-index: var(--zIndex-overlay);
+}

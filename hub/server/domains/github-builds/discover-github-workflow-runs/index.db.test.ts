@@ -6,6 +6,7 @@ import type { BuildState } from "../../../generated/prisma/client"
 import type { GitHubWorkflowRun } from "../../../integrations/github/create-github-actions-client/types"
 import { prisma } from "../../../integrations/prisma"
 import { prepareGitHubBuild } from "../../../repositories/github-builds/prepare-github-build"
+import { settleExcludedGitHubBuild } from "../../../repositories/github-builds/settle-excluded-github-build"
 import { retireGitHubBranch } from "../../../repositories/prototypes/retire-github-branch"
 import { refreshGitHubBranchHeads } from "../refresh-github-branch-heads"
 import { discoverGitHubWorkflowRuns, type DiscoverGitHubWorkflowRunsDependencies } from "."
@@ -186,6 +187,8 @@ describe("discoverGitHubWorkflowRuns", () => {
     const rerunAfterFailure = workflowRun(id, { runAttempt: 2 })
     const rerunAfterSuccess = workflowRun(id, { runAttempt: 2 })
     const installer = workflowRun(id, { headBranch: "replica/install-workflow" })
+    const excluded = { ...workflowRun(id), branchExcluded: true }
+    const excludedWhileRunning = { ...workflowRun(id), branchExcluded: true }
     await repository.saveBuild(queued, "queued")
     await repository.saveBuild(awaitingScreenshots, "successful")
     await repository.saveBuild(finished, "successful", { completed: true })
@@ -193,6 +196,7 @@ describe("discoverGitHubWorkflowRuns", () => {
     await repository.saveBuild(failed, "failed", { completed: true })
     await repository.saveBuild(rerunAfterFailure, "failed", { attempt: 1, completed: true })
     await repository.saveBuild(rerunAfterSuccess, "successful", { attempt: 1, completed: true })
+    await repository.saveBuild(excludedWhileRunning, "running")
     const runs = [
       unseen,
       queued,
@@ -203,6 +207,8 @@ describe("discoverGitHubWorkflowRuns", () => {
       rerunAfterFailure,
       rerunAfterSuccess,
       installer,
+      excluded,
+      excludedWhileRunning,
     ]
     const listWorkflowRuns = vi.fn((githubRepositoryId: number) =>
       Promise.resolve(githubRepositoryId === id ? runs : []),
@@ -222,7 +228,14 @@ describe("discoverGitHubWorkflowRuns", () => {
     expect(listWorkflowRuns).toHaveBeenCalledWith(id, createdAfter)
     const discovered = jobs.filter((job) => job.githubRepositoryId === id).map((job) => job.runId)
     expect(discovered.sort()).toEqual(
-      [unseen, queued, awaitingScreenshots, rerunAfterFailure, rerunAfterSuccess]
+      [
+        unseen,
+        queued,
+        awaitingScreenshots,
+        rerunAfterFailure,
+        rerunAfterSuccess,
+        excludedWhileRunning,
+      ]
         .map((run) => run.id)
         .sort(),
     )
@@ -252,6 +265,67 @@ describe("discoverGitHubWorkflowRuns", () => {
       { githubRepositoryId: repository.githubRepositoryId, runId: reused.id },
       { githubRepositoryId: repository.githubRepositoryId, runId: owner.id },
     ])
+  })
+
+  it("queues completed excluded runs only if their owning Build still needs settlement", async () => {
+    const repository = await createRepository()
+    const id = repository.githubRepositoryId
+    const successful = { ...workflowRun(id, { id: 101 }), branchExcluded: true }
+    const failed = {
+      ...workflowRun(id, { id: 201, runAttempt: 2, conclusion: "failure" }),
+      branchExcluded: true,
+    }
+    const settled = { ...workflowRun(id, { id: 301 }), branchExcluded: true }
+    await repository.saveBuild(successful, "successful")
+    await repository.saveBuild(failed, "failed")
+    await repository.saveBuild(settled, "successful", { completed: true })
+    const notOwning = { ...successful, id: successful.id + 1 }
+    const olderAttempt = { ...failed, runAttempt: 1 }
+    const runs = [successful, failed, settled, notOwning, olderAttempt]
+
+    await expect(
+      discoverGitHubWorkflowRuns(
+        {
+          database: prisma,
+          listWorkflowRuns: () => Promise.resolve(runs),
+          listBranchHeads: () => Promise.resolve([]),
+          isAncestor: () => Promise.resolve(false),
+          logger: { warn: vi.fn() },
+        },
+        { createdAfter },
+      ),
+    ).resolves.toEqual([
+      { githubRepositoryId: id, runId: successful.id },
+      { githubRepositoryId: id, runId: failed.id },
+    ])
+  })
+
+  it("queues a newer attempt or run for an exclusion-superseded commit, but skips stale ones", async () => {
+    const repository = await createRepository()
+    const id = repository.githubRepositoryId
+    const owner = { ...workflowRun(id, { id: 201 }), headBranch: "prototype/welcome" }
+    await repository.saveBuild(owner, "queued")
+    await settleExcludedGitHubBuild(prisma, owner)
+    const older = { ...owner, id: owner.id - 1 }
+    const newer = { ...owner, id: owner.id + 1 }
+    const retry = { ...owner, runAttempt: owner.runAttempt + 1 }
+    function discover(runs: GitHubWorkflowRun[]) {
+      return discoverGitHubWorkflowRuns(
+        {
+          database: prisma,
+          listWorkflowRuns: () => Promise.resolve(runs),
+          listBranchHeads: () => Promise.resolve([]),
+          isAncestor: () => Promise.resolve(false),
+          logger: { warn: vi.fn() },
+        },
+        { createdAfter },
+      )
+    }
+
+    await expect(discover([older, owner, newer])).resolves.toEqual([
+      { githubRepositoryId: id, runId: newer.id },
+    ])
+    await expect(discover([retry])).resolves.toEqual([{ githubRepositoryId: id, runId: retry.id }])
   })
 
   it("does not mistake another repository, branch, or commit for a settled Build", async () => {

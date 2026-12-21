@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useRef } from "react"
+
 import { BuildDetailsDialog } from "@components/prototype-build-details-dialog"
 import { HubConnectionDialog } from "@components/prototype-hub-connection-dialog"
 import { PublishChangesDialog } from "@components/prototype-publish-changes-dialog"
@@ -30,7 +32,30 @@ export function AppDialogs({
   const { intent, targetChanged } = shareIntent
   const shareHubOrigin = intent?.hubOrigin
   const presentedState = publication.presentedState
-
+  const restoreConnectionFocus = useRef(false)
+  const connectionReturnFocusRef = useMemo(
+    () => ({
+      get current() {
+        const connectionButton = connectionButtonRef.current
+        return hubOpen && connectionButton && !connectionButton.disabled
+          ? connectionButton
+          : hubButtonRef.current
+      },
+    }),
+    [connectionButtonRef, hubButtonRef, hubOpen],
+  )
+  useEffect(() => {
+    if (!restoreConnectionFocus.current) return
+    if (!hubOpen || intent) {
+      restoreConnectionFocus.current = false
+      return
+    }
+    if (connection.open || connection.connecting) return
+    restoreConnectionFocus.current = false
+    const connectionButton = connectionButtonRef.current
+    if (connectionButton && !connectionButton.disabled) connectionButton.focus()
+    else hubButtonRef.current?.focus()
+  }, [connection.connecting, connection.open, connectionButtonRef, hubButtonRef, hubOpen, intent])
   return (
     <>
       {connection.open && (!intent || (intent.connecting && !targetChanged)) ? (
@@ -49,10 +74,11 @@ export function AppDialogs({
           onResetHub={hub.reset}
           onCancelPairing={connection.cancel}
           onClose={() => {
+            restoreConnectionFocus.current = hubOpen && !intent
             connection.close()
             shareIntent.setConnecting(false)
           }}
-          hubButtonRef={intent ? shareButtonRef : hubOpen ? connectionButtonRef : hubButtonRef}
+          hubButtonRef={intent ? shareButtonRef : connectionReturnFocusRef}
         />
       ) : null}
       {intent &&
