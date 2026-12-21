@@ -33,4 +33,13 @@ describe("AppearanceSettingsPage()", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Dark" }))
     expect(onColorModeChange).toHaveBeenCalledExactlyOnceWith("dark")
   })
+  it("selects a theme when its description is clicked", () => {
+    const onColorModeChange = vi.fn()
+    render(
+      <AppearanceSettingsPage colorMode="dark" data={data} onColorModeChange={onColorModeChange} />,
+    )
+
+    fireEvent.click(screen.getByText("Always use light."))
+    expect(onColorModeChange).toHaveBeenCalledExactlyOnceWith("light")
+  })
 })

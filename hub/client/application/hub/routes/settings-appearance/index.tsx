@@ -23,13 +23,13 @@ export default function SettingsAppearance() {
         description: "Choose how Hub looks.",
         themeLabel: "Theme",
         options: [
+          { value: "light", label: "Light", description: "Always use light theme" },
+          { value: "dark", label: "Dark", description: "Always use dark theme" },
           {
             value: "auto",
             label: "System",
-            description: "Match your device's light or dark setting.",
+            description: "Match system theme",
           },
-          { value: "light", label: "Light", description: "Always use the light theme." },
-          { value: "dark", label: "Dark", description: "Always use the dark theme." },
         ],
       }}
     />

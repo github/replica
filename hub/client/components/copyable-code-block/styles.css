@@ -10,7 +10,7 @@
   overflow-x: auto;
   border: var(--borderWidth-thin) solid var(--borderColor-default);
   border-radius: var(--borderRadius-medium);
-  background: var(--bgColor-inset);
+  background: var(--bgColor-default);
   font-family: var(--fontStack-monospace);
   font-size: var(--text-body-size-small);
   line-height: var(--text-body-lineHeight-medium);

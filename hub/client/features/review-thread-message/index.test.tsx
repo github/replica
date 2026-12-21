@@ -87,4 +87,11 @@ describe("ReviewThreadMessage()", () => {
     expect(trigger).toHaveAccessibleDescription("Actions for comment by @octocat")
     expect(screen.queryByRole("menu")).not.toBeInTheDocument()
   })
+
+  it("keeps the original comment visible while asking for deletion confirmation", () => {
+    render(<ReviewThreadMessage {...props} confirmingDelete />)
+
+    expect(screen.getByText("Please align this control with the content above it.")).toBeVisible()
+    expect(screen.getByRole("alert")).toHaveTextContent(reviewCommentsCopy.deleteHeading)
+  })
 })

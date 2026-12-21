@@ -210,29 +210,32 @@ export function ReviewThreadMessage({
             </div>
           )}
         </form>
-      ) : confirmingDelete ? (
-        <ReviewConfirmationPanel
-          heading={copy.deleteHeading}
-          description={copy.deletePromptLabel}
-          errorLabel={showDeleteError ? deleteError : undefined}
-          cancelLabel={copy.cancelEditLabel}
-          confirmLabel={copy.confirmDeleteLabel}
-          loading={deleting}
-          loadingAnnouncement={copy.deletingLabel}
-          compact
-          onCancel={onCancelDelete}
-          onConfirm={onDelete}
-        />
       ) : (
-        <p
-          className={
-            comment.body
-              ? "review-thread-message__body"
-              : "review-thread-message__body review-thread-message__body--deleted"
-          }
-        >
-          {comment.body ? <MentionText comment={comment} /> : copy.deletedCommentLabel}
-        </p>
+        <>
+          <p
+            className={
+              comment.body
+                ? "review-thread-message__body"
+                : "review-thread-message__body review-thread-message__body--deleted"
+            }
+          >
+            {comment.body ? <MentionText comment={comment} /> : copy.deletedCommentLabel}
+          </p>
+          {confirmingDelete ? (
+            <ReviewConfirmationPanel
+              heading={copy.deleteHeading}
+              description={copy.deletePromptLabel}
+              errorLabel={showDeleteError ? deleteError : undefined}
+              cancelLabel={copy.cancelEditLabel}
+              confirmLabel={copy.confirmDeleteLabel}
+              loading={deleting}
+              loadingAnnouncement={copy.deletingLabel}
+              compact
+              onCancel={onCancelDelete}
+              onConfirm={onDelete}
+            />
+          ) : null}
+        </>
       )}
 
       {onAddReaction &&

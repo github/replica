@@ -1,5 +1,6 @@
 import { ArrowUpRightIcon, GitBranchIcon } from "@primer/octicons-react"
 import { Avatar, Label } from "@primer/react"
+import { Card } from "@primer/react/experimental"
 
 import { BuildStateLabel } from "@components/build-state-label"
 import { ScrollingScreenshot } from "@components/scrolling-screenshot"
@@ -101,7 +102,11 @@ export function PrototypeCard({
   }
 
   return (
-    <section className="prototype-card" data-layout="gallery">
+    <Card
+      className="prototype-card prototype-card--gallery"
+      data-layout="gallery"
+      padding="condensed"
+    >
       {preview}
 
       <div className="prototype-card__footer">
@@ -118,7 +123,15 @@ export function PrototypeCard({
         )}
 
         <div className="prototype-card__metadata">
-          <h2 className="prototype-card__branch-name">{title}</h2>
+          <Card.Heading as="h2" className="prototype-card__branch-name">
+            {prototype.path ? (
+              <Card.Link href={prototype.path} fullCardHitArea>
+                {prototype.name}
+              </Card.Link>
+            ) : (
+              prototype.name
+            )}
+          </Card.Heading>
 
           {prototype.author.url ? (
             <a href={prototype.author.url} className="prototype-card__author-link">
@@ -133,6 +146,6 @@ export function PrototypeCard({
           <ArrowUpRightIcon className="prototype-card__arrow" size={16} aria-hidden="true" />
         ) : null}
       </div>
-    </section>
+    </Card>
   )
 }

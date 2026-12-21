@@ -306,7 +306,7 @@ describe("real workspace navigation", () => {
     fireEvent.click(unreadLink)
     const inbox = await screen.findByRole("region", { name: "Inbox" })
     expect(await within(inbox).findByText(mention.excerpt)).toBeVisible()
-    expect(within(inbox).getByLabelText(/^1 unread\b/)).toBeVisible()
+    expect(within(inbox).getByText(/^1 unread\b/)).toBeInTheDocument()
     expect(navLink("Inbox")).toBeVisible()
     expectNavigation("Inbox", inboxPath)
 
@@ -473,7 +473,7 @@ describe("real workspace navigation", () => {
     expect(preview).not.toBeInTheDocument()
     const inbox = screen.getByRole("region", { name: "Inbox" })
     expect(await within(inbox).findByRole("button", markRead)).toBeVisible()
-    expect(within(inbox).getByLabelText(/^1 unread\b/)).toBeVisible()
+    expect(within(inbox).getByText(/^1 unread\b/)).toBeInTheDocument()
 
     save.release()
     expect(

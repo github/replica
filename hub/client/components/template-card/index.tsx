@@ -1,4 +1,5 @@
 import { ArrowUpRightIcon, BrowserIcon } from "@primer/octicons-react"
+import { Card } from "@primer/react/experimental"
 
 import { ScrollingScreenshot } from "@components/scrolling-screenshot"
 import "@components/prototype-card/styles.css"
@@ -18,7 +19,7 @@ export function TemplateCard({
   unavailableLabel: string
 }) {
   return (
-    <section className="prototype-card template-card">
+    <Card className="prototype-card prototype-card--gallery template-card" padding="condensed">
       <div className="prototype-card__preview" style={screenshotViewportStyles.desktop}>
         {template.screenshotSrc ? (
           <ScrollingScreenshot
@@ -34,18 +35,22 @@ export function TemplateCard({
         )}
       </div>
 
-      <a
-        className="template-card__body prototype-card__review-link template-card__link"
-        href={template.path}
-        aria-label={`${openLabel}: ${template.name}`}
-      >
+      <div className="template-card__body">
         <div className="template-card__heading">
-          <h3 className="prototype-card__branch-name">{template.name}</h3>
+          <Card.Heading className="prototype-card__branch-name" aria-label={template.name}>
+            <Card.Link
+              href={template.path}
+              aria-label={`${openLabel}: ${template.name}`}
+              fullCardHitArea
+            >
+              {template.name}
+            </Card.Link>
+          </Card.Heading>
           <ArrowUpRightIcon className="prototype-card__arrow" size={16} aria-hidden="true" />
         </div>
 
         <p className="template-card__description">{template.description}</p>
-      </a>
-    </section>
+      </div>
+    </Card>
   )
 }

@@ -7,3 +7,106 @@
   padding: var(--base-size-24);
   box-sizing: border-box;
 }
+
+.appearance-settings-page__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--base-size-16);
+}
+
+.appearance-settings-page__option {
+  overflow: hidden;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background-color: var(--bgColor-default);
+}
+
+.appearance-settings-page__option:has(input:checked) {
+  border-color: var(--borderColor-accent-emphasis);
+  box-shadow: 0 0 0 var(--borderWidth-thin) var(--borderColor-accent-emphasis);
+}
+
+.appearance-settings-page__option {
+  cursor: pointer;
+}
+
+.appearance-settings-page__choice {
+  padding: var(--base-size-12);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
+  white-space: nowrap;
+}
+
+.appearance-preview {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+}
+
+.appearance-preview__screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bgColor-default);
+}
+
+.appearance-preview--split .appearance-preview__screen:last-child {
+  clip-path: inset(0 0 0 50%);
+}
+
+.appearance-preview__header {
+  display: flex;
+  gap: var(--base-size-8);
+  padding: var(--base-size-8) var(--base-size-12);
+  background-color: var(--bgColor-muted);
+}
+
+.appearance-preview__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--base-size-8);
+  padding: var(--base-size-8) var(--base-size-12) var(--base-size-12) var(--base-size-24);
+}
+
+.appearance-preview__pill {
+  display: block;
+  width: 18%;
+  height: var(--base-size-4);
+  border-radius: var(--borderRadius-full);
+  background-color: var(--bgColor-neutral-muted);
+}
+
+.appearance-preview__pill--title {
+  width: 25%;
+}
+
+.appearance-preview__content {
+  display: flex;
+  flex: 1;
+  gap: var(--base-size-8);
+}
+
+.appearance-preview__box {
+  flex: 3;
+  border-radius: var(--borderRadius-small);
+  background-color: var(--bgColor-muted);
+}
+
+.appearance-preview__row {
+  display: block;
+  margin-top: var(--base-size-8);
+  padding: var(--base-size-4);
+  background-color: var(--bgColor-success-muted);
+}
+
+.appearance-preview__pill--success {
+  width: 60%;
+  background-color: var(--bgColor-success-emphasis);
+}
+
+.appearance-preview__side {
+  flex: 1;
+  border-radius: var(--borderRadius-small);
+  background-color: var(--bgColor-muted);
+}

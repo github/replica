@@ -5,6 +5,7 @@ export interface HubAdministrationPageData {
   administrationWorkspace?: HubAdministrationWorkspaceData | null
   authenticatedWorkspace?: HubWorkspaceData | null
   heading: string
+  settingsHeading?: boolean
   description: string
   auditLabel: string
   auditPath: string | null

@@ -54,17 +54,8 @@
   gap: var(--base-size-16);
 }
 
-.analytics-page__disconnect {
-  border-color: var(--bgColor-danger-emphasis);
-  background: var(--bgColor-danger-emphasis);
-  color: var(--fgColor-onEmphasis);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .analytics-page__disconnect:not(:disabled):hover {
-    border-color: color-mix(in srgb, var(--bgColor-danger-emphasis) 85%, var(--fgColor-default));
-    background: color-mix(in srgb, var(--bgColor-danger-emphasis) 85%, var(--fgColor-default));
-  }
+.analytics-page__authorization-actions {
+  margin-block-start: var(--base-size-16);
 }
 
 .analytics-page__status {

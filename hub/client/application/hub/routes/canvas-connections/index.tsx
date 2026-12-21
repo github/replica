@@ -12,7 +12,6 @@ import type { WorkspaceResponse } from "@application/hub/contracts/types"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 import { requestJson } from "@application/hub/requests/request-json"
 import { RouteFeedback } from "@application/hub/route-feedback"
-import { selectWorkspaceRepository } from "@application/hub/view-models/select-workspace-repository"
 import type { CanvasPairingsPageData } from "@pages/canvas-pairings-page/types"
 
 import type { Route } from "./+types/index"
@@ -46,8 +45,6 @@ export async function clientLoader({
       heading: "Canvas connections",
       description: "Review and revoke your Copilot canvas connections.",
       emptyLabel: "No active connections. Open the Replica canvas in Copilot to start one.",
-      backLabel: "Back to repositories",
-      backPath: "/repositories",
       revokeLabel: "Revoke",
       notice:
         url.searchParams.get("approved") === "1"
@@ -112,14 +109,7 @@ export default function CanvasConnections({ loaderData }: Route.ComponentProps) 
     )
   }
 
-  const repository = workspace && selectWorkspaceRepository(workspace, new URLSearchParams(search))
-  const page =
-    loaderData && workspace
-      ? {
-          ...loaderData.page,
-          backPath: repository ? `/repositories/${repository.id}` : loaderData.page.backPath,
-        }
-      : null
+  const page = workspace ? (loaderData?.page ?? null) : null
   return (
     <CanvasConnectionScreen
       page={page}

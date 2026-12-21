@@ -56,6 +56,9 @@ Preserve the existing `client/{application,pages,features,components,hooks,utils
 - `client/tokens/base.css` keeps `--hub-*` variables only for Hub layout geometry and stacking layers that Primer does not define, such as the repository sidebar width. Do not add `--hub-*` aliases for colors, spacing, radii, shadows, or type.
 - When changing a screen, replace any `hub-*` components it uses that have direct Primer equivalents.
 - Build a focused, accessible Hub-owned control only when Primer React has no suitable component or composition.
+- Use Primer `Card` for card surfaces. Keep secondary controls, such as Revoke or an author link, separate from a full-card link.
+- Hub Settings section pages use `SettingsHeading` for the title, divider, and optional description. Standalone approval and confirmation screens keep their own headers.
+- Hub and canvas use Primer's medium body text size by default (14 px at the default browser text size), including dialog bodies. Leave the root font size alone so text scales with browser preferences.
 - Put necessary canvas layout styles in CSS Modules. Preserve domain-specific geometry and behavior when no stock component provides them.
 - Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
 - Keep `HubThemeProvider` around Hub application and Storybook content. Use `CanvasThemeProvider` for canvas base styles, scoped tokens and portals. Keep Hub-only base styles, such as `client/tokens/base.css`, out of the canvas entry.

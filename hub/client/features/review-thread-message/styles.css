@@ -49,6 +49,10 @@
   color: var(--fgColor-muted);
 }
 
+.review-thread-message__body + .review-confirmation-panel {
+  margin-block-start: var(--base-size-8);
+}
+
 .review-thread-message__error {
   color: var(--fgColor-danger);
 }
