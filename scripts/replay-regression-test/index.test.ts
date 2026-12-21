@@ -70,8 +70,11 @@ function repository() {
       timeout: 20_000,
     })
     if (result.error) throw result.error
-    expect(result.status, result.stderr).toBe(0)
-    return JSON.parse(result.stdout)
+    const report = JSON.parse(result.stdout)
+    expect(result.status, result.stderr).toBe(
+      ["observed", "not-requested"].includes(report.status) ? 0 : 1,
+    )
+    return report
   }
 
   return { git, write, commit, replay, readSummary: () => readFileSync(summaryPath, "utf8") }
@@ -137,6 +140,18 @@ test("keeps the [draft] label when publishing", () => {
     )
     expect(repo.git("rev-parse", "HEAD")).toBe(base)
     expect(repo.git("status", "--porcelain")).toBe("")
+  })
+
+  it("passes a pull request without a regression evidence record", () => {
+    const repo = repository()
+    repo.write(source, 'export const readLabel = () => "Draft"\n')
+    const base = repo.commit("Add the label")
+    repo.write(file, labelTest())
+    const head = repo.commit("Add a label test")
+
+    const report = repo.replay(base, head, "## Fix a saved label")
+
+    expect(report.status).toBe("not-requested")
   })
 
   it("does not mistake a module setup error for the named assertion", () => {
