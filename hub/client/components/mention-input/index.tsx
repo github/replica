@@ -15,6 +15,7 @@ type Props = Omit<ComponentProps<"textarea">, "value" | "onChange"> & {
   value: string
   onValueChange: (value: string) => void
   resize?: ComponentProps<typeof Textarea>["resize"]
+  autoSize?: ComponentProps<typeof Textarea>["autoSize"]
 }
 
 export function MentionInput({ value, onValueChange, onKeyDown, ref, ...props }: Props) {

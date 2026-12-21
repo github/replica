@@ -107,17 +107,11 @@ describe("ReviewThreadReplyForm()", () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it("keeps a reader's manual height while they type and resets it after the draft clears", () => {
-    const { rerender } = render(<ReviewThreadReplyForm {...defaultProps} />)
+  it("lets the reply field grow with its content without a manual resize handle", () => {
+    render(<ReviewThreadReplyForm {...defaultProps} />)
     const input = screen.getByRole("textbox")
-    input.style.height = "200px"
-    fireEvent.pointerUp(input)
-
-    rerender(<ReviewThreadReplyForm {...defaultProps} replyDraft="Looks good to me. One more" />)
-    expect(input.style.height).toBe("200px")
-
-    rerender(<ReviewThreadReplyForm {...defaultProps} replyDraft="" />)
-    expect(input.style.height).toBe("2.5rem")
+    expect(input).toHaveAttribute("data-auto-size", "true")
+    expect(input).toHaveAttribute("data-resize", "none")
   })
 
   it("submits on Enter and keeps Shift+Enter for a newline", () => {

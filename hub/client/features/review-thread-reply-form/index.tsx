@@ -1,6 +1,5 @@
 import { ArrowUpRightIcon } from "@primer/octicons-react"
 import { IconButton, VisuallyHidden } from "@primer/react"
-import { useLayoutEffect, useRef } from "react"
 
 import { MentionInput } from "@components/mention-input"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
@@ -28,9 +27,6 @@ export function ReviewThreadReplyForm({
   onSubmit,
   onDraftChange,
 }: ReviewThreadReplyFormProps) {
-  const inputRef = useRef<HTMLTextAreaElement>(null)
-  const autoHeight = useRef("")
-  const resizedByReader = useRef(false)
   const showLengthError = useReviewError(replyBodyTooLong && copy.bodyTooLongLabel)
   const replyError = [copy.replyErrorLabel, replyFailureDetail].filter(Boolean).join(" ")
   const showReplyError = useReviewError(replyFailed && replyError)
@@ -45,15 +41,6 @@ export function ReviewThreadReplyForm({
   const submitTooltip = isMacPlatform()
     ? copy.replySubmitTooltipMacLabel
     : copy.replySubmitTooltipOtherLabel
-  useLayoutEffect(() => {
-    const input = inputRef.current
-    if (!input) return
-    if (!replyDraft) resizedByReader.current = false
-    if (resizedByReader.current) return
-    input.style.height = "auto"
-    input.style.height = replyDraft ? `${Math.min(input.scrollHeight, 120)}px` : "2.5rem"
-    autoHeight.current = input.style.height
-  }, [replyDraft])
   if (confirmingDiscard) {
     return (
       <ReviewConfirmationPanel
@@ -80,19 +67,14 @@ export function ReviewThreadReplyForm({
     >
       <div className="review-thread-reply-form__composer">
         <MentionInput
-          ref={inputRef}
           aria-label={copy.replyLabel}
           placeholder={copy.replyPlaceholder}
           value={replyDraft}
           rows={1}
-          resize="vertical"
+          autoSize
+          resize="none"
           className="review-thread-reply-form__input"
           disabled={replyDisabled}
-          onPointerUp={(event) => {
-            if (event.currentTarget.style.height !== autoHeight.current) {
-              resizedByReader.current = true
-            }
-          }}
           onValueChange={onDraftChange}
           onKeyDown={(event) => {
             if (!canSubmit || !isSubmitShortcut(event.nativeEvent, { allowPlainEnter: true })) {
