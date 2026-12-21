@@ -107,6 +107,19 @@ describe("ReviewThreadReplyForm()", () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
+  it("keeps a reader's manual height while they type and resets it after the draft clears", () => {
+    const { rerender } = render(<ReviewThreadReplyForm {...defaultProps} />)
+    const input = screen.getByRole("textbox")
+    input.style.height = "200px"
+    fireEvent.pointerUp(input)
+
+    rerender(<ReviewThreadReplyForm {...defaultProps} replyDraft="Looks good to me. One more" />)
+    expect(input.style.height).toBe("200px")
+
+    rerender(<ReviewThreadReplyForm {...defaultProps} replyDraft="" />)
+    expect(input.style.height).toBe("2.5rem")
+  })
+
   it("submits on Enter and keeps Shift+Enter for a newline", () => {
     const onSubmit = vi.fn()
     render(<ReviewThreadReplyForm {...defaultProps} onSubmit={onSubmit} />)
