@@ -20,6 +20,7 @@ afterEach(() => {
 function repository() {
   const cwd = mkdtempSync(join(tmpdir(), "replica-regression-test-"))
   directories.push(cwd)
+  const summaryPath = join(cwd, ".git/replay-summary.md")
 
   const git = (...args: string[]) =>
     execFileSync(
@@ -58,7 +59,14 @@ function repository() {
     const result = spawnSync(process.execPath, [cli], {
       cwd,
       encoding: "utf8",
-      env: { ...process.env, GITHUB_EVENT_PATH: eventPath },
+      env: {
+        ...process.env,
+        GITHUB_EVENT_PATH: eventPath,
+        GITHUB_STEP_SUMMARY: summaryPath,
+        GITHUB_SERVER_URL: "https://github.com",
+        GITHUB_REPOSITORY: "replay-fixture/labels",
+        GITHUB_RUN_ID: "123",
+      },
       timeout: 20_000,
     })
     if (result.error) throw result.error
@@ -66,7 +74,7 @@ function repository() {
     return JSON.parse(result.stdout)
   }
 
-  return { git, write, commit, replay }
+  return { git, write, commit, replay, readSummary: () => readFileSync(summaryPath, "utf8") }
 }
 
 function evidence(
@@ -124,6 +132,9 @@ test("keeps the [draft] label when publishing", () => {
       expect.objectContaining({ outcome: "defect", detail: expect.stringContaining(assertion) }),
     ])
     expect(report.headResults).toEqual([expect.objectContaining({ outcome: "pass" })])
+    expect(repo.readSummary()).toContain(
+      "Assertion excerpt observed before; passed at the fixed head",
+    )
     expect(repo.git("rev-parse", "HEAD")).toBe(base)
     expect(repo.git("status", "--porcelain")).toBe("")
   })
@@ -220,6 +231,13 @@ describe("classifying Vitest results", () => {
       "setup hook",
       `beforeEach(() => expect("Untitled").toBe("Draft"))`,
       `expect("Draft").toBe("Draft")`,
+      false,
+    ],
+    [
+      "async setup hook followed by successful teardown",
+      `beforeEach(() => Promise.resolve().then(() => expect("Untitled").toBe("Draft")))
+afterEach(() => {})`,
+      `throw new Error("the test body should not run")`,
       false,
     ],
   ])("distinguishes an assertion in the %s", (_description, setup, body, assertion) => {
