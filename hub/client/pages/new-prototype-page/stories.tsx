@@ -196,6 +196,19 @@ export const Submitted: Story = {
 }
 
 export const ProjectSelected: Story = {
+  beforeEach: () => {
+    const preferenceKey = "replica:hub:copilot-destination:v1"
+    const savedPreference = localStorage.getItem(preferenceKey)
+    localStorage.removeItem(preferenceKey)
+
+    return () => {
+      if (savedPreference === null) {
+        localStorage.removeItem(preferenceKey)
+      } else {
+        localStorage.setItem(preferenceKey, savedPreference)
+      }
+    }
+  },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(
       canvas.getByRole("button", {

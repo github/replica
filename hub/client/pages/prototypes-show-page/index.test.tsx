@@ -984,7 +984,7 @@ describe("PrototypesShowPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Branch from: Welcome prototype" }))
     expect(brief).toHaveFocus()
     fireEvent.change(brief, { target: { value: "  Simplify the first screen  " } })
-    expect(screen.queryByRole("combobox", { name: "Open in" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^Open in:/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Start from this prototype" }))
 
     const dialog = screen.getByRole("dialog", { name: "Continue in Copilot app" })

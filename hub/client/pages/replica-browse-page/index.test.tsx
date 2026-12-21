@@ -170,7 +170,7 @@ describe("ReplicaBrowsePage()", () => {
     fireEvent.click(screen.getByRole("button", { name: replicaBrowseData.forkLabel }))
     const brief = screen.getByRole("textbox", { name: "What changes would you like to make?" })
     fireEvent.change(brief, { target: { value: "  Simplify the welcome screen  " } })
-    expect(screen.queryByRole("combobox", { name: "Open in" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^Open in:/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Start a prototype" }))
 
     expect(screen.getByRole("dialog", { name: "Continue in Copilot app" })).toBeInTheDocument()
