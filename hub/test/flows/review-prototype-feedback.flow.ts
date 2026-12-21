@@ -83,7 +83,9 @@ it("reviews a prototype, then deletes its branch without losing the review", asy
       )
       await gallery.waitFor()
       expect(await welcome.count()).toBe(0)
-      expect(await git("branch", "--format=%(refname:short)")).toBe("main\nprototype/no-build")
+      expect(await git("branch", "--sort=refname", "--format=%(refname:short)")).toBe(
+        "main\nprototype/no-build",
+      )
 
       const prototype = await prisma.prototype.findFirstOrThrow({
         where: { repository: { localPath: repositoryPath }, branchName },
@@ -108,6 +110,8 @@ it("reviews a prototype, then deletes its branch without losing the review", asy
           "user.email=local@example.com",
           "-c",
           "commit.gpgSign=false",
+          "-c",
+          "core.hooksPath=/dev/null",
           "commit",
           "--quiet",
           "--allow-empty",
