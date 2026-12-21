@@ -23,13 +23,13 @@ Give the writer a self-contained assignment containing:
 - The bug reproduction or behavior to add, including known failure and boundary cases.
 - Affected interfaces and paths, existing coverage, project guidance, and any implementation already completed.
 - Ownership of named test files and necessary test fixtures; production changes remain with the implementation agent.
-- A bounded result: implement the smallest distinct coverage, run focused checks, and return changed files, the regression each case catches, observed red/green evidence, and unresolved requirements or production defects.
+- A bounded result: implement the smallest distinct coverage, run focused checks, and return changed files, the regression each case catches, observed red/green evidence, for bug fixes the full test name and a literal excerpt of the pre-fix assertion error, and unresolved requirements or production defects.
 
 When behavior is unclear, resolve it with the user before asking the writer to encode it. Small changes follow the same process directly without delegation.
 
 ## Write and verify
 
-Use the existing runner and repository test patterns. Follow the shared [regression test rule](../../../docs/testing-and-review.md#regression-tests-for-bug-fixes) for bug fixes. For new behavior, establish a meaningful failing case where the interface allows it. Run the smallest command covering the completed change.
+Use the existing runner and repository test patterns. Follow the shared [regression test rule](../../../docs/testing-and-review.md#regression-tests-for-bug-fixes) for bug fixes. After writing or reusing the bug-fix test, add a `regression-evidence:v1` record for it to the PR description, using the format in the testing guide's [replay section](../../../docs/testing-and-review.md#replay-in-pull-request-ci). For new behavior, establish a meaningful failing case where the interface allows it. Run the smallest command covering the completed change.
 
 Review the resulting tests against the shared criteria. Ensure mocks leave the behavior under test real, expectations come from the contract, and every added case protects a distinct regression. Resolve reported production defects in the implementation agent, then rerun affected tests and follow the project's final-check requirements.
 
