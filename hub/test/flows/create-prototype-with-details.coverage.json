@@ -4,8 +4,10 @@
     "hub/client/application/hub/routes/product-new/",
     "hub/client/application/hub/view-models/product-continuation/",
     "hub/client/application/hub/view-models/product-new-data/",
+    "hub/client/components/prototype-brief-composer/",
     "hub/client/components/template-picker/",
     "hub/client/pages/new-prototype-page/",
+    "hub/server/routes/api/repositories/templates/",
     "hub/test/local-smoke/seed-local-workspace/"
   ]
 }

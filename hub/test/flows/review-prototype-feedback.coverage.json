@@ -13,8 +13,10 @@
     "hub/client/features/review-thread-message/",
     "hub/client/features/review-thread-reply-form/",
     "hub/client/hooks/use-prototype-review/",
+    "hub/client/hooks/use-review-comments/",
     "hub/client/utils/review-comment/",
     "hub/server/domains/review-comments/",
+    "hub/server/routes/api/repositories/prototypes/review-comments/",
     "hub/server/routes/api/review-comments/",
     "hub/test/local-smoke/seed-local-workspace/"
   ]

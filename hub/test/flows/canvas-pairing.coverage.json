@@ -5,6 +5,7 @@
     "hub/client/application/hub/routes/canvas-connections/",
     "hub/client/application/hub/routes/canvas-pairing/",
     "hub/client/pages/canvas-pairings-page/",
+    "hub/server/domains/canvas/connections/",
     "hub/server/domains/canvas/pairings/",
     "hub/server/routes/api/canvas/index.ts"
   ]

@@ -9,6 +9,7 @@
     "hub/client/components/prototype-controls-panel/",
     "hub/client/features/build-controls/",
     "hub/client/features/prototype-canvas-share-links/",
+    "hub/client/features/prototype-workspace-header/",
     "hub/client/features/share-link-item/",
     "hub/client/features/share-links-form/",
     "hub/client/hooks/use-prototype-control-query/",
