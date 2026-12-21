@@ -1,4 +1,4 @@
-import { Button, FormControl, Heading, Text, Textarea } from "@primer/react"
+import { Button, FormControl, Heading, Select, Text, Textarea } from "@primer/react"
 import { useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -12,7 +12,9 @@ import { TemplatePicker } from "@components/template-picker"
 import { RepositoryWorkspace } from "@features/repository-workspace"
 import { TemplateCatalog } from "@features/template-catalog"
 import { useCopilotHandoff } from "@hooks/use-copilot-handoff"
-import { createPrototypeSubmission } from "@utils/create-prototype-submission"
+import { copilotDestinationPreference } from "@utils/copilot-destination-preference"
+import { createProjectName, createPrototypeSubmission } from "@utils/create-prototype-submission"
+import type { CopilotDestination } from "@utils/create-prototype-submission"
 
 import type { NewPrototypePageData } from "./types"
 
@@ -43,6 +45,9 @@ export function NewPrototypePage({
   const [details, setDetails] = useState<PrototypeDetails>(EMPTY_DETAILS)
   const [draftDetails, setDraftDetails] = useState<PrototypeDetails>(EMPTY_DETAILS)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [destination, setDestination] = useState<CopilotDestination>(() =>
+    copilotDestinationPreference.read(),
+  )
   const [submission, setSubmission] = useState<(CopilotAppSubmission & { id: number }) | null>(null)
   const [copyResult, setCopyResult] = useState<{
     prompt: string
@@ -94,9 +99,9 @@ export function NewPrototypePage({
           instruction.replace("%{route}", () => templateRouteData),
         )
       : []
-  const instructions = copyOnly
-    ? (data.copyPromptInstructions ?? data.promptInstructions)
-    : data.promptInstructions
+  // Projects cannot start from a branch, so they use the copy path's new-branch instructions.
+  const instructions =
+    copyOnly || destination === "project" ? data.copyPromptInstructions : data.promptInstructions
   const prompt = [brief.trim(), ...fields, instructions.trim(), ...templateInstructions]
     .filter(Boolean)
     .join("\n\n")
@@ -123,10 +128,20 @@ export function NewPrototypePage({
 
     await handoff.prepare(
       () => {
+        copilotDestinationPreference.save(destination)
         submissionId.current += 1
         setSubmission({
           id: submissionId.current,
-          ...createPrototypeSubmission({ repositoryName: data.repositoryName, prompt }),
+          ...createPrototypeSubmission(
+            destination === "project"
+              ? {
+                  destination,
+                  repositoryName: data.repositoryName,
+                  prompt,
+                  projectName: createProjectName(brief),
+                }
+              : { repositoryName: data.repositoryName, prompt },
+          ),
         })
       },
       () => setHandoffUnavailable(true),
@@ -174,6 +189,22 @@ export function NewPrototypePage({
                 setDetailsOpen(true)
               }}
               submitLabel={copyOnly ? copy.copyPromptLabel : copy.submitLabel}
+              submitOptions={
+                copyOnly || submissionDisabled ? null : (
+                  <FormControl>
+                    <FormControl.Label visuallyHidden>{copy.destinationLabel}</FormControl.Label>
+                    <Select
+                      value={destination}
+                      onChange={(event) =>
+                        setDestination(event.target.value === "project" ? "project" : "session")
+                      }
+                    >
+                      <Select.Option value="session">{copy.sessionDestinationLabel}</Select.Option>
+                      <Select.Option value="project">{copy.projectDestinationLabel}</Select.Option>
+                    </Select>
+                  </FormControl>
+                )
+              }
             />
           </form>
 

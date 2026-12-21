@@ -6,7 +6,7 @@ export interface NewPrototypePageData extends RepositoryWorkspaceData {
   repositoryName: string
   pageTitle: string
   promptInstructions: string
-  copyPromptInstructions?: string
+  copyPromptInstructions: string
   templatePageInstructions: string
   templateLandingPageInstructions: string
   submissionMode: "copy" | "copilot"
@@ -31,5 +31,8 @@ export interface NewPrototypePageData extends RepositoryWorkspaceData {
     closeDetails: string
     saveDetails: string
     submitLabel: string
+    destinationLabel: string
+    sessionDestinationLabel: string
+    projectDestinationLabel: string
   }
 }
