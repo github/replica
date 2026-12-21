@@ -1,4 +1,4 @@
-import { Button, FormControl, Heading, Select, Text, Textarea } from "@primer/react"
+import { ActionList, ActionMenu, Button, FormControl, Heading, Text, Textarea } from "@primer/react"
 import { useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -58,6 +58,10 @@ export function NewPrototypePage({
   const [handoffUnavailable, setHandoffUnavailable] = useState(false)
   const copyOnly = data.submissionMode === "copy" || handoffUnavailable
   const { copy } = data
+  const destinationLabels: Record<CopilotDestination, string> = {
+    session: copy.sessionDestinationLabel,
+    project: copy.projectDestinationLabel,
+  }
   const hasSavedDetails = Object.values(details).some((value) => value.trim())
   const fields = (
     [
@@ -191,18 +195,27 @@ export function NewPrototypePage({
               submitLabel={copyOnly ? copy.copyPromptLabel : copy.submitLabel}
               submitOptions={
                 copyOnly || submissionDisabled ? null : (
-                  <FormControl>
-                    <FormControl.Label visuallyHidden>{copy.destinationLabel}</FormControl.Label>
-                    <Select
-                      value={destination}
-                      onChange={(event) =>
-                        setDestination(event.target.value === "project" ? "project" : "session")
-                      }
+                  <ActionMenu>
+                    <ActionMenu.Button
+                      aria-label={`${copy.destinationLabel}: ${destinationLabels[destination]}`}
                     >
-                      <Select.Option value="session">{copy.sessionDestinationLabel}</Select.Option>
-                      <Select.Option value="project">{copy.projectDestinationLabel}</Select.Option>
-                    </Select>
-                  </FormControl>
+                      {destinationLabels[destination]}
+                    </ActionMenu.Button>
+                    <ActionMenu.Overlay aria-label={copy.destinationLabel} align="end">
+                      <ActionList selectionVariant="single">
+                        {(["session", "project"] as const).map((option) => (
+                          <ActionList.Item
+                            key={option}
+                            role="menuitemradio"
+                            selected={destination === option}
+                            onSelect={() => setDestination(option)}
+                          >
+                            {destinationLabels[option]}
+                          </ActionList.Item>
+                        ))}
+                      </ActionList>
+                    </ActionMenu.Overlay>
+                  </ActionMenu>
                 )
               }
             />

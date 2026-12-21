@@ -1,4 +1,4 @@
-import { BrowserIcon } from "@primer/octicons-react"
+import { BrowserIcon, TriangleDownIcon } from "@primer/octicons-react"
 import { ActionList, AnchoredOverlay, Button } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 
@@ -71,6 +71,7 @@ export function TemplatePicker({
             {...props}
             ref={trigger}
             leadingVisual={BrowserIcon}
+            trailingAction={TriangleDownIcon}
             aria-label={`${label}: ${selected?.name ?? ""}`}
             aria-haspopup="listbox"
             onKeyDown={(event) => {

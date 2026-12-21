@@ -84,10 +84,26 @@ function openedAppUrl() {
   return new URL(launcher.getAttribute("href")!).searchParams.get("open")!
 }
 
-function chooseDestination(destination: "session" | "project") {
-  fireEvent.change(screen.getByRole("combobox", { name: PAGE_DATA.copy.destinationLabel }), {
-    target: { value: destination },
+const DESTINATION_LABELS = {
+  session: PAGE_DATA.copy.sessionDestinationLabel,
+  project: PAGE_DATA.copy.projectDestinationLabel,
+}
+
+function destinationButton(destination: "session" | "project") {
+  return screen.getByRole("button", {
+    name: `${PAGE_DATA.copy.destinationLabel}: ${DESTINATION_LABELS[destination]}`,
   })
+}
+
+function queryDestinationButton() {
+  return screen.queryByRole("button", {
+    name: new RegExp(`^${PAGE_DATA.copy.destinationLabel}:`),
+  })
+}
+
+function chooseDestination(destination: "session" | "project") {
+  fireEvent.click(queryDestinationButton()!)
+  fireEvent.click(screen.getByRole("menuitemradio", { name: DESTINATION_LABELS[destination] }))
 }
 
 describe("NewPrototypePage()", () => {
@@ -702,16 +718,18 @@ describe("NewPrototypePage()", () => {
     if (saved) localStorage.setItem(DESTINATION_KEY, saved)
     render(<NewPrototypePage data={PAGE_DATA} />)
 
-    const select = screen.getByRole("combobox", { name: PAGE_DATA.copy.destinationLabel })
-    expect(select).toHaveValue(selected)
+    const menu = destinationButton(selected as "session" | "project")
+    fireEvent.click(menu)
     expect(
-      [...select.querySelectorAll("option")].map((option) => [option.value, option.textContent]),
+      screen
+        .getAllByRole("menuitemradio")
+        .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
     ).toEqual([
-      ["session", PAGE_DATA.copy.sessionDestinationLabel],
-      ["project", PAGE_DATA.copy.projectDestinationLabel],
+      [PAGE_DATA.copy.sessionDestinationLabel, String(selected === "session")],
+      [PAGE_DATA.copy.projectDestinationLabel, String(selected === "project")],
     ])
     const submit = screen.getByRole("button", { name: PAGE_DATA.copy.submitLabel })
-    expect(select.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(menu.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(localStorage.getItem(DESTINATION_KEY)).toBe(stored)
     expect(error).toHaveBeenCalledTimes(saved === "tab" ? 1 : 0)
   })
@@ -721,9 +739,7 @@ describe("NewPrototypePage()", () => {
     ["disabled submission", { data: PAGE_DATA, submissionDisabled: true }],
   ])("hides the destination in %s", (_case, props) => {
     render(<NewPrototypePage {...props} />)
-    expect(
-      screen.queryByRole("combobox", { name: PAGE_DATA.copy.destinationLabel }),
-    ).not.toBeInTheDocument()
+    expect(queryDestinationButton()).not.toBeInTheDocument()
   })
 
   it("changes the destination without submitting, moving focus or saving the choice", () => {
@@ -733,13 +749,9 @@ describe("NewPrototypePage()", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Template: Default" }))
     fireEvent.click(screen.getByRole("option", { name: "Welcome /#/welcome" }))
-    const select = screen.getByRole("combobox", { name: PAGE_DATA.copy.destinationLabel })
-    act(() => select.focus())
-
     chooseDestination("project")
 
-    expect(select).toHaveValue("project")
-    expect(select).toHaveFocus()
+    expect(destinationButton("project")).toHaveFocus()
     expect(screen.getByRole("textbox", { name: PAGE_DATA.copy.heading })).toHaveValue(
       "Improve settings",
     )
@@ -791,9 +803,7 @@ describe("NewPrototypePage()", () => {
 
     if (outcome === "falls back to copying") {
       await screen.findByRole("button", { name: PAGE_DATA.copy.copyPromptLabel })
-      expect(
-        screen.queryByRole("combobox", { name: PAGE_DATA.copy.destinationLabel }),
-      ).not.toBeInTheDocument()
+      expect(queryDestinationButton()).not.toBeInTheDocument()
     } else {
       await screen.findByRole("alert")
     }
@@ -812,9 +822,7 @@ describe("NewPrototypePage()", () => {
     expect(authorizeHandoff).toHaveBeenCalledOnce()
 
     chooseDestination("session")
-    expect(screen.getByRole("combobox", { name: PAGE_DATA.copy.destinationLabel })).toHaveValue(
-      "session",
-    )
+    expect(destinationButton("session")).toBeInTheDocument()
     grant(true)
     await screen.findByRole("link", { name: PAGE_DATA.copy.openAppLabel })
 
@@ -835,9 +843,7 @@ describe("NewPrototypePage()", () => {
       throw new Error("Storage disabled")
     })
     render(<NewPrototypePage data={PAGE_DATA} />)
-    expect(screen.getByRole("combobox", { name: PAGE_DATA.copy.destinationLabel })).toHaveValue(
-      "session",
-    )
+    expect(destinationButton("session")).toBeInTheDocument()
 
     submitBrief("Create a prototype")
 

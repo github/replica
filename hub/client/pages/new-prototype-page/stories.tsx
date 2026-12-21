@@ -196,14 +196,22 @@ export const Submitted: Story = {
 }
 
 export const ProjectSelected: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.selectOptions(
-      canvas.getByRole("combobox", { name: data.copy.destinationLabel }),
-      data.copy.projectDestinationLabel,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", {
+        name: `${data.copy.destinationLabel}: ${data.copy.sessionDestinationLabel}`,
+      }),
     )
-    await expect(canvas.getByRole("combobox", { name: data.copy.destinationLabel })).toHaveValue(
-      "project",
+    await userEvent.click(
+      within(canvasElement.ownerDocument.body).getByRole("menuitemradio", {
+        name: data.copy.projectDestinationLabel,
+      }),
     )
+    await expect(
+      canvas.getByRole("button", {
+        name: `${data.copy.destinationLabel}: ${data.copy.projectDestinationLabel}`,
+      }),
+    ).toBeInTheDocument()
     await userEvent.type(
       canvas.getByRole("textbox", { name: data.copy.heading }),
       "A simpler way to compare two prototype builds side by side.",
