@@ -52,11 +52,7 @@ it("shares a prototype with its current options", async () => {
       await step("Create a share link with the current options")
       await pause()
       await click(page.getByRole("button", { name: "More actions", exact: true }))
-      await click(
-        page
-          .getByRole("menuitem", { name: "Share links", exact: true })
-          .getByRole("link", { name: "Share links", exact: true }),
-      )
+      await click(page.getByRole("menuitem", { name: "Share links", exact: true }))
       const include = page.getByRole("checkbox", {
         name: "Include current option settings",
         exact: true,
