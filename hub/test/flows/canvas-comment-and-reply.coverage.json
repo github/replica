@@ -19,6 +19,7 @@
     "hub/client/hooks/use-review-thread-conversation/",
     "hub/client/utils/review-anchor/",
     "hub/client/utils/review-comment/",
+    "hub/client/utils/review-thread-matches-filters/",
     "hub/script/canvas-browser-harness/",
     "hub/server/domains/review-comments/",
     "hub/server/routes/api/canvas/index.ts",
