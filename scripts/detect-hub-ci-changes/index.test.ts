@@ -140,7 +140,7 @@ describe("detectHubCiChanges()", () => {
     it.each([
       [
         "hub/client/application/prototype-canvas/index.tsx",
-        ["canvas-controls", "canvas-review-in-hub"],
+        ["canvas-comment-and-reply", "canvas-controls", "canvas-review-in-hub"],
       ],
       ["hub/client/hooks/use-prototype-controls-connection/index.ts", "canvas-controls"],
       ["hub/client/utils/prototype-controls-connection/index.ts", "canvas-controls"],
