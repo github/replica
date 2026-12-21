@@ -1,8 +1,6 @@
-import { Heading, Stack, Text } from "@primer/react-brand"
+import { Heading, PageHeader, Stack, Text } from "@primer/react"
 
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import type { ShareLinksContentProps } from "./types"
-
 import "./styles.css"
 
 export function ShareLinksContent({
@@ -33,7 +31,7 @@ export function ShareLinksContent({
           formUnavailable
         ) : (
           <section className="share-links__empty">
-            <Heading as={statusHeading} size="5">
+            <Heading as={statusHeading} variant="small">
               {labels.noBuildHeading}
             </Heading>
             <Text as="p" className="share-links__empty-description">
@@ -48,7 +46,7 @@ export function ShareLinksContent({
         </ul>
       ) : showEmpty ? (
         <section className="share-links__empty">
-          <Heading as={statusHeading} size="5">
+          <Heading as={statusHeading} variant="small">
             {labels.emptyHeading}
           </Heading>
           <Text as="p" className="share-links__empty-description">
@@ -61,18 +59,27 @@ export function ShareLinksContent({
   )
   return (
     <Stack gap="normal">
-      <HubContentPageHeader
-        title={labels.heading}
-        description={labels.description}
-        headingRef={headingRef}
-        trailing={headingTrailing}
-      />
+      <PageHeader>
+        <PageHeader.TitleArea>
+          <PageHeader.Title as="h2" ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+            {labels.heading}
+          </PageHeader.Title>
+        </PageHeader.TitleArea>
+        {headingTrailing ? <PageHeader.Actions>{headingTrailing}</PageHeader.Actions> : null}
+        {labels.description ? (
+          <PageHeader.Description>
+            <Text as="p" size="medium" className="primer-text-muted">
+              {labels.description}
+            </Text>
+          </PageHeader.Description>
+        ) : null}
+      </PageHeader>
       {feedback}
       {grouped ? (
         <section className="share-links__external" aria-label={labels.externalHeading}>
           {externalWarning}
           <div>
-            <Heading as="h2" size="5">
+            <Heading as="h2" variant="small">
               {labels.externalHeading}
             </Heading>
             {labels.externalDescription ? (

@@ -1,7 +1,7 @@
 .review-thread-message__header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-thread-message__byline {
@@ -10,14 +10,14 @@
   flex: 1;
   align-items: baseline;
   flex-wrap: wrap;
-  column-gap: 0.5rem;
+  column-gap: var(--base-size-8);
   line-height: 1.25rem;
 }
 
 .review-thread-message__byline time,
 .review-thread-message__byline > span:not(.review-thread-message__identity) {
-  font-size: 0.75rem;
-  color: var(--hub-fg-muted);
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-muted);
 }
 
 .review-thread-message__identity {
@@ -25,5 +25,5 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }

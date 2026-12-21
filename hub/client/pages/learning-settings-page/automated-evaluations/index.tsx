@@ -1,7 +1,7 @@
-import { Button, Heading, Text, TextInput } from "@primer/react-brand"
+import { Button, Heading, Text, TextInput, ToggleSwitch } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubSwitch } from "@components/hub-switch"
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import type { LearningSettingsChange, LearningSettingsPageData } from "../types"
 import "./styles.css"
@@ -28,6 +28,7 @@ export function AutomatedEvaluations({
   onChange: (change: LearningSettingsChange) => void
   screenshotRecord: string | null
 }) {
+  const requiredInputRef = useNativeRequired<HTMLInputElement>(true)
   const limit = Number(data.monthlyBudgetCredits)
   const used = Number(data.usedCredits)
   const budgetNotSet = limit === 0
@@ -38,15 +39,14 @@ export function AutomatedEvaluations({
   const usage = budgetNotSet ? (
     <Text
       as="p"
-      className="evaluation-settings__usage"
+      className="evaluation-settings__usage evaluation-settings__muted"
       id="evaluation-budget-usage"
-      variant="muted"
     >
       Not set
     </Text>
   ) : (
     <div className="evaluation-settings__usage">
-      <Text as="span" id="evaluation-budget-usage" size="200" variant="muted">
+      <Text as="span" id="evaluation-budget-usage" className="evaluation-settings__muted">
         {amount(used)} of {credits(data.monthlyBudgetCredits)} used
       </Text>
       <meter
@@ -61,7 +61,7 @@ export function AutomatedEvaluations({
 
   return (
     <section className="evaluation-settings" aria-label="Automated evaluations">
-      <Heading as="h2" className="evaluation-settings__heading" size="6">
+      <Heading as="h2" className="evaluation-settings__heading" variant="small">
         Automated evaluations
       </Heading>
       <Text as="p" className="evaluation-settings__intro">
@@ -84,6 +84,7 @@ export function AutomatedEvaluations({
               Shared Hub budget
             </label>
             <TextInput
+              ref={requiredInputRef}
               aria-describedby="evaluation-budget-usage"
               className="evaluation-settings__budget-input"
               key={data.monthlyBudgetCredits}
@@ -94,7 +95,7 @@ export function AutomatedEvaluations({
               required
               size="small"
             />
-            <Text as="span" size="200" variant="muted">
+            <Text as="span" className="evaluation-settings__muted">
               credits per month
             </Text>
             <Button disabled={busy} size="small" type="submit">
@@ -129,7 +130,7 @@ export function AutomatedEvaluations({
             <Text as="p" className="evaluation-settings__label" id="evaluation-repository">
               Evaluate {data.repositoryName}
             </Text>
-            <HubSwitch
+            <ToggleSwitch
               aria-labelledby="evaluation-repository"
               checked={data.repositorySettings.enabled}
               disabled={busy}
@@ -141,7 +142,7 @@ export function AutomatedEvaluations({
             <Text as="p" className="evaluation-settings__label" id="evaluation-screenshots">
               Allow screenshots
             </Text>
-            <HubSwitch
+            <ToggleSwitch
               aria-describedby="evaluation-screenshots-hint"
               aria-labelledby="evaluation-screenshots"
               checked={data.repositorySettings.screenshots.allowed}
@@ -149,13 +150,13 @@ export function AutomatedEvaluations({
               onChange={(screenshots) => onChange({ screenshots })}
               size="small"
             />
-            <Text as="p" id="evaluation-screenshots-hint" size="200" variant="muted">
+            <Text as="p" className="evaluation-settings__muted" id="evaluation-screenshots-hint">
               Agents may capture screenshots for Hub to analyze. Turning this off deletes the ones
               Hub keeps.
             </Text>
           </div>
           {screenshotRecord ? (
-            <Text as="p" size="200" variant="muted">
+            <Text as="p" className="evaluation-settings__muted">
               {screenshotRecord}
             </Text>
           ) : null}

@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { ThemeProvider } from "@primer/react/next"
 import { useRef, useState } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
@@ -33,34 +33,36 @@ function ConnectedPreview({
 
   return (
     <div style={{ height: "100vh" }}>
-      <ThemeProvider colorMode={appearance} className="canvas-base">
-        <main className="canvas-shell">
-          <BrowserBar
-            address={prototypeUrl}
-            appearance={appearance}
-            onAppearanceChange={setAppearance}
-            onNavigate={setPrototypeUrl}
-            onOpenTab={async () => {}}
-            onReload={() => setFrameKey((current) => current + 1)}
-          />
-          <Toolbar
-            config={config}
-            state={fixture.state}
-            publishing={false}
-            publishButtonRef={publishButtonRef}
-            titleButtonRef={titleButtonRef}
-            onBuildDetails={() => {}}
-            onPublish={() => {}}
-          />
-          <CanvasPreviewFrame
-            frameKey={frameKey}
-            title={copy.prototypeFrameTitle(config.name)}
-            source={prototypeUrl}
-            appearance={appearance}
-            healthError={healthError}
-            startPageError={startPageError}
-          />
-        </main>
+      <ThemeProvider colorMode={appearance}>
+        <div className="canvas-base">
+          <main className="canvas-shell">
+            <BrowserBar
+              address={prototypeUrl}
+              appearance={appearance}
+              onAppearanceChange={setAppearance}
+              onNavigate={setPrototypeUrl}
+              onOpenTab={async () => {}}
+              onReload={() => setFrameKey((current) => current + 1)}
+            />
+            <Toolbar
+              config={config}
+              state={fixture.state}
+              publishing={false}
+              publishButtonRef={publishButtonRef}
+              titleButtonRef={titleButtonRef}
+              onBuildDetails={() => {}}
+              onPublish={() => {}}
+            />
+            <CanvasPreviewFrame
+              frameKey={frameKey}
+              title={copy.prototypeFrameTitle(config.name)}
+              source={prototypeUrl}
+              appearance={appearance}
+              healthError={healthError}
+              startPageError={startPageError}
+            />
+          </main>
+        </div>
       </ThemeProvider>
     </div>
   )

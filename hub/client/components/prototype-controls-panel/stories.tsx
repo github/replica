@@ -1,4 +1,4 @@
-import { Button, Text } from "@primer/react-brand"
+import { Button, Text } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState, useSyncExternalStore } from "react"
 
@@ -13,7 +13,7 @@ import { AllControlsExample } from "./all-controls-example"
 import { ControlsToggle } from "../prototype-controls-toggle"
 import { copy } from "@utils/prototype-canvas/en"
 
-import "./stories.css"
+import styles from "./stories.module.css"
 
 const declaration = {
   version: 1,
@@ -55,6 +55,7 @@ function PanelExample({
   reconnectRequired = false,
   resetting = false,
   diagnosis = "success",
+  notice = "",
 }: {
   failure?: boolean
   scopeFailure?: boolean
@@ -66,6 +67,7 @@ function PanelExample({
   reconnectRequired?: boolean
   resetting?: boolean
   diagnosis?: "success" | "pending" | "failed"
+  notice?: string
 }) {
   const controller = createControls(declaration)
   const snapshot = useSyncExternalStore(
@@ -112,28 +114,28 @@ function PanelExample({
         ? "The controls command limit was reached. Retry the connection to continue."
         : "",
     storageError: storageFailed ? copy.controlsLocalStorageFailed : "",
-    notice: "",
+    notice,
   }
   return (
-    <div className="controls-panel-example">
-      <header className="controls-panel-example__toolbar">
-        <Text size="100">Prototype preview</Text>
+    <div className={styles.example}>
+      <header className={styles.toolbar}>
+        <Text size="small">Prototype preview</Text>
         <ControlsToggle open={open} onToggle={() => setOpen(!open)} />
       </header>
-      <div className="controls-panel-example__preview">
-        <div className="controls-panel-example__content">
-          <Text as="strong" size="300">
+      <div className={styles.preview}>
+        <div className={styles.content}>
+          <Text as="strong" size="large">
             {snapshot.values.title}
           </Text>
           {snapshot.values.showNotes ? (
-            <Text as="p" size="100" variant="muted">
+            <Text as="p" size="small">
               {snapshot.values.note}
             </Text>
           ) : null}
-          <Text as="p" size="100">
+          <Text as="p" size="small">
             Layout: {snapshot.values.layout}
           </Text>
-          <Text as="p" size="100" variant="muted">
+          <Text as="p" size="small">
             {snapshot.values.footer}
           </Text>
           <Button size="small" onClick={() => setClicks(clicks + 1)}>
@@ -144,7 +146,7 @@ function PanelExample({
               Recover bindings
             </Button>
           ) : null}
-          <Text as="p" size="100" variant="muted">
+          <Text as="p" size="small">
             Drag the handle, collapse the panel or its group, and use the preview button. Dismiss
             and reopen through the toolbar icon.
           </Text>
@@ -187,7 +189,8 @@ function PanelExample({
 }
 
 const meta = {
-  title: "Prototype canvas/Controls panel",
+  title: "Prototype canvas/Option panel",
+  id: "prototype-canvas-controls-panel",
   component: PanelExample,
   parameters: { layout: "padded" },
   args: { failure: false },
@@ -202,8 +205,7 @@ export const Empty: Story = {
   parameters: {
     docs: {
       description: {
-        story:
-          "The empty panel keeps its explanation above a left-aligned green Learn more link with an external-link icon. The link is vertically centered in the gray footer and retains its keyboard focus outline in both themes.",
+        story: "The empty panel explains how to add options and links to the authoring guide.",
       },
     },
   },
@@ -212,6 +214,9 @@ export const Collapsed: Story = { args: { collapsed: true } }
 export const ConnectionFailure: Story = { args: { failure: true } }
 export const StorageFailure: Story = { args: { storageFailure: true } }
 export const ScopeFailure: Story = { args: { scopeFailure: true } }
+export const SavedOptionsWarning: Story = {
+  args: { notice: "Some saved options no longer match this declaration and were discarded." },
+}
 export const ControlFailure: Story = { args: { controlFailure: true } }
 export const Loading: Story = { args: { controlFailure: true, loading: true } }
 export const UnsupportedRuntime: Story = {
@@ -247,7 +252,7 @@ export const AllControls: Story = {
     docs: {
       description: {
         story:
-          "Editable fields stay flat; dropdowns and action buttons have a soft raised shadow. Reset stays visible in the header, including when collapsed, and is disabled until controls or saved settings can be reset. Segmented controls share the muted input and dropdown border, with muted unselected labels and matching light borders on the selected segment and slider thumb. Ghost disclosures stay flat and focused controls retain their normal focus treatment.",
+          "Every control type uses standard Primer fields, with native range and color inputs. Reset stays visible when collapsed and is disabled until controls or saved settings can be reset.",
       },
     },
   },

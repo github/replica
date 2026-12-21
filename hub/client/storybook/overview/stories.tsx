@@ -1,4 +1,4 @@
-import { Heading, Stack, Text } from "@primer/react-brand"
+import { Heading, Stack, Text } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 const meta = {
@@ -20,7 +20,7 @@ export const Taxonomy: Story = {
   render: () => (
     <Stack gap="spacious" style={{ maxWidth: "48rem" }}>
       <Stack gap="condensed">
-        <Heading as="h1" size="3">
+        <Heading as="h1" variant="small">
           Replica Hub
         </Heading>
 
@@ -51,12 +51,12 @@ export const Taxonomy: Story = {
           gap="condensed"
           padding="spacious"
           style={{
-            backgroundColor: "var(--hub-canvas-default)",
-            border: "1px solid var(--hub-border-default)",
-            borderRadius: "var(--hub-radius-medium)",
+            backgroundColor: "var(--bgColor-default)",
+            border: "1px solid var(--borderColor-default)",
+            borderRadius: "var(--borderRadius-medium)",
           }}
         >
-          <Heading as="h2" size="5">
+          <Heading as="h2" variant="medium">
             {title}
           </Heading>
 

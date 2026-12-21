@@ -51,11 +51,14 @@ Preserve the existing `client/{application,pages,features,components,hooks,utils
 
 ## Interface
 
-- Use Primer React components and Primer Primitives tokens first, as decided in [ADR 0004](../../docs/adr/0004-primer-react-and-primitives.md). New styles use Primer Primitives CSS variables directly rather than new `--hub-*` mappings.
-- When changing a screen, replace the `hub-*` components and `--hub-*` variables it uses that have direct Primer equivalents. Until then, verify every exact `--hub-*` token you use exists in `client/tokens/base.css`.
+- Use Primer React components and Primer Primitives tokens first, as decided in [ADR 0004](../../docs/adr/0004-primer-react-and-primitives.md). Styles use Primer Primitives CSS variables directly, such as `--fgColor-muted` and `--base-size-8`.
+- Run `npm run lint:css` from the repository root to report Primer stylelint issues in Hub CSS. It does not fail CI while existing issues remain. Do not run it with `--fix` across files: Primer autofix rounds values without a token, such as `13px`, to the nearest token and changes the rendered UI. The same root config lets the Primer MCP `lint_css` tool load Primer rules.
+- `client/tokens/base.css` keeps `--hub-*` variables only for Hub layout geometry and stacking layers that Primer does not define, such as the repository sidebar width. Do not add `--hub-*` aliases for colors, spacing, radii, shadows, or type.
+- When changing a screen, replace any `hub-*` components it uses that have direct Primer equivalents.
 - Build a focused, accessible Hub-owned control only when Primer React has no suitable component or composition.
+- Put necessary canvas layout styles in CSS Modules. Preserve domain-specific geometry and behavior when no stock component provides them.
 - Stories and tests must use states reachable through the runtime contract rather than inventing presentation-only states.
-- Keep `HubThemeProvider` around application and Storybook content so portals inherit the resolved theme.
+- Keep `HubThemeProvider` around Hub application and Storybook content. Use `CanvasThemeProvider` for canvas base styles, scoped tokens and portals. Keep Hub-only base styles, such as `client/tokens/base.css`, out of the canvas entry.
 - Use Storybook as the presentation workbench and add or update colocated stories for meaningful visual changes.
 - Keep fixtures isolated from APIs and saved data. Preserve the canonical synthetic personas in the TypeScript fixture modules.
 - Use mobile-first layouts, container queries when size depends on a component, and `rem` or `em` for type and related spacing.

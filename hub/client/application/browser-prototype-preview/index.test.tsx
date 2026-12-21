@@ -393,7 +393,8 @@ describe("BrowserPrototypePreview()", () => {
     saved.searchParams.set(titleKey, JSON.stringify(savedTitle))
     act(() => prototype.reportRoute(route))
     expect(savedAddress()).toBe(saved.href)
-    expect(screen.getByText(saveError)).toBeVisible()
+    expect(screen.getByRole("alert")).toHaveTextContent(saveError)
+    expect(screen.getByRole("alert")).toBeVisible()
 
     fireEvent.click(screen.getByRole("button", { name: "Retry saving" }))
     await act(() => vi.advanceTimersByTimeAsync(0))

@@ -3,47 +3,33 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: 0.75rem;
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-large);
   overflow-x: hidden;
   overflow-y: auto;
 }
 
 .review-comments-sidebar__header {
   display: flex;
-  min-height: calc(var(--hub-space-32) + var(--hub-space-16));
-  padding: var(--hub-space-8) var(--hub-space-16);
+  min-height: calc(var(--base-size-32) + var(--base-size-16));
+  padding: var(--base-size-8) var(--base-size-16);
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
 .review-comments-sidebar__heading {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .review-comments-sidebar__heading h2 {
   margin: 0;
-  font-size: 1rem;
-}
-
-.review-comments-sidebar .review-comments-sidebar__close {
-  --brand-button-subtle-bgColor-hover: var(--brand-color-border-muted);
-  --brand-button-subtle-borderColor-hover: transparent;
-
-  border-color: transparent;
-  background: transparent;
 }
 
 .review-comments-sidebar > .review-comment-filter-controls {
-  padding-inline: var(--hub-space-16);
-}
-
-.review-comments-sidebar__close:focus-visible {
-  outline: 2px solid var(--hub-focus);
-  outline-offset: 1px;
+  padding-inline: var(--base-size-16);
 }
 
 .review-comments-sidebar__body {
@@ -52,8 +38,8 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  margin-inline: calc(-1 * var(--hub-space-8)) calc(-1 * var(--hub-space-4));
-  padding-inline: var(--hub-space-8) var(--hub-space-4);
+  margin-inline: calc(-1 * var(--base-size-8)) calc(-1 * var(--base-size-4));
+  padding-inline: var(--base-size-8) var(--base-size-4);
 }
 
 .review-comments-sidebar > .review-comments-sidebar__body {
@@ -64,38 +50,43 @@
 .review-comments-sidebar__state {
   display: flex;
   min-height: 12rem;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   text-align: center;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .review-comments-sidebar__error {
-  padding-top: var(--hub-space-8);
+  padding-top: var(--base-size-8);
 }
 
 .review-comments-sidebar__threads {
   display: flex;
-  padding: var(--hub-space-8) 0 0;
+  padding: var(--base-size-8) 0 0;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--base-size-4);
 }
 
-.review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__threads,
+.review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__threads {
+  padding-inline: var(--base-size-16);
+}
+
+/* Match the search field's 16px inset after the body's own padding and -2px start offset. */
 .review-comments-sidebar > .review-comments-sidebar__body .review-comments-sidebar__error {
-  padding-inline: var(--hub-space-16);
+  padding-inline: calc(var(--base-size-8) + var(--base-size-2))
+    calc(var(--base-size-12) - var(--base-size-2));
 }
 
 .review-comments-sidebar__loading {
   display: flex;
-  padding: 0.75rem 1rem;
+  padding: var(--base-size-12) var(--base-size-16);
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  border-top: 1px solid var(--hub-border-muted);
+  gap: var(--base-size-8);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
   margin-top: auto;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }

@@ -57,8 +57,7 @@ const data: PrototypeManagementPageData = {
     nameLabel: "Name",
     descriptionLabel: "Description (optional)",
     startPageLabel: "Start page (optional)",
-    startPageHint:
-      "Paste a preview URL or route, including any query or fragment. Leave blank to start at /.",
+    startPageHint: "Paste a preview URL or route, including any query or fragment.",
     startPageImportedHint: "From .prototype; editing here overrides it.",
     addLabel: "Add to Hub",
     editLabel: "Edit details",
@@ -156,6 +155,12 @@ export const Retry: Story = {
   args: {
     candidates: { loading: false, failed: true, retry: () => {} },
     repositoryChoices: { loading: false, failed: true, retry: () => {} },
+  },
+}
+
+export const AddPrototype: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add to Hub: prototype/new" }))
   },
 }
 

@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
@@ -83,9 +83,9 @@ describe("HubAdminsPage()", () => {
     fireEvent.click(await screen.findByRole("checkbox", { name: /Nova Pixel/ }))
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "luna" } })
     fireEvent.click(await screen.findByRole("checkbox", { name: /Luna Sketch/ }))
-    const form = screen
-      .getByRole("button", { name: "Add selected administrators" })
-      .closest("form")!
+    const form = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Add selected administrators",
+    }).form!
     expect(new FormData(form).getAll("targetMembershipIds")).toEqual([
       "00000000-0000-4000-8000-000000000003",
       "00000000-0000-4000-8000-000000000004",
@@ -245,9 +245,17 @@ describe("HubAdminsPage()", () => {
     )
     const trigger = screen.getByRole("button", { name: "Add administrator" })
     fireEvent.click(trigger)
-    expect(screen.getByRole("dialog", { name: "Add administrator" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    expect(trigger).toHaveFocus()
+    const cancelButtons = within(
+      screen.getByRole("dialog", { name: "Add administrator" }),
+    ).getAllByRole("button", { name: "Cancel" })
+    // The header close button and the footer action both cancel.
+    expect(cancelButtons).toHaveLength(2)
+    for (const index of cancelButtons.keys()) {
+      if (index > 0) fireEvent.click(trigger)
+      const dialog = screen.getByRole("dialog", { name: "Add administrator" })
+      fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" })[index]!)
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(trigger).toHaveFocus()
+    }
   })
 })

@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -60,9 +60,10 @@ describe("SecurityAuditPage()", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Audit scope" }))
     expect(screen.getByRole("menuitem", { name: "Hub" })).toHaveAttribute("aria-current", "page")
-    expect(
-      screen.getByRole("menuitem", { name: "github/prototype" }).querySelector("a"),
-    ).toHaveAttribute("href", "/repositories/2001/security_audit")
+    expect(screen.getByRole("menuitem", { name: "github/prototype" })).toHaveAttribute(
+      "href",
+      "/repositories/2001/security_audit",
+    )
     expect(screen.queryByRole("menuitem", { name: /all repositories/i })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Older actions" })).toHaveAttribute(
       "href",

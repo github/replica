@@ -5,12 +5,12 @@ import { ReviewErrorContext } from "@hooks/use-review-error/context"
 import { copy } from "@utils/prototype-canvas/en"
 import { HubAlert } from "@components/hub-alert"
 
-import "./styles.css"
+import styles from "./styles.module.css"
 
 /** Shows canvas review failures in one notification outside conversations and sidebars. */
 export function CanvasReviewFeedback({ children }: { children: ReactNode }) {
   const [errors, setErrors] = useState(new Map<string, string>())
-  const [dialogs, setDialogs] = useState<HTMLDialogElement[]>([])
+  const [dialogs, setDialogs] = useState<HTMLElement[]>([])
   const report = useCallback((id: string, message: string) => {
     const visible = message.replace(
       /^Local comments not synced: /,
@@ -24,14 +24,14 @@ export function CanvasReviewFeedback({ children }: { children: ReactNode }) {
       return next
     })
   }, [])
-  const registerDialog = useCallback((dialog: HTMLDialogElement) => {
+  const registerDialog = useCallback((dialog: HTMLElement) => {
     setDialogs((current) => [...current, dialog])
     return () => setDialogs((current) => current.filter((item) => item !== dialog))
   }, [])
   const feedback = useMemo(() => ({ report, registerDialog }), [report, registerDialog])
   const message = [...errors.values()].at(-1)
   const notification = message ? (
-    <div role="region" aria-label={copy.commentNotifications} className="canvas-review-feedback">
+    <div role="region" aria-label={copy.commentNotifications} className={styles.notification}>
       <HubAlert
         variant="critical"
         title={message}

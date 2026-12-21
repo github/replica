@@ -38,7 +38,7 @@ const meta = {
     (Story, { args }) => (
       <div
         style={{
-          backgroundColor: "var(--hub-canvas-muted)",
+          backgroundColor: "var(--bgColor-muted)",
           containerType: "inline-size",
           height: "44rem",
           position: "relative",

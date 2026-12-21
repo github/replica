@@ -1,4 +1,4 @@
-import { Button, Text } from "@primer/react-brand"
+import { Button, Text } from "@primer/react"
 import { useEffect, useState } from "react"
 
 import {
@@ -9,10 +9,12 @@ import {
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
 import { validControlsValues } from "@utils/prototype-controls-protocol/valid-values"
 import { nonDefaultValues } from "@utils/prototype-controls-url/non-default-values"
+
 import { ControlsPanel } from ".."
 import { ControlsToggle } from "../../prototype-controls-toggle"
 import type { ControlsPanelLayout } from "../types"
 import { MountedPreview } from "./mounted-preview"
+import styles from "../stories.module.css"
 
 const document = {
   version: 1,
@@ -123,19 +125,19 @@ export function PageControlsExample() {
     .filter((controller) => controller.mountedCount > 0)
     .map(scopeProjection)
   return (
-    <div className="controls-panel-example">
-      <header className="controls-panel-example__toolbar">
-        <Button size="small" variant="subtle" onClick={() => setPage("dashboard")}>
+    <div className={styles.example}>
+      <header className={styles.toolbar}>
+        <Button size="small" variant="invisible" onClick={() => setPage("dashboard")}>
           Dashboard page
         </Button>
-        <Button size="small" variant="subtle" onClick={() => setPage("details")}>
+        <Button size="small" variant="invisible" onClick={() => setPage("details")}>
           Details page
         </Button>
         <ControlsToggle open={open} onToggle={() => setOpen(!open)} />
       </header>
-      <div className="controls-panel-example__preview">
-        <div className="controls-panel-example__content">
-          <Text as="p" size="100" variant="muted">
+      <div className={styles.preview}>
+        <div className={styles.content}>
+          <Text as="p" size="small">
             Page buttons mount different page components; the shared layout stays mounted. Dashboard
             requests 320px, Details 440px, and both override the shared 480px width.
           </Text>

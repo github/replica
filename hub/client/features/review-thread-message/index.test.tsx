@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { octocatRootComment } from "@/storybook/fixtures/review/comments"
@@ -63,16 +64,15 @@ describe("ReviewThreadMessage()", () => {
     expect(byline).toHaveTextContent(reviewCommentsCopy.editedLabel)
   })
 
-  it("offers edit and delete through a small Brand action menu", () => {
+  it("offers edit and delete through a labeled action menu", async () => {
+    const user = userEvent.setup()
     render(<ReviewThreadMessage {...props} />)
     const label = "Actions for comment by @octocat"
     const trigger = screen.getByRole("button", { name: label })
     expect(trigger).toHaveAccessibleDescription(label)
-    expect(trigger.className).toContain("Button--size-small")
     fireEvent.click(trigger)
-    fireEvent.keyDown(screen.getByRole("menuitem", { name: reviewCommentsCopy.editLabel }), {
-      key: "Enter",
-    })
+    act(() => screen.getByRole("menuitem", { name: reviewCommentsCopy.editLabel }).focus())
+    await user.keyboard("{Enter}")
     expect(onStartEdit).toHaveBeenCalledOnce()
 
     if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger)
