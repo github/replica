@@ -1,12 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 
-import { XIcon } from "@primer/octicons-react"
-import { Button, FormControl, Heading, Pagination, Text, TextInput } from "@primer/react-brand"
+import { Button, FormControl, Pagination, Spinner, Text, TextInput } from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubIconButton } from "@components/hub-icon-button"
-import { HubSpinner } from "@components/hub-spinner"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
+import { SettingsHeading } from "@components/settings-heading"
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
 
@@ -36,22 +36,19 @@ export function PrototypeMetadataManagement({
     entry: PrototypeMetadataEntry
     registered: boolean
   } | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const headingId = useId()
+  const nameInput = useRef<HTMLInputElement>(null)
+  const requiredNameRef = useNativeRequired(true, nameInput)
   const unlistedHeadingId = useId()
   const registeredHeadingId = useId()
-
-  useEffect(() => {
-    if (!selected) return
-
-    if (!dialog.current?.open) dialog.current?.showModal()
-    dialog.current?.querySelector<HTMLInputElement>('input[name="prototype[name]"]')?.focus()
-  }, [selected])
-
-  useEffect(() => {
-    if (saved && !saving) dialog.current?.close()
-  }, [saved, saving])
+  const formId = useId()
+  const checkFailed = loadFailed || data.candidateCheckFailed
+  const hasAvailableBranches = data.unlisted.length > 0
+  const [previousSaveState, setPreviousSaveState] = useState({ saved, saving })
+  if (previousSaveState.saved !== saved || previousSaveState.saving !== saving) {
+    setPreviousSaveState({ saved, saving })
+    if (saved && !saving) setSelected(null)
+  }
 
   function open(
     entry: PrototypeMetadataEntry,
@@ -64,60 +61,56 @@ export function PrototypeMetadataManagement({
 
   return (
     <section className="prototype-metadata">
-      <div className="prototype-metadata__intro">
-        <Heading as="h2" size="5">
-          {data.heading}
-        </Heading>
-      </div>
-
       <section
         className="prototype-metadata__section"
         aria-labelledby={unlistedHeadingId}
         aria-busy={loading}
       >
-        <Heading as="h3" size="6" id={unlistedHeadingId}>
-          {data.unlistedHeading}
-        </Heading>
+        <SettingsHeading
+          as="h2"
+          id={unlistedHeadingId}
+          title={data.unlistedHeading}
+          description={
+            !loading && !checkFailed && hasAvailableBranches ? data.unlistedDescription : undefined
+          }
+        />
         {loading ? (
           <div className="prototype-metadata__loading" role="status">
-            <HubSpinner decorative size="small" />
+            <Spinner size="small" srText={null} />
             <Text>{data.candidateLoadingLabel}</Text>
           </div>
-        ) : loadFailed || data.candidateCheckFailed ? (
+        ) : checkFailed ? (
           <>
             <HubAlert title={data.candidateCheckFailedLabel} variant="warning" layout="compact" />
             {onRetry ? (
-              <Button type="button" variant="secondary" size="small" onClick={onRetry}>
+              <Button type="button" variant="default" size="small" onClick={onRetry}>
                 {data.candidateRetryLabel}
               </Button>
             ) : null}
           </>
-        ) : data.unlisted.length ? (
-          <>
-            <Text as="p">{data.unlistedDescription}</Text>
-            <ul className="prototype-metadata__list">
-              {data.unlisted.map((entry) => (
-                <li className="prototype-metadata__branch" key={entry.id}>
-                  <span>{entry.branchName}</span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="small"
-                    disabled={saving || readOnly || entry.readOnly}
-                    aria-label={`${data.addLabel}: ${entry.branchName}`}
-                    onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, false, event)}
-                  >
-                    {data.addLabel}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </>
+        ) : hasAvailableBranches ? (
+          <ul className="prototype-metadata__list">
+            {data.unlisted.map((entry) => (
+              <li className="prototype-metadata__branch" key={entry.id}>
+                <span>{entry.branchName}</span>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="small"
+                  disabled={saving || readOnly || entry.readOnly}
+                  aria-label={`${data.addLabel}: ${entry.branchName}`}
+                  onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, false, event)}
+                >
+                  {data.addLabel}
+                </Button>
+              </li>
+            ))}
+          </ul>
         ) : (
           <Text as="p">{data.emptyLabel}</Text>
         )}
 
-        {!loading && !loadFailed && !data.candidateCheckFailed && data.candidatePageCount > 1 ? (
+        {!loading && !checkFailed && data.candidatePageCount > 1 ? (
           <Pagination
             pageCount={data.candidatePageCount}
             currentPage={data.candidatePage}
@@ -125,20 +118,12 @@ export function PrototypeMetadataManagement({
             hrefBuilder={(page) =>
               page === 1 ? data.candidatePagePath : `${data.candidatePagePath}?page=${page}`
             }
-            labels={{
-              prev: data.previousPageLabel,
-              prevAriaLabel: data.previousPageAriaLabel,
-              next: data.nextPageLabel,
-              nextAriaLabel: data.nextPageAriaLabel,
-            }}
           />
         ) : null}
       </section>
 
       <section className="prototype-metadata__section" aria-labelledby={registeredHeadingId}>
-        <Heading as="h3" size="6" id={registeredHeadingId}>
-          {data.registeredHeading}
-        </Heading>
+        <SettingsHeading as="h2" id={registeredHeadingId} title={data.registeredHeading} />
         {data.registered.length ? (
           <ul className="prototype-metadata__list">
             {data.registered.map((entry) => (
@@ -149,7 +134,7 @@ export function PrototypeMetadataManagement({
                 </span>
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="default"
                   size="small"
                   disabled={saving || readOnly || entry.readOnly}
                   aria-label={`${data.editLabel}: ${entry.branchName}`}
@@ -165,34 +150,25 @@ export function PrototypeMetadataManagement({
         )}
       </section>
 
-      <dialog
-        ref={dialog}
-        className="prototype-metadata__dialog"
-        aria-labelledby={headingId}
-        onCancel={(event) => {
-          if (saving) event.preventDefault()
-        }}
-        onClose={() => {
-          setSelected(null)
-          trigger.current?.focus()
-        }}
-      >
-        {selected ? (
+      {selected ? (
+        <HubConfirmDialog
+          role="dialog"
+          title={selected.registered ? data.editDialogHeading : data.addDialogHeading}
+          closeLabel={data.closeDialogLabel}
+          cancelLabel={data.cancelLabel}
+          confirmLabel={selected.registered ? data.saveLabel : data.addLabel}
+          confirmVariant="primary"
+          confirmForm={formId}
+          confirmDisabled={saving}
+          closeDisabled={saving}
+          closeOnBackdropClick={false}
+          onCancel={() => setSelected(null)}
+          returnFocusRef={trigger}
+          initialFocusRef={nameInput}
+          width="32rem"
+          className="prototype-metadata__dialog"
+        >
           <>
-            <div className="prototype-metadata__dialog-header">
-              <Heading as="h2" size="6" id={headingId}>
-                {selected.registered ? data.editDialogHeading : data.addDialogHeading}
-              </Heading>
-              <HubIconButton
-                icon={XIcon}
-                type="button"
-                variant="invisible"
-                size="small"
-                aria-label={data.closeDialogLabel}
-                disabled={saving}
-                onClick={() => dialog.current?.close()}
-              />
-            </div>
             <Text as="p">{selected.entry.branchName}</Text>
             {saveError ? <HubAlert title={saveError} variant="critical" layout="compact" /> : null}
             {selected.entry.startPageImportError ? (
@@ -204,6 +180,7 @@ export function PrototypeMetadataManagement({
             ) : null}
 
             <form
+              id={formId}
               key={selected.entry.id}
               action={selected.entry.path}
               method="post"
@@ -217,59 +194,51 @@ export function PrototypeMetadataManagement({
                 value={selected.entry.startPage ?? ""}
               />
 
-              <FormControl id={`prototype-name-${selected.entry.id}`} fullWidth required>
+              <FormControl id={`prototype-name-${selected.entry.id}`} required>
                 <FormControl.Label>{data.nameLabel}</FormControl.Label>
                 <TextInput
+                  ref={requiredNameRef}
                   name="prototype[name]"
                   defaultValue={selected.entry.name}
                   maxLength={data.nameMaximumLength}
                   disabled={saving}
+                  block
                 />
               </FormControl>
 
-              <FormControl id={`prototype-description-${selected.entry.id}`} fullWidth>
-                <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
-                <TextInput
-                  name="prototype[description]"
-                  defaultValue={selected.entry.description ?? ""}
-                  maxLength={data.descriptionMaximumLength}
-                  disabled={saving}
-                />
-              </FormControl>
-
-              <FormControl id={`prototype-start-page-${selected.entry.id}`} fullWidth>
+              <FormControl id={`prototype-start-page-${selected.entry.id}`}>
                 <FormControl.Label>{data.startPageLabel}</FormControl.Label>
                 <TextInput
                   name="prototype[start_page]"
                   defaultValue={selected.entry.startPage ?? ""}
                   placeholder="/"
                   disabled={saving}
+                  block
                 />
-                <FormControl.Hint>
+                <FormControl.Caption>
                   {selected.entry.startPageImported
                     ? data.startPageImportedHint
                     : data.startPageHint}
-                </FormControl.Hint>
+                </FormControl.Caption>
               </FormControl>
 
-              <div className="prototype-metadata__dialog-actions">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="small"
+              <FormControl
+                id={`prototype-description-${selected.entry.id}`}
+                className="prototype-metadata__description"
+              >
+                <FormControl.Label>{data.descriptionLabel}</FormControl.Label>
+                <TextInput
+                  name="prototype[description]"
+                  defaultValue={selected.entry.description ?? ""}
+                  maxLength={data.descriptionMaximumLength}
                   disabled={saving}
-                  onClick={() => dialog.current?.close()}
-                >
-                  {data.cancelLabel}
-                </Button>
-                <Button type="submit" variant="primary" size="small" disabled={saving}>
-                  {selected.registered ? data.saveLabel : data.addLabel}
-                </Button>
-              </div>
+                  block
+                />
+              </FormControl>
             </form>
           </>
-        ) : null}
-      </dialog>
+        </HubConfirmDialog>
+      ) : null}
     </section>
   )
 }

@@ -149,16 +149,33 @@ function emptyHistory() {
   )
 }
 
-async function submitDialog(open: string, fields: Record<string, string>, submit: string) {
+async function prepareDecisionDialog(
+  open: string,
+  fields: Record<string, string>,
+  {
+    role,
+    title = open,
+    submit = open,
+  }: { role: "dialog" | "alertdialog"; title?: string; submit?: string },
+) {
   fireEvent.click(await screen.findByRole("button", { name: open }))
+  const dialog = within(screen.getByRole(role, { name: title }))
   for (const [name, value] of Object.entries(fields)) {
-    fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } })
+    // Primer appends its required indicator to required field labels.
+    function label(accessibleName: string) {
+      return accessibleName.replace(/\*$/, "") === name
+    }
+    fireEvent.change(dialog.getByRole("textbox", { name: label }), { target: { value } })
   }
-  const form = within(screen.getByRole("dialog"))
-    .getByRole("button", { name: submit })
-    .closest("form")
+  const button = dialog.getByRole<HTMLButtonElement>("button", { name: submit })
+  const footer = button.closest<HTMLElement>('[data-component="Dialog.Footer"]')
+  if (!footer) throw new Error("The learning decision control must be in the dialog footer.")
+  const cancel = within(footer).getByRole("button", { name: "Cancel" })
+  expect(within(footer).getAllByRole("button")).toEqual([cancel, button])
+  const form = button.form
   if (!form) throw new Error("The learning decision control must belong to a form.")
-  return form
+  expect(button).toHaveAttribute("form", form.id)
+  return button
 }
 
 describe("Learnings frontend integration", () => {
@@ -182,7 +199,7 @@ describe("Learnings frontend integration", () => {
       "href",
       "/repositories/2001/learnings?status=suggested&learning=mem_suggestion",
     )
-    expect(screen.getByRole("link", { name: /Active\s*2/ })).toBeVisible()
+    expect(screen.getByRole("link", { name: /^Active\s*\(?2\)?$/ })).toBeVisible()
     expect(screen.queryByRole("button", { name: /connect copilot/i })).not.toBeInTheDocument()
     expect(
       server.requests
@@ -401,18 +418,18 @@ describe("Learnings frontend integration", () => {
 
     const run = screen.getByRole("button", { name: "Find learnings now" })
     fireEvent.click(run)
-    const confirmation = screen.getByRole("dialog")
+    const confirmation = screen.getByRole("alertdialog")
     expect(confirmation).toHaveTextContent("github/prototype")
     expect(confirmation).toHaveTextContent(/review comments.*this run and future runs/i)
     fireEvent.click(within(confirmation).getByRole("button", { name: "Cancel" }))
     await router.settle()
     expect(runRequests).not.toHaveBeenCalled()
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
 
     fireEvent.click(run)
     await router.settle(() =>
       fireEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm and run" }),
+        within(screen.getByRole("alertdialog")).getByRole("button", { name: "Confirm and run" }),
       ),
     )
 
@@ -574,16 +591,16 @@ describe("Learnings frontend integration", () => {
       "/repositories/2001/prototypes/1?build=4",
     )
 
-    const form = await submitDialog(
+    const submit = await prepareDecisionDialog(
       "Apply update",
       {
         Title: "Place the main button",
         Guidance: "Put the primary button below each form.",
         "Why apply it?": "Make the placement clear.",
       },
-      "Apply update",
+      { role: "dialog" },
     )
-    await router.settle(() => fireEvent.submit(form))
+    await router.settle(() => fireEvent.click(submit))
 
     expect(decision).toHaveBeenCalledExactlyOnceWith({
       decision: "apply_update",
@@ -646,23 +663,23 @@ describe("Learnings frontend integration", () => {
       }),
     )
     const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
-    const form = await submitDialog(
+    const submit = await prepareDecisionDialog(
       "Dismiss",
       { "Why dismiss it?": "The position depends on the form." },
-      "Dismiss",
+      { role: "alertdialog", title: "Dismiss suggested update" },
     )
-    await router.settle(() => fireEvent.submit(form))
+    await router.settle(() => fireEvent.click(submit))
 
-    const dialog = screen.getByRole("dialog", { name: "Dismiss suggested update" })
+    const dialog = screen.getByRole("alertdialog", { name: "Dismiss suggested update" })
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "Decisions are temporarily unavailable.",
     )
-    expect(within(dialog).getByRole("textbox", { name: "Why dismiss it?" })).toHaveValue(
+    expect(within(dialog).getByRole("textbox", { name: /^Why dismiss it\?/ })).toHaveValue(
       "The position depends on the form.",
     )
-    const retry = within(dialog).getByRole("button", { name: "Dismiss" }).closest("form")
-    if (!retry) throw new Error("The dismissal control must belong to a form.")
-    await router.settle(() => fireEvent.submit(retry))
+    await router.settle(() =>
+      fireEvent.click(within(dialog).getByRole("button", { name: "Dismiss" })),
+    )
 
     expect(bodies).toEqual([
       {
@@ -678,12 +695,13 @@ describe("Learnings frontend integration", () => {
     ])
     expect(screen.getByText(learning.content!, { selector: "p" })).toBeVisible()
     expect(screen.queryByRole("region", { name: "Suggested update" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
   })
 
   it("shows a changed suggestion's current wording after a stale-digest response", async () => {
     const server = stubHubFetch(...learningsWorkspace())
     const original = learningsResponse()
+    const decision = vi.fn()
     let changed = false
     server.use(
       http.get(`/api/repositories/2001/learnings`, () =>
@@ -701,7 +719,8 @@ describe("Learnings frontend integration", () => {
         ),
       ),
       emptyHistory(),
-      http.post(`/api/repositories/2001/learnings/:learningId/decision`, () => {
+      http.post(`/api/repositories/2001/learnings/mem_suggestion/decision`, async ({ request }) => {
+        decision(await request.json())
         changed = true
         return Response.json(
           { error: "This suggestion changed. Review its current wording and evidence." },
@@ -713,13 +732,18 @@ describe("Learnings frontend integration", () => {
       server,
       "/repositories/2001/learnings?learning=mem_suggestion",
     )
-    const form = await submitDialog(
+    const submit = await prepareDecisionDialog(
       "Reject suggestion",
       { "Why reject it?": "My stale reason." },
-      "Reject suggestion",
+      { role: "alertdialog" },
     )
-    await router.settle(() => fireEvent.submit(form))
+    await router.settle(() => fireEvent.click(submit))
 
+    expect(decision).toHaveBeenCalledExactlyOnceWith({
+      decision: "reject",
+      digest,
+      reason: "My stale reason.",
+    })
     expect(
       await screen.findByText("This suggestion changed. Review its current wording and evidence."),
     ).toBeVisible()
@@ -746,20 +770,20 @@ describe("Learnings frontend integration", () => {
       }),
     )
     const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
-    const form = await submitDialog(
+    const submit = await prepareDecisionDialog(
       "Edit learning",
       {
         Title: "One primary button",
         "Why change it?": "Say what to name it.",
       },
-      "Save changes",
+      { role: "dialog", submit: "Save changes" },
     )
-    await router.settle(() => fireEvent.submit(form))
+    await router.settle(() => fireEvent.click(submit))
 
     const dialog = screen.getByRole("dialog", { name: "Edit learning" })
     expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
     expect(dialog).toBeVisible()
-    expect(screen.getByRole("textbox", { name: "Why change it?" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: /^Why change it\?/ })).toHaveValue(
       "Say what to name it.",
     )
     expect(bodies).toEqual([
@@ -785,15 +809,15 @@ describe("Learnings frontend integration", () => {
       }),
     )
     const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
-    const form = await submitDialog(
+    const submit = await prepareDecisionDialog(
       "Reject learning",
       { "Why reject it?": "This guidance no longer applies." },
-      "Reject learning",
+      { role: "alertdialog" },
     )
-    await router.settle(() => fireEvent.submit(form))
+    await router.settle(() => fireEvent.click(submit))
 
     expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
-    expect(screen.getByRole("dialog", { name: "Reject learning" })).toBeVisible()
+    expect(screen.getByRole("alertdialog", { name: "Reject learning" })).toBeVisible()
     expect(bodies).toEqual([{ decision: "retire", reason: "This guidance no longer applies." }])
   })
 
@@ -830,12 +854,12 @@ describe("Learnings frontend integration", () => {
     expect(screen.getByRole("region", { name: "Accepting this replaces" })).toHaveTextContent(
       "Open links in the same tab.",
     )
-    const form = await submitDialog(
+    const submit = await prepareDecisionDialog(
       "Accept learning",
       { "Why accept it now?": "External links only." },
-      "Accept learning",
+      { role: "dialog" },
     )
-    await router.settle(() => fireEvent.submit(form))
+    await router.settle(() => fireEvent.click(submit))
 
     expect(await screen.findByText("Decisions are temporarily unavailable.")).toBeVisible()
     expect(screen.getByRole("dialog", { name: "Accept learning" })).toBeVisible()
@@ -859,7 +883,7 @@ describe("Learnings frontend integration", () => {
       }),
     )
     const router = await renderHubFlow(server, "/repositories/2001/learnings?learning=mem_accepted")
-    const toggle = await screen.findByRole("switch", { name: "Share across Hub" })
+    const toggle = await screen.findByRole("button", { name: "Share across Hub" })
     await router.settle(() => fireEvent.click(toggle))
 
     expect(await screen.findByText("Sharing is temporarily unavailable.")).toBeVisible()
@@ -948,7 +972,7 @@ describe("Learnings frontend integration", () => {
       screen.getByText("Agents in this repository don't get shared learnings yet."),
     ).toBeVisible()
     expect(screen.queryByRole("button", { name: "Edit learning" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("switch", { name: "Share across Hub" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Share across Hub" })).not.toBeInTheDocument()
     expect(historyRequests).not.toHaveBeenCalled()
   })
 

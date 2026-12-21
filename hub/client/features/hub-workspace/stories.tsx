@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { HubEmptyState } from "@components/hub-empty-state"
+import { Blankslate } from "@primer/react/experimental"
 import { authenticatedHubWorkspaceData } from "@/storybook/fixtures/hub-administration"
 import { mona } from "@/storybook/fixtures/users"
 
@@ -31,10 +31,12 @@ export const RepositoryPermissionsUnavailable: Story = {
     },
     onRetryPermissions: () => undefined,
     children: (
-      <HubEmptyState
-        heading="No prototypes available"
-        description="Prototypes will appear here when they are added to this repository."
-      />
+      <Blankslate spacious role="status" aria-live="polite">
+        <Blankslate.Heading as="h2">No prototypes available</Blankslate.Heading>
+        <Blankslate.Description>
+          Prototypes will appear here when they are added to this repository.
+        </Blankslate.Description>
+      </Blankslate>
     ),
   },
 }

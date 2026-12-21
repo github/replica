@@ -100,12 +100,15 @@ export default function SettingsAdministrators({
       }}
     >
       <HubAdminsPage
-        data={administratorsPageData(
-          navigation,
-          loaderData.response,
-          loaderData.before,
-          loaderData.notice,
-        )}
+        data={{
+          ...administratorsPageData(
+            navigation,
+            loaderData.response,
+            loaderData.before,
+            loaderData.notice,
+          ),
+          settingsHeading: true,
+        }}
         addAdministratorError={submission.error}
         onSearch={onSearch}
         pending={submission.pending}

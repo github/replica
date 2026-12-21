@@ -17,7 +17,7 @@ export async function seedLocalWorkspace(
     {
       path: "dist/index.html",
       source:
-        '<!doctype html><html lang="en"><title>Welcome prototype</title><main><h1>Welcome prototype</h1><p id="greeting"></p></main><script src="/options.js"></script></html>',
+        '<!doctype html><html lang="en"><title>Welcome prototype</title><main><h1>Welcome prototype</h1><p id="greeting"></p><label for="visitor-name">Visitor name</label><input id="visitor-name" value="Guest"></main><script src="/options.js"></script></html>',
     },
     {
       path: "dist/options.js",
@@ -56,6 +56,13 @@ render()`,
               pollMs: 250,
               initial: "app",
             },
+          },
+          {
+            id: "visitor-name",
+            label: "Visitor name",
+            type: "text",
+            default: "Guest",
+            binding: { type: "field", selector: "#visitor-name" },
           },
         ],
       }),

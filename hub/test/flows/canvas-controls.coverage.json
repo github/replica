@@ -8,6 +8,7 @@
     "hub/client/utils/prototype-controls/",
     "hub/client/utils/prototype-controls-connection/",
     "hub/client/utils/prototype-controls-url/",
+    "hub/client/components/prototype-browser-bar/",
     "hub/client/components/prototype-canvas-toolbar/",
     "hub/client/components/prototype-controls-panel/",
     "hub/client/components/prototype-controls-fields/",

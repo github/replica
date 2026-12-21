@@ -1,10 +1,11 @@
 import { ArrowUpRightIcon, GitBranchIcon } from "@primer/octicons-react"
-import { Label } from "@primer/react-brand"
+import { Avatar, Label } from "@primer/react"
+import { Card } from "@primer/react/experimental"
 
 import { BuildStateLabel } from "@components/build-state-label"
-import { HubUserAvatar } from "@components/hub-user-avatar"
 import { ScrollingScreenshot } from "@components/scrolling-screenshot"
 import { screenshotViewportStyles } from "@utils/screenshot-viewports"
+import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { PrototypeCardData } from "./types"
 
@@ -27,7 +28,10 @@ export function PrototypeCard({
   showBuildStatus?: boolean
 }) {
   const avatar = (
-    <HubUserAvatar src={prototype.author.avatarUrl} size={layout === "gallery" ? 28 : 24} />
+    <Avatar
+      {...getUserAvatarProps(prototype.author.avatarUrl)}
+      size={layout === "gallery" ? 28 : 24}
+    />
   )
   const preview = (
     <div className="prototype-card__preview" style={screenshotViewportStyles.desktop}>
@@ -59,7 +63,7 @@ export function PrototypeCard({
     const buildStatus =
       state === "successful" || state === "failed" ? (
         <Label
-          color={state === "successful" ? "green" : "red"}
+          variant={state === "successful" ? "success" : "danger"}
           size="small"
           className="prototype-card__build-label"
         >
@@ -98,7 +102,11 @@ export function PrototypeCard({
   }
 
   return (
-    <section className="prototype-card" data-layout="gallery">
+    <Card
+      className="prototype-card prototype-card--gallery"
+      data-layout="gallery"
+      padding="condensed"
+    >
       {preview}
 
       <div className="prototype-card__footer">
@@ -115,7 +123,15 @@ export function PrototypeCard({
         )}
 
         <div className="prototype-card__metadata">
-          <h2 className="prototype-card__branch-name">{title}</h2>
+          <Card.Heading as="h2" className="prototype-card__branch-name">
+            {prototype.path ? (
+              <Card.Link href={prototype.path} fullCardHitArea>
+                {prototype.name}
+              </Card.Link>
+            ) : (
+              prototype.name
+            )}
+          </Card.Heading>
 
           {prototype.author.url ? (
             <a href={prototype.author.url} className="prototype-card__author-link">
@@ -130,6 +146,6 @@ export function PrototypeCard({
           <ArrowUpRightIcon className="prototype-card__arrow" size={16} aria-hidden="true" />
         ) : null}
       </div>
-    </section>
+    </Card>
   )
 }

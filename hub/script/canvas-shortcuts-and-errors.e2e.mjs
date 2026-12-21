@@ -88,8 +88,12 @@ async function withReviewCanvas(label, run, initialHub = {}) {
         comments: page.getByRole("button", { name: /^Comments, \d/ }),
         sidebar: page.getByRole("complementary", { name: reviewCommentsCopy.heading }),
         addComment: page.getByRole("button", { name: reviewCommentsCopy.commentMenuLabel }),
-        cancelComment: page.getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
-        pick: page.getByRole("button", { name: "Pick & polish", exact: true }),
+        cancelComment: page
+          .getByRole("group", { name: reviewCommentsCopy.heading, exact: true })
+          .getByRole("button", { name: reviewCommentsCopy.cancelSelectionLabel }),
+        pick: page
+          .getByRole("group", { name: "Pick & polish", exact: true })
+          .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ }),
         optionsButton: page.getByRole("button", { name: copy.controls, exact: true }),
         options: page.getByRole("complementary", { name: copy.controls, exact: true }),
         move: page.getByRole("button", { name: copy.controlsMove, exact: true }),
@@ -310,6 +314,73 @@ describe("Canvas keyboard shortcuts", () => {
       for (const key of ["c", "o", "s"]) await page.keyboard.press(key)
       await settle()
       expect(await state()).toEqual({ ...idle, sidebar: "true" })
+    })
+  })
+})
+
+describe("Canvas comment navigation", () => {
+  it("blocks browser navigation until the anchored comment draft is discarded", async () => {
+    await withReviewCanvas("Comment draft navigation", async (canvas) => {
+      const { page, preview, ui, press, setPhase } = canvas
+      page.setDefaultTimeout(10_000)
+      const address = page.getByRole("textbox", { name: copy.browserAddress })
+      const back = page.getByRole("button", { name: copy.browserBack, exact: true })
+      const forward = page.getByRole("button", { name: copy.browserForward, exact: true })
+      const reload = page.getByRole("button", { name: copy.browserReload })
+      const projectName = preview.getByRole("textbox", { name: "Project name" })
+
+      async function expectPreviewPath(pathname) {
+        await expect
+          .poll(() => projectName.evaluate((input) => input.ownerDocument.location.pathname))
+          .toBe(pathname)
+      }
+
+      async function openAddress(pathname) {
+        await address.fill(pathname)
+        await address.press("Enter")
+        await expectPreviewPath(pathname)
+      }
+
+      setPhase("prepare history on both sides of the draft")
+      await openAddress("/projects")
+      await openAddress("/archive")
+      await back.click()
+      await expectPreviewPath("/projects")
+
+      setPhase("open an anchored comment")
+      await expect.poll(() => ui.addComment.isEnabled()).toBe(true)
+      await press("canvas", "c")
+      await ui.cancelComment.waitFor()
+      // The selection surface receives this pointer click over the preview button.
+      await preview.locator('[data-replica-canvas-bridge][style*="cursor: crosshair"]').waitFor()
+      await preview.getByRole("button", { name: "Save", exact: true }).click({ force: true })
+      const composer = page.getByRole("dialog", { name: reviewCommentsCopy.composerHeading })
+      await composer
+        .getByRole("textbox", { name: reviewCommentsCopy.composerLabel })
+        .fill("Make Save clearer.")
+
+      setPhase("block Back, Forward, Reload and the address input")
+      for (const control of [back, forward, reload, address]) {
+        expect.soft(await control.isDisabled(), `${control} should block navigation`).toBe(true)
+      }
+
+      setPhase("discard the draft")
+      await composer
+        .getByRole("button", { name: reviewCommentsCopy.closeComposerLabel })
+        .last()
+        .click()
+      await composer.getByRole("button", { name: reviewCommentsCopy.discardButtonLabel }).click()
+      await composer.waitFor({ state: "detached" })
+
+      setPhase("navigate after discarding the draft")
+      await back.click()
+      await expectPreviewPath("/")
+      await forward.click()
+      await expectPreviewPath("/projects")
+      await projectName.fill("Unsubmitted preview input")
+      await reload.click()
+      await expect.poll(() => projectName.inputValue()).toBe("")
+      await openAddress("/settings")
     })
   })
 })

@@ -1,11 +1,12 @@
-import { Button } from "@primer/react-brand"
 import { useId, type RefObject } from "react"
 
-import { BranchPublication } from "../prototype-branch-publication"
-import { CanvasDialog } from "../prototype-canvas-dialog"
 import type { ShareReadiness } from "@utils/resolve-prototype-share-readiness"
 import { readinessCopy as copy } from "@utils/resolve-prototype-share-readiness/en"
 import { publicationCopy } from "@utils/resolve-prototype-publication/en"
+
+import { BranchPublication } from "../prototype-branch-publication"
+import { CanvasDialog } from "../prototype-canvas-dialog"
+import { HubConfirmDialog } from "../hub-confirm-dialog"
 
 export function ShareReadinessDialog({
   readiness,
@@ -27,14 +28,27 @@ export function ShareReadinessDialog({
   onManage: () => void
 }) {
   const descriptionId = useId()
-  return (
-    <CanvasDialog
-      title={readiness.title}
-      closeLabel={copy.close}
-      onClose={onClose}
-      returnFocusRef={shareButtonRef}
-      descriptionId={descriptionId}
-    >
+  const publication = readiness.publication
+  const publicationAction =
+    publication &&
+    publication.kind !== "disconnected" &&
+    publication.kind !== "requested" &&
+    publication.action !== "none"
+      ? {
+          label: publication.label,
+          onClick: publication.action === "retry" ? onRetry : onPublish,
+        }
+      : undefined
+  const action =
+    readiness.kind === "connect"
+      ? { label: copy.connectAction, onClick: onConnect }
+      : readiness.kind === "ready"
+        ? { label: copy.manage, onClick: onManage }
+        : readiness.kind === "retry"
+          ? { label: publicationCopy.retry, onClick: onRetry }
+          : publicationAction
+  const content = (
+    <>
       <p id={descriptionId} role="status">
         {readiness.detail}
       </p>
@@ -46,29 +60,44 @@ export function ShareReadinessDialog({
           busy={busy}
           onPublish={onPublish}
           onRetry={onRetry}
+          showAction={false}
         />
       ) : null}
-      {["connect", "ready", "retry"].includes(readiness.kind) ? (
-        <Button
-          variant="primary"
-          size="small"
-          disabled={busy}
-          aria-busy={busy}
-          onClick={
-            readiness.kind === "connect"
-              ? onConnect
-              : readiness.kind === "ready"
-                ? onManage
-                : onRetry
-          }
-        >
-          {readiness.kind === "connect"
-            ? copy.connectAction
-            : readiness.kind === "ready"
-              ? copy.manage
-              : publicationCopy.retry}
-        </Button>
-      ) : null}
+    </>
+  )
+
+  if (action)
+    return (
+      <HubConfirmDialog
+        role="dialog"
+        title={readiness.title}
+        confirmLabel={action.label}
+        cancelLabel={copy.cancel}
+        closeLabel={copy.close}
+        confirmVariant="primary"
+        confirmDisabled={busy}
+        confirmBusy={busy}
+        onConfirm={action.onClick}
+        onCancel={onClose}
+        onClose={onClose}
+        returnFocusRef={shareButtonRef}
+        descriptionId={descriptionId}
+      >
+        {content}
+      </HubConfirmDialog>
+    )
+
+  return (
+    <CanvasDialog
+      role="dialog"
+      title={readiness.title}
+      closeLabel={copy.close}
+      onClose={onClose}
+      returnFocusRef={shareButtonRef}
+      descriptionId={descriptionId}
+      footerButtons={[{ content: copy.dismiss, onClick: onClose }]}
+    >
+      {content}
     </CanvasDialog>
   )
 }

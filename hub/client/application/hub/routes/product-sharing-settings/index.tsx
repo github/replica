@@ -104,11 +104,14 @@ export default function ProductSharingSettings({
       }}
     >
       <SharingSettingsPage
-        data={productSharingSettingsData(
-          workspace,
-          loaderData,
-          new URLSearchParams(location.search),
-        )}
+        data={{
+          ...productSharingSettingsData(
+            workspace,
+            loaderData,
+            new URLSearchParams(location.search),
+          ),
+          settingsHeading: true,
+        }}
         busy={busy}
       />
     </FormBoundary>

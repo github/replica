@@ -1,4 +1,4 @@
-import { Button, Text } from "@primer/react-brand"
+import { Button, Text } from "@primer/react"
 
 import { GithubAppSetupHeader } from "@features/github-app-setup-header"
 import { GithubAppSetupPage } from "@features/github-app-setup-page"
@@ -23,12 +23,12 @@ export function NoRepositoryAccessPage({ login }: { login: string | null }) {
         <Button type="submit" variant="primary" block>
           Try again
         </Button>
-        <Button type="submit" name="switch_account" value="true" variant="secondary" block>
+        <Button type="submit" name="switch_account" value="true" variant="default" block>
           Sign in as a different GitHub account
         </Button>
       </form>
       <form action="/api/auth/session/sign-out" method="post">
-        <Button type="submit" variant="subtle" block>
+        <Button type="submit" variant="invisible" block>
           Return to sign in
         </Button>
       </form>

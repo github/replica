@@ -1,6 +1,6 @@
+import { VisuallyHidden } from "@primer/react"
 import type { PropsWithChildren } from "react"
 
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
 import { FormBoundary } from "@application/hub/form-boundary"
 
 export function SettingsFormBoundary({
@@ -25,7 +25,7 @@ export function SettingsFormBoundary({
       onSubmit={onSubmit}
       shouldIntercept={shouldIntercept}
     >
-      {busy ? <HubVisuallyHidden role="status">Updating settings…</HubVisuallyHidden> : null}
+      {busy ? <VisuallyHidden role="status">Updating settings…</VisuallyHidden> : null}
       {children}
     </FormBoundary>
   )

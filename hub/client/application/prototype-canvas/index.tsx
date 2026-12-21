@@ -1,4 +1,3 @@
-import { ThemeProvider } from "@primer/react-brand"
 import {
   lazy,
   Suspense,
@@ -10,6 +9,7 @@ import {
   useState,
 } from "react"
 
+import { CanvasThemeProvider } from "@components/canvas-theme-provider"
 import { AppDialogs } from "@features/prototype-canvas-dialogs"
 import { BrowserBar } from "@components/prototype-browser-bar"
 import { CanvasReviewFeedback } from "@components/canvas-review-feedback"
@@ -17,6 +17,7 @@ import { ControlsPanel } from "@components/prototype-controls-panel"
 import type { ControlsPanelLayout } from "@components/prototype-controls-panel/types"
 import { PrototypeCanvasHubPanel } from "@features/prototype-canvas-hub-panel"
 import { copy } from "@utils/prototype-canvas/en"
+import { canvasCommentDraftCopy } from "@utils/review-comment/en"
 import { request } from "@utils/prototype-canvas-request"
 import { resolveShareReadiness } from "@utils/resolve-prototype-share-readiness"
 import { Toolbar } from "@components/prototype-canvas-toolbar"
@@ -131,6 +132,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
   const [hubOpen, setHubOpen] = useState(false)
   const [reviewSurface, setReviewSurface] = useState<"comments" | "improvements">("comments")
   const [commentInteraction, setCommentInteraction] = useState(false)
+  const [commentComposerOpen, setCommentComposerOpen] = useState(false)
   const [improvementInteraction, setImprovementInteraction] = useState(false)
   const activateComments = useCallback(() => setReviewSurface("comments"), [])
   const [improvementControls, setImprovementControls] = useState<HTMLDivElement | null>(null)
@@ -177,7 +179,10 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
     navigation,
     liveRoute,
     cancelClick,
-    reload,
+    reload: () => {
+      if (commentComposerOpen) throw new Error(canvasCommentDraftCopy.navigationBlocked)
+      reload()
+    },
     controlsConnection: controls.connection,
   })
   const { state, error, setError, refresh } = usePrototypeState(config.token)
@@ -327,7 +332,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
   }
 
   return (
-    <ThemeProvider colorMode={appearance} className="canvas-base">
+    <CanvasThemeProvider colorMode={appearance}>
       <CanvasReviewFeedback>
         <main
           ref={shellRef}
@@ -338,6 +343,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
           <BrowserBar
             address={address}
             addressRef={addressRef}
+            navigationBlocked={commentComposerOpen}
             canGoBack={navigation.index > 0}
             canGoForward={navigation.index < navigation.entries.length - 1}
             appearance={appearance}
@@ -424,6 +430,7 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
             onActivate={activateComments}
             selectionDisabled={improvementInteraction}
             onInteractionChange={setCommentInteraction}
+            onComposerOpenChange={setCommentComposerOpen}
           />
 
           {config.improvementThreadsSample ? (
@@ -517,6 +524,6 @@ function ConnectedCanvas({ config, healthError }: { config: CanvasConfig; health
           titleButtonRef={titleButtonRef}
         />
       </CanvasReviewFeedback>
-    </ThemeProvider>
+    </CanvasThemeProvider>
   )
 }

@@ -306,7 +306,7 @@ describe("real workspace navigation", () => {
     fireEvent.click(unreadLink)
     const inbox = await screen.findByRole("region", { name: "Inbox" })
     expect(await within(inbox).findByText(mention.excerpt)).toBeVisible()
-    expect(within(inbox).getByLabelText(/^1 unread\b/)).toBeVisible()
+    expect(within(inbox).getByText(/^1 unread\b/)).toBeInTheDocument()
     expect(navLink("Inbox")).toBeVisible()
     expectNavigation("Inbox", inboxPath)
 
@@ -473,7 +473,7 @@ describe("real workspace navigation", () => {
     expect(preview).not.toBeInTheDocument()
     const inbox = screen.getByRole("region", { name: "Inbox" })
     expect(await within(inbox).findByRole("button", markRead)).toBeVisible()
-    expect(within(inbox).getByLabelText(/^1 unread\b/)).toBeVisible()
+    expect(within(inbox).getByText(/^1 unread\b/)).toBeInTheDocument()
 
     save.release()
     expect(
@@ -525,7 +525,7 @@ describe("real workspace navigation", () => {
     const inbox = within(await screen.findByRole("region", { name: "Inbox" }))
     fireEvent.click(await screen.findByRole("button", { name: "Load more" }))
     expect(await inbox.findByText(older.excerpt)).toBeVisible()
-    expect(inbox.getAllByRole("listitem")).toHaveLength(3)
+    expect(within(inbox.getByRole("list", { name: "" })).getAllByRole("listitem")).toHaveLength(3)
     expect(inbox.getByText(newest.excerpt)).toBeVisible()
     expect(inbox.getByText(read.excerpt)).toBeVisible()
     expect(reads[0]).toEqual([null, null])
@@ -534,7 +534,7 @@ describe("real workspace navigation", () => {
     fireEvent.click(inbox.getByRole("button", { name: "Unread" }))
     await waitFor(() => {
       expect(reads.at(-1)).toEqual([null, "true"])
-      expect(inbox.getAllByRole("listitem")).toHaveLength(2)
+      expect(within(inbox.getByRole("list", { name: "" })).getAllByRole("listitem")).toHaveLength(2)
     })
     expect(new URLSearchParams(location.search).get("unread")).toBe("true")
     expect(inbox.getByText(newest.excerpt)).toBeVisible()
@@ -657,7 +657,7 @@ describe("real workspace navigation", () => {
     await waitFor(() => expect([...permissionReads.keys()]).toEqual([first.id]))
 
     fireEvent.click(await selectedRepository(first.nameWithOwner))
-    fireEvent.click(await screen.findByRole("link", { name: next.nameWithOwner }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: next.nameWithOwner }))
     expect(await selectedRepository(next.nameWithOwner)).toBeVisible()
     await waitFor(() => expect([...permissionReads.keys()]).toEqual([first.id, next.id]))
     expect(navigationReads).toHaveBeenCalledTimes(4)
@@ -708,7 +708,7 @@ describe("real workspace navigation", () => {
 
     const picker = await selectedRepository(repository.nameWithOwner)
     fireEvent.click(picker)
-    expect(screen.getByRole("link", { name: removedRepository.nameWithOwner })).toBeVisible()
+    expect(screen.getByRole("menuitem", { name: removedRepository.nameWithOwner })).toBeVisible()
     fireEvent.click(picker)
 
     repositories = [repository]
@@ -716,9 +716,9 @@ describe("real workspace navigation", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?author="))
     expect(galleryReads.mock.calls).toEqual([["prototype"], ["prototype"], [null], [null]])
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
-    expect(screen.getByRole("link", { name: repository.nameWithOwner })).toBeVisible()
+    expect(screen.getByRole("menuitem", { name: repository.nameWithOwner })).toBeVisible()
     expect(
-      screen.queryByRole("link", { name: removedRepository.nameWithOwner }),
+      screen.queryByRole("menuitem", { name: removedRepository.nameWithOwner }),
     ).not.toBeInTheDocument()
     fireEvent.click(await selectedRepository(repository.nameWithOwner))
     expect(workspaceReads).toHaveBeenCalledTimes(4)
@@ -1113,7 +1113,7 @@ describe("real workspace navigation", () => {
     ])
 
     fireEvent.click(await selectedRepository(first.nameWithOwner))
-    fireEvent.click(await screen.findByRole("link", { name: selected.nameWithOwner }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: selected.nameWithOwner }))
     const pickerName = `Choose repository. ${selected.nameWithOwner} selected`
     expect(await selectedRepository(selected.nameWithOwner)).toBeVisible()
     await waitFor(() => expect(selectedPermissionReads).toHaveBeenCalledOnce())
@@ -1189,7 +1189,7 @@ describe("real workspace navigation", () => {
     })
     expect(await screen.findByRole("link", { name: "Analytics" })).toBeVisible()
     const repositoryScope = await screen.findByRole("menuitem", { name: selected.nameWithOwner })
-    fireEvent.click(within(repositoryScope).getByRole("link", { name: selected.nameWithOwner }))
+    fireEvent.click(repositoryScope)
     expect(await screen.findByText("repository.setting.changed")).toBeVisible()
     expect(auditScopes).toEqual(["hub", "repository"])
     expectRetainedNavigation("repository audit")

@@ -4,7 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { deferred } from "@/test/deferred"
 import { http, stubHubFetch } from "@/test/stub-hub-fetch"
 import { privateReviewLink } from "@utils/private-review-link"
-import type { PreviewBridgeCommand } from "@utils/preview-bridge/types"
+import type { PreviewBridgeCommand, PreviewBridgeMessage } from "@utils/preview-bridge/types"
 import type { ReviewRoute } from "@utils/review-anchor/types"
 import type { ReviewComment, ReviewRootComment } from "@utils/review-comment/types"
 
@@ -74,27 +74,93 @@ function loadPinnedPreview(frame: HTMLIFrameElement) {
   const ready = commands().find(({ type }) => type === "replica:bridge:request-navigation-ready")
   if (!ready) throw new Error("Expected Hub to request Build preview readiness.")
   const navigationId = ready.requestId
-  function reportReady(requestId: string, route: ReviewRoute) {
+  function receive(message: PreviewBridgeMessage) {
     fireEvent(
       window,
       new MessageEvent("message", {
         ...messageSource,
-        data: {
-          type: "replica:bridge:ready",
-          protocolVersion: 1,
-          requestId,
-          navigationId,
-          payload: { route },
-        },
+        data: { ...message, navigationId },
       }),
     )
+  }
+  function reportReady(requestId: string, route: ReviewRoute) {
+    receive({
+      type: "replica:bridge:ready",
+      protocolVersion: 1,
+      requestId,
+      payload: { route },
+    })
   }
   reportReady(navigationId, { pathname: loaded.pathname, search: loaded.search, hash: loaded.hash })
   const restore = commands().find((command) => command.type === "replica:bridge:restore-fragment")
   if (restore) reportReady(restore.requestId, restore.payload.route)
+  return { commands, receive }
 }
 
 describe("Hub prototype review flow", () => {
+  it("protects an anchored comment draft when switching Builds or leaving for the gallery", async () => {
+    const preview = pinnedReviewPreview({ canReview: true })
+    const { api, path, galleryPath, repository, historical, latest, root } = reviewFixture(
+      preview,
+      preview.historical.number,
+    )
+    api.use(
+      http.get(`/api${galleryPath}`, () =>
+        Response.json({
+          repository,
+          prototypes: [],
+          authors: [],
+          pagination: { page: 1, pageSize: 24, pageCount: 1, totalCount: 0 },
+        }),
+      ),
+    )
+    const buildPath = `${path}?build=${historical.number}`
+    const router = await renderHubFlow(api, buildPath)
+    const frame = screen.getByTitle<HTMLIFrameElement>("Welcome, Build 1 preview")
+    const { commands, receive } = loadPinnedPreview(frame)
+    fireEvent.click(screen.getByRole("button", { name: "Comment actions" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add a comment" }))
+    const selection = commands().find(({ type }) => type === "replica:bridge:select-element")
+    if (!selection) throw new Error("Expected Hub to request an element selection.")
+    if (root.anchor.kind !== "element") throw new Error("Expected an element anchor fixture.")
+    receive({
+      type: "replica:bridge:element-selected",
+      protocolVersion: 1,
+      requestId: selection.requestId,
+      payload: { anchor: { ...root.anchor, route: { pathname: "/", search: "", hash: "" } } },
+    })
+    const newComment = { name: "New comment" }
+    function composer() {
+      return within(screen.getByRole("dialog", newComment))
+    }
+    function input() {
+      return composer().getByRole("textbox", { name: "Comment" })
+    }
+    const draft = "Make this heading clearer."
+    fireEvent.change(input(), { target: { value: draft } })
+
+    await router.settle(() => router.navigate(`${path}?build=${latest.number}`))
+    expect(router.state.location.pathname + router.state.location.search).toBe(buildPath)
+    const keep = await composer().findByRole("button", { name: "Keep" })
+    await router.settle(() => fireEvent.click(keep))
+    expect(router.state.location.pathname + router.state.location.search).toBe(buildPath)
+    expect(screen.getByTitle("Welcome, Build 1 preview")).toBeVisible()
+    expect(input()).toHaveValue(draft)
+    expect(composer().queryByRole("button", { name: "Discard" })).not.toBeInTheDocument()
+
+    await router.settle(() =>
+      fireEvent.click(
+        screen.getByRole("link", { name: "Close and return to the prototype gallery" }),
+      ),
+    )
+    expect(router.state.location.pathname + router.state.location.search).toBe(buildPath)
+    const discard = await composer().findByRole("button", { name: "Discard" })
+    await router.settle(() => fireEvent.click(discard))
+    expect(router.state.location.pathname).toBe(galleryPath)
+    expect(screen.getByRole("region", { name: "Prototypes" })).toBeVisible()
+    expect(screen.queryByRole("dialog", newComment)).not.toBeInTheDocument()
+  }, 15_000)
+
   it("shows a saved reaction and resolved conversation after leaving and reopening review", async () => {
     const { api, root, path, commentsPath } = reviewFixture()
     const add = vi.fn()
@@ -155,7 +221,9 @@ describe("Hub prototype review flow", () => {
       const router = await renderHubFlow(api, `${path}?build=3&comment=1`)
       const conversation = await screen.findByRole("dialog", { name: "Conversation" })
       const input = within(conversation).getByRole("textbox", { name: "Reply" })
-      const submit = within(conversation).getByRole("button", { name: "Reply" })
+      function submit() {
+        return within(conversation).getByRole("button", { name: "Reply" })
+      }
       const draft = "Keep this review draft."
       const failedRead = vi.fn(() =>
         Response.json({ error: "Loaded resources are unavailable." }, { status: 503 }),
@@ -168,16 +236,16 @@ describe("Hub prototype review flow", () => {
       )
       fireEvent.change(input, { target: { value: draft } })
 
-      fireEvent.click(submit)
+      fireEvent.click(submit())
       await waitFor(() => expect(failedSave).toHaveBeenCalledOnce())
-      expect(submit).toBeDisabled()
+      expect(submit()).toBeDisabled()
       release()
       await router.settle()
 
       expect(await within(conversation).findByRole("alert")).toBeVisible()
       expect(within(conversation).getByText(reply.body!)).toBeVisible()
       expect(input).toHaveValue(draft)
-      expect(submit).toBeEnabled()
+      expect(submit()).toBeEnabled()
       expect(screen.getByTitle("Welcome, Build 3 preview")).toBeInTheDocument()
       expect(failedRead).not.toHaveBeenCalled()
 
@@ -190,7 +258,7 @@ describe("Hub prototype review flow", () => {
           return Response.json({ comments: [saved] })
         }),
       )
-      await router.settle(() => fireEvent.click(submit))
+      await router.settle(() => fireEvent.click(submit()))
 
       expect(await within(conversation).findByText(draft)).toBeVisible()
       expect(input).toHaveValue("")
@@ -264,7 +332,7 @@ describe("Hub prototype review flow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Edit details" }))
     const editor = screen.getByRole("dialog", { name: "Edit prototype details" })
-    expect(within(editor).getByRole("textbox", { name: "Name" })).toHaveValue(prototype.name)
+    expect(within(editor).getByRole("textbox", { name: /^Name/ })).toHaveValue(prototype.name)
     expect(within(editor).getByRole("button", { name: "Save details" })).toBeEnabled()
     expect(api.requests.filter(({ method }) => method !== "GET")).toEqual([])
   })
@@ -455,7 +523,10 @@ describe("Hub prototype review flow", () => {
     const search = within(sidebar).getByRole("searchbox", { name: "Search comments" })
     expect(search).toHaveValue("welcome")
     fireEvent.click(within(sidebar).getByRole("button", { name: "Filters" }))
-    expect(within(sidebar).getByRole("switch", { name: "Show resolved" })).toBeChecked()
+    expect(within(sidebar).getByRole("button", { name: "Show resolved" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     const readsBeforeFiltering = read.mock.calls.length
     const input = within(conversation).getByRole("textbox", { name: "Reply" })
     fireEvent.change(input, {
@@ -472,7 +543,10 @@ describe("Hub prototype review flow", () => {
     await router.go(-1)
 
     expect(search).toHaveValue("welcome")
-    expect(within(sidebar).getByRole("switch", { name: "Show resolved" })).toBeChecked()
+    expect(within(sidebar).getByRole("button", { name: "Show resolved" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
     expect(within(sidebar).getByRole("button", { name: /welcome heading clearer/ })).toBeVisible()
     expect(screen.getByRole("dialog", { name: "Conversation" })).toBe(conversation)
     expect(input).toHaveValue("Keep this draft while navigating review filters.")

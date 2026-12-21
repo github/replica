@@ -11,6 +11,7 @@ import type { SessionRevocationPageData } from "./types"
 
 export const sessionRevocationData: SessionRevocationPageData = {
   ...hubAdministrationData,
+  settingsHeading: true,
   administrationWorkspace: {
     ...hubAdministrationData.administrationWorkspace,
     selectedSection: "sessions",
@@ -41,6 +42,7 @@ export const sessionRevocationData: SessionRevocationPageData = {
 
 const result: SessionRevocationPageData = {
   ...sessionRevocationData,
+  settingsHeading: false,
   heading: "All existing Hub sessions ended",
   description:
     "Your session ended with every other existing Hub session. People can sign in again to continue.",
@@ -75,6 +77,7 @@ export const ProviderVerified: Story = {
     data: {
       ...sessionRevocationData,
       authorizationId: "11111111-1111-4111-8111-111111111111",
+      settingsHeading: false,
       confirmLabel: null,
       description:
         "Your authentication provider verified this browser. Review the current counts, then end every existing Hub session or cancel without changing access.",

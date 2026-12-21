@@ -5,32 +5,32 @@
 
 .copyable-code-block__code {
   margin: 0;
-  padding: var(--hub-space-12);
-  padding-inline-end: var(--hub-space-32);
+  padding: var(--base-size-12);
+  padding-inline-end: var(--base-size-32);
   overflow-x: auto;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-subtle);
-  font-family: var(--brand-fontStack-monospace);
-  font-size: var(--hub-text-size-small);
-  line-height: 1.5;
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+  font-family: var(--fontStack-monospace);
+  font-size: var(--text-body-size-small);
+  line-height: var(--text-body-lineHeight-medium);
   white-space: pre;
 }
 
 .copyable-code-block__code:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 2px;
 }
 
 .copyable-code-block .copyable-code-block__button {
   position: absolute;
-  inset-block-start: var(--hub-space-4);
-  inset-inline-end: var(--hub-space-4);
+  inset-block-start: var(--base-size-4);
+  inset-inline-end: var(--base-size-4);
 }
 
 .copyable-code-block__error {
   display: block;
-  margin-block-start: var(--hub-space-4);
-  color: var(--hub-fg-danger);
-  font-size: var(--hub-text-size-small);
+  margin-block-start: var(--base-size-4);
+  color: var(--fgColor-danger);
+  font-size: var(--text-body-size-small);
 }

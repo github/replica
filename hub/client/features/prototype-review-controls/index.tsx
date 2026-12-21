@@ -1,25 +1,26 @@
-import { Button, Tooltip } from "@primer/react-brand"
+import { Button, ButtonGroup, CounterLabel } from "@primer/react"
 
-import { HubCounter } from "@components/hub-counter"
+import { ShortcutTooltip } from "@components/shortcut-tooltip"
 import { ReviewCommentControl } from "@features/prototype-workspace-header/review-comment-control"
 
 import type { PrototypeReviewControlsProps } from "./types"
 
 import "../prototype-workspace-header-layout/styles.css"
+import "./styles.css"
 
 export function PrototypeReviewControls({
   noBuild = false,
   ...reviewControls
 }: PrototypeReviewControlsProps) {
   return (
-    <div
+    <ButtonGroup
       className="review-shell__comment-actions"
       role="group"
       aria-label={reviewControls.copy.heading}
     >
-      <ReviewCommentControl {...reviewControls} />
+      <ReviewCommentControl {...reviewControls} size="medium" />
 
-      <Tooltip
+      <ShortcutTooltip
         text={
           reviewControls.sidebarToggleBlocked
             ? reviewControls.copy.selectionBlockedLabel
@@ -29,20 +30,20 @@ export function PrototypeReviewControls({
       >
         <Button
           className="review-shell__comments-toggle"
-          variant="secondary"
-          size="small"
+          variant="default"
+          size="medium"
           aria-label={`${reviewControls.copy.heading}, ${reviewControls.commentCount}${reviewControls.hasUnreadComments ? `, ${reviewControls.copy.unreadLabel}` : ""}`}
           aria-expanded={reviewControls.sidebarOpen}
           aria-keyshortcuts="Shift+C"
           disabled={noBuild || reviewControls.sidebarToggleBlocked}
           onClick={reviewControls.onToggleSidebar}
         >
-          <HubCounter>{reviewControls.commentCount}</HubCounter>
+          <CounterLabel className="hub-counter">{reviewControls.commentCount}</CounterLabel>
           {reviewControls.hasUnreadComments ? (
             <span className="review-shell__unread-badge" aria-hidden="true" />
           ) : null}
         </Button>
-      </Tooltip>
-    </div>
+      </ShortcutTooltip>
+    </ButtonGroup>
   )
 }

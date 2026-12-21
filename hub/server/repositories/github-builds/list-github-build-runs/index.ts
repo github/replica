@@ -42,6 +42,7 @@ export async function listGitHubBuildRuns(
       workflowCompletedAt: true,
       authorProvider: true,
       failureSummary: true,
+      supersededByBranchExclusion: true,
       githubRunCompletions: {
         where: { githubWorkflowRunId: { in: runs.map((run) => BigInt(run.id)) } },
         select: { githubWorkflowRunId: true, runAttempt: true },
@@ -63,6 +64,7 @@ export async function listGitHubBuildRuns(
       workflowCompletedAt: build.workflowCompletedAt,
       authorProvider: build.authorProvider,
       failureSummary: build.failureSummary,
+      supersededByBranchExclusion: build.supersededByBranchExclusion,
       runCompletions: build.githubRunCompletions.map((run) => ({
         runId: Number(run.githubWorkflowRunId),
         runAttempt: run.runAttempt,

@@ -18,7 +18,7 @@ export const creationCatalog: CanvasTemplateCatalog = {
     outcomeLabel: "What should someone be able to do?",
     outcomePlaceholder: "Describe what would make this prototype useful.",
     closeDetails: "Close details",
-    saveDetails: "Done",
+    saveDetails: "Save details",
     submitLabel: "Create prototype",
   },
 }
