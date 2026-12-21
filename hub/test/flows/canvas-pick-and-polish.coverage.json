@@ -8,6 +8,7 @@
     "hub/client/components/prototype-canvas-toolbar/",
     "hub/client/features/prototype-canvas-improvement-notes/",
     "hub/client/features/prototype-canvas-improvement-threads/",
+    "hub/client/features/review-thread-reply-form/",
     "hub/client/utils/count-pending-improvements/",
     "hub/client/utils/prototype-canvas/",
     "hub/script/canvas-browser-harness/"

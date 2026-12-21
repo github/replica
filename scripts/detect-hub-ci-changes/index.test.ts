@@ -146,6 +146,10 @@ describe("detectHubCiChanges()", () => {
         "hub/client/features/prototype-canvas-improvement-notes/index.tsx",
         "canvas-pick-and-polish",
       ],
+      [
+        "hub/client/features/review-thread-reply-form/index.tsx",
+        ["canvas-pick-and-polish", "review-comment-actions", "review-prototype-feedback"],
+      ],
       ["hub/client/hooks/use-prototype-controls-connection/index.ts", "canvas-controls"],
       ["hub/client/utils/prototype-controls-connection/index.ts", "canvas-controls"],
       [
