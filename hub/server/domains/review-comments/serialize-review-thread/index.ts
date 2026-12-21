@@ -19,6 +19,7 @@ export function serializeReviewThread(thread: StoredReviewThread): ReviewThread 
     updatedAt: comment.updatedAt,
     editedAt: comment.editedAt,
     deletedAt: comment.deletedAt,
+    undoExpiresAt: comment.deletedAt ? comment.undoExpiresAt : null,
   }))
   const root = comments.find((comment) => comment.rootId === null)
   if (!root) throw new Error(`Review thread ${thread.id} has no root comment.`)

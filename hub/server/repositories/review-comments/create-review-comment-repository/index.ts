@@ -5,8 +5,13 @@ import {
   markReviewThreadRead,
 } from "../collaboration-queries/index.ts"
 import type { CollaborationThread } from "../collaboration-queries/index.ts"
+import { viewableReviewThread } from "../review-thread-visibility/index.ts"
 import type { ReviewPersistenceFailure, ReviewPersistenceResult } from "../types.ts"
-import { maximumPrototypeReviewActivity, maximumPrototypeReviewComments } from "../constants.ts"
+import {
+  maximumPrototypeReviewActivity,
+  maximumPrototypeReviewComments,
+  reviewUndoWindowMs,
+} from "../constants.ts"
 
 type Database = Pick<PrismaClient, "$transaction" | "repository">
 type Transaction = Prisma.TransactionClient
@@ -16,7 +21,8 @@ export interface ReviewActivity {
   threadId: string
   commentId: string
   sourceId: string
-  kind: "comment" | "reply" | "edited" | "deleted" | "resolved" | "reopened" | "reaction"
+  kind:
+    "comment" | "reply" | "edited" | "deleted" | "restored" | "resolved" | "reopened" | "reaction"
   content?: string
 }
 
@@ -28,7 +34,7 @@ interface Mutation {
   record: (transaction: Transaction, activity: ReviewActivity) => Promise<void>
 }
 
-type Change = { id: string; version: number | null }
+type Change = { id: string; version: number | null; redact?: number[] }
 type Result<T> = ReviewPersistenceResult<T>
 
 function failure(reason: ReviewPersistenceFailure) {
@@ -70,8 +76,23 @@ function findMessage(
 ) {
   return transaction.reviewComment.findFirst({
     where: { publicId: input.commentId, thread: scope(input, repository) },
-    include: { thread: true },
+    include: { thread: true, root: true },
   })
+}
+
+type StoredRoot = { authorId: string; deletedAt: Date | null; undoExpiresAt: Date | null }
+
+/**
+ * An undoable root deletion hides the whole thread. Its author learns that the thread is
+ * deleted; everyone else finds nothing.
+ */
+function hiddenThreadFailure(
+  root: StoredRoot,
+  actor: Mutation["actor"],
+  missing: "comment_not_found" | "thread_not_found",
+) {
+  if (!root.deletedAt || !root.undoExpiresAt) return null
+  return root.authorId === actor.userId ? ("thread_deleted" as const) : missing
 }
 
 async function advanceThread(
@@ -148,6 +169,14 @@ export function createReviewCommentRepository(database: Database) {
     input: Mutation,
     change: (transaction: Transaction, repository: Repository) => Promise<Result<Change>>,
   ): Promise<Result<CollaborationThread>> {
+    return mutateWith(input, change, (thread) => thread)
+  }
+
+  function mutateWith<Value>(
+    input: Mutation,
+    change: (transaction: Transaction, repository: Repository) => Promise<Result<Change>>,
+    finish: (thread: CollaborationThread, change: Change) => Value,
+  ): Promise<Result<Value>> {
     return database.$transaction(
       async (transaction) => {
         if (!(await input.authorize(transaction))) return failure("session_invalid")
@@ -160,12 +189,11 @@ export function createReviewCommentRepository(database: Database) {
         if (!result.ok) return result
         const { id, version } = result.value
         await markReviewThreadRead(transaction, id, input.actor.userId, version)
-        return success(
-          await transaction.reviewThread.findUniqueOrThrow({
-            where: { id },
-            include: collaborationInclude(input.actor.userId),
-          }),
-        )
+        const thread = await transaction.reviewThread.findUniqueOrThrow({
+          where: { id },
+          include: collaborationInclude(input.actor.userId),
+        })
+        return success(finish(thread, result.value))
       },
       { isolationLevel: "Serializable" },
     )
@@ -194,7 +222,7 @@ export function createReviewCommentRepository(database: Database) {
           const activity = await countPrototypeActivity(transaction, repositoryId, prototypeId)
           if (activity > maximumPrototypeReviewActivity) return failure("activity_too_large")
           const threads = await transaction.reviewThread.findMany({
-            where: { repositoryId, prototypeId },
+            where: { repositoryId, prototypeId, AND: [viewableReviewThread(viewerId, new Date())] },
             include: collaborationInclude(viewerId),
             orderBy: [{ createdAt: "desc" }, { id: "desc" }],
             take: maximumPrototypeReviewComments,
@@ -257,6 +285,8 @@ export function createReviewCommentRepository(database: Database) {
       return mutate(input, async (transaction, repository) => {
         const root = await findRoot(transaction, input, repository)
         if (!root) return failure("thread_not_found")
+        const hidden = hiddenThreadFailure(root, input.actor, "thread_not_found")
+        if (hidden) return failure(hidden)
         if (root.deletedAt) return failure("thread_deleted")
         if (root.thread.resolvedAt) return failure("thread_closed")
         const unavailable = await checkCommentCapacity(transaction, input, repository)
@@ -284,6 +314,12 @@ export function createReviewCommentRepository(database: Database) {
       return mutate(input, async (transaction, repository) => {
         const comment = await findMessage(transaction, input, repository)
         if (!comment) return failure("comment_not_found")
+        const hidden = hiddenThreadFailure(
+          comment.root ?? comment,
+          input.actor,
+          "comment_not_found",
+        )
+        if (hidden) return failure(hidden)
         if (comment.authorId !== input.actor.userId) return failure("comment_forbidden")
         if (comment.deletedAt) return failure("comment_deleted")
         if (input.expectedBody !== undefined && comment.body !== input.expectedBody) {
@@ -309,29 +345,86 @@ export function createReviewCommentRepository(database: Database) {
     },
 
     deleteComment(input: Mutation & { commentId: number }) {
+      return mutateWith(
+        input,
+        async (transaction, repository) => {
+          const redact: number[] = []
+          const comment = await findMessage(transaction, input, repository)
+          if (!comment) return failure("comment_not_found")
+          const root = comment.root ?? comment
+          if (comment.root) {
+            const hidden = hiddenThreadFailure(comment.root, input.actor, "comment_not_found")
+            if (hidden) return failure(hidden)
+          }
+          if (comment.authorId !== input.actor.userId) return failure("comment_forbidden")
+          let version = comment.thread.collaborationVersion
+          if (!comment.deletedAt) {
+            if (!(await advanceThread(transaction, comment.thread))) return failure("conflict")
+            version += 1
+            const deletedAt = new Date()
+            const learningRedactionActor = `human:${input.actor.login}`
+            await transaction.reviewComment.update({
+              where: { id: comment.id },
+              data: {
+                deletedAt,
+                undoExpiresAt: new Date(deletedAt.getTime() + reviewUndoWindowMs),
+                learningRedactionActor,
+                learningRedactedAt: null,
+              },
+            })
+            redact.push(comment.publicId)
+            if (root === comment) {
+              // Deleting a thread removes every reply from learning, even if the thread is restored.
+              await transaction.reviewComment.updateMany({
+                where: { rootId: comment.id, learningRedactionActor: null },
+                data: { learningRedactionActor, learningRedactedAt: null },
+              })
+              const replies = await transaction.reviewComment.findMany({
+                where: { rootId: comment.id, learningRedactedAt: null },
+                select: { publicId: true },
+                orderBy: { publicId: "asc" },
+              })
+              redact.push(...replies.map(({ publicId }) => publicId))
+            }
+            await input.record(transaction, {
+              kind: "deleted",
+              threadId: comment.threadId,
+              commentId: comment.id,
+              sourceId: comment.id,
+            })
+          }
+          return success({ id: comment.threadId, version, redact })
+        },
+        (thread, change) => ({ thread, redact: change.redact ?? [] }),
+      )
+    },
+
+    restoreComment(input: Mutation & { commentId: number }) {
       return mutate(input, async (transaction, repository) => {
         const comment = await findMessage(transaction, input, repository)
         if (!comment) return failure("comment_not_found")
+        const root = comment.root ?? comment
+        const hiddenRoot = Boolean(root.deletedAt && root.undoExpiresAt)
+        if (hiddenRoot && root.authorId !== input.actor.userId) return failure("comment_not_found")
         if (comment.authorId !== input.actor.userId) return failure("comment_forbidden")
         let version = comment.thread.collaborationVersion
-        if (!comment.deletedAt) {
-          if (!(await advanceThread(transaction, comment.thread))) return failure("conflict")
-          version += 1
-          await transaction.reviewComment.update({
-            where: { id: comment.id },
-            data: {
-              deletedAt: new Date(),
-              learningRedactionActor: `human:${input.actor.login}`,
-              learningRedactedAt: null,
-            },
-          })
-          await input.record(transaction, {
-            kind: "deleted",
-            threadId: comment.threadId,
-            commentId: comment.id,
-            sourceId: comment.id,
-          })
-        }
+        if (!comment.deletedAt) return success({ id: comment.threadId, version })
+        if (comment.root && hiddenRoot) return failure("thread_deleted")
+        const now = new Date()
+        if (!comment.undoExpiresAt || comment.undoExpiresAt <= now) return failure("undo_expired")
+        if (!(await advanceThread(transaction, comment.thread))) return failure("conflict")
+        version += 1
+        const restored = await transaction.reviewComment.updateMany({
+          where: { id: comment.id, deletedAt: { not: null }, undoExpiresAt: { gt: now } },
+          data: { deletedAt: null, undoExpiresAt: null },
+        })
+        if (restored.count !== 1) return failure("conflict")
+        await input.record(transaction, {
+          kind: "restored",
+          threadId: comment.threadId,
+          commentId: comment.id,
+          sourceId: comment.id,
+        })
         return success({ id: comment.threadId, version })
       })
     },
@@ -340,6 +433,8 @@ export function createReviewCommentRepository(database: Database) {
       return mutate(input, async (transaction, repository) => {
         const root = await findRoot(transaction, input, repository)
         if (!root) return failure("thread_not_found")
+        const hidden = hiddenThreadFailure(root, input.actor, "thread_not_found")
+        if (hidden) return failure(hidden)
         if (root.deletedAt) return failure("thread_deleted")
         let version = root.thread.collaborationVersion
         if (input.resolved !== Boolean(root.thread.resolvedAt)) {
@@ -385,6 +480,12 @@ export function createReviewCommentRepository(database: Database) {
       return mutate(input, async (transaction, repository) => {
         const comment = await findMessage(transaction, input, repository)
         if (!comment) return failure("comment_not_found")
+        const hidden = hiddenThreadFailure(
+          comment.root ?? comment,
+          input.actor,
+          "comment_not_found",
+        )
+        if (hidden) return failure(hidden)
         if (comment.deletedAt) return failure("comment_deleted")
         const key = { commentId: comment.id, userId: input.actor.userId, content: input.content }
         const existing = await transaction.reviewReaction.findUnique({
@@ -428,6 +529,8 @@ export function createReviewCommentRepository(database: Database) {
       return mutate(input, async (transaction, repository) => {
         const root = await findRoot(transaction, input, repository)
         if (!root) return failure("thread_not_found")
+        const hidden = hiddenThreadFailure(root, input.actor, "thread_not_found")
+        if (hidden) return failure(hidden)
         if (
           input.activityVersion !== null &&
           input.activityVersion > root.thread.collaborationVersion

@@ -1,4 +1,10 @@
-import { DotFillIcon, KebabHorizontalIcon, PencilIcon, TrashIcon } from "@primer/octicons-react"
+import {
+  DotFillIcon,
+  KebabHorizontalIcon,
+  PencilIcon,
+  TrashIcon,
+  UndoIcon,
+} from "@primer/octicons-react"
 import { ActionMenu, Avatar, Button, ActionList, IconButton, VisuallyHidden } from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 
@@ -9,6 +15,7 @@ import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { ReviewCommentReactions } from "@features/review-comment-reactions"
 import { ReviewRelativeTime } from "@features/review-relative-time"
 import { useReviewError } from "@hooks/use-review-error"
+import { useUndoAvailable } from "@hooks/use-deadline-clock"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ReviewThreadMessageProps } from "./types"
@@ -46,9 +53,16 @@ export function ReviewThreadMessage({
   onBurstReaction,
   onMarkUnread,
   markUnreadDisabled = false,
+  threadHasReplies = false,
+  undoing = false,
+  undoFailed = false,
+  undoFailureDetail,
+  onUndo,
 }: ReviewThreadMessageProps) {
   const editFormRef = useRef<HTMLFormElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const undoButtonRef = useRef<HTMLButtonElement>(null)
+  const pendingFocus = useRef<"undo" | "menu" | null>(null)
   const wasMenuOpen = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
@@ -57,11 +71,25 @@ export function ReviewThreadMessage({
   const deleteError = [copy.deleteErrorLabel, deleteFailureDetail].filter(Boolean).join(" ")
   const showEditError = useReviewError(editFailed && editError)
   const showDeleteError = useReviewError(deleteFailed && deleteError)
+  const undoError = [copy.undoErrorLabel, undoFailureDetail].filter(Boolean).join(" ")
+  const showUndoError = useReviewError(undoFailed && undoError)
+  const canUndo = useUndoAvailable(comment.deletedAt ? comment.undoExpiresAt : null) && !!onUndo
+  // Local drafts are not saved in Hub, so deleting one still asks first and cannot be undone.
+  const localOnly = comment.kind === "root" && comment.buildNumber === null
   const author = comment.author.name || `@${comment.author.login}`
   const actionLabel = copy.commentActionsLabel.replace("%{author}", `@${comment.author.login}`)
   const menuDisabled = actionsDisabled && (!onMarkUnread || markUnreadDisabled)
   const canEdit = Boolean(comment.body && comment.viewerCanEdit)
   const canDelete = Boolean(comment.body && comment.viewerCanDelete)
+  useEffect(() => {
+    if (pendingFocus.current === "undo" && canUndo) {
+      pendingFocus.current = null
+      undoButtonRef.current?.focus({ preventScroll: true })
+    } else if (pendingFocus.current === "menu" && !comment.deletedAt) {
+      pendingFocus.current = null
+      menuTriggerRef.current?.focus({ preventScroll: true })
+    }
+  }, [canUndo, comment.deletedAt])
   useEffect(() => {
     if (!menuOpen && confirmingEditDiscard) {
       editFormRef.current
@@ -96,7 +124,24 @@ export function ReviewThreadMessage({
           </>
         }
       >
-        {onMarkUnread || canEdit || canDelete ? (
+        {canUndo ? (
+          <Button
+            ref={undoButtonRef}
+            className="review-thread-message__undo"
+            size="small"
+            variant="invisible"
+            leadingVisual={UndoIcon}
+            aria-label={copy.undoActionLabel.replace("%{author}", `@${comment.author.login}`)}
+            disabled={mutation !== null}
+            aria-busy={undoing}
+            onClick={() => {
+              pendingFocus.current = "menu"
+              onUndo?.()
+            }}
+          >
+            {copy.undoLabel}
+          </Button>
+        ) : onMarkUnread || canEdit || canDelete ? (
           <ActionMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <ActionMenu.Anchor>
               <IconButton
@@ -137,11 +182,20 @@ export function ReviewThreadMessage({
                 {canDelete ? (
                   <ActionList.Item
                     disabled={actionsDisabled || mutation !== null}
-                    onSelect={onRequestDelete}
+                    onSelect={() => {
+                      if (localOnly) {
+                        onRequestDelete()
+                        return
+                      }
+                      pendingFocus.current = "undo"
+                      onDelete()
+                    }}
                     variant="danger"
                   >
                     <ActionList.LeadingVisual>{<TrashIcon size={16} />}</ActionList.LeadingVisual>
-                    {copy.deleteLabel}
+                    {comment.kind === "root" && threadHasReplies
+                      ? copy.deleteThreadLabel
+                      : copy.deleteLabel}
                   </ActionList.Item>
                 ) : null}
               </ActionList>
@@ -219,7 +273,13 @@ export function ReviewThreadMessage({
                 : "review-thread-message__body review-thread-message__body--deleted"
             }
           >
-            {comment.body ? <MentionText comment={comment} /> : copy.deletedCommentLabel}
+            {comment.body ? (
+              <MentionText comment={comment} />
+            ) : comment.kind === "reply" ? (
+              copy.deletedReplyLabel
+            ) : (
+              copy.deletedCommentLabel
+            )}
           </p>
           {confirmingDelete ? (
             <ReviewConfirmationPanel
@@ -237,6 +297,24 @@ export function ReviewThreadMessage({
           ) : null}
         </>
       )}
+
+      {!confirmingDelete && showDeleteError ? (
+        <span role="alert" className="review-thread-message__error">
+          {deleteError}
+        </span>
+      ) : null}
+
+      {showUndoError ? (
+        <span role="alert" className="review-thread-message__error">
+          {undoError}
+        </span>
+      ) : null}
+
+      {deleting && !confirmingDelete ? (
+        <VisuallyHidden role="status">{copy.deletingLabel}</VisuallyHidden>
+      ) : null}
+
+      {undoing ? <VisuallyHidden role="status">{copy.undoingLabel}</VisuallyHidden> : null}
 
       {onAddReaction &&
       onRemoveReaction &&

@@ -53,6 +53,8 @@ export async function listLearningScoreReviewThreads(
           publicId: true,
           rootId: true,
           deletedAt: true,
+          undoExpiresAt: true,
+          learningRedactionActor: true,
           reactions: { select: { content: true } },
         },
       },
@@ -63,10 +65,10 @@ export async function listLearningScoreReviewThreads(
     ...(next ? { until: new Date(started(next)).toISOString() } : {}),
     threads: threads.flatMap((thread) => {
       const root = thread.comments.find((comment) => comment.rootId === null)
-      if (!root) return []
+      if (!root || (root.deletedAt && root.undoExpiresAt)) return []
       const reactions: Record<string, Record<string, number>> = {}
       for (const comment of thread.comments) {
-        if (comment.deletedAt) continue
+        if (comment.deletedAt || comment.learningRedactionActor) continue
         for (const { content } of comment.reactions) {
           const counts = (reactions[String(comment.publicId)] ??= {})
           counts[content] = (counts[content] ?? 0) + 1

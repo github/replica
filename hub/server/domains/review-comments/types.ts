@@ -14,6 +14,8 @@ export interface ReviewMessage {
   updatedAt: Date
   editedAt: Date | null
   deletedAt: Date | null
+  /** When its author can no longer restore the deleted message; null when it is permanent. */
+  undoExpiresAt: Date | null
   mentions?: { login: string; githubId?: number }[]
   reactions?: { content: string; count: number; viewerHasReacted: boolean }[]
 }
@@ -121,6 +123,7 @@ export interface ReviewCommentService {
     commentId: number
     actor: ReviewRouteActor
   }): Promise<ReviewThread>
+  restoreComment(input: ReviewMutationScope & { commentId: number }): Promise<ReviewThread>
   setResolution(input: {
     sessionDigest: string
     repositoryId: string

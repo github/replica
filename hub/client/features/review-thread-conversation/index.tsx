@@ -32,6 +32,7 @@ export function ReviewThreadConversation({
   onReply,
   onEdit,
   onDelete,
+  onRestore,
   onResolve,
   onReopen,
   onAddReaction,
@@ -65,6 +66,7 @@ export function ReviewThreadConversation({
     onReply,
     onEdit,
     onDelete,
+    onRestore,
     onResolve,
     onReopen,
   })
@@ -102,14 +104,15 @@ export function ReviewThreadConversation({
       state.confirmingEditDiscard,
       state.replyFailed,
       state.editFailed,
-      state.deleteFailed,
+      state.deleteFailedId,
+      state.restoreFailedId,
       state.resolutionFailed,
       state.editingCommentId,
       state.confirmingDeleteId,
       state.resolved,
       readFailed,
       unreadFailed,
-      thread.replies.length,
+      thread.replies.map((reply) => (reply.deletedAt ? "d" : "l")).join(""),
       thread.participants.length,
       comments.map((comment) => comment.reactions.length).join(","),
     ].join(":"),
@@ -382,9 +385,20 @@ export function ReviewThreadConversation({
               saving={mutation?.kind === "edit" && mutation.commentId === comment.id}
               confirmingDelete={state.confirmingDeleteId === comment.id}
               deleting={mutation?.kind === "delete" && mutation.commentId === comment.id}
-              deleteFailed={state.confirmingDeleteId === comment.id && state.deleteFailed}
+              deleteFailed={state.deleteFailedId === comment.id}
               editFailureDetail={failureDetail?.("edit", comment.id)}
               deleteFailureDetail={failureDetail?.("delete", comment.id)}
+              threadHasReplies={thread.replies.some((reply) => reply.deletedAt === null)}
+              undoing={mutation?.kind === "restore" && mutation.commentId === comment.id}
+              undoFailed={state.restoreFailedId === comment.id}
+              undoFailureDetail={failureDetail?.("restore", comment.id)}
+              onUndo={
+                onRestore && !readOnly
+                  ? () => {
+                      void actions.restoreComment(comment.id)
+                    }
+                  : undefined
+              }
               reactionFailureDetail={failureDetail?.("reaction", comment.id)}
               actionsDisabled={
                 readOnly ||

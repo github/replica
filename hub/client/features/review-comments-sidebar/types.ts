@@ -4,6 +4,7 @@ import type {
   ReviewCommentAuthor,
   ReviewCommentFilters,
   ReviewCommentsCopy,
+  ReviewRootComment,
   ReviewThread,
 } from "@utils/review-comment/types"
 
@@ -36,4 +37,8 @@ export interface ReviewCommentsSidebarProps {
   onShowPinsChange: (showPins: boolean) => void
   onRetry: () => void
   onSelect: (thread: ReviewThread) => void
+  /** Threads the viewer deleted and can still restore; only they receive these. */
+  deletedThreads?: ReviewRootComment[]
+  restoreDisabled?: boolean
+  onRestoreThread?: (root: ReviewRootComment) => Promise<boolean>
 }

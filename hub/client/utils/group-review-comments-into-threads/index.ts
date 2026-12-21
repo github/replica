@@ -6,6 +6,34 @@ import type {
 } from "@utils/review-comment/types"
 import { getReviewThreadParticipants } from "@utils/get-review-thread-participants"
 
+/** Whether a thread's author deleted it and can still restore it. */
+export function isRestorableReviewThread(root: ReviewRootComment, now = Date.now()) {
+  return (
+    root.deletedAt !== null && Boolean(root.undoExpiresAt) && Date.parse(root.undoExpiresAt!) > now
+  )
+}
+
+/** Lists threads the viewer deleted and can still restore, newest deletion first. */
+export function listRestorableReviewThreads(
+  comments: ReviewComment[],
+  now = Date.now(),
+): ReviewRootComment[] {
+  return comments
+    .filter(
+      (comment): comment is ReviewRootComment =>
+        comment.kind === "root" && isRestorableReviewThread(comment, now),
+    )
+    .sort(
+      (first, second) =>
+        Date.parse(second.deletedAt ?? "") - Date.parse(first.deletedAt ?? "") ||
+        second.id - first.id,
+    )
+}
+
+/**
+ * Groups comments into threads. Deleted replies stay in place as text-free placeholders.
+ * Threads deleted with Undo are left out; their author sees them in the restorable list.
+ */
 export function groupReviewCommentsIntoThreads(comments: ReviewComment[]): ReviewThread[] {
   const roots = new Map<number, ReviewRootComment>()
   const replies = new Map<number, ReviewReply[]>()
@@ -23,18 +51,18 @@ export function groupReviewCommentsIntoThreads(comments: ReviewComment[]): Revie
 
   return Array.from(roots.values())
     .flatMap((root) => {
-      const liveReplies = (replies.get(root.id) ?? [])
-        .filter((reply) => reply.deletedAt === null)
-        .sort(
-          (first, second) =>
-            Date.parse(first.createdAt) - Date.parse(second.createdAt) || first.id - second.id,
-        )
+      if (root.deletedAt !== null && root.undoExpiresAt) return []
+      const threadReplies = (replies.get(root.id) ?? []).sort(
+        (first, second) =>
+          Date.parse(first.createdAt) - Date.parse(second.createdAt) || first.id - second.id,
+      )
+      const liveReplies = threadReplies.filter((reply) => reply.deletedAt === null)
       if (root.deletedAt !== null && liveReplies.length === 0) return []
 
       return [
         {
           root,
-          replies: liveReplies,
+          replies: threadReplies,
           participants: getReviewThreadParticipants(
             root.author,
             liveReplies.map((reply) => reply.author),

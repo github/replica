@@ -6,6 +6,7 @@ import { HubAlert } from "@components/hub-alert"
 import { HubSidebar } from "@components/hub-sidebar"
 import { ReviewCommentFilterControls } from "@features/review-comment-filter-controls"
 import { ReviewCommentRow } from "@features/review-comment-row"
+import { ReviewDeletedThreadRow } from "@features/review-deleted-thread-row"
 
 import type { ReviewCommentsSidebarProps } from "./types"
 import "./styles.css"
@@ -35,6 +36,9 @@ export function ReviewCommentsSidebar({
   onShowPinsChange,
   onRetry,
   onSelect,
+  deletedThreads = [],
+  restoreDisabled = false,
+  onRestoreThread,
 }: ReviewCommentsSidebarProps) {
   const closeDescriptionId = useId()
   const emptyLabel = hasThreads ? copy.noMatchesLabel : copy.emptyLabel
@@ -54,6 +58,20 @@ export function ReviewCommentsSidebar({
       />
 
       <div className="review-comments-sidebar__body" aria-live="polite">
+        {!loadFailed && onRestoreThread && deletedThreads.length ? (
+          <div className="review-comments-sidebar__threads">
+            {deletedThreads.map((root) => (
+              <ReviewDeletedThreadRow
+                key={root.id}
+                root={root}
+                copy={copy}
+                disabled={restoreDisabled}
+                onRestore={onRestoreThread}
+              />
+            ))}
+          </div>
+        ) : null}
+
         {loadFailed ? (
           <div className="review-comments-sidebar__error">
             <HubAlert

@@ -1,5 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 import { collaborationInclude, eligibleReviewPrototype } from "../collaboration-queries/index.ts"
+import { viewableReviewThread } from "../review-thread-visibility/index.ts"
 
 /** Lists every review thread on a repository's reviewable prototypes, newest first. */
 export function listRepositoryReviewThreads(
@@ -12,6 +13,7 @@ export function listRepositoryReviewThreads(
       repositoryId: repository.id,
       repository: { removedAt: null },
       prototype: eligibleReviewPrototype(repository),
+      AND: [viewableReviewThread(viewerId, new Date())],
     },
     include: {
       ...collaborationInclude(viewerId),

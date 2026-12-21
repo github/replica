@@ -14,6 +14,7 @@ import { reviewMentionLogins } from "../create-review-mention-directory/index.ts
 import { ReviewCommentError } from "../errors.ts"
 import { parseReviewAnchor } from "../parse-review-anchor/index.ts"
 import { parseReviewBody } from "../parse-review-body/index.ts"
+import { projectReviewThread } from "../project-review-thread/index.ts"
 import { serializeReviewThread } from "../serialize-review-thread/index.ts"
 import { serializeReviewCollaboration } from "../serialize-review-collaboration/index.ts"
 import type { ReviewCommentService, ReviewMentionRecipient, ReviewMutationScope } from "../types.ts"
@@ -68,7 +69,21 @@ function persistenceError(reason: ReviewPersistenceFailure): ReviewCommentError 
       return new ReviewCommentError("unauthorized", "Sign in to continue.")
     case "thread_not_found":
       return new ReviewCommentError("not_found", "Review thread not found.")
+    case "undo_expired":
+      return new ReviewCommentError(
+        "unprocessable",
+        "This comment can no longer be restored. Undo lasts 24 hours.",
+      )
   }
+}
+
+function presentToActor(
+  thread: Parameters<typeof serializeReviewCollaboration>[0],
+  actorId: string,
+) {
+  const presented = serializeReviewCollaboration(thread, actorId)
+  if (!presented) throw new ReviewCommentError("not_found", "Review thread not found.")
+  return presented
 }
 
 async function runReviewMutation<Result>(operation: () => Promise<Result>): Promise<Result> {
@@ -165,9 +180,13 @@ export function createReviewCommentService(
         viewerId ?? "00000000-0000-0000-0000-000000000000",
       )
       if (!result.ok) throw persistenceError(result.reason)
-      return result.value.map((thread) =>
-        viewerId ? serializeReviewCollaboration(thread, viewerId) : serializeReviewThread(thread),
-      )
+      const now = new Date()
+      return result.value.flatMap((thread) => {
+        const presented = viewerId
+          ? serializeReviewCollaboration(thread, viewerId, now)
+          : projectReviewThread(serializeReviewThread(thread), undefined, now)
+        return presented ? [presented] : []
+      })
     },
     async createThread(input) {
       const body = parseReviewBody(input.body)
@@ -182,7 +201,7 @@ export function createReviewCommentService(
         }),
       )
       if (!result.ok) throw persistenceError(result.reason)
-      return serializeReviewCollaboration(result.value, input.actor.userId)
+      return presentToActor(result.value, input.actor.userId)
     },
     async createReply(input) {
       const body = parseReviewBody(input.body)
@@ -195,7 +214,7 @@ export function createReviewCommentService(
         }),
       )
       if (!result.ok) throw persistenceError(result.reason)
-      return serializeReviewCollaboration(result.value, input.actor.userId)
+      return presentToActor(result.value, input.actor.userId)
     },
     async editComment(input) {
       const body = parseReviewBody(input.body)
@@ -209,7 +228,7 @@ export function createReviewCommentService(
         }),
       )
       if (!result.ok) throw persistenceError(result.reason)
-      return serializeReviewCollaboration(result.value, input.actor.userId)
+      return presentToActor(result.value, input.actor.userId)
     },
     async deleteComment(input) {
       function operation() {
@@ -235,28 +254,37 @@ export function createReviewCommentService(
         throw error
       }
       if (!result.ok) throw persistenceError(result.reason)
-      const thread = serializeReviewCollaboration(result.value, input.actor.userId)
+      const thread = presentToActor(result.value.thread, input.actor.userId)
       const { redaction } = options
       if (redaction) {
-        try {
-          await redaction.onDeleted({
-            repositoryId: input.repositoryId,
-            commentId: input.commentId,
-            actorLogin: input.actor.login,
-          })
-        } catch (error) {
-          // Scheduled recovery requeues redaction for deleted review comments.
-          redaction.logger.error(
-            {
+        for (const commentId of result.value.redact) {
+          try {
+            await redaction.onDeleted({
               repositoryId: input.repositoryId,
-              commentId: input.commentId,
-              errorType: error instanceof Error ? error.name : "UnknownError",
-            },
-            "Learning redaction failed after the review comment was deleted.",
-          )
+              commentId,
+              actorLogin: input.actor.login,
+            })
+          } catch (error) {
+            // Scheduled recovery requeues redaction for deleted review comments.
+            redaction.logger.error(
+              {
+                repositoryId: input.repositoryId,
+                commentId,
+                errorType: error instanceof Error ? error.name : "UnknownError",
+              },
+              "Learning redaction failed after the review comment was deleted.",
+            )
+          }
         }
       }
       return thread
+    },
+    async restoreComment(input) {
+      const result = await runReviewMutation(() =>
+        repository.restoreComment({ ...input, ...collaborators(input) }),
+      )
+      if (!result.ok) throw persistenceError(result.reason)
+      return presentToActor(result.value, input.actor.userId)
     },
     async setResolution(input) {
       const result = await runReviewMutation(() =>
@@ -266,21 +294,21 @@ export function createReviewCommentService(
         }),
       )
       if (!result.ok) throw persistenceError(result.reason)
-      return serializeReviewCollaboration(result.value, input.actor.userId)
+      return presentToActor(result.value, input.actor.userId)
     },
     async setReaction(input) {
       const result = await runReviewMutation(() =>
         repository.setReaction({ ...input, ...collaborators(input) }),
       )
       if (!result.ok) throw persistenceError(result.reason)
-      return serializeReviewCollaboration(result.value, input.actor.userId)
+      return presentToActor(result.value, input.actor.userId)
     },
     async markThreadRead(input) {
       const result = await runReviewMutation(() =>
         repository.markThreadRead({ ...input, ...collaborators(input) }),
       )
       if (!result.ok) throw persistenceError(result.reason)
-      return serializeReviewCollaboration(result.value, input.actor.userId)
+      return presentToActor(result.value, input.actor.userId)
     },
   }
 }

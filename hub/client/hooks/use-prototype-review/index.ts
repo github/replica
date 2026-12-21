@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { usePreviewBridge } from "@hooks/use-preview-bridge"
+import { useRestorableReviewThreads } from "@hooks/use-restorable-review-threads"
 import { useReviewComments } from "@hooks/use-review-comments"
 import { getAreaAnchorGeometry } from "@utils/get-area-anchor-geometry"
 import { getSelectedAnchorPoint } from "@utils/get-selected-anchor-point"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
-import type { ReviewThread } from "@utils/review-comment/types"
+import type { ReviewRootComment, ReviewThread } from "@utils/review-comment/types"
 import { reviewThreadMatchesFilters } from "@utils/review-thread-matches-filters"
 
 import { DEFAULT_REVIEW_COMMENT_FILTERS } from "./constants"
@@ -67,6 +68,7 @@ export function usePrototypeReview({
     () => groupReviewCommentsIntoThreads(comments.comments),
     [comments.comments],
   )
+  const deletedThreads = useRestorableReviewThreads(comments.comments)
   const participants = useMemo(() => {
     const participantsByLogin = new Map(
       threads.flatMap((thread) =>
@@ -214,12 +216,26 @@ export function usePrototypeReview({
     setConversationDraftActive(false)
   }
 
+  async function deleteComment(commentId: number) {
+    const deleted = await comments.deleteComment(commentId)
+    // Deleting the first comment hides the thread, so its conversation closes.
+    if (deleted?.kind === "root") closeThread()
+    return Boolean(deleted)
+  }
+
+  async function restoreThread(root: ReviewRootComment) {
+    return Boolean(await comments.restoreComment(root.id))
+  }
+
   return {
     bridge,
     closeThread,
     comments,
     conversationDraftActive,
     createComment,
+    deleteComment,
+    deletedThreads,
+    restoreThread,
     filters,
     participants,
     selectedAnchorPoint,

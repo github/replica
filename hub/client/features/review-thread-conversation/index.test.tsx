@@ -65,6 +65,13 @@ const COPY: ReviewCommentsCopy = {
   editedLabel: "Edited",
   localOnlyLabel: "Only on this device",
   deletedCommentLabel: "Comment deleted",
+  deletedReplyLabel: "Reply deleted",
+  deletedThreadLabel: "Thread deleted",
+  deletedThreadDescription: "Only you can see this. Undo is available for 24 hours.",
+  undoLabel: "Undo",
+  undoActionLabel: "Undo deleting comment by %{author}",
+  undoingLabel: "Restoring comment",
+  undoErrorLabel: "The comment could not be restored.",
   addReactionLabel: "Add reaction",
   reactionCountOneLabel: "%{reaction}, 1 reaction",
   reactionCountOtherLabel: "%{reaction}, %{count} reactions",
@@ -85,6 +92,7 @@ const COPY: ReviewCommentsCopy = {
   commentActionsLabel: "Actions for comment by %{author}",
   editLabel: "Edit",
   deleteLabel: "Delete",
+  deleteThreadLabel: "Delete thread",
   editCommentLabel: "Edit comment",
   saveEditLabel: "Save",
   savingEditLabel: "Saving comment",
@@ -676,15 +684,8 @@ describe("ReviewThreadConversation()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Actions for comment by @octocat" }))
-    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-    expect(screen.getByText("Deleted comment text cannot be recovered.")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Delete/ }))
     await waitFor(() => expect(callbacks.onDelete).toHaveBeenCalledWith(1))
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Deleted comment text cannot be recovered."),
-      ).not.toBeInTheDocument(),
-    )
 
     fireEvent.click(screen.getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(callbacks.onResolve).toHaveBeenCalledOnce())

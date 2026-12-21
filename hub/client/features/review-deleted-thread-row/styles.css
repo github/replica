@@ -1,0 +1,39 @@
+.review-deleted-thread-row {
+  display: flex;
+  padding: var(--base-size-8) var(--base-size-12);
+  align-items: center;
+  gap: var(--base-size-8);
+  border: var(--borderWidth-thin) dashed var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  color: var(--fgColor-muted);
+}
+
+.review-deleted-thread-row__icon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.review-deleted-thread-row__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--base-size-2);
+}
+
+.review-deleted-thread-row__title {
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
+  font-weight: var(--base-text-weight-semibold);
+  color: var(--fgColor-default);
+}
+
+.review-deleted-thread-row__description {
+  font-size: var(--text-body-size-small);
+  line-height: var(--text-body-lineHeight-small);
+}
+
+.review-deleted-thread-row__error {
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-danger);
+}

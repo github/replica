@@ -22,6 +22,7 @@ function presentMessage(message: ReviewMessage, viewerId: string) {
     updatedAt: message.updatedAt,
     editedAt: message.editedAt,
     deletedAt: message.deletedAt,
+    undoExpiresAt: message.undoExpiresAt,
     author: presentActor(message.author),
     viewerCanEdit: message.author.userId === viewerId && message.deletedAt === null,
     viewerCanDelete: message.author.userId === viewerId && message.deletedAt === null,

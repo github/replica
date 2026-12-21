@@ -22,6 +22,7 @@ import { readPrivatePreviewWriterSettings } from "../domains/private-preview/rea
 import { PublicShareExportError } from "../domains/public-sharing/errors.ts"
 import { deletePublicShareExportsJob as deletePublicShareExportsDefinition } from "../domains/public-sharing/jobs/delete-public-share-exports.ts"
 import { exportPublicShareJob } from "../domains/public-sharing/jobs/export-public-share.ts"
+import { purgeDeletedReviewCommentsJob } from "../domains/review-comments/jobs/purge-deleted-review-comments.ts"
 import { recoverPublicShareExportsJob as recoverPublicShareExportsDefinition } from "../domains/public-sharing/jobs/recover-public-share-exports.ts"
 import { createJobProcessor } from "../integrations/bullmq/create-job-processor/index.ts"
 import type {
@@ -34,6 +35,7 @@ import { logger } from "../integrations/pino/index.ts"
 import { deletePublicShareExportsJob } from "./delete-public-share-exports/index.ts"
 import { discoverGitHubWorkflowRunsJob } from "./discover-github-workflow-runs/index.ts"
 import { exportPublicShare } from "./export-public-share/index.ts"
+import { purgeDeletedReviewComments } from "./purge-deleted-review-comments/index.ts"
 import { importGitHubWorkflowRunJob } from "./import-github-workflow-run/index.ts"
 import { recoverGitHubWebhookDeliveriesJob } from "./recover-github-webhook-deliveries/index.ts"
 import { reconcileGitHubInstallation } from "./reconcile-github-installation/index.ts"
@@ -111,6 +113,7 @@ const jobProcessors: Record<JobQueueName, JobProcessor[]> = {
     createJobProcessor(githubWebhookRecovery, recoverGitHubWebhookDeliveriesJob),
     createJobProcessor(recoverPublicShareExportsDefinition, recoverPublicShareExportsJob),
     createJobProcessor(deletePublicShareExportsDefinition, deletePublicShareExportsJob),
+    createJobProcessor(purgeDeletedReviewCommentsJob, purgeDeletedReviewComments),
   ],
 }
 
@@ -204,6 +207,12 @@ export const jobSchedules: {
   {
     id: "public-share-export-deletion",
     definition: deletePublicShareExportsDefinition,
+    payload: {},
+    repeat: { every: 15 * 60_000 },
+  },
+  {
+    id: "review-comment-purge",
+    definition: purgeDeletedReviewCommentsJob,
     payload: {},
     repeat: { every: 15 * 60_000 },
   },

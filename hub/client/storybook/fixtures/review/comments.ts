@@ -1,5 +1,6 @@
 import type {
   ReviewCommentFilters,
+  ReviewReply,
   ReviewRootComment,
   ReviewThread,
 } from "@utils/review-comment/types"
@@ -97,4 +98,39 @@ export const repliedReviewThread: ReviewThread = {
   participants: [octocat, mona],
   lastActivityAt: "2026-09-14T15:00:00Z",
   unread: false,
+}
+
+/** The viewer's own reply, deleted a moment ago and still restorable. */
+export const ownDeletedReviewReply: ReviewReply = {
+  id: 3,
+  kind: "reply",
+  rootId: 1,
+  body: null,
+  createdAt: "2026-09-14T16:00:00Z",
+  updatedAt: "2026-09-14T16:30:00Z",
+  editedAt: null,
+  deletedAt: "2026-09-14T16:30:00Z",
+  undoExpiresAt: "2099-09-15T16:30:00Z",
+  author: octocat,
+  viewerCanEdit: false,
+  viewerCanDelete: false,
+  reactions: [],
+}
+
+/** The same deleted reply as another reader sees it, without its text or Undo. */
+export const otherDeletedReviewReply: ReviewReply = {
+  ...ownDeletedReviewReply,
+  undoExpiresAt: null,
+}
+
+/** A thread the viewer deleted; only they receive this text-free row. */
+export const ownDeletedReviewThreadRoot: ReviewRootComment = {
+  ...octocatRootComment,
+  id: 4,
+  body: null,
+  deletedAt: "2026-09-14T17:00:00Z",
+  undoExpiresAt: "2099-09-15T17:00:00Z",
+  viewerCanEdit: false,
+  viewerCanDelete: false,
+  reactions: [],
 }

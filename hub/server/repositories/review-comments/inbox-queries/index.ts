@@ -1,5 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 import { eligibleReviewPrototype } from "../collaboration-queries/index.ts"
+import { readableReviewThread } from "../review-thread-visibility/index.ts"
 
 export function findInboxRepositories(
   database: Pick<Prisma.TransactionClient, "repository">,
@@ -16,6 +17,7 @@ export function findInboxRepositories(
         {
           reviewThreads: {
             some: {
+              AND: [readableReviewThread()],
               comments: {
                 some: {
                   deletedAt: null,
@@ -45,6 +47,7 @@ export function inboxWhere(
     comment: {
       deletedAt: null,
       thread: {
+        AND: [readableReviewThread()],
         OR: repositories.map((repository) => ({
           repositoryId: repository.id,
           prototype: {

@@ -21,6 +21,7 @@ export function useReviewThreadConversation({
   onReply,
   onEdit,
   onDelete,
+  onRestore,
   onResolve,
   onReopen,
 }: UseReviewThreadConversationOptions): {
@@ -39,7 +40,8 @@ export function useReviewThreadConversation({
   const [editFailed, setEditFailed] = useState(false)
   const [confirmingEditDiscard, setConfirmingEditDiscard] = useState(false)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<number | null>(null)
-  const [deleteFailed, setDeleteFailed] = useState(false)
+  const [deleteFailedId, setDeleteFailedId] = useState<number | null>(null)
+  const [restoreFailedId, setRestoreFailedId] = useState<number | null>(null)
   const [resolutionFailed, setResolutionFailed] = useState(false)
   const [confirmingDiscard, setConfirmingDiscard] = useState(false)
   const draftActive = replyDraft.trim() !== "" || editingCommentId !== null
@@ -112,7 +114,7 @@ export function useReviewThreadConversation({
     setEditingOriginalBody(comment.body)
     setEditFailed(false)
     setConfirmingDeleteId(null)
-    setDeleteFailed(false)
+    setDeleteFailedId(null)
   }
 
   function changeEditDraft(draft: string) {
@@ -158,24 +160,35 @@ export function useReviewThreadConversation({
 
   function requestDelete(commentId: number) {
     setConfirmingDeleteId(commentId)
-    setDeleteFailed(false)
+    setDeleteFailedId(null)
   }
 
   function cancelDelete() {
     setConfirmingDeleteId(null)
-    setDeleteFailed(false)
+    setDeleteFailedId(null)
   }
 
   async function deleteComment(commentId: number) {
     if (mutation) return
 
+    setDeleteFailedId(null)
+    setRestoreFailedId(null)
     const deleted = await onDelete(commentId)
     if (!deleted) {
-      setDeleteFailed(true)
+      setDeleteFailedId(commentId)
       return
     }
 
-    cancelDelete()
+    setConfirmingDeleteId(null)
+  }
+
+  async function restoreComment(commentId: number) {
+    if (mutation || !onRestore) return
+
+    setDeleteFailedId(null)
+    setRestoreFailedId(null)
+    const restored = await onRestore(commentId)
+    if (!restored) setRestoreFailedId(commentId)
   }
 
   async function changeResolution() {
@@ -194,7 +207,8 @@ export function useReviewThreadConversation({
       editFailed,
       confirmingEditDiscard,
       confirmingDeleteId,
-      deleteFailed,
+      deleteFailedId,
+      restoreFailedId,
       resolutionFailed,
       confirmingDiscard,
       draftActive,
@@ -218,6 +232,7 @@ export function useReviewThreadConversation({
       requestDelete,
       cancelDelete,
       deleteComment,
+      restoreComment,
       changeResolution,
     },
   }

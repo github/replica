@@ -34,4 +34,11 @@ export interface ReviewThreadMessageProps {
   onBurstReaction: (emoji: string, x: number, y: number) => void
   onMarkUnread?: () => void
   markUnreadDisabled?: boolean
+  /** Labels a root's deletion as deleting the whole thread. */
+  threadHasReplies?: boolean
+  undoing?: boolean
+  undoFailed?: boolean
+  undoFailureDetail?: string
+  /** Restores the viewer's own deleted message while its Undo lasts. */
+  onUndo?: () => void
 }

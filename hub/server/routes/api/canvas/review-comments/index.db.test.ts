@@ -107,6 +107,15 @@ it("lets the unchanged extension start, discuss, resolve and delete a review thr
     ).resolves.toMatchObject({
       comments: [{ id: replyId, body: "Done now", editedAt: timestamp }, { id: threadId }],
     })
+    const deletedReply = (await extension.request(`${prototypeBase}/review_comments/${replyId}`, {
+      method: "DELETE",
+    })) as { comments: { id: number; undoExpiresAt: string | null }[] }
+    expect(deletedReply.comments.find(({ id }) => id === replyId)?.undoExpiresAt).toEqual(timestamp)
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${replyId}/restore`, { method: "POST" }),
+    ).resolves.toMatchObject({
+      comments: [{ id: replyId, body: "Done now", deletedAt: null, undoExpiresAt: null }, {}],
+    })
     await extension.request(`${prototypeBase}/review_comments/${replyId}`, { method: "DELETE" })
 
     const listed = (await extension.request(`${prototypeBase}/review_comments`)) as {
@@ -632,6 +641,49 @@ it("suggests and notifies a mentioned teammate as Hub's review pages do", async 
     expect(
       await prisma.reviewNotification.findMany({ select: { recipientKey: true, kind: true } }),
     ).toEqual([{ recipientKey: `user:${mona.id}`, kind: "mention" }])
+  })
+}, 30_000)
+
+it("hides a deleted thread from teammates, withdraws its notices, and lets its author undo", async () => {
+  await withCanvas(async ({ extension, prototypeBase }) => {
+    await localTeammate("mona")
+    const created = (await extension.request(`${prototypeBase}/review_comments`, {
+      method: "POST",
+      body: { review_comment: { build_number: 1, body: "Private @mona note", anchor } },
+    })) as { comments: { id: number }[] }
+    const threadId = created.comments[0]!.id
+
+    const deleted = (await extension.request(`${prototypeBase}/review_comments/${threadId}`, {
+      method: "DELETE",
+    })) as { comments: { body: string | null; anchor: { accessibleName: string } }[] }
+    expect(deleted.comments).toMatchObject([{ body: null, anchor: { accessibleName: "" } }])
+    expect(await prisma.reviewNotification.count()).toBe(0)
+    const listed = (await extension.request(`${prototypeBase}/review_comments`)) as {
+      comments: { id: number; undoExpiresAt: string | null }[]
+    }
+    expect(listed.comments).toMatchObject([{ id: threadId, undoExpiresAt: timestamp }])
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${threadId}/replies`, {
+        method: "POST",
+        body: { review_comment: { body: "Too late" } },
+      }),
+    ).rejects.toMatchObject({ statusCode: 422 })
+
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${threadId}/restore`, { method: "POST" }),
+    ).resolves.toMatchObject({ comments: [{ body: "Private @mona note", deletedAt: null }] })
+    expect(await prisma.reviewNotification.count()).toBe(0)
+
+    await prisma.reviewComment.update({
+      where: { publicId: threadId },
+      data: { deletedAt: new Date(), undoExpiresAt: new Date(Date.now() - 1_000) },
+    })
+    await expect(extension.request(`${prototypeBase}/review_comments`)).resolves.toMatchObject({
+      comments: [],
+    })
+    await expect(
+      extension.request(`${prototypeBase}/review_comments/${threadId}/restore`, { method: "POST" }),
+    ).rejects.toMatchObject({ statusCode: 422 })
   })
 }, 30_000)
 

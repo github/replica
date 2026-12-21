@@ -172,6 +172,7 @@ describe("real local review flow", () => {
     }
     let nextId = 2
     let comments: ReviewComment[] = [rootComment(1, "Persisted conversation")]
+    const deletedBodies = new Map<number, string | null>()
     let failNextReply = false
     const createdAnchors: (typeof anchor)[] = []
     function listResponse() {
@@ -288,14 +289,28 @@ describe("real local review flow", () => {
         const id = Number(params.commentId)
         const current = comments.find((comment) => comment.id === id)
         if (!current) return Response.json({ error: "Not found." }, { status: 404 })
+        deletedBodies.set(id, current.body)
         const deleted = {
           ...current,
           body: null,
-          editedAt: null,
           deletedAt: "2026-11-16T20:04:00.000Z",
+          undoExpiresAt: "2099-11-17T20:04:00.000Z",
         }
         comments = comments.map((comment) => (comment.id === id ? deleted : comment))
         return Response.json(mutationResponse(deleted))
+      }),
+      http.post(`${window.location.origin}${reviewPath}/:commentId/restore`, ({ params }) => {
+        const id = Number(params.commentId)
+        const current = comments.find((comment) => comment.id === id)
+        if (!current) return Response.json({ error: "Not found." }, { status: 404 })
+        const restored = {
+          ...current,
+          body: deletedBodies.get(id) ?? null,
+          deletedAt: null,
+          undoExpiresAt: null,
+        }
+        comments = comments.map((comment) => (comment.id === id ? restored : comment))
+        return Response.json(mutationResponse(restored))
       }),
       http.post(`${window.location.origin}${reviewPath}/:rootId/resolution`, ({ params }) => {
         const id = Number(params.rootId)
@@ -419,10 +434,20 @@ describe("real local review flow", () => {
       }),
     )
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-    fireEvent.click(within(editedMessage).getByRole("button", { name: "Delete" }))
     await waitFor(() =>
       expect(within(conversation).queryByText("Edited reply")).not.toBeInTheDocument(),
     )
+    expect(within(conversation).getByText("Reply deleted")).toBeInTheDocument()
+    fireEvent.click(
+      within(conversation).getByRole("button", {
+        name: `Undo deleting comment by @${author.login}`,
+      }),
+    )
+    expect(
+      await within(conversation).findByText("Edited reply", {
+        selector: ".review-thread-message__body",
+      }),
+    ).toBeInTheDocument()
 
     fireEvent.click(within(conversation).getByRole("button", { name: "Resolve" }))
     expect(await within(conversation).findByRole("button", { name: "Reopen" })).toBeEnabled()
