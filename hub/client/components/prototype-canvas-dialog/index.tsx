@@ -166,7 +166,10 @@ export function CanvasDialog({
       onClose={handleClose}
       className={`canvas-dialog${className ? ` ${className}` : ""}`}
       renderBody={({ children }) => (
-        <Dialog.Body>
+        <Dialog.Body
+          className={styles.body}
+          data-has-footer={footerButtons?.length ? "" : undefined}
+        >
           <PortalContext value={portalContext}>
             <div ref={registerPortals} className={styles.portals} />
             {children}

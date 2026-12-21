@@ -142,7 +142,7 @@ export const FullPage: Story = {
   render: (args) => (
     <HubWorkspace data={hubAdministrationWorkspaceData}>
       <HubSettingsLayout data={hubSettingsLayoutData}>
-        <HubAdminsPage {...args} />
+        <HubAdminsPage {...args} data={{ ...args.data, settingsHeading: true }} />
       </HubSettingsLayout>
     </HubWorkspace>
   ),

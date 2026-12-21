@@ -4,14 +4,9 @@
   gap: var(--base-size-32);
 }
 
-.prototype-metadata__intro,
 .prototype-metadata__section {
   display: grid;
   gap: var(--base-size-12);
-}
-
-.prototype-metadata__intro {
-  gap: var(--base-size-8);
 }
 
 .prototype-metadata__loading {
@@ -20,8 +15,6 @@
   gap: var(--base-size-8);
 }
 
-.prototype-metadata h2,
-.prototype-metadata h3,
 .prototype-metadata p {
   margin: 0;
 }

@@ -6,7 +6,14 @@ import {
   CheckCircleIcon,
   SyncIcon,
 } from "@primer/octicons-react"
-import { Avatar, Button, Heading, SegmentedControl } from "@primer/react"
+import {
+  Avatar,
+  Button,
+  CounterLabel,
+  Heading,
+  SegmentedControl,
+  VisuallyHidden,
+} from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { ReviewRelativeTime } from "@features/review-relative-time"
@@ -65,16 +72,21 @@ export function ConversationInbox({
     <section className="conversation-inbox" data-mode={mode} aria-label={copy.heading}>
       <header className="conversation-inbox__header">
         <div className="conversation-inbox__title">
-          <Heading as={mode === "page" ? "h1" : "h2"} variant="large">
+          <Heading
+            as={mode === "page" ? "h1" : "h2"}
+            variant={mode === "page" ? "medium" : "small"}
+          >
             {copy.heading}
           </Heading>
           {unreadCount ? (
-            <span
-              className="conversation-inbox__count"
-              aria-label={copy.unreadCount.replace("%{count}", String(unreadCount))}
-            >
-              {unreadCount}
-            </span>
+            <>
+              <span aria-hidden="true">
+                <CounterLabel>{unreadCount}</CounterLabel>
+              </span>
+              <VisuallyHidden>
+                {copy.unreadCount.replace("%{count}", String(unreadCount))}
+              </VisuallyHidden>
+            </>
           ) : null}
         </div>
         {mode === "preview" ? (
@@ -107,7 +119,7 @@ export function ConversationInbox({
       {status?.failed ? (
         <div className="conversation-inbox__status" role="alert">
           <HubAlert variant="critical" title={status.copy.error} />
-          <Button size="small" onClick={status.onRetry}>
+          <Button className="conversation-inbox__retry" size="small" onClick={status.onRetry}>
             {status.copy.retry}
           </Button>
         </div>

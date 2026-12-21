@@ -347,7 +347,7 @@ describe("recordFlow()", () => {
       { id: "clean-checkpoint", title: "Capture clean product UI" },
       async ({ page, url, step, checkpoint }) => {
         await page.goto(url)
-        await step("Open the options")
+        await step("Open the options", "top")
         await checkpoint("clean-ui", "Options without recorder overlays", {
           includeOverlays: false,
         })
@@ -360,6 +360,13 @@ describe("recordFlow()", () => {
     expect(screenshots[0]?.overlays).toEqual([])
     expect(screenshots[1]?.path).toContain("media/video-ui.png")
     expect(screenshots[1]?.overlays?.length).toBeGreaterThan(0)
+    const restoredCaption = interactionEvents.find(
+      (item) =>
+        item.type === "overlay-created" &&
+        screenshots[1]?.overlays?.includes(item.id ?? -1) &&
+        item.content?.includes("Open the options"),
+    )
+    expect(restoredCaption?.content).toContain("top:24px")
   })
 
   it("rejects a checkpoint that starts before the previous one finishes", async () => {

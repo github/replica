@@ -52,7 +52,7 @@ export function createRecordedInteractions(page: Page) {
   let cursor: Overlay | undefined
   let cursorShape: CursorShape = "default"
   let caption: Overlay | undefined
-  let captionText: string | undefined
+  let captionContent: { label: string; placement: "top" | "bottom" } | undefined
   let readyAt: number | undefined
   let disposed = false
   let overlaysHidden = false
@@ -189,12 +189,12 @@ export function createRecordedInteractions(page: Page) {
     return ripple
   }
 
-  async function showCaption(label: string) {
-    captionText = label
+  async function showCaption(label: string, placement: "top" | "bottom") {
+    captionContent = { label, placement }
     if (overlaysHidden || disposed) return
     await caption?.dispose()
     caption = await page.screencast.showOverlay(
-      `<div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:#24292f;color:white;font:600 18px system-ui;box-shadow:0 3px 12px #0004;white-space:nowrap">${escapeHtml(label)}</div>`,
+      `<div style="position:fixed;${placement}:24px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:#24292f;color:white;font:600 18px system-ui;box-shadow:0 3px 12px #0004;white-space:nowrap">${escapeHtml(label)}</div>`,
     )
   }
 
@@ -207,8 +207,8 @@ export function createRecordedInteractions(page: Page) {
       readyAt = Date.now()
     },
 
-    async step(label: string) {
-      await showCaption(label)
+    async step(label: string, placement: "top" | "bottom" = "bottom") {
+      await showCaption(label, placement)
     },
 
     async hover(target: Locator) {
@@ -277,7 +277,7 @@ export function createRecordedInteractions(page: Page) {
       if (overlaysHidden) return capture()
       await Promise.all([...cleanupTasks, ...navigationTasks])
       const restoreCursor = cursor !== undefined
-      const restoreCaption = captionText
+      const restoreCaption = captionContent
       const visibleOverlays = [...ripples, cursor, caption].filter(
         (overlay): overlay is Overlay => overlay !== undefined,
       )
@@ -298,7 +298,7 @@ export function createRecordedInteractions(page: Page) {
       if (!disposed) {
         try {
           if (restoreCursor) cursor = await showCursor(position, cursorShape)
-          if (restoreCaption !== undefined) await showCaption(restoreCaption)
+          if (restoreCaption) await showCaption(restoreCaption.label, restoreCaption.placement)
         } catch (error) {
           restoreFailure = { error }
         }

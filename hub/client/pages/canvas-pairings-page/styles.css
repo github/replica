@@ -56,8 +56,17 @@
 .canvas-pairings__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--base-size-12);
   margin-top: var(--base-size-8);
+}
+
+.canvas-connections {
+  display: grid;
+  gap: var(--base-size-24);
+  max-width: 60rem;
+  margin-inline: auto;
+  padding: var(--base-size-24);
 }
 
 .canvas-pairings__grants {
@@ -68,17 +77,17 @@
   list-style: none;
 }
 
-.canvas-pairings__grant {
+.canvas-connections__grant-content {
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--base-size-16);
-  padding: var(--base-size-16);
-  border: var(--borderWidth-thin) solid var(--borderColor-muted);
-  border-radius: var(--borderRadius-small);
+  gap: var(--base-size-12);
+  min-width: 0;
 }
 
-.canvas-pairings__grant p {
-  margin-top: var(--base-size-8);
+.canvas-connections__grant-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

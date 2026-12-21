@@ -11,6 +11,14 @@ update a prototype, or explore new ideas and alternative designs. Favor focused,
 tangible iterations that help users evaluate the experience, reusing existing
 components and patterns rather than adding production infrastructure unless requested.
 
+### Give each screen its own URL
+
+Replica review comments belong to the page URL: its path, query and fragment. Screens that share a URL also share comment pins, so a comment left on one step appears on the next. Opening a comment returns to its page only through that URL.
+
+When a change shows a different screen, update the URL through the app's existing router. This applies to wizard or flow steps, full-page views and detail pages. Use a path or a query parameter, such as `?step=review`, and follow the app's routing guidance. Do not add a separate fragment when the app already routes with fragments, and do not change Replica's `rc` options parameters.
+
+Use judgement for tabs, panels and dialogs. Give one its own URL when reviewers would treat it as a separate screen. Leave transient UI such as menus, tooltips and confirmations without one. When you check a flow in the browser, confirm that each step change updates the URL, and that reloading a step's URL opens that step.
+
 ## Task scope
 
 Source-only explanations, documentation edits and automated tests do not need canvas discovery or a preview unless the user explicitly requests rendered evidence.

@@ -49,22 +49,19 @@
 
 .agent-connections__item {
   display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--base-size-16);
-  padding: var(--base-size-16);
-  border: var(--borderWidth-thin) solid var(--borderColor-default);
-  border-radius: var(--borderRadius-medium);
 }
 
-.agent-connections__item > div {
+.agent-connections__details {
   display: grid;
   gap: var(--base-size-4);
-}
-
-.agent-connections__item span {
-  color: var(--fgColor-muted);
-  font-size: var(--text-body-size-medium);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .agent-connections__approval {

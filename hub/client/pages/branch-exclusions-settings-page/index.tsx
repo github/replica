@@ -1,20 +1,12 @@
 import { useId, useRef, useState } from "react"
 
 import { CheckIcon, LinkExternalIcon, PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
-import {
-  Button,
-  FormControl,
-  Heading,
-  IconButton,
-  Link,
-  PageHeader,
-  Text,
-  TextInput,
-} from "@primer/react"
+import { Button, FormControl, Heading, IconButton, Link, Text, TextInput } from "@primer/react"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { SettingsHeading } from "@components/settings-heading"
 import { branchExclusionsInput } from "@utils/branch-exclusions-input"
 import { branchPrefixError } from "@utils/branch-prefix-error"
 import { replaceBranchExclusionsConfig } from "@utils/replace-branch-exclusions-config"
@@ -149,12 +141,7 @@ export function BranchExclusionsSettingsPage({
 
   return (
     <section className="branch-exclusions-settings">
-      <PageHeader>
-        <PageHeader.TitleArea>
-          <PageHeader.Title as="h1">Branch exclusions</PageHeader.Title>
-        </PageHeader.TitleArea>
-        <PageHeader.Description>{data.repositoryName}</PageHeader.Description>
-      </PageHeader>
+      <SettingsHeading title="Branch exclusions" description={data.repositoryName} />
 
       <div className="branch-exclusions-settings__content">
         {permissionProblem ? (

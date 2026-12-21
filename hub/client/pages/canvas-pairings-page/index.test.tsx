@@ -56,8 +56,6 @@ describe("CanvasPairingsPage()", () => {
       heading: "Canvas connections",
       description: "Review the repositories connected to your Copilot canvases.",
       emptyLabel: "No active connections.",
-      backLabel: "Back to repositories",
-      backPath: "/repositories",
       revokeLabel: "Revoke",
       notice: "Replica canvas connected to local/example.",
       grants: [
@@ -82,9 +80,6 @@ describe("CanvasPairingsPage()", () => {
     expect(form).toHaveAttribute("action", "/canvas/connections/1")
     expect(form?.querySelector('input[name="_method"]')).toHaveValue("delete")
     expect(form?.querySelector('input[name="authenticity_token"]')).not.toBeInTheDocument()
-    expect(screen.getByRole("link", { name: "Back to repositories" })).toHaveAttribute(
-      "href",
-      "/repositories",
-    )
+    expect(screen.queryByRole("link", { name: "Back to repositories" })).not.toBeInTheDocument()
   })
 })

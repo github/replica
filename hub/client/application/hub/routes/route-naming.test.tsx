@@ -204,10 +204,7 @@ describe("Hub primary route names", () => {
 
       expect(router.state.location.pathname).toBe("/canvas/connections")
       expect(screen.getByRole("heading", { name: "Canvas connections" })).toBeVisible()
-      expect(screen.getByRole("link", { name: "Back to repositories" })).toHaveAttribute(
-        "href",
-        `/repositories/${second.id}`,
-      )
+      expect(screen.queryByRole("link", { name: "Back to repositories" })).not.toBeInTheDocument()
     },
   )
 

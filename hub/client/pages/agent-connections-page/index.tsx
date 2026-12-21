@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react"
 import { ArrowLeftIcon } from "@primer/octicons-react"
 import { Button, Heading, IconButton, Text } from "@primer/react"
+import { Card } from "@primer/react/experimental"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
@@ -56,13 +57,7 @@ export function AgentConnectionsPage({
           <Text as="p">{data.expiresLabel}</Text>
           <form action={data.decisionPath} className="agent-connections__actions" method="post">
             <input type="hidden" name="session" value={data.session} />
-            <Button
-              disabled={busy}
-              name="decision"
-              type="submit"
-              value="cancel"
-              variant="invisible"
-            >
+            <Button disabled={busy} name="decision" type="submit" value="cancel" variant="default">
               Cancel
             </Button>
             <Button disabled={busy} name="decision" type="submit" value="approve" variant="primary">
@@ -134,24 +129,28 @@ export function AgentConnectionsPage({
             you can access.
           </Text>
           {data.connections.length ? (
-            <ul className="agent-connections__list">
+            <ul className="agent-connections__list" role="list">
               {data.connections.map((connection) => (
-                <li className="agent-connections__item" key={connection.id}>
-                  <div>
-                    <strong>{connection.name}</strong>
-                    <span>
-                      {connection.connectedLabel} · {connection.lastUsedLabel}
-                    </span>
-                  </div>
-                  <Button
-                    aria-label={`Revoke ${connection.name} access`}
-                    disabled={busy}
-                    onClick={() => setConnectionToRevoke(connection.id)}
-                    type="button"
-                    variant="default"
-                  >
-                    Revoke
-                  </Button>
+                <li key={connection.id}>
+                  <Card layout="compact" borderRadius="medium">
+                    <div className="agent-connections__item">
+                      <div className="agent-connections__details">
+                        <Card.Heading as="h3">{connection.name}</Card.Heading>
+                        <Card.Description>
+                          {connection.connectedLabel} · {connection.lastUsedLabel}
+                        </Card.Description>
+                      </div>
+                      <Button
+                        aria-label={`Revoke ${connection.name} access`}
+                        disabled={busy}
+                        onClick={() => setConnectionToRevoke(connection.id)}
+                        type="button"
+                        variant="default"
+                      >
+                        Revoke
+                      </Button>
+                    </div>
+                  </Card>
                 </li>
               ))}
             </ul>
