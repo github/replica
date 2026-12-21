@@ -109,6 +109,8 @@ Use recorded flows to show a Hub or canvas journey and its outcome. Replica regi
 
 For recording, inspection, and inline PR publication, follow the [Hub flow evidence process](../../processes/record-hub-flow-evidence.md).
 
+The `canvas-review-in-hub` journey pairs the packaged canvas with a real local Hub, posts an anchored comment from the canvas, then opens the same thread on its Build in Hub. `test/with-local-canvas-hub` supplies the two servers, an isolated Git checkout, and a Build at that checkout's HEAD. The recorder follows the canvas's links in one browser tab instead of launching the desktop browser or dispatching work to Copilot.
+
 Use the supported Node version, a disposable PostgreSQL server with `CREATEDB` permission, and installed FFmpeg and ffprobe. Follow the [database setup](#parallel-database-tests).
 
 The recorder builds the application before recording and prints a unique `.local/flow-evidence/run-.../` directory. Each journey contains full-resolution 1280 by 720 MP4/H.264 video and named PNG screenshots under `media/`. `journey.json` names the checkpoints and their outcome. `run.json` records the actual checkout commit, uncommitted changes, and whether source changed during recording. Checkpoints pause briefly after the verified state to make the video readable.

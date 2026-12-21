@@ -65,7 +65,10 @@ export async function launchChromium() {
   }
 }
 
-export async function withCanvasServer({ name, prototypeHtml, controls, route = "/" }, run) {
+export async function withCanvasServer(
+  { name, prototypeHtml, controls, route = "/", checkout },
+  run,
+) {
   const prototype = createServer((request, response) => {
     if (request.url === "/controls.replica.json") {
       if (controls) {
@@ -83,34 +86,41 @@ export async function withCanvasServer({ name, prototypeHtml, controls, route = 
     await new Promise((resolve) => prototype.listen(0, "127.0.0.1", resolve))
     const address = prototype.address()
     assert.ok(address && typeof address === "object")
-    await withRepository(async (workspace) => {
+    async function serve(workspace) {
       const context = await createCanvasContext({
         prototypeUrl: `http://127.0.0.1:${address.port}${route}`,
         name,
         sessionId: name.toLowerCase().replaceAll(" ", "-"),
-        repository: "github/replica",
-        branch: "prototype",
+        repository: checkout?.repository ?? "github/replica",
         repositoryPath: workspace,
-        sessionWorkspacePath: workspace,
+        sessionWorkspacePath: checkout?.sessionDirectory ?? workspace,
       })
       const dispatched = []
       const session = {
         send(message) {
           dispatched.push(message)
+          if (checkout) throw new Error("The local Hub canvas must not dispatch to Copilot.")
           return Promise.resolve(String(dispatched.length))
         },
       }
       const directory = path.join(context.sessionWorkspacePath, "notes")
       const canvas = await startCanvasServer(context, session, {
         improvementNotesDirectory: directory,
-        hubOptions: { directory: path.join(context.sessionWorkspacePath, "credentials") },
+        hubOptions: {
+          directory: path.join(context.sessionWorkspacePath, "credentials"),
+          origin: checkout?.hubOrigin,
+        },
+        ...(checkout && { openBrowser: async () => ({ ok: true }) }),
       })
       try {
         await run({ canvas, context, session, dispatched, directory, workspace })
+        if (checkout) assert.deepEqual(dispatched, [], "The canvas dispatched to Copilot.")
       } finally {
         await canvas.close()
       }
-    })
+    }
+    if (checkout) await serve(checkout.workspace)
+    else await withRepository(serve)
   } finally {
     if (prototype.listening)
       await new Promise((resolve, reject) =>
