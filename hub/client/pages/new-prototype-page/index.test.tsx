@@ -834,6 +834,52 @@ describe("NewPrototypePage()", () => {
     expect(localStorage.getItem(DESTINATION_KEY)).toBe("project")
   })
 
+  it("keeps the newer destination when authorization arrives after switching repositories", async () => {
+    let grant!: (permission: boolean) => void
+    const pendingAuthorization = new Promise<boolean>((resolve) => (grant = resolve))
+    const authorizeHandoff = vi.fn(() => pendingAuthorization)
+    const nextRepository = {
+      id: "2002",
+      nameWithOwner: "github/another-repo",
+      path: "/repositories/2002",
+    }
+    const { rerender } = render(
+      <NewPrototypePage
+        key={PAGE_DATA.selectedRepositoryId}
+        data={PAGE_DATA}
+        authorizeHandoff={authorizeHandoff}
+      />,
+    )
+    chooseDestination("project")
+    submitBrief("Compare builds")
+    expect(authorizeHandoff).toHaveBeenCalledOnce()
+
+    rerender(
+      <NewPrototypePage
+        key={nextRepository.id}
+        data={{
+          ...PAGE_DATA,
+          newPrototypePath: `${nextRepository.path}/new`,
+          prototypesPath: nextRepository.path,
+          repositories: [...PAGE_DATA.repositories, nextRepository],
+          repositoryName: nextRepository.nameWithOwner,
+          selectedRepositoryId: nextRepository.id,
+        }}
+        authorizeHandoff={() => Promise.resolve(true)}
+      />,
+    )
+    submitBrief("Improve settings")
+    await screen.findByRole("link", { name: PAGE_DATA.copy.openAppLabel })
+    expect(localStorage.getItem(DESTINATION_KEY)).toBe("session")
+
+    await act(() => {
+      grant(true)
+      return pendingAuthorization
+    })
+
+    expect(localStorage.getItem(DESTINATION_KEY)).toBe("session")
+  })
+
   it("falls back to Session and still submits when browser storage is unavailable", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined)
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {

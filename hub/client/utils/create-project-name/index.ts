@@ -1,4 +1,4 @@
-const PROJECT_NAME_MAX_LENGTH = 40
+import { PROJECT_NAME_MAX_LENGTH } from "./constants"
 
 /** Names a Project after the brief's first line, cut at a word boundary within the length limit. */
 export function createProjectName(brief: string) {
