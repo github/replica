@@ -235,21 +235,34 @@ export async function runLearningCommand(
     const passwords = secrets.filter(
       (value) => value !== githubToken && value !== learningDatabaseUrl,
     )
+    function escapePattern(value: string) {
+      return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    }
+    // A public name like "replica.learning-config/v1" is not a standalone password.
+    function withPasswordBoundaries(pattern: string) {
+      return `(?<![\\w./-])(?:${pattern})(?![\\w./-])`
+    }
     const passwordPattern = passwords.length
+      ? new RegExp(withPasswordBoundaries(passwords.map(escapePattern).join("|")), "u")
+      : null
+    const redactionPattern = secrets.length
       ? new RegExp(
-          `(?<![\\w./-])(?:${passwords.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w./-])`,
-          "u",
+          secrets
+            .map((secret) => {
+              const pattern = escapePattern(secret)
+              return passwords.includes(secret) ? withPasswordBoundaries(pattern) : pattern
+            })
+            .join("|"),
+          "gu",
         )
       : null
     function containsCredential(text: string) {
       if (githubToken && text.includes(githubToken)) return true
       if (learningDatabaseUrl && text.includes(learningDatabaseUrl)) return true
-      // Local installs can use "replica" as their password. A public schema name like
-      // "replica.learning-config/v1" is not a credential echoed in a diagnostic.
       return passwordPattern?.test(text) ?? false
     }
     function redact(value: string) {
-      return secrets.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), value)
+      return redactionPattern ? value.replace(redactionPattern, "[redacted]") : value
     }
     function redactResult(value: unknown): unknown {
       if (typeof value === "string") return redact(value)
@@ -381,12 +394,12 @@ export async function runLearningCommand(
           return
         }
         const stdout = Buffer.concat(output).toString("utf8")
-        const stderr = redact(Buffer.concat(errors).toString("utf8").trim())
         if (code !== 0) {
           if (hideDiagnostics) {
             reject(new LearningCommandError("learning_failed", "replica-learning failed."))
             return
           }
+          const stderr = redact(Buffer.concat(errors).toString("utf8").trim())
           const match = errorPattern.exec(stderr)
           let result: unknown
           if (stdout.trim()) {

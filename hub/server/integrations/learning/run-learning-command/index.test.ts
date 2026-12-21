@@ -555,6 +555,44 @@ describe("runLearningCommand()", () => {
     }
   })
 
+  it("preserves public names while redacting credentials in failed command output", async () => {
+    const directory = resolve(`server/integrations/learning/.process-test-${randomUUID()}`)
+    await mkdir(directory)
+    onTestFinished(() => rm(directory, { force: true, recursive: true }))
+    const cliPath = resolve(directory, "fail.mjs")
+    await writeFile(
+      cliPath,
+      `
+        const databaseUrl = process.env.REPLICA_LEARNING_DATABASE_URL
+        const token = process.env.COPILOT_GITHUB_TOKEN
+        const password = new URL(databaseUrl).password
+        const diagnostic = "password=" + password + " :" + password + "@ auth=prefix-" + token + "-suffix " + databaseUrl
+        process.stdout.write(JSON.stringify({
+          replicaVersion: "replica.learning-config/v1",
+          [password]: ["replica-learning", diagnostic],
+        }))
+        process.stderr.write("error (invalid_request): replica-learning could not read replica.learning-config/v1; " + diagnostic)
+        process.exitCode = 1
+      `,
+    )
+
+    const result = runLearningCommand(["label", "--dir", resolve(directory, "store")], {
+      cliPath,
+      learningDatabaseUrl: "postgresql://learning:replica@127.0.0.1:5432/learning",
+      githubToken: "fixture-token",
+    })
+
+    const diagnostic = "password=[redacted] :[redacted]@ auth=prefix-[redacted]-suffix [redacted]"
+    await expect(result).rejects.toMatchObject({
+      code: "invalid_request",
+      message: `replica-learning could not read replica.learning-config/v1; ${diagnostic}`,
+      result: {
+        replicaVersion: "replica.learning-config/v1",
+        "[redacted]": ["replica-learning", diagnostic],
+      },
+    })
+  })
+
   it("hides query parameter passwords in command errors and progress", async () => {
     const password = "query@password"
     const encodedPassword = "query%40password"
