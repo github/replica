@@ -1,0 +1,23 @@
+{
+  "id": "find-prototype",
+  "paths": [
+    "hub/client/application/hub/prototype-author-preference/",
+    "hub/client/application/hub/requests/get-authors/",
+    "hub/client/application/hub/requests/get-repository/",
+    "hub/client/application/hub/routes/repository/",
+    "hub/client/application/hub/screens/repository-screen/",
+    "hub/client/application/hub/view-models/repository-show-data/",
+    "hub/client/components/prototype-card/",
+    "hub/client/components/prototype-view-mode-control/",
+    "hub/client/features/prototype-author-filter/",
+    "hub/client/features/prototype-index-header/",
+    "hub/client/pages/repositories-show-page/",
+    "hub/client/utils/prototype-listing/",
+    "hub/server/repositories/prototype-index/find-repository-authors/",
+    "hub/server/repositories/prototype-index/find-repository-index/",
+    "hub/server/routes/api/repositories/authors/",
+    "hub/server/routes/api/repositories/show/",
+    "hub/server/utils/local-developer-identity/index.ts",
+    "hub/test/local-smoke/seed-local-workspace/"
+  ]
+}

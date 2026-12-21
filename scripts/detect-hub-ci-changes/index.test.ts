@@ -168,14 +168,54 @@ describe("detectHubCiChanges()", () => {
       ],
       ["hub/client/application/hub-application/index.tsx", "hub-local-sign-in"],
       ["hub/client/pages/home-index-page/index.tsx", "hub-local-sign-in"],
-      ["hub/client/application/hub/routes/repository/index.tsx", "hub-local-sign-in"],
-      ["hub/client/application/hub/screens/repository-screen/index.tsx", "hub-local-sign-in"],
-      ["hub/client/application/hub/screens/prototype-screen/index.tsx", "hub-local-sign-in"],
+      [
+        "hub/client/application/hub/requests/get-workspace/index.ts",
+        ["dismiss-welcome", "follow-review-notification"],
+      ],
+      ["hub/client/application/hub/requests/get-authors/index.ts", "find-prototype"],
+      [
+        "hub/client/application/hub/requests/get-prototype/index.ts",
+        ["follow-review-notification", "open-older-build"],
+      ],
+      ["hub/client/application/hub/requests/get-build-history/index.ts", "open-older-build"],
+      ["hub/client/application/hub/screens/build-history-screen/index.tsx", "open-older-build"],
+      [
+        "hub/server/routes/build-preview/serve/get/index.ts",
+        ["follow-review-notification", "hub-local-sign-in", "open-older-build"],
+      ],
+      [
+        "hub/server/domains/prototypes/edit-prototype-metadata/index.ts",
+        "register-prototype-listing",
+      ],
+      [
+        "hub/client/components/prototype-canvas-dialog/styles.module.css",
+        "register-prototype-listing",
+      ],
+      [
+        "hub/client/application/hub/routes/repository/index.tsx",
+        ["find-prototype", "hub-local-sign-in", "register-prototype-listing"],
+      ],
+      [
+        "hub/client/application/hub/screens/repository-screen/index.tsx",
+        ["find-prototype", "hub-local-sign-in", "register-prototype-listing"],
+      ],
+      [
+        "hub/client/application/hub/screens/prototype-screen/index.tsx",
+        ["follow-review-notification", "hub-local-sign-in", "open-older-build"],
+      ],
       [
         "hub/client/pages/prototypes-show-page/index.tsx",
-        ["canvas-review-in-hub", "hub-local-sign-in"],
+        [
+          "canvas-review-in-hub",
+          "follow-review-notification",
+          "hub-local-sign-in",
+          "open-older-build",
+        ],
       ],
-      ["hub/server/routes/api/auth/start/post/index.ts", "hub-local-sign-in"],
+      [
+        "hub/server/routes/api/auth/start/post/index.ts",
+        ["follow-review-notification", "hub-local-sign-in"],
+      ],
     ])("selects the registered journeys for %s", (path, ids) => {
       const repository = fixture()
       const files = execFileSync(
