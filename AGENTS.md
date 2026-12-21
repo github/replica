@@ -24,7 +24,8 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 - When preparing a PR that affects a registered Hub or canvas journey, follow the [flow evidence process](processes/record-hub-flow-evidence.md) to select, record, review, and attach evidence inline. Use the same process for on-demand recordings.
 - Use conventional commit style for commits and PR titles, such as `fix(hub): retain prototype history`.
 - Write PR descriptions as short, simple English paragraphs for first-time readers. Include accurate Mermaid diagrams when they clarify the proposal; use before/after diagrams when helpful.
-- Omit validation sections, checklists, and routine test/CI summaries from PR descriptions. Mention only known verification gaps that affect the change, not disclaimers about drafting the description.
+- Before marking an agent PR ready or requesting human review, follow the [human review readiness process](processes/human-review-readiness.md).
+- Use the marked readiness record for agent PRs only. Omit other validation sections, checklists, and routine test/CI summaries from PR descriptions. Mention only known verification gaps that affect the change, not disclaimers about drafting the description.
 
 Follow the [commit and PR conventions](CONTRIBUTING.md#commits-and-pull-requests) and the repository's PR template. These are contributor and agent conventions, not CI-enforced title rules.
 
