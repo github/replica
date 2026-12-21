@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { stageFlowEvidence } from "../../../script/stage-flow-evidence"
+import { deferred } from "../../ws/deferred"
 import { recordFlow } from "./index"
 
 function cursorImage(shape: string) {
@@ -205,8 +206,8 @@ async function fixture() {
 describe("recordFlow()", () => {
   it("captures a checkpoint without waiting for an unfinished page animation", async () => {
     const { evidence } = await fixture()
-    const animationAwaited = Promise.withResolvers<"waiting">()
-    const animationFinished = Promise.withResolvers<void>()
+    const animationAwaited = deferred<"waiting">()
+    const animationFinished = deferred<void>()
     vi.stubGlobal("document", {
       fonts: { ready: Promise.resolve() },
       getAnimations: () => [
@@ -220,8 +221,10 @@ describe("recordFlow()", () => {
         },
       ],
     })
-    onTestFinished(() => vi.unstubAllGlobals())
-    evaluate.mockImplementationOnce(async (run) => run())
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    evaluate.mockImplementationOnce((run) => Promise.resolve().then(run))
     const recording = recordFlow(
       { id: "checkpoint", title: "Checkpoint" },
       async ({ checkpoint }) => {

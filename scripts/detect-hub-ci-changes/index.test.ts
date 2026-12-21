@@ -170,10 +170,13 @@ describe("detectHubCiChanges()", () => {
       ["hub/client/pages/home-index-page/index.tsx", "hub-local-sign-in"],
       ["hub/client/application/hub/routes/repository/index.tsx", "hub-local-sign-in"],
       ["hub/client/application/hub/screens/repository-screen/index.tsx", "hub-local-sign-in"],
-      ["hub/client/application/hub/screens/prototype-screen/index.tsx", "hub-local-sign-in"],
+      [
+        "hub/client/application/hub/screens/prototype-screen/index.tsx",
+        ["hub-local-sign-in", "review-prototype-feedback"],
+      ],
       [
         "hub/client/pages/prototypes-show-page/index.tsx",
-        ["canvas-review-in-hub", "hub-local-sign-in"],
+        ["canvas-review-in-hub", "hub-local-sign-in", "review-prototype-feedback"],
       ],
       ["hub/server/routes/api/auth/start/post/index.ts", "hub-local-sign-in"],
     ])("selects the registered journeys for %s", (path, ids) => {
