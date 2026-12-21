@@ -1,14 +1,14 @@
 {
   "id": "canvas-review-in-hub",
   "paths": [
+    ".github/extensions/replica-prototype/capture-review-revision/",
     ".github/extensions/replica-prototype/create-canvas-context/",
     ".github/extensions/replica-prototype/create-hub-client/",
     ".github/extensions/replica-prototype/create-hub-connection/",
-    ".github/extensions/replica-prototype/capture-review-revision/",
     ".github/extensions/replica-prototype/review-action/",
     ".github/extensions/replica-prototype/start-canvas-server/",
-    "hub/client/application/prototype-canvas/",
     "hub/client/application/hub/routes/canvas-pairing/",
+    "hub/client/application/prototype-canvas/",
     "hub/client/components/prototype-hub-approval/",
     "hub/client/features/prototype-canvas-hub-panel/",
     "hub/client/features/review-comment-markers/",
@@ -17,9 +17,15 @@
     "hub/client/hooks/use-canvas-hub-status/",
     "hub/client/pages/prototypes-show-page/",
     "hub/script/canvas-browser-harness/",
+    "hub/server/domains/canvas/authorize-canvas-review-mutation/",
+    "hub/server/domains/canvas/authorize-canvas-review/",
     "hub/server/domains/canvas/connections/",
     "hub/server/domains/canvas/pairings/",
+    "hub/server/domains/review-comments/",
     "hub/server/routes/api/canvas/index.ts",
+    "hub/server/routes/api/canvas/present-canvas-review-thread/",
+    "hub/server/routes/api/canvas/review-comments/",
+    "hub/server/routes/api/repositories/prototypes/review-comments/",
     "hub/test/with-local-canvas-hub/",
     "hub/test/with-local-hub/"
   ]

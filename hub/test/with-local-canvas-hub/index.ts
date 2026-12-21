@@ -7,10 +7,7 @@ import { withCanvasServer } from "../../script/canvas-browser-harness/index.mjs"
 import { createArtifactStorage } from "../../server/domains/artifacts/create-artifact-storage"
 import { prisma } from "../../server/integrations/prisma"
 import { withLocalHub } from "../with-local-hub"
-
-const checkoutName = "release-planner"
-export const localCanvasRepository = `local/${checkoutName}`
-const branch = "prototype/release-planner"
+import { branch, checkoutName, localCanvasRepository } from "./constants"
 
 /** Runs packaged canvas and built Hub servers with the same local checkout and successful Build. */
 export async function withLocalCanvasHub(

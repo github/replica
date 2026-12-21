@@ -138,7 +138,10 @@ describe("detectHubCiChanges()", () => {
 
   describe("selectJourneys()", () => {
     it.each([
-      ["hub/client/application/prototype-canvas/index.tsx", "canvas-controls"],
+      [
+        "hub/client/application/prototype-canvas/index.tsx",
+        ["canvas-controls", "canvas-review-in-hub"],
+      ],
       ["hub/client/hooks/use-prototype-controls-connection/index.ts", "canvas-controls"],
       ["hub/client/utils/prototype-controls-connection/index.ts", "canvas-controls"],
       [
@@ -150,7 +153,10 @@ describe("detectHubCiChanges()", () => {
       ["hub/client/application/hub/routes/repository/index.tsx", "hub-local-sign-in"],
       ["hub/client/application/hub/screens/repository-screen/index.tsx", "hub-local-sign-in"],
       ["hub/client/application/hub/screens/prototype-screen/index.tsx", "hub-local-sign-in"],
-      ["hub/client/pages/prototypes-show-page/index.tsx", "hub-local-sign-in"],
+      [
+        "hub/client/pages/prototypes-show-page/index.tsx",
+        ["canvas-review-in-hub", "hub-local-sign-in"],
+      ],
       ["hub/server/routes/api/auth/start/post/index.ts", "hub-local-sign-in"],
     ])("selects the registered journeys for %s", (path, ids) => {
       const repository = fixture()

@@ -1,7 +1,7 @@
 import type { Locator, Page } from "playwright"
 
 import type { createRecordedInteractions } from "../flows/create-recorded-interactions"
-import { localCanvasRepository } from "./index"
+import { localCanvasRepository } from "./constants"
 
 const connectLabel = "Connect to the Hub"
 
