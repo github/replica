@@ -4,11 +4,11 @@ Hub CI records matching journeys independently. After the full Hub CI workflow c
 
 ## Automatic PR Artifacts
 
-The publisher starts only after Hub CI completes, so its Artifact may appear later than the other checks. It publishes only when the Journey evidence job and media upload succeeded, an unexpired media bundle exists for that run attempt, and an open same-repository pull request still has the recorded head. It rechecks each pull request before publishing.
+The publisher starts only after Hub CI completes, so its Artifact may appear later than the other checks. It publishes only when the Journey evidence job and media upload succeeded, an unexpired media bundle exists for that run attempt, and an open same-repository pull request still has the recorded head. It rechecks each pull request before publishing each journey and stops if the pull request closed or its head changed.
 
 The publisher runs trusted code from the repository's default branch. It does not run code from the pull request or execute downloaded media. It validates the run and media files, but does not judge what the screenshots show; reviewers should inspect the Artifact. A failed publication gets a failing **Journey evidence CI** status; it does not cancel or change the result of Hub CI's other checks. Rerunning Hub CI creates a new run attempt and media bundle.
 
-Each pull request Artifact is associated with the exact commit and can be opened from the pull request's Artifacts area. Use the Journey evidence run's Actions artifact as the download fallback when no PR Artifacts were published. Reviewers can still inspect the screenshots and videos there; the publisher does not create an inline comment.
+Each pull request Artifact is associated with the exact commit and can be opened from the pull request's Artifacts area. Use the Journey evidence run's Actions artifact as the download fallback when a journey's PR Artifact is missing. Reviewers can still inspect the screenshots and videos there; the publisher does not create an inline comment.
 
 ## Select journeys for a pull request
 
