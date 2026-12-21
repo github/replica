@@ -138,7 +138,14 @@ describe("detectHubCiChanges()", () => {
 
   describe("selectJourneys()", () => {
     it.each([
-      ["hub/client/application/prototype-canvas/index.tsx", "canvas-controls"],
+      [
+        "hub/client/application/prototype-canvas/index.tsx",
+        ["canvas-controls", "canvas-pick-and-polish"],
+      ],
+      [
+        "hub/client/features/prototype-canvas-improvement-notes/index.tsx",
+        "canvas-pick-and-polish",
+      ],
       ["hub/client/hooks/use-prototype-controls-connection/index.ts", "canvas-controls"],
       ["hub/client/utils/prototype-controls-connection/index.ts", "canvas-controls"],
       [

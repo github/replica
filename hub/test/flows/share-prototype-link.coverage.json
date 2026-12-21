@@ -6,6 +6,7 @@
     "hub/client/application/hub/routes/product-sharing-settings/",
     "hub/client/application/hub/view-models/product-public-data/",
     "hub/client/application/hub/view-models/product-share-links-data/",
+    "hub/client/components/hub-confirm-dialog/",
     "hub/client/components/prototype-controls-panel/",
     "hub/client/features/build-controls/",
     "hub/client/features/prototype-canvas-share-links/",

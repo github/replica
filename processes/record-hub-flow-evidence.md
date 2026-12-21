@@ -64,7 +64,7 @@ await recordFlow(
 )
 ```
 
-`fixture.dispatched` holds prompts the canvas sends to Copilot. A stand-in session captures them; nothing reaches Copilot. A recording can show the prompt, but not Copilot acting on it. Label any on-screen prompt as recording-only.
+`fixture.dispatched` holds prompts the canvas sends to Copilot. A stand-in session captures them; nothing reaches Copilot. A recording can show the prompt, but not Copilot acting on it. Label any on-screen prompt as recording-only. To show a Pick & polish result, create an improvement notes store from `fixture.context`, `fixture.session` and `fixture.directory`, then report a result labelled as recording-only through its `results` method, as `hub/test/flows/canvas-pick-and-polish.flow.ts` does.
 
 ## 2. Record
 

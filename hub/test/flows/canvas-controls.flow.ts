@@ -19,9 +19,9 @@ const controls = {
   ],
 }
 
-it("updates a prototype option in the packaged canvas", async () => {
+it("updates, keeps, and resets a prototype option in the packaged canvas", async () => {
   await recordFlow(
-    { id: "canvas-controls", title: "Change a prototype option in the canvas" },
+    { id: "canvas-controls", title: "Change, keep, and reset a prototype option in the canvas" },
     async ({ page, url, step, pause, click, checkpoint }) => {
       await page.goto(url)
       const preview = page.getByTitle(`${name} prototype`, { exact: true }).contentFrame()
@@ -55,6 +55,28 @@ it("updates a prototype option in the packaged canvas", async () => {
       await panel.waitFor({ state: "hidden" })
       await heading.waitFor()
       await expect.poll(() => heading.textContent()).toBe(updatedName)
+
+      await step("Reload the preview")
+      await pause()
+      await Promise.all([
+        page.waitForEvent(
+          "framenavigated",
+          (frame) => frame !== page.mainFrame() && frame.url().startsWith("http://127.0.0.1"),
+        ),
+        click(page.getByRole("button", { name: "Reload preview", exact: true })),
+      ])
+      await expect.poll(() => heading.textContent()).toBe(updatedName)
+      await click(options)
+      await panel.waitFor()
+      await expect.poll(() => projectName.inputValue()).toBe(updatedName)
+      await checkpoint("option-persisted", "The changed option remains after reloading the preview")
+
+      await step("Reset all options")
+      await pause()
+      await click(panel.getByRole("button", { name: "Reset all options", exact: true }))
+      await expect.poll(() => projectName.inputValue()).toBe(name)
+      await expect.poll(() => heading.textContent()).toBe(name)
+      await checkpoint("options-reset", "Reset all options restores the default project name")
     },
     (record) =>
       withCanvasServer(

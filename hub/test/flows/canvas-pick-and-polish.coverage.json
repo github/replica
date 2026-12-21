@@ -1,0 +1,14 @@
+{
+  "id": "canvas-pick-and-polish",
+  "paths": [
+    ".github/extensions/replica-prototype/",
+    "hub/client/application/prototype-canvas/",
+    "hub/client/application/prototype-preview-bridge/",
+    "hub/client/components/prototype-canvas-toolbar/",
+    "hub/client/features/prototype-canvas-improvement-notes/",
+    "hub/client/features/prototype-canvas-improvement-threads/",
+    "hub/client/utils/count-pending-improvements/",
+    "hub/client/utils/prototype-canvas/",
+    "hub/script/canvas-browser-harness/"
+  ]
+}

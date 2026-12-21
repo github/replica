@@ -1,3 +1,7 @@
+import type { createImprovementNotes } from "../../../.github/extensions/replica-prototype/improvement-notes/index.mjs"
+
+type ImprovementNotesArguments = Parameters<typeof createImprovementNotes>
+
 export function withCanvasServer(
   options: {
     name: string
@@ -7,7 +11,10 @@ export function withCanvasServer(
   },
   run: (fixture: {
     canvas: { url: string }
+    context: ReturnType<ImprovementNotesArguments[0]>
+    session: ImprovementNotesArguments[1]
     dispatched: readonly { prompt: string }[]
+    directory: string
     workspace: string
   }) => Promise<void>,
 ): Promise<void>
