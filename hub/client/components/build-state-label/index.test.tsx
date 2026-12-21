@@ -8,7 +8,7 @@ describe("BuildStateLabel()", () => {
   it.each<[BuildState, string, string | null]>([
     ["queued", "Queued", null],
     ["running", "Running", ".build-state-label__spinner"],
-    ["failed", "Failed", "svg"],
+    ["failed", "Failed", null],
     ["successful", "Ready to review", null],
     ["superseded", "Superseded", null],
   ])("shows the %s label with only its decorative state icon", (state, label, icon) => {

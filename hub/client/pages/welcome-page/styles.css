@@ -111,42 +111,11 @@
   overflow-wrap: anywhere;
 }
 
-.welcome-page__card-heading--external {
-  display: flex;
-  align-items: center;
-  gap: var(--base-size-4);
-}
-
-.welcome-page__card-heading--external svg {
-  flex: none;
-}
-
 .welcome-page__card-description {
   color: var(--fgColor-muted);
   font-size: 0.8125rem;
   line-height: 1.21875rem;
   overflow-wrap: anywhere;
-}
-
-.welcome-page__action {
-  gap: var(--base-size-12);
-  min-height: 7.9375rem;
-  padding: 1.1875rem;
-  text-decoration: none;
-}
-
-.welcome-page__action-copy {
-  display: grid;
-  gap: var(--base-size-2);
-}
-
-a.welcome-page__action:hover {
-  background: var(--bgColor-inset);
-}
-
-.welcome-page__action:focus-visible {
-  outline: 2px solid var(--focus-outlineColor);
-  outline-offset: 4px;
 }
 
 .welcome-page__media {

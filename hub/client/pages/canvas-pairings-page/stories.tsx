@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
+import { HubSettingsLayout } from "@features/hub-settings-layout"
 import { HubWorkspace } from "@features/hub-workspace"
+import { hubSettingsLayoutData } from "@/storybook/fixtures/hub-administration"
 import { githubEmpty, githubPrototype } from "@/storybook/fixtures/repositories"
-import { signedInRepository, signedInWorkspace } from "@/storybook/fixtures/signed-in-workspace"
+import { signedInWorkspace } from "@/storybook/fixtures/signed-in-workspace"
 
 import { CanvasPairingsPage } from "."
 import type { CanvasPairingsPageData } from "./types"
@@ -37,8 +39,6 @@ const connections: Extract<CanvasPairingsPageData, { kind: "connections" }> = {
   heading: "Canvas connections",
   description: "Review and revoke your Copilot canvas connections.",
   emptyLabel: "No active connections. Open the Replica canvas in Copilot to start one.",
-  backLabel: "Back to repositories",
-  backPath: signedInRepository.prototypesPath,
   revokeLabel: "Revoke",
   notice: null,
   grants: [
@@ -80,7 +80,9 @@ export const Connected: Story = {
           selectedSection: "canvas",
         }}
       >
-        <Story />
+        <HubSettingsLayout data={{ ...hubSettingsLayoutData, selectedSection: "canvas" }}>
+          <Story />
+        </HubSettingsLayout>
       </HubWorkspace>
     ),
   ],

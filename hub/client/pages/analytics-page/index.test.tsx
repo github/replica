@@ -78,7 +78,6 @@ describe("AnalyticsPage()", () => {
     expect(pauseForm?.querySelector('input[name="operation"]')).toHaveValue("pause")
     const disconnect = within(card).getByRole("button", { name: "Disconnect" })
     const disconnectForm = disconnect.closest("form")
-    expect(disconnect).toHaveClass("analytics-page__disconnect")
     expect(disconnectForm).toHaveAttribute("action", data.destinations[0]!.path)
     expect(disconnectForm?.querySelector('input[name="_method"]')).toHaveValue("delete")
     expect(

@@ -19,3 +19,20 @@
 .portals > * {
   pointer-events: auto;
 }
+
+/* Text content otherwise adds browser paragraph margins to the dialog padding. */
+.body {
+  padding-block-start: var(--base-size-8);
+}
+
+.body[data-has-footer] {
+  padding-block-end: 0;
+}
+
+.portals + * {
+  margin-block-start: 0;
+}
+
+.body > :last-child {
+  margin-block-end: 0;
+}

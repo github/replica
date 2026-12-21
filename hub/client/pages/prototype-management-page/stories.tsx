@@ -15,7 +15,6 @@ const data: PrototypeManagementPageData = {
   navigationLabel: "Repository navigation",
   newPrototypeLabel: "Create",
   newPrototypePath: "/repositories/2001/new",
-  pageTitle: "Prototypes",
   prototypesLabel: "Prototypes",
   prototypesPath: "/repositories/2001",
   repositories: [githubPrototype, githubEmpty],
@@ -32,7 +31,6 @@ const data: PrototypeManagementPageData = {
     failed: false,
   },
   management: {
-    heading: "Edit prototype listings",
     unlistedHeading: "Available branches",
     unlistedDescription:
       "Add a branch to Hub to make your prototype available for others to explore.",

@@ -1,4 +1,3 @@
-import { StopIcon } from "@primer/octicons-react"
 import { Label, Spinner } from "@primer/react"
 
 import type { BuildStateLabelProps } from "./types"
@@ -13,7 +12,7 @@ const stateVariants = {
   superseded: "default",
 } as const
 
-/** Shows each Build state with a consistent label color and progress or failure icon. */
+/** Shows each Build state with a consistent label color and a spinner while running. */
 export function BuildStateLabel({ label, state }: BuildStateLabelProps) {
   return (
     <Label
@@ -28,8 +27,6 @@ export function BuildStateLabel({ label, state }: BuildStateLabelProps) {
           aria-hidden="true"
           className="build-state-label__spinner"
         />
-      ) : state === "failed" ? (
-        <StopIcon size={12} aria-hidden="true" />
       ) : null}
       <span className="build-state-label__text">{label}</span>
     </Label>
