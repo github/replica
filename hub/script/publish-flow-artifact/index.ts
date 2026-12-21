@@ -78,25 +78,29 @@ export async function publishFlowArtifacts(
       continue
     }
 
-    const attachments = prepared.attachments.flatMap((file) => ["--attach", file])
-    await execute(
-      "gh",
-      [
-        "pr-artifact",
-        "publish",
-        prNumber,
-        "--repo",
-        repository,
-        "--name",
-        "Journey evidence CI",
-        "--body-file",
-        prepared.bodyFile,
-        "--commit",
-        expectedHead,
-        ...attachments,
-      ],
-      { timeout: 120_000 },
-    )
+    if (!prepared.journeys.length) throw new Error("The run has no recorded journeys.")
+    // Keep each pull request Artifact below GitHub's 50-attachment limit.
+    for (const journey of prepared.journeys) {
+      const attachments = journey.attachments.flatMap((file) => ["--attach", file])
+      await execute(
+        "gh",
+        [
+          "pr-artifact",
+          "publish",
+          prNumber,
+          "--repo",
+          repository,
+          "--name",
+          `Journey evidence CI - ${journey.id}`,
+          "--body-file",
+          journey.bodyFile,
+          "--commit",
+          expectedHead,
+          ...attachments,
+        ],
+        { timeout: 120_000 },
+      )
+    }
     publishedPullRequests.push(number)
   }
   return { published: publishedPullRequests.length > 0, publishedPullRequests }

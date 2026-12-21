@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 type ExecutionResult = { stdout: string; stderr: string }
 type Execute = (command: string, args: string[]) => Promise<ExecutionResult>
-type PreparedUpload = { attachments: string[]; bodyFile: string }
+type PreparedJourneyUpload = { id: string; attachments: string[]; bodyFile: string }
+type PreparedUpload = {
+  attachments: string[]
+  bodyFile: string
+  journeys: PreparedJourneyUpload[]
+}
 type PrepareUpload = (
   pr: string,
   directory: string,
@@ -87,6 +92,13 @@ describe("publishFlowArtifacts()", () => {
     mocks.prepareFlowUpload.mockResolvedValue({
       attachments: ["run-media/flow.png"],
       bodyFile: "run-media/comment.md",
+      journeys: [
+        {
+          id: "review",
+          attachments: ["run-media/flow.png"],
+          bodyFile: "run-media/review.md",
+        },
+      ],
     })
   })
 
@@ -127,6 +139,13 @@ describe("publishFlowArtifacts()", () => {
         return Promise.resolve({
           attachments: ["run-media/flow.png"],
           bodyFile: "run-media/comment.md",
+          journeys: [
+            {
+              id: "review",
+              attachments: ["run-media/flow.png"],
+              bodyFile: "run-media/review.md",
+            },
+          ],
         })
       })
 
@@ -165,6 +184,13 @@ describe("publishFlowArtifacts()", () => {
       return Promise.resolve({
         attachments: [`run-media/${number}.png`],
         bodyFile: `run-media/${number}.md`,
+        journeys: [
+          {
+            id: "review",
+            attachments: [`run-media/${number}.png`],
+            bodyFile: `run-media/${number}.md`,
+          },
+        ],
       })
     })
     mocks.execute.mockImplementation(async (command: string, args: string[]) => {
@@ -225,5 +251,38 @@ describe("publishFlowArtifacts()", () => {
       { expectedHead: headSha },
       { expectedHead: headSha },
     ])
+  })
+
+  it("publishes journeys separately when their combined media exceeds 50 attachments", async () => {
+    respondWithPullRequests({ 12: [pullRequest(), pullRequest()] })
+    function journey(id: string): PreparedJourneyUpload {
+      return {
+        id,
+        bodyFile: `run-media/${id}.md`,
+        attachments: Array.from({ length: 27 }, (_, index) => `run-media/${id}-${index}.png`),
+      }
+    }
+    mocks.prepareFlowUpload.mockResolvedValue({
+      attachments: Array.from({ length: 54 }, (_, index) => `run-media/${index}.png`),
+      bodyFile: "run-media/comment.md",
+      journeys: [journey("canvas-controls"), journey("canvas-pick-and-polish")],
+    })
+
+    await expect(publishFlowArtifacts([12], directory, headSha)).resolves.toEqual({
+      published: true,
+      publishedPullRequests: [12],
+    })
+
+    const publications = mocks.execute.mock.calls
+      .filter(([, args]) => args[0] === "pr-artifact")
+      .map(([, args]) => args)
+    expect(publications).toHaveLength(2)
+    expect(publications.map((args) => args[args.indexOf("--name") + 1])).toEqual([
+      "Journey evidence CI - canvas-controls",
+      "Journey evidence CI - canvas-pick-and-polish",
+    ])
+    expect(
+      publications.map((args) => args.filter((argument) => argument === "--attach").length),
+    ).toEqual([27, 27])
   })
 })
