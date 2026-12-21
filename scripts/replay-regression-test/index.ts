@@ -454,3 +454,4 @@ if (process.env.GITHUB_STEP_SUMMARY) {
       `<pre>${escape(JSON.stringify(summary, null, 2))}</pre>\n`,
   )
 }
+if (report.status !== "observed" && report.status !== "not-requested") process.exitCode = 1

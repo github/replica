@@ -69,11 +69,13 @@ Add a record like this to a bug-fix PR description to request a replay. Use the 
 <!-- /regression-evidence -->
 ```
 
-- Projects: `hub`, `canvas` (extension tests), `build`, `learning`, `coreai`, `minimal`, `scripts`, `infrastructure`, and `welcome`. Use one focused Node.js or Vitest case that can run on the workflow's Linux runner. Tests that need unavailable services or platform setup report blocked.
+- Projects: `hub`, `canvas` (extension tests), `build`, `learning`, `coreai`, `minimal`, `scripts`, `infrastructure`, and `welcome`. Use one focused Node.js or Vitest case that can run on the workflow's Linux runner. Tests that need unavailable services or platform setup, such as a browser or Windows, report blocked.
 - The default pre-fix revision is the PR's merge base. Set `before` to the full SHA of a known affected ancestor of the PR head if the merge base is not the right revision. Add `fixtures` to list any additional tracked test-only files to copy from the PR head. They must be in the same project, under a `fixture`, `fixtures`, `__fixtures__`, or `testdata` directory.
 - For an intermittent issue, set `runs` to the number of attempts on **each** revision and add `rationale` explaining why that sample and the comparison can show the fix. CI reports the observed failures and runs for each revision. An incomplete sample is blocked; fewer failures with failures still occurring needs human review.
 
-Open **Regression evidence** in the PR's checks for the exact revisions, command, observed results, and run link. A record is a request, not proof: reviewers verify that the observed assertion reflects the defect and that the run matches the current PR head and request. Without a record, CI skips replay. It does not classify the change or approve an exception.
+The **Regression evidence** check passes only when the replay status is `observed`: the assertion failed before the fix and the case passed at the fixed head. A `blocked` result or a `comparison` that needs human review fails the check, so it can't be mistaken for proof without opening the summary. A test the replay can't run keeps the check red. Approving an [exception](#regression-tests-for-bug-fixes) does not change the check result; reviewers rely on the approved exception instead of the failed check. Without a record, CI skips the replay and the PR has no **Regression evidence** result.
+
+Open **Regression evidence** in the PR's checks for the exact revisions, command, observed results, and run link. A record is a request, not proof: reviewers verify that the observed assertion reflects the defect and that the run matches the current PR head and request. The check does not classify the change or approve an exception.
 
 To replay locally on macOS or Linux with Node.js 26, run `GITHUB_EVENT_PATH=/absolute/path/to/event.json npm run regression:replay --prefix scripts` from a checkout containing both revisions. The event file uses the GitHub pull request payload shape: `pull_request.body`, `pull_request.base.sha`, and `pull_request.head.sha`.
 
