@@ -216,7 +216,7 @@ function runner(request: Request) {
   if (![request.file, ...request.fixtures].every((file) => file.startsWith(`${source}/`))) {
     throw new Error(`Test and fixtures must be within ${source}/`)
   }
-  const vitest = project.vitest && /\.([jt]sx?|e2e\.mjs)$/.test(request.file)
+  const vitest = project.vitest === true && /\.([jt]sx?|e2e\.mjs)$/.test(request.file)
   const cwd = project.directory
   const file = relative(cwd, request.file)
   const pattern = `^${request.test.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`
@@ -248,7 +248,20 @@ function runner(request: Request) {
         file,
       ]
   const dependencies = vitest || request.project !== "scripts" ? project.dependencies : []
-  return { cwd, args, dependencies }
+  return { cwd, args, dependencies, vitest }
+}
+
+function matchesAssertion(detail: string, assertion: string, vitest: boolean) {
+  if (detail.includes(assertion)) return true
+
+  const prefixes = vitest
+    ? ["AssertionError: "]
+    : ["AssertionError: ", "AssertionError [ERR_ASSERTION]: "]
+  return prefixes.some((prefix) => {
+    if (!assertion.startsWith(prefix)) return false
+    const message = assertion.slice(prefix.length)
+    return text(message) && detail.startsWith(message)
+  })
 }
 
 function runTest(
@@ -297,7 +310,7 @@ function runTest(
     test.state === "failed" &&
     test.assertion === true &&
     typeof test.detail === "string" &&
-    test.detail.includes(request.assertion)
+    matchesAssertion(test.detail, request.assertion, selection.vitest)
   ) {
     return { outcome: "defect", detail: excerpt(test.detail) }
   }
@@ -441,3 +454,4 @@ if (process.env.GITHUB_STEP_SUMMARY) {
       `<pre>${escape(JSON.stringify(summary, null, 2))}</pre>\n`,
   )
 }
+if (report.status !== "observed" && report.status !== "not-requested") process.exitCode = 1
