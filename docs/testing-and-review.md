@@ -56,7 +56,7 @@ If a focused test or either run is not practical, request an exception in the PR
 
 #### Replay in pull request CI
 
-Add a record like this to a bug-fix PR description to request a replay. Use the full case name, including any suite names. Separate them with ` > ` for Vitest or spaces for Node.js. `assertion` is a distinctive, literal excerpt from the expected pre-fix assertion error, not a regular expression.
+Add a record like this to a bug-fix PR description to request a replay. Use the full case name, including any suite names. Separate them with ` > ` for Vitest or spaces for Node.js. `assertion` is a distinctive, literal excerpt from the expected pre-fix assertion error, not a regular expression. Copy from the message alone or include the printed prefix (`AssertionError: ` or, in Node.js, `AssertionError [ERR_ASSERTION]: `) and the start of the message.
 
 ```text
 <!-- regression-evidence:v1 -->
