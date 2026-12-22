@@ -1,6 +1,6 @@
 # Notices
 
-Replica's own code is licensed under the [MIT License](LICENSE). Replica also includes a third-party font that uses a different license.
+Replica's own code is licensed under the [MIT License](LICENSE). Replica also includes a third-party font and a third-party AI review rubric that use different licenses.
 
 ## Fonts
 
@@ -14,6 +14,23 @@ Copyright notice:
 
 ```text
 Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona"
+```
+
+## AI review rubric
+
+The codex reviewer in `packages/review` includes OpenAI Codex's review rubric in its instructions. The rubric comes from [openai/codex](https://github.com/openai/codex) and uses the Apache License 2.0. These files from OpenAI Codex ship unchanged in `packages/review/reviewers/codex/`:
+
+- [`rubric.md`](packages/review/reviewers/codex/rubric.md): the rubric.
+- [`LICENSE`](packages/review/reviewers/codex/LICENSE): the Apache License 2.0 text.
+- [`NOTICE`](packages/review/reviewers/codex/NOTICE): OpenAI Codex's notice file.
+
+[`SOURCE.md`](packages/review/reviewers/codex/SOURCE.md) in the same folder records which Codex file and commit the rubric came from. The folder's `adapter.md` is Replica's own.
+
+Copyright notice:
+
+```text
+OpenAI Codex
+Copyright 2025 OpenAI
 ```
 
 ## SIL Open Font License 1.1

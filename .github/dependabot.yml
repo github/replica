@@ -10,6 +10,7 @@ updates:
       - "/scripts"
       - "/infrastructure"
       - "/packages/learning"
+      - "/packages/review"
     schedule:
       interval: weekly
     cooldown:

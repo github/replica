@@ -18,6 +18,7 @@ export interface Job {
   needs?: string | string[]
   if?: string
   env?: Record<string, string>
+  defaults?: { run?: { shell?: string; "working-directory"?: string } }
   environment?: string
   permissions?: Record<string, string>
   concurrency?: {

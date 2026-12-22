@@ -1,0 +1,19 @@
+{
+  "model": "claude-sonnet-5.5",
+  "reasoningEffort": "high",
+  "removeSections": ["tone", "tool_efficiency", "code_change_rules"],
+  "concurrency": 5,
+  "timeoutMinutes": 30,
+  "prompt": "prompt.md",
+  "reviewers": [
+    {
+      "name": "codex",
+      "method": ["codex/rubric.md", "codex/adapter.md"]
+    },
+    {
+      "name": "replica",
+      "method": ["replica/SKILL.md", "replica/adapter.md"]
+    }
+  ],
+  "panel": ["replica", "codex"]
+}

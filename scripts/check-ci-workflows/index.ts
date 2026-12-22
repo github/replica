@@ -4,6 +4,7 @@ import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parse } from "yaml"
 
+import { checkAiReviewWorkflows } from "./check-ai-review-workflows/index.ts"
 import { checkReleaseWorkflow } from "./check-release-workflow/index.ts"
 import type { Workflow } from "./types.ts"
 
@@ -154,6 +155,7 @@ export function checkWorkflows(root: string): void {
     ["actions-ci", ["test", "publish", "screenshots"]],
     ["starter-ci", ["test", "windows-setup"]],
     ["learning-ci", ["test"]],
+    ["review-ci", ["test"]],
     ["scripts-ci", ["check"]],
     ["format", ["check"]],
   ] as const) {
@@ -213,6 +215,7 @@ export function checkWorkflows(root: string): void {
     ...starters.map(({ directory }) => directory),
     "actions/build",
     "packages/learning",
+    "packages/review",
     "scripts",
   ]) {
     const manifest = JSON.parse(readFileSync(resolve(root, project, "package.json"), "utf8"))
@@ -225,6 +228,7 @@ export function checkWorkflows(root: string): void {
     ["actions-ci", ["test"]],
     ["starter-ci", ["test"]],
     ["learning-ci", ["test"]],
+    ["review-ci", ["test"]],
   ] as const) {
     for (const id of ids) {
       const job = workflow(name).jobs[id]
@@ -559,6 +563,7 @@ export function checkWorkflows(root: string): void {
   )
 
   checkJourneyArtifactWorkflow(workflow("hub-flow-artifacts"))
+  checkAiReviewWorkflows(workflow("ai-review-request"), workflow("ai-review"))
   checkReleaseWorkflow(workflow("hub-release"))
 }
 
