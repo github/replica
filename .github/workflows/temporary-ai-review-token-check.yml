@@ -1,0 +1,88 @@
+name: Temporary AI review token check
+
+# Temporary: remove this workflow before the pull request that adds it is marked ready.
+# It checks that the workflow's own token can call Copilot through the review runner, and writes
+# a dry-run review of the pull request to the job summary. It publishes, uploads and comments
+# nothing. Its jobs run only for the branch that adds it, so a merge by mistake runs nothing.
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  token:
+    name: "Temporary: Copilot accepts the workflow token"
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'alliscode-ai-reviews-first-pr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      copilot-requests: write
+    defaults:
+      run:
+        working-directory: packages/review
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --engine-strict
+      - name: Start a real Copilot session with the workflow token
+        env:
+          REVIEW_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test -n "$REVIEW_GITHUB_TOKEN"
+          npx vitest run src/run-review --reporter=verbose
+
+  dry-run:
+    name: "Temporary: dry-run review"
+    # One review when the pull request opens or reopens keeps the AI credits spent low.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'alliscode-ai-reviews-first-pr' &&
+      (github.event.action == 'opened' || github.event.action == 'reopened')
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      copilot-requests: write
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      # The default branch doesn't have the reviewers yet, so this branch's code runs the review.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --prefix packages/review --ignore-scripts --engine-strict
+      - name: Fetch the pull request's commits
+        run: |
+          merge_base=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          echo "MERGE_BASE=$merge_base" >> "$GITHUB_ENV"
+          git init --quiet "$RUNNER_TEMP/pull-request"
+          git -C "$RUNNER_TEMP/pull-request" -c transfer.fsckObjects=true fetch --quiet --no-tags --depth=1 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$merge_base" "$HEAD_SHA"
+      - name: Review the change
+        env:
+          REVIEW_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node packages/review/src/review-pull-request/index.ts \
+            --repository "$RUNNER_TEMP/pull-request" \
+            --base "$MERGE_BASE" \
+            --head "$HEAD_SHA" \
+            --pull-request "$PR_NUMBER" \
+            --output "$RUNNER_TEMP/ai-review"
+      - name: Write the would-be review to the job summary
+        run: |
+          node packages/review/src/screen-secrets/index.ts "$RUNNER_TEMP/ai-review"
+          cat "$RUNNER_TEMP/ai-review/review.md" >> "$GITHUB_STEP_SUMMARY"
