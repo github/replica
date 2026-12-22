@@ -4,7 +4,10 @@ import { createConfiguredArtifactStorage } from "../../../domains/artifacts/crea
 import { readGitHubAppConfiguration } from "../../../domains/authentication/read-github-app-configuration/index.ts"
 import { createPrivatePreviewWriter } from "../../../domains/private-preview/create-private-preview-writer/index.ts"
 import { publishGitHubBuildPreview } from "../../../domains/private-preview/publish-github-build-preview/index.ts"
-import { readPrivatePreviewWriterSettings } from "../../../domains/private-preview/read-writer-settings/index.ts"
+import {
+  PrivatePreviewWriterConfigurationError,
+  readPrivatePreviewWriterSettings,
+} from "../../../domains/private-preview/read-writer-settings/index.ts"
 import { logLevels } from "../../../integrations/pino/constants.ts"
 import { createLogger } from "../../../integrations/pino/create-logger/index.ts"
 import { createGitHubActionsClient } from "../../../integrations/github/create-github-actions-client/index.ts"
@@ -120,9 +123,11 @@ export async function runPrivatePreviewReplay(args: string[]) {
       await prisma.$disconnect()
     }
     process.stdout.write(`${JSON.stringify({ buildId, runId: address.runId, status: "ready" })}\n`)
-  } catch {
-    fail(
-      `Private preview replay failed at step: ${step}. Check runtime configuration, service access, and publication logs.`,
-    )
+  } catch (error) {
+    const detail =
+      error instanceof PrivatePreviewWriterConfigurationError
+        ? error.message
+        : "Check runtime configuration, service access, and publication logs."
+    fail(`Private preview replay failed at step: ${step}. ${detail}`)
   }
 }
