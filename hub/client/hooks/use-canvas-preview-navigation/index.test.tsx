@@ -115,6 +115,21 @@ describe("usePreviewNavigation()", () => {
     expect(result.current.frameRef).toBe(frame)
   })
 
+  it("ignores route reports from the page being left while history navigation loads", () => {
+    const { result } = mount()
+    result.current.frameRef.current = document.createElement("iframe")
+    const route = (pathname: string) => ({ pathname, search: "", hash: "" })
+    act(() => result.current.reportRoute(route("/projects")))
+    act(() => result.current.reportRoute(route("/archive")))
+
+    act(() => result.current.travel(1))
+    expect(result.current.address).toBe("http://localhost:4321/projects")
+
+    act(() => result.current.reportRoute(route("/archive")))
+    expect(result.current.address).toBe("http://localhost:4321/projects")
+    expect(result.current.navigation.index).toBe(1)
+  })
+
   it("replaces the frame and cancels a pending click when the current address is reloaded", () => {
     const { result, cancelClick } = mount()
     const frame = result.current.frameRef
