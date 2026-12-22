@@ -46,6 +46,14 @@ it("accepts a Solo learning and shows the saved decision", async () => {
       const accepted = history.getByText("Accepted", { exact: true })
       await accepted.scrollIntoViewIfNeeded()
       await checkpoint("decision-history", "The decision history records the acceptance")
+
+      // Local checkouts hide the agents link, so open its address directly.
+      await step("Open agent connections for this repository")
+      await page.goto(`${learnings}/agents`)
+      await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor()
+      await page.getByText(/Hub can connect agents only to GitHub repositories/).waitFor()
+      await page.getByText("No agents are connected to your Hub account.").waitFor()
+      await checkpoint("agent-connections", "Agent setup points this local checkout to local mode")
     },
     (record) =>
       withLocalHub(async (hub) => {

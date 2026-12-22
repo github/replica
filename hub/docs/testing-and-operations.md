@@ -112,7 +112,7 @@ Use recorded flows to show a Hub or canvas journey and its outcome. Each journey
 - **Prototype work:** register a listing, write a prototype brief with details, and open an older Build.
 - **Review and sharing:** review a prototype, manage review comments, work through review notifications, and share a prototype with its options and delete its link.
 - **Security audit:** sign in, sign out, and verify both actions in the Hub audit.
-- **Learnings:** accept a suggested learning from a local store and verify its active state and decision history. Learning settings, evaluations, and Hub agent connections require a GitHub repository and are not part of this local journey.
+- **Learnings:** accept a suggested learning from a local store, verify its active state and decision history, and check that agent setup points a local checkout to local learning mode. Learning settings and evaluations need a GitHub repository ID, so this local journey does not cover them.
 - **Canvas:** approve a connection in Hub, find it from Settings and the older Canvas settings address, revoke it, change, keep and reset canvas Controls, resolve Pick & polish notes and request publication, and send a prototype brief with details.
 
 Each permanently registered `.flow.ts` has a `.coverage.json` sidecar listing the exact files and directories that affect it. Hub CI reads those sidecars from the PR head, records matching journeys, and reports relevant changed paths that match no journey. Add a sidecar when adding a permanent flow.
