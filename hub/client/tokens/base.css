@@ -58,8 +58,9 @@ body,
 }
 
 body {
-  line-height: 1.5;
   font-family: var(--fontStack-system);
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
   -webkit-font-smoothing: antialiased;
 }
 

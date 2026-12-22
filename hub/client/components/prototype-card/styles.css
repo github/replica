@@ -1,19 +1,13 @@
-.prototype-card {
+.prototype-card.prototype-card--gallery {
   display: flex;
   width: 100%;
-  padding: 0.6875rem;
-  border: var(--borderWidth-thin) solid var(--borderColor-muted);
-  border-radius: var(--borderRadius-large);
-  background: var(--bgColor-default);
-  box-shadow: var(--shadow-resting-small);
   flex-direction: column;
   align-items: flex-start;
-  gap: calc(var(--base-size-8) + var(--base-size-2));
-  position: relative;
+  gap: var(--base-size-8);
 }
 
-.prototype-card:hover {
-  border-color: var(--borderColor-default);
+.prototype-card--gallery .scrolling-screenshot:not(:focus-visible) {
+  z-index: auto;
 }
 
 .prototype-card__preview {
@@ -36,7 +30,7 @@
   text-align: center;
 }
 
-.prototype-card__branch-name {
+.prototype-card--gallery .prototype-card__branch-name {
   width: 100%;
   margin: 0;
   overflow-wrap: anywhere;
@@ -119,12 +113,9 @@
 }
 
 .prototype-card--list {
+  position: relative;
   display: table-row;
-  border: 0;
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 
 .prototype-card--list:hover {

@@ -48,7 +48,7 @@ export function PrototypeManagementPage({
           />
 
           <Heading as="h1" variant="large">
-            {data.pageTitle}
+            {data.prototypesLabel}
           </Heading>
         </header>
 

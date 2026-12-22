@@ -12,7 +12,6 @@ export interface PrototypeMetadataEntry {
 }
 
 export interface PrototypeMetadataManagementData {
-  heading: string
   unlistedHeading: string
   unlistedDescription: string
   registeredHeading: string

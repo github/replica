@@ -82,7 +82,7 @@ describe("InboxPrototype()", () => {
 
     fireEvent.click(within(first).getByRole("button", { name: "Mark as read: mona" }))
     expect(activityItems(preview)).toHaveLength(5)
-    expect(screen.getByLabelText("5 unread items")).toBeInTheDocument()
+    expect(screen.getByText("5 unread items")).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Notifications, unread notifications" })).toBeVisible()
   })
 
@@ -104,7 +104,7 @@ describe("InboxPrototype()", () => {
     fireEvent.mouseEnter(inbox)
     const preview = screen.getByRole("region", { name: "Inbox" })
     expect(activityItems(preview)).toHaveLength(7)
-    expect(within(preview).getByLabelText("7 unread items")).not.toHaveAttribute("title")
+    expect(within(preview).getByText("7 unread items")).toBeInTheDocument()
     expect(preview.querySelectorAll('[data-unread="true"]')).toHaveLength(7)
     fireEvent.click(within(preview).getByRole("button", { name: "View all" }))
     expect(activityItems(screen.getByRole("region", { name: "Inbox" }))).toHaveLength(7)
@@ -123,7 +123,7 @@ describe("InboxPrototype()", () => {
       expect(screen.getByRole("link", { name: "Notifications" })).toBeVisible()
       expect(within(preview).queryAllByRole("listitem")).toHaveLength(0)
       expect(within(preview).getByText("You are all caught up")).toBeInTheDocument()
-      expect(within(preview).queryByLabelText(/unread items/)).not.toBeInTheDocument()
+      expect(within(preview).queryByText(/unread items/)).not.toBeInTheDocument()
     },
   )
 

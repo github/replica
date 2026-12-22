@@ -1,4 +1,4 @@
-import { GitCommitIcon } from "@primer/octicons-react"
+import { GitCommitIcon, PackageIcon } from "@primer/octicons-react"
 import { Avatar, Link, PageHeader, Stack, Text, Timeline } from "@primer/react"
 import { Blankslate } from "@primer/react/experimental"
 
@@ -9,6 +9,7 @@ import { getUserAvatarProps } from "@utils/user-avatar-props"
 import { withControlQuery } from "@utils/prototype-controls-url/with-control-query"
 import { withViewMode } from "@utils/prototype-controls-url/with-view-mode"
 
+import { badgeVariants } from "./constants"
 import type { BuildsIndexPageData } from "./types"
 
 import "./styles.css"
@@ -53,64 +54,73 @@ export function BuildsIndexPage({
           <Timeline className="build-history__timeline" aria-label={data.buildsHeading}>
             {data.builds.map((build) => (
               <Timeline.Item key={build.number}>
-                <time dateTime={build.createdAt}>
-                  <span className="build-history__entry">
-                    <span className="build-history__heading">
-                      {build.path ? (
-                        <Link
-                          inline
-                          href={controlPath(build.path)}
-                          className="build-history__build-link"
-                        >
-                          {build.numberLabel}
-                        </Link>
-                      ) : (
-                        <Text size="small" className="build-history__build-link">
-                          {build.numberLabel}
-                        </Text>
-                      )}
+                <Timeline.Badge variant={badgeVariants[build.state]}>
+                  <PackageIcon aria-hidden="true" />
+                </Timeline.Badge>
+                <Timeline.Body className="build-history__body">
+                  <time dateTime={build.createdAt}>
+                    <span className="build-history__entry">
+                      <span className="build-history__heading">
+                        {build.path ? (
+                          <Link
+                            inline
+                            href={controlPath(build.path)}
+                            className="build-history__build-link"
+                          >
+                            {build.numberLabel}
+                          </Link>
+                        ) : (
+                          <Text className="build-history__build-link">{build.numberLabel}</Text>
+                        )}
 
-                      <BuildStateLabel state={build.state} label={build.stateLabel} />
+                        <BuildStateLabel state={build.state} label={build.stateLabel} />
 
-                      {build.path ? (
-                        <CopyBuildLinkButton
-                          url={withViewMode(
-                            withControlQuery(build.path, controlQuery),
-                            fullScreenPreview,
-                          )}
-                          buildNumber={build.number}
-                        />
-                      ) : null}
-                    </span>
-
-                    <span className="build-history__meta">
-                      <Text size="small" title={build.commitSha ?? undefined}>
-                        {build.commitLabel}
-                      </Text>
-
-                      {build.author.url ? (
-                        <Link inline href={build.author.url} className="build-history__author">
-                          <Avatar
-                            {...getUserAvatarProps(build.author.avatarUrl, "build-history__avatar")}
-                            size={32}
+                        {build.path ? (
+                          <CopyBuildLinkButton
+                            url={withViewMode(
+                              withControlQuery(build.path, controlQuery),
+                              fullScreenPreview,
+                            )}
+                            buildNumber={build.number}
                           />
+                        ) : null}
+                      </span>
 
-                          {build.author.label}
-                        </Link>
-                      ) : (
-                        <Text size="small" className="build-history__author build-history__state">
-                          <Avatar
-                            {...getUserAvatarProps(build.author.avatarUrl, "build-history__avatar")}
-                            size={32}
-                          />
-                          {build.author.label}
+                      <span className="build-history__meta">
+                        <Text size="small" title={build.commitSha ?? undefined}>
+                          {build.commitLabel}
                         </Text>
-                      )}
 
-                      <Text size="small">{build.createdLabel}</Text>
+                        {build.author.url ? (
+                          <Link inline href={build.author.url} className="build-history__author">
+                            <Avatar
+                              {...getUserAvatarProps(
+                                build.author.avatarUrl,
+                                "build-history__avatar",
+                              )}
+                              size={32}
+                            />
+
+                            {build.author.label}
+                          </Link>
+                        ) : (
+                          <Text size="small" className="build-history__author build-history__state">
+                            <Avatar
+                              {...getUserAvatarProps(
+                                build.author.avatarUrl,
+                                "build-history__avatar",
+                              )}
+                              size={32}
+                            />
+                            {build.author.label}
+                          </Text>
+                        )}
+
+                        <Text size="small">{build.createdLabel}</Text>
+                      </span>
                     </span>
-                  </span>
-                </time>
+                  </time>
+                </Timeline.Body>
               </Timeline.Item>
             ))}
           </Timeline>

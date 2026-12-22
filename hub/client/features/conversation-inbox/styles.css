@@ -28,29 +28,10 @@
   border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
-.conversation-inbox[data-mode="preview"] .conversation-inbox__title h2 {
-  font-size: var(--text-body-size-large);
-  line-height: var(--text-body-lineHeight-medium);
-}
-
 .conversation-inbox__title {
   display: flex;
   align-items: center;
   gap: var(--base-size-8);
-}
-
-.conversation-inbox__count {
-  display: inline-flex;
-  min-width: 1.375rem;
-  height: 1.375rem;
-  padding-inline: var(--base-size-6);
-  border-radius: 1rem;
-  background: var(--counter-bgColor-emphasis);
-  color: var(--fgColor-onEmphasis);
-  align-items: center;
-  justify-content: center;
-  font-size: var(--text-body-size-small);
-  font-weight: var(--base-text-weight-semibold);
 }
 
 .conversation-inbox__filters {
@@ -253,6 +234,10 @@
 .conversation-inbox__status {
   margin: 0;
   padding: var(--base-size-16) var(--base-size-20);
+}
+
+.conversation-inbox__retry {
+  margin-block-start: var(--base-size-16);
 }
 
 .conversation-inbox__empty strong {

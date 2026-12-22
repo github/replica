@@ -10,7 +10,8 @@
     "test:starter-accessibility": "node --test check-starter-accessibility/index.test.mjs",
     "typecheck": "tsc --noEmit",
     "check:workflows": "node check-ci-workflows/index.ts",
-    "check:dependency-age": "node check-dependency-age/index.ts"
+    "check:dependency-age": "node check-dependency-age/index.ts",
+    "regression:replay": "node replay-regression-test/index.ts"
   },
   "dependencies": {
     "yaml": "2.9.1"

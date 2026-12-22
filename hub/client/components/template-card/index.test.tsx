@@ -19,7 +19,6 @@ describe("TemplateCard()", () => {
     const link = screen.getByRole("link", { name: "Open template: Welcome" })
     expect(screen.getAllByRole("link")).toHaveLength(1)
     expect(link).toHaveAttribute("href", template.path)
-    expect(link).toHaveClass("prototype-card__review-link")
     const preview = screen.getByRole("group", { name: "Preview of Welcome" })
     expect(preview).toHaveClass("scrolling-screenshot")
     expect(preview.closest("a")).toBeNull()
@@ -29,7 +28,7 @@ describe("TemplateCard()", () => {
     expect(screen.getByRole("heading", { name: "Welcome", level: 3 })).toHaveClass(
       "prototype-card__branch-name",
     )
-    expect(link).toContainElement(screen.getByRole("heading", { name: "Welcome" }))
+    expect(screen.getByRole("heading", { name: "Welcome", level: 3 })).toContainElement(link)
     expect(link.closest(".template-card")).toContainElement(preview)
     expect(link.closest(".template-card")).toContainElement(screen.getByText(template.description))
     expect(link.querySelector("[tabindex], button, input, textarea, select, a")).toBeNull()
@@ -49,9 +48,8 @@ describe("TemplateCard()", () => {
 
     const link = screen.getByRole("link", { name: "Open template: Default" })
     expect(link).toHaveAttribute("href", template.path)
-    expect(link).toHaveClass("prototype-card__review-link")
     expect(link.closest(".template-card")).toContainElement(screen.getByText("Preview unavailable"))
-    expect(link).toContainElement(screen.getByRole("heading", { name: "Default" }))
+    expect(screen.getByRole("heading", { name: "Default", level: 3 })).toContainElement(link)
     expect(within(link).queryByRole("group")).not.toBeInTheDocument()
   })
 })

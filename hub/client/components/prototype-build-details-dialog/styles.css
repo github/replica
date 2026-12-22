@@ -16,7 +16,6 @@
   gap: var(--base-size-8);
   min-width: 0;
   margin: 0;
-  font-size: var(--text-body-size-large, 1rem);
 }
 
 .build-details-list code {

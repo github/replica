@@ -16,8 +16,14 @@
   gap: var(--base-size-4) var(--base-size-16);
 }
 
+.build-history__timeline .build-history__body {
+  margin-top: 0;
+  min-width: 0;
+}
+
 .build-history__heading {
   display: flex;
+  min-height: var(--base-size-32);
   align-items: center;
   flex-wrap: wrap;
   gap: var(--base-size-4);
@@ -25,6 +31,8 @@
 
 .build-history__build-link {
   width: fit-content;
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
   font-weight: var(--base-text-weight-semibold);
 }
 
