@@ -33,6 +33,7 @@
 
 .prototype-brief-composer__actions,
 .prototype-brief-composer__secondary,
+.prototype-brief-composer__submit-group,
 .prototype-brief-composer__compact {
   display: flex;
   align-items: center;
@@ -47,6 +48,10 @@
 .prototype-brief-composer__secondary {
   min-width: 0;
   flex-wrap: wrap;
+}
+
+.prototype-brief-composer__submit-group {
+  flex-shrink: 0;
 }
 
 .prototype-brief-composer .prototype-brief-composer__branch-source {

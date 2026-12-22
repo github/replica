@@ -1,4 +1,4 @@
-import { Button, FormControl, Heading, Text, Textarea } from "@primer/react"
+import { ActionList, ActionMenu, Button, FormControl, Heading, Text, Textarea } from "@primer/react"
 import { useId, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 
@@ -12,7 +12,10 @@ import { TemplatePicker } from "@components/template-picker"
 import { RepositoryWorkspace } from "@features/repository-workspace"
 import { TemplateCatalog } from "@features/template-catalog"
 import { useCopilotHandoff } from "@hooks/use-copilot-handoff"
+import { copilotDestinationPreference } from "@utils/copilot-destination-preference"
+import { createProjectName } from "@utils/create-project-name"
 import { createPrototypeSubmission } from "@utils/create-prototype-submission"
+import type { CopilotDestination } from "@utils/create-prototype-submission"
 
 import type { NewPrototypePageData } from "./types"
 
@@ -43,6 +46,9 @@ export function NewPrototypePage({
   const [details, setDetails] = useState<PrototypeDetails>(EMPTY_DETAILS)
   const [draftDetails, setDraftDetails] = useState<PrototypeDetails>(EMPTY_DETAILS)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [destination, setDestination] = useState<CopilotDestination>(() =>
+    copilotDestinationPreference.read(),
+  )
   const [submission, setSubmission] = useState<(CopilotAppSubmission & { id: number }) | null>(null)
   const [copyResult, setCopyResult] = useState<{
     prompt: string
@@ -53,6 +59,10 @@ export function NewPrototypePage({
   const [handoffUnavailable, setHandoffUnavailable] = useState(false)
   const copyOnly = data.submissionMode === "copy" || handoffUnavailable
   const { copy } = data
+  const destinationLabels: Record<CopilotDestination, string> = {
+    session: copy.sessionDestinationLabel,
+    project: copy.projectDestinationLabel,
+  }
   const hasSavedDetails = Object.values(details).some((value) => value.trim())
   const fields = (
     [
@@ -94,9 +104,9 @@ export function NewPrototypePage({
           instruction.replace("%{route}", () => templateRouteData),
         )
       : []
-  const instructions = copyOnly
-    ? (data.copyPromptInstructions ?? data.promptInstructions)
-    : data.promptInstructions
+  // Projects cannot start from a branch, so they use the copy path's new-branch instructions.
+  const instructions =
+    copyOnly || destination === "project" ? data.copyPromptInstructions : data.promptInstructions
   const prompt = [brief.trim(), ...fields, instructions.trim(), ...templateInstructions]
     .filter(Boolean)
     .join("\n\n")
@@ -123,10 +133,20 @@ export function NewPrototypePage({
 
     await handoff.prepare(
       () => {
+        copilotDestinationPreference.save(destination)
         submissionId.current += 1
         setSubmission({
           id: submissionId.current,
-          ...createPrototypeSubmission({ repositoryName: data.repositoryName, prompt }),
+          ...createPrototypeSubmission(
+            destination === "project"
+              ? {
+                  destination,
+                  repositoryName: data.repositoryName,
+                  prompt,
+                  projectName: createProjectName(brief),
+                }
+              : { repositoryName: data.repositoryName, prompt },
+          ),
         })
       },
       () => setHandoffUnavailable(true),
@@ -174,6 +194,31 @@ export function NewPrototypePage({
                 setDetailsOpen(true)
               }}
               submitLabel={copyOnly ? copy.copyPromptLabel : copy.submitLabel}
+              submitOptions={
+                copyOnly || submissionDisabled ? null : (
+                  <ActionMenu>
+                    <ActionMenu.Button
+                      aria-label={`${copy.destinationLabel}: ${destinationLabels[destination]}`}
+                    >
+                      {destinationLabels[destination]}
+                    </ActionMenu.Button>
+                    <ActionMenu.Overlay aria-label={copy.destinationLabel} align="end">
+                      <ActionList selectionVariant="single">
+                        {(["session", "project"] as const).map((option) => (
+                          <ActionList.Item
+                            key={option}
+                            role="menuitemradio"
+                            selected={destination === option}
+                            onSelect={() => setDestination(option)}
+                          >
+                            {destinationLabels[option]}
+                          </ActionList.Item>
+                        ))}
+                      </ActionList>
+                    </ActionMenu.Overlay>
+                  </ActionMenu>
+                )
+              }
             />
           </form>
 
