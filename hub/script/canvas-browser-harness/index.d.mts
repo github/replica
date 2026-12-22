@@ -5,7 +5,6 @@ type ImprovementNotesArguments = Parameters<typeof createImprovementNotes>
 export function withCanvasServer(
   options: {
     name: string
-    prototypeHtml: string
     controls?: Record<string, unknown>
     route?: string
     checkout?: {
@@ -14,7 +13,10 @@ export function withCanvasServer(
       hubOrigin: string
       sessionDirectory: string
     }
-  },
+  } & (
+    | { prototypeHtml: string; prototypeFiles?: never }
+    | { prototypeFiles: Record<string, string>; prototypeHtml?: never }
+  ),
   run: (fixture: {
     canvas: { url: string }
     context: ReturnType<ImprovementNotesArguments[0]>
