@@ -118,7 +118,9 @@ describe("usePreviewNavigation()", () => {
   it("ignores route reports from the page being left while history navigation loads", () => {
     const { result } = mount()
     result.current.frameRef.current = document.createElement("iframe")
-    const route = (pathname: string) => ({ pathname, search: "", hash: "" })
+    function route(pathname: string) {
+      return { pathname, search: "", hash: "" }
+    }
     act(() => result.current.reportRoute(route("/projects")))
     act(() => result.current.reportRoute(route("/archive")))
 
