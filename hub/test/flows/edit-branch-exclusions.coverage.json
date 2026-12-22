@@ -18,6 +18,9 @@
     "hub/client/features/hub-settings-layout/",
     "hub/client/features/workspace-nav/",
     "hub/client/pages/branch-exclusions-settings-page/",
+    "hub/client/utils/branch-exclusions-input/",
+    "hub/client/utils/branch-prefix-error/",
+    "hub/client/utils/replace-branch-exclusions-config/",
     "hub/server/routes/api/workspace/get/"
   ]
 }
