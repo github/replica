@@ -1,16 +1,12 @@
 {
   "id": "accept-suggested-learning",
   "paths": [
-    "hub/client/application/hub/agent-connections/",
-    "hub/client/application/hub/routes/learning-agents/",
     "hub/client/application/hub/routes/settings-learnings/",
     "hub/client/application/hub/view-models/learnings-library/",
     "hub/client/application/hub/view-models/settings-learnings/",
     "hub/client/features/learnings-library/",
-    "hub/client/pages/agent-connections-page/",
     "hub/client/pages/learnings-page/",
     "hub/server/domains/learning/",
-    "hub/server/routes/agent-connections/",
     "hub/server/routes/api/learnings/",
     "hub/test/flow-fixtures/seed-learning.d.mts",
     "hub/test/flow-fixtures/seed-learning.mjs",

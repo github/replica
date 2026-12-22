@@ -14,7 +14,6 @@ it("accepts a Solo learning and shows the saved decision", async () => {
   await recordFlow(
     { id: "accept-suggested-learning", title: "Accept a suggested learning" },
     async ({ page, url, step, click, checkpoint }) => {
-      const learnings = new URL(`/repositories/${repositoryId}/learnings`, url).href
       await page.goto(url)
       await click(page.getByRole("button", { name: "Sign in as local developer", exact: true }))
       await page.getByRole("button", { name: /^Account menu for / }).waitFor()
@@ -25,9 +24,10 @@ it("accepts a Solo learning and shows the saved decision", async () => {
         data: { repositoryId, membershipId, accessLevel: "ADMIN", observedAt: new Date() },
       })
       await step("Open the list of suggested learnings")
-      await page.goto(learnings)
+      await click(page.getByRole("link", { name: "Learnings", exact: true }))
       const suggestion = page.getByRole("link", { name: new RegExp(guidance) })
       await suggestion.waitFor()
+      await page.getByText(/This checkout uses local learning mode/).waitFor()
       await checkpoint("suggestions", "The Learnings list shows the suggested checklist guidance")
 
       await step("Open the suggestion and review its guidance")
@@ -39,21 +39,15 @@ it("accepts a Solo learning and shows the saved decision", async () => {
       await step("Accept the suggestion")
       await click(accept)
       await page.getByText("Active", { exact: true }).waitFor()
-      await page.reload()
+      await click(page.getByRole("link", { name: "Learnings", exact: true }))
+      await click(page.getByRole("link", { name: /^Active/ }))
+      await click(page.getByRole("link", { name: new RegExp(guidance) }))
       await page.getByText("Active", { exact: true }).waitFor()
-      await checkpoint("active-learning", "The learning is still active after reloading")
+      await checkpoint("active-learning", "The learning stays active after returning to the list")
       const history = page.getByRole("region", { name: "Decision history", exact: true })
       const accepted = history.getByText("Accepted", { exact: true })
       await accepted.scrollIntoViewIfNeeded()
       await checkpoint("decision-history", "The decision history records the acceptance")
-
-      // Local checkouts hide the agents link, so open its address directly.
-      await step("Open agent connections for this repository")
-      await page.goto(`${learnings}/agents`)
-      await page.getByRole("heading", { name: "Connect an agent", exact: true }).waitFor()
-      await page.getByText(/Hub can connect agents only to GitHub repositories/).waitFor()
-      await page.getByText("No agents are connected to your Hub account.").waitFor()
-      await checkpoint("agent-connections", "Agent setup points this local checkout to local mode")
     },
     (record) =>
       withLocalHub(async (hub) => {

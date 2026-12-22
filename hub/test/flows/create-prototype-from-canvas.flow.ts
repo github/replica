@@ -14,7 +14,14 @@ it("sends a canvas brief and its details to the recording-only session", async (
   await recordFlow(
     { id: "create-prototype-from-canvas", title: "Create a prototype from the canvas" },
     async ({ page, url, step, click, pause, checkpoint }) => {
-      await pairLocalCanvas(page, url)
+      await pairLocalCanvas(
+        page,
+        url,
+        { step, pause, click, checkpoint },
+        {
+          approvalInSeparateTab: true,
+        },
+      )
       await showCreation()
       await page.goto(url)
       const description = page.getByRole("textbox", { name: "What should we create?", exact: true })

@@ -27,6 +27,7 @@ it("resolves Pick & polish notes and requests publication of a local change", as
     async ({ page, url, artifactDirectory, step, pause, click, hover, checkpoint }) => {
       if (!notes) throw new Error("The canvas notes store is unavailable.")
       const store = notes
+      await simulateUnpublishedCanvas(page, url)
       await Promise.all([
         page.waitForResponse(
           (response) =>
@@ -258,8 +259,6 @@ it("resolves Pick & polish notes and requests publication of a local change", as
       )
 
       await step("Open Publish with the local change")
-      await simulateUnpublishedCanvas(page, url)
-      await page.reload()
       await click(page.getByRole("button", { name: "Publish", exact: true }))
       const changes = page.getByRole("alertdialog", { name: "Publish uncommitted changes?" })
       await changes.locator("code").filter({ hasText: path }).waitFor()
