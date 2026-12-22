@@ -1,0 +1,49 @@
+.composer {
+  padding: 0 var(--slack-content-gutter) var(--slack-space-5);
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--slack-composer-border);
+  border-radius: var(--slack-radius-lg);
+  background: var(--slack-surface);
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--slack-space-3);
+  padding: var(--slack-space-2) var(--slack-space-3);
+  color: var(--slack-composer-toolbar);
+}
+
+.tools:first-child {
+  border-bottom: 1px solid var(--slack-border);
+}
+
+.send {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: var(--slack-radius-sm);
+  background: var(--slack-primary);
+  color: var(--slack-primary-text);
+}
+
+.input {
+  min-height: 44px;
+  padding: var(--slack-space-3);
+  border: 0;
+  background: transparent;
+  color: var(--slack-text);
+  font: inherit;
+  font-size: var(--slack-text-md);
+  resize: none;
+}
+
+.input::placeholder {
+  color: var(--slack-muted);
+}

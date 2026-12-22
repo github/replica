@@ -1,0 +1,37 @@
+.region {
+  position: fixed;
+  right: var(--slack-space-4);
+  bottom: var(--slack-space-6);
+  left: var(--slack-space-4);
+  z-index: 800;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--slack-space-2);
+  margin: 0;
+  padding: var(--slack-space-3) var(--slack-space-4);
+  border-radius: var(--slack-radius-md);
+  background: var(--slack-toast-bg);
+  box-shadow: var(--slack-shadow);
+  color: var(--slack-toast-text);
+  font-size: var(--slack-text-md);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: rise 160ms ease-out;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
