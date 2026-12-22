@@ -295,6 +295,10 @@ await withCanvasBrowser(
         await page.reload()
         await page.getByRole("button", { name: /^Open improvement notes \(/ }).click()
         await cards.nth(1).waitFor()
+        // The restored sync warning can shift every row after opening the sidebar.
+        await page.getByText(/^This local improvement has no captured source\./).waitFor({
+          state: "hidden",
+        })
         await page.evaluate(() => document.fonts.ready)
         const rows = page.locator(".thread-sample__card")
         const firstActions = rows.first().getByRole("button", {
@@ -367,25 +371,29 @@ await withCanvasBrowser(
           }
         }
 
+        await deleteItem.click({ trial: true })
         await assertMenuAboveSibling()
         const sibling = await rows.nth(1).boundingBox()
         const menuBounds = await menu.boundingBox()
         assert.ok(sibling && menuBounds)
         // Hover the uncovered row gutter, not the overlay, to activate its real hover layer.
         assert.ok(sibling.x + 2 < menuBounds.x)
-        await page.mouse.move(sibling.x + 2, sibling.y + sibling.height / 2)
-        const hoveredRow = await rows.nth(1).evaluate(
-          (row, point) => ({
+        await rows.nth(1).hover({ position: { x: 2, y: sibling.height / 2 } })
+        const hoveredRow = await rows.nth(1).evaluate((row) => {
+          const bounds = row.getBoundingClientRect()
+          return {
             matches: row.matches(":hover"),
-            target: document.elementFromPoint(point.x, point.y)?.outerHTML.slice(0, 200),
+            target: document
+              .elementFromPoint(bounds.left + 2, bounds.top + bounds.height / 2)
+              ?.outerHTML.slice(0, 200),
             hovered: [...document.querySelectorAll(":hover")].map((element) => element.className),
-          }),
-          { x: sibling.x + 2, y: sibling.y + sibling.height / 2 },
-        )
+          }
+        })
         assert.ok(
           hoveredRow.matches,
           `The uncovered row gutter should hover: ${JSON.stringify(hoveredRow)}`,
         )
+        await deleteItem.click({ trial: true })
         await assertMenuAboveSibling()
         await deleteItem.click()
         await deletion.waitFor()

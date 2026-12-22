@@ -12,6 +12,7 @@ export function PrototypeIndexHeader({
   action,
   clearSearchLabel,
   heading,
+  headingAccessory,
   headingAs = "h1",
   onSearchChange,
   onSearchSubmit,
@@ -25,6 +26,7 @@ export function PrototypeIndexHeader({
   action?: ReactNode
   clearSearchLabel: string
   heading: string
+  headingAccessory?: ReactNode
   headingAs?: "h1" | "h2"
   onSearchChange: (query: string) => void
   onSearchSubmit?: () => void
@@ -57,6 +59,8 @@ export function PrototypeIndexHeader({
         <Heading as={headingAs} variant="medium" className="prototype-index-header__heading">
           {heading}
         </Heading>
+
+        {headingAccessory}
 
         {action ? <div className="prototype-index-header__action">{action}</div> : null}
       </div>

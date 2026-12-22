@@ -1,0 +1,28 @@
+{
+  "id": "open-older-build",
+  "paths": [
+    "hub/client/application/hub/requests/get-build-history/",
+    "hub/client/application/hub/requests/get-prototype/",
+    "hub/client/application/hub/read-prototype-query/",
+    "hub/client/application/hub/routes/build-history/",
+    "hub/client/application/hub/routes/prototype/",
+    "hub/client/application/hub/screens/build-history-screen/",
+    "hub/client/application/hub/screens/prototype-screen/",
+    "hub/client/application/hub/view-models/build-history-data/",
+    "hub/client/application/hub/view-models/prototype-show-data/",
+    "hub/client/application/hub/view-models/prototype-workspace/",
+    "hub/client/features/prototype-preview/",
+    "hub/client/features/prototype-workspace-header/",
+    "hub/client/features/prototype-workspace/",
+    "hub/client/pages/builds-index-page/",
+    "hub/client/pages/prototypes-show-page/",
+    "hub/server/domains/build-preview/",
+    "hub/server/repositories/prototype-index/find-prototype-detail/",
+    "hub/server/routes/api/repositories/prototypes/builds/",
+    "hub/server/routes/api/repositories/prototypes/show/get/",
+    "hub/server/routes/build-preview/authorize/get/",
+    "hub/server/routes/build-preview/create-build-preview-route-dependencies/",
+    "hub/server/routes/build-preview/serve/get/",
+    "hub/test/local-smoke/seed-local-workspace/"
+  ]
+}

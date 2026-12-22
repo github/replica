@@ -14,6 +14,10 @@ function renderPage(data = templatesData) {
   )
 }
 
+function visibleCount() {
+  return screen.getByRole("heading", { name: "Templates", level: 2 }).nextElementSibling
+}
+
 describe("TemplateCatalog()", () => {
   it("shows a section heading, filtered count, actual thumbnails, and detail links", () => {
     renderPage()
@@ -23,6 +27,7 @@ describe("TemplateCatalog()", () => {
       expect(screen.getByRole("heading", { name: template.name, level: 3 })).toBeInTheDocument()
     }
     expect(screen.getByText("4 templates").closest("header")).toHaveClass("repository-page-header")
+    expect(visibleCount()).toHaveTextContent(/^4$/)
     expect(screen.getByAltText("Preview of Welcome")).toHaveAttribute(
       "src",
       "/prototype-preview/templates/welcome.png",
@@ -39,6 +44,7 @@ describe("TemplateCatalog()", () => {
     for (const query of ["welcome", "editorial", "issue archive"]) {
       fireEvent.change(search, { target: { value: query } })
       expect(screen.getByText("1 template")).toBeInTheDocument()
+      expect(visibleCount()).toHaveTextContent(/^1$/)
       expect(screen.getByRole("heading", { name: "Welcome" })).toBeInTheDocument()
       expect(screen.queryByRole("heading", { name: "Signal room" })).not.toBeInTheDocument()
     }

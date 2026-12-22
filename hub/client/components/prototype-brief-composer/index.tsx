@@ -24,6 +24,7 @@ export type PrototypeBriefComposerProps = {
   addDetailsButtonRef?: Ref<HTMLButtonElement>
   autoFocus?: boolean
   inputRef?: RefObject<HTMLTextAreaElement | null>
+  submitOptions?: ReactNode
 }
 
 /** Presents the brief field and actions without owning the form or its submission. */
@@ -46,6 +47,7 @@ export function PrototypeBriefComposer({
   addDetailsButtonRef,
   autoFocus = variant === "new",
   inputRef,
+  submitOptions,
 }: PrototypeBriefComposerProps) {
   const localField = useRef<HTMLTextAreaElement>(null)
   const field = inputRef ?? localField
@@ -173,14 +175,17 @@ export function PrototypeBriefComposer({
               ) : null}
             </div>
 
-            <IconButton
-              className="prototype-brief-composer__submit"
-              type="submit"
-              disabled={!value.trim()}
-              aria-label={submitLabel}
-              icon={ArrowUpIcon}
-              variant="primary"
-            />
+            <div className="prototype-brief-composer__submit-group">
+              {submitOptions}
+              <IconButton
+                className="prototype-brief-composer__submit"
+                type="submit"
+                disabled={!value.trim()}
+                aria-label={submitLabel}
+                icon={ArrowUpIcon}
+                variant="primary"
+              />
+            </div>
           </div>
         </div>
       </div>
