@@ -88,11 +88,7 @@ function DeletePrototypeButton({
             form.current?.requestSubmit()
           }}
         >
-          <PrototypeDeletionDetails
-            branchName={entry.branchName}
-            className="prototype-metadata__consequences"
-            questionId={questionId}
-          />
+          <PrototypeDeletionDetails branchName={entry.branchName} questionId={questionId} />
           {submitted && !pending && saveError ? (
             <HubAlert title={saveError} variant="critical" layout="compact" />
           ) : null}

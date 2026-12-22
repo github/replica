@@ -110,10 +110,11 @@ describe("PrototypeMetadataManagement()", () => {
     const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome" })
     expect(dialog).toHaveAccessibleDescription("Are you sure you want to delete prototype/welcome?")
     expect(within(dialog).getByText("prototype/welcome", { selector: "strong" })).toBeVisible()
-    expect(within(dialog).getByText("deletes this branch", { selector: "strong" })).toBeVisible()
     const consequences = within(dialog).getByRole("list")
-    expect(consequences).toHaveTextContent(/exported links may work briefly/)
-    expect(consequences).toHaveTextContent(/Builds and reviews stay in Hub/)
+    expect(consequences).toHaveTextContent(
+      /"prototype\/welcome" will be deleted from the repository/,
+    )
+    expect(consequences).toHaveTextContent(/Share links will stop working/)
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Cancel" }).at(-1)!)
     expect(submitted).not.toHaveBeenCalled()
 

@@ -1695,7 +1695,9 @@ describe("PrototypesShowPage()", () => {
     const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome prototype" })
     expect(dialog).toHaveAccessibleDescription("Are you sure you want to delete prototype/welcome?")
     expect(within(dialog).getByText("prototype/welcome", { selector: "strong" })).toBeVisible()
-    expect(within(dialog).getByText("deletes this branch")).toBeVisible()
+    expect(within(dialog).getByRole("list")).toHaveTextContent(
+      /"prototype\/welcome" will be deleted from the repository/,
+    )
     expect(onDeletePrototype).not.toHaveBeenCalled()
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete prototype and branch" }))

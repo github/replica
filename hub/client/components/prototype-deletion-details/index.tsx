@@ -1,28 +1,24 @@
 import { Text } from "@primer/react"
 
+import styles from "./styles.module.css"
+
 export function PrototypeDeletionDetails({
   branchName,
-  className,
   questionId,
 }: {
   branchName: string
-  className: string
   questionId: string
 }) {
   return (
-    <>
+    <div className={styles.details}>
       <Text as="p" id={questionId}>
         Are you sure you want to delete <strong>{branchName}</strong>?
       </Text>
-      <ul className={className}>
-        <li>
-          Hub <strong>deletes this branch</strong> from the repository.
-        </li>
-        <li>
-          Share links stop working, but exported links may work briefly while Hub revokes them.
-        </li>
-        <li>Builds and reviews stay in Hub. Other prototypes are unaffected.</li>
+      <ul className={styles.consequences}>
+        <li>Your branch &quot;{branchName}&quot; will be deleted from the repository.</li>
+        <li>Share links will stop working.</li>
+        <li>Prototypes branched off yours are not affected.</li>
       </ul>
-    </>
+    </div>
   )
 }

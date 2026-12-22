@@ -613,7 +613,6 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
         >
           <PrototypeDeletionDetails
             branchName={deletion.branchName}
-            className="review-page__delete-consequences"
             questionId={deleteQuestionId}
           />
           {deletePrototypeError ? (
