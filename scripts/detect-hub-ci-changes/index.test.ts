@@ -173,7 +173,7 @@ describe("detectHubCiChanges()", () => {
       ["hub/client/application/hub/read-route-query/index.ts", "find-prototype"],
       [
         "hub/client/application/hub/requests/get-workspace/index.ts",
-        ["dismiss-welcome", "manage-review-notifications"],
+        ["dismiss-welcome", "edit-branch-exclusions", "manage-review-notifications"],
       ],
       ["hub/client/application/hub/requests/get-authors/index.ts", "find-prototype"],
       [
@@ -192,7 +192,7 @@ describe("detectHubCiChanges()", () => {
       ],
       [
         "hub/client/components/prototype-canvas-dialog/styles.module.css",
-        "register-prototype-listing",
+        ["edit-branch-exclusions", "register-prototype-listing"],
       ],
       [
         "hub/client/application/hub/routes/repository/index.tsx",

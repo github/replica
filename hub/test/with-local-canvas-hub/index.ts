@@ -11,8 +11,14 @@ import { branch, checkoutName, localCanvasRepository } from "./constants"
 
 /** Runs packaged canvas and built Hub servers with the same local checkout and successful Build. */
 export async function withLocalCanvasHub(
-  options: { name: string; prototypeHtml: string },
-  run: (fixture: { url: string; hubUrl: string; artifactDirectory: string }) => Promise<void>,
+  options: { name: string; prototypeHtml: string; creationOnly?: boolean },
+  run: (fixture: {
+    url: string
+    hubUrl: string
+    artifactDirectory: string
+    dispatched: readonly { prompt: string }[]
+    showCreation: () => Promise<void>
+  }) => Promise<void>,
 ) {
   await withLocalHub(async ({ url: hubUrl, root, artifactDirectory, prototypeRoot }) => {
     const workspace = join(prototypeRoot, checkoutName)
@@ -95,7 +101,8 @@ export async function withLocalCanvasHub(
           sessionDirectory,
         },
       },
-      ({ canvas }) => run({ url: canvas.url, hubUrl, artifactDirectory }),
+      ({ canvas, dispatched, showCreation }) =>
+        run({ url: canvas.url, hubUrl, artifactDirectory, dispatched, showCreation }),
     )
   })
 }

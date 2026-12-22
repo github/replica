@@ -17,6 +17,7 @@
     "hub/client/features/review-thread-message/",
     "hub/client/features/review-thread-reply-form/",
     "hub/client/hooks/use-review-thread-conversation/",
+    "hub/client/hooks/use-canvas-preview-navigation/",
     "hub/client/utils/review-anchor/",
     "hub/client/utils/review-comment/",
     "hub/client/utils/review-thread-matches-filters/",

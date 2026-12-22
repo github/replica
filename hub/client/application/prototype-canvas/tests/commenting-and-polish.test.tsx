@@ -174,42 +174,49 @@ describe("App()", () => {
       await vi.dynamicImportSettled()
       return view
     })
-    expect(screen.getByRole("button", { name: /^Comments, 1/ })).toBeVisible()
-    const improvements = screen.getByRole("button", { name: notesCopy.openNotes(1) })
-    expect(screen.getByRole("button", { name: commentsCopy.commentMenuLabel })).toBeVisible()
-    expect(screen.getByRole("button", { name: notesCopy.annotate })).toBeVisible()
+    const reviewControls = within(screen.getByRole("group", { name: commentsCopy.heading }))
+    const polishControls = within(screen.getByRole("group", { name: notesCopy.title }))
+    const improvements = polishControls.getByRole("button", { name: notesCopy.openNotes(1) })
+    expect(reviewControls.getByRole("button", { name: /^Comments, 1/ })).toBeVisible()
+    expect(
+      reviewControls.getByRole("button", { name: commentsCopy.commentMenuLabel }),
+    ).toBeVisible()
+    expect(polishControls.getByRole("button", { name: notesCopy.annotate })).toBeVisible()
     const bridge = previewBridge()
-    fireEvent.click(improvements)
+    await act(() => Promise.resolve(fireEvent.click(improvements)))
     bridge.ready()
-    expect(await screen.findByRole("complementary", { name: notesCopy.notes })).toBeVisible()
-    expect(screen.getByRole("button", { name: `Open improvement: ${note.body}` })).toBeVisible()
+    const notesPanel = screen.getByRole("complementary", { name: notesCopy.notes })
+    expect(notesPanel).toBeVisible()
+    const openNote = within(notesPanel).getByRole("button", {
+      name: `Open improvement: ${note.body}`,
+    })
+    expect(openNote).toBeVisible()
     const noteNonce = bridge.resolveNonce("#note-target")
     bridge.resolve(noteNonce)
     expect(screen.getByRole("button", { name: threadsCopy.point(1) })).toBeVisible()
-    fireEvent.click(screen.getByRole("button", { name: `Open improvement: ${note.body}` }))
+    await act(() => Promise.resolve(fireEvent.click(openNote)))
     const conversation = screen.getByRole("dialog", { name: threadsCopy.conversation })
-    await waitFor(() =>
-      expect(
-        bridge.messages().findLast((data) => data.selectionShortcut !== undefined)
-          ?.selectionShortcut,
-      ).toBe(false),
-    )
+    expect(
+      bridge.messages().findLast((data) => data.selectionShortcut !== undefined)?.selectionShortcut,
+    ).toBe(false)
     const reply = within(conversation).getByRole("textbox", {
       name: threadsCopy.comments.replyLabel,
     })
     fireEvent.change(reply, { target: { value: "Keep this follow-up draft." } })
-    expect(commentsToggle()).toBeDisabled()
-    fireEvent.click(commentsToggle())
+    const disabledComments = commentsToggle()
+    expect(disabledComments).toBeDisabled()
+    fireEvent.click(disabledComments)
     expect(conversation).toBeVisible()
     expect(reply).toHaveValue("Keep this follow-up draft.")
     fireEvent.change(reply, { target: { value: "" } })
     fireEvent.click(within(conversation).getByRole("button", { name: threadsCopy.back }))
 
     bridge.post.mockClear()
-    fireEvent.click(commentsToggle())
+    await act(() => Promise.resolve(fireEvent.click(commentsToggle())))
     bridge.ready()
-    expect(await screen.findByRole("searchbox", { name: commentsCopy.searchLabel })).toBeVisible()
-    expect(screen.getByRole("button", { name: /Please align this control/ })).toBeVisible()
+    const commentsPanel = within(screen.getByRole("complementary", { name: commentsCopy.heading }))
+    expect(commentsPanel.getByRole("searchbox", { name: commentsCopy.searchLabel })).toBeVisible()
+    expect(commentsPanel.getByRole("button", { name: /Please align this control/ })).toBeVisible()
     expect(screen.queryByRole("complementary", { name: notesCopy.notes })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: threadsCopy.point(1) })).not.toBeInTheDocument()
     const commentNonce = bridge.resolveNonce("#comment-target")
@@ -233,10 +240,13 @@ describe("App()", () => {
     expect(screen.getByRole("button", { name: "Unread thread started by @octocat" })).toBeVisible()
 
     bridge.post.mockClear()
-    fireEvent.click(improvements)
+    await act(() => Promise.resolve(fireEvent.click(improvements)))
     bridge.ready()
-    expect(await screen.findByRole("complementary", { name: notesCopy.notes })).toBeVisible()
-    expect(screen.getByRole("button", { name: `Open improvement: ${note.body}` })).toBeVisible()
+    const reopenedNotes = screen.getByRole("complementary", { name: notesCopy.notes })
+    expect(reopenedNotes).toBeVisible()
+    expect(
+      within(reopenedNotes).getByRole("button", { name: `Open improvement: ${note.body}` }),
+    ).toBeVisible()
     expect(
       screen.queryByRole("searchbox", { name: commentsCopy.searchLabel }),
     ).not.toBeInTheDocument()

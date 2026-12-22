@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtemp, realpath, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -9,10 +9,44 @@ import { chromium } from "../../../actions/build/node_modules/playwright/index.m
 import { startCanvasServer } from "../../../.github/extensions/replica-prototype/start-canvas-server/index.mjs"
 import { createCanvasContext } from "../../../.github/extensions/replica-prototype/create-canvas-context/index.mjs"
 
-async function withRepository(run) {
+function normalizePrototypeFiles(files) {
+  if (!files || typeof files !== "object" || Array.isArray(files))
+    throw new Error("Canvas prototype files must be provided as a path-to-content object.")
+  const entries = Object.entries(files)
+  if (
+    !entries.length ||
+    entries.some(([name, contents]) => {
+      const normalized = path.posix.normalize(name)
+      return (
+        typeof contents !== "string" ||
+        !name ||
+        name.includes("\\") ||
+        path.posix.isAbsolute(name) ||
+        normalized !== name ||
+        normalized === "." ||
+        normalized === ".." ||
+        normalized.startsWith("../")
+      )
+    })
+  )
+    throw new Error("Canvas prototype files must use safe, normalized relative paths.")
+  return new Map(entries)
+}
+
+async function writePrototypeFiles(workspace, files) {
+  for (const [name, contents] of files) {
+    const file = path.join(workspace, ...name.split("/"))
+    await mkdir(path.dirname(file), { recursive: true })
+    await writeFile(file, contents)
+  }
+}
+
+async function withRepository(run, prototypeFiles) {
   const workspace = await realpath(await mkdtemp(path.join(tmpdir(), "replica-canvas-e2e-")))
   try {
+    if (prototypeFiles) await writePrototypeFiles(workspace, prototypeFiles)
     execFileSync("git", ["init", "-q", "-b", "prototype"], { cwd: workspace })
+    execFileSync("git", ["add", "--all"], { cwd: workspace })
     execFileSync(
       "git",
       [
@@ -66,27 +100,75 @@ export async function launchChromium() {
 }
 
 export async function withCanvasServer(
-  { name, prototypeHtml, controls, route = "/", checkout },
+  { name, prototypeHtml, prototypeFiles, controls, route = "/", checkout, creationOnly = false },
   run,
 ) {
-  const prototype = createServer((request, response) => {
-    if (request.url === "/controls.replica.json") {
-      if (controls) {
-        response.writeHead(200, { "Content-Type": "application/json" })
-        response.end(JSON.stringify(controls))
+  const files = prototypeFiles ? normalizePrototypeFiles(prototypeFiles) : null
+  if ((typeof prototypeHtml === "string") === Boolean(files))
+    throw new Error("Provide either prototypeHtml or prototypeFiles.")
+
+  async function serve(workspace) {
+    if (checkout && files) await writePrototypeFiles(workspace, files)
+    const prototype = createServer((request, response) => {
+      if (request.url === "/controls.replica.json") {
+        if (controls) {
+          response.writeHead(200, { "Content-Type": "application/json" })
+          response.end(JSON.stringify(controls))
+          return
+        }
+        response.writeHead(404).end()
         return
       }
-      response.writeHead(404).end()
-      return
-    }
-    response.writeHead(200, { "Content-Type": "text/html" })
-    response.end(prototypeHtml)
-  })
-  try {
-    await new Promise((resolve) => prototype.listen(0, "127.0.0.1", resolve))
-    const address = prototype.address()
-    assert.ok(address && typeof address === "object")
-    async function serve(workspace) {
+      if (!files) {
+        response.writeHead(200, { "Content-Type": "text/html" })
+        response.end(prototypeHtml)
+        return
+      }
+
+      let requestedPath
+      try {
+        requestedPath = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname)
+      } catch {
+        response.writeHead(400).end()
+        return
+      }
+      const relativePath = requestedPath.replace(/^\/+/, "") || "index.html"
+      const normalizedPath = path.posix.normalize(relativePath)
+      if (
+        relativePath.includes("\\") ||
+        normalizedPath.startsWith("../") ||
+        normalizedPath === ".." ||
+        !files.has(normalizedPath)
+      ) {
+        response.writeHead(404).end()
+        return
+      }
+      const file = path.join(workspace, ...normalizedPath.split("/"))
+      void readFile(file).then(
+        (contents) => {
+          const type =
+            path.extname(file) === ".html"
+              ? "text/html"
+              : path.extname(file) === ".css"
+                ? "text/css"
+                : path.extname(file) === ".js"
+                  ? "text/javascript"
+                  : path.extname(file) === ".json"
+                    ? "application/json"
+                    : "application/octet-stream"
+          response.writeHead(200, { "Content-Type": type })
+          response.end(contents)
+        },
+        (error) => {
+          console.error("Could not read a Canvas prototype fixture file.", error)
+          response.writeHead(500).end("Prototype fixture unavailable.")
+        },
+      )
+    })
+    try {
+      await new Promise((resolve) => prototype.listen(0, "127.0.0.1", resolve))
+      const address = prototype.address()
+      assert.ok(address && typeof address === "object")
       const context = await createCanvasContext({
         prototypeUrl: `http://127.0.0.1:${address.port}${route}`,
         name,
@@ -99,7 +181,8 @@ export async function withCanvasServer(
       const session = {
         send(message) {
           dispatched.push(message)
-          if (checkout) throw new Error("The local Hub canvas must not dispatch to Copilot.")
+          if (checkout && !creationOnly)
+            throw new Error("The local Hub canvas must not dispatch to Copilot.")
           return Promise.resolve(String(dispatched.length))
         },
       }
@@ -113,20 +196,32 @@ export async function withCanvasServer(
         ...(checkout && { openBrowser: async () => ({ ok: true }) }),
       })
       try {
-        await run({ canvas, context, session, dispatched, directory, workspace })
-        if (checkout) assert.deepEqual(dispatched, [], "The canvas dispatched to Copilot.")
+        await run({
+          canvas,
+          context,
+          session,
+          dispatched,
+          directory,
+          workspace,
+          showCreation: async () => {
+            assert.ok(creationOnly, "Only the creation recording may reset its preview.")
+            await canvas.setContext({ ...context, normalizedUrl: null, urlHost: null })
+          },
+        })
+        if (checkout && !creationOnly)
+          assert.deepEqual(dispatched, [], "The canvas dispatched to Copilot.")
       } finally {
         await canvas.close()
       }
+    } finally {
+      if (prototype.listening)
+        await new Promise((resolve, reject) =>
+          prototype.close((error) => (error ? reject(error) : resolve())),
+        )
     }
-    if (checkout) await serve(checkout.workspace)
-    else await withRepository(serve)
-  } finally {
-    if (prototype.listening)
-      await new Promise((resolve, reject) =>
-        prototype.close((error) => (error ? reject(error) : resolve())),
-      )
   }
+  if (checkout) await serve(checkout.workspace)
+  else await withRepository(serve, files)
 }
 
 /**

@@ -9,8 +9,13 @@
     "hub/client/features/prototype-canvas-improvement-notes/",
     "hub/client/features/prototype-canvas-improvement-threads/",
     "hub/client/features/review-thread-reply-form/",
+    "hub/client/hooks/use-canvas-preview-navigation/",
+    "hub/client/hooks/use-canvas-publication/",
+    "hub/client/hooks/use-canvas-publish-preference/",
     "hub/client/utils/count-pending-improvements/",
     "hub/client/utils/prototype-canvas/",
-    "hub/script/canvas-browser-harness/"
+    "hub/client/utils/resolve-prototype-publication/",
+    "hub/script/canvas-browser-harness/",
+    "hub/test/flow-fixtures/simulate-canvas-remote.ts"
   ]
 }
