@@ -313,6 +313,7 @@ describe("real workspace navigation", () => {
     inboxHasUnread = true
     fireEvent.click(navLink("Prototypes"))
     expect(await screen.findByRole("heading", { name: "Prototypes" })).toBeVisible()
+    await waitFor(() => expect(window.location.search).toBe("?author="))
     expectNavigation("Prototypes", galleryPath)
     expect(navLink("Inbox, unread notifications")).toBeVisible()
 
@@ -678,9 +679,11 @@ describe("real workspace navigation", () => {
     fireEvent.click(await selectedRepository(first.nameWithOwner))
     fireEvent.click(await screen.findByRole("menuitem", { name: next.nameWithOwner }))
     expect(await selectedRepository(next.nameWithOwner)).toBeVisible()
-    await waitFor(() => expect([...permissionReads.keys()]).toEqual([first.id, next.id]))
+    await waitFor(() => {
+      expect([...permissionReads.keys()]).toEqual([first.id, next.id])
+      expect(permissionReads.get(first.id)?.aborted).toBe(true)
+    })
     expect(navigationReads).toHaveBeenCalledTimes(4)
-    expect(permissionReads.get(first.id)?.aborted).toBe(true)
     expect(screen.queryByRole("link", { name: "Edit prototype listings" })).not.toBeInTheDocument()
 
     nextPermission.release()

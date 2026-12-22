@@ -1,5 +1,5 @@
-import { act, renderHook } from "@testing-library/react"
-import { createRef } from "react"
+import { act, fireEvent, render, renderHook } from "@testing-library/react"
+import { createRef, useLayoutEffect } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import { publicationHub } from "@utils/resolve-prototype-publication/fixtures"
@@ -17,6 +17,41 @@ function mount() {
       }),
     ),
     cancelClick,
+  }
+}
+
+function mountFrame() {
+  const shellRef = createRef<HTMLElement>()
+  const cancelClick = createRef<(() => void) | null>()
+  let current: ReturnType<typeof usePreviewNavigation>
+
+  function Preview() {
+    const navigation = usePreviewNavigation({
+      prototypeUrl: "http://localhost:4321/",
+      shellRef,
+      cancelClick,
+    })
+    useLayoutEffect(() => {
+      current = navigation
+    }, [navigation])
+    return (
+      <iframe
+        key={navigation.frameKey}
+        ref={navigation.frameRef}
+        src={navigation.source}
+        title="Prototype"
+      />
+    )
+  }
+
+  const view = render(<Preview />)
+  return {
+    result: {
+      get current() {
+        return current
+      },
+    },
+    frame: view.getByTitle("Prototype"),
   }
 }
 
@@ -113,6 +148,149 @@ describe("usePreviewNavigation()", () => {
       "http://localhost:4321/other",
     ])
     expect(result.current.frameRef).toBe(frame)
+  })
+
+  it("ignores route reports from the page being left while history navigation loads", () => {
+    const { result, frame } = mountFrame()
+    const outgoing = { pathname: "/archive", search: "", hash: "" }
+    const entries = [
+      "http://localhost:4321/",
+      "http://localhost:4321/projects",
+      "http://localhost:4321/archive",
+    ]
+    act(() => result.current.reportRoute({ pathname: "/projects", search: "", hash: "" }))
+    act(() => result.current.reportRoute(outgoing))
+
+    act(() => result.current.travel(1))
+    expect(frame).toHaveAttribute("src", entries[1])
+    act(() => result.current.reportRoute(outgoing))
+    expect(result.current.address).toBe(entries[1])
+    expect(result.current.navigation.index).toBe(1)
+    expect(result.current.navigation.entries).toEqual(entries)
+
+    fireEvent.load(frame)
+    act(() => result.current.reportRoute({ pathname: "/projects/details", search: "", hash: "" }))
+    expect(result.current.address).toBe("http://localhost:4321/projects/details")
+    expect(result.current.navigation.index).toBe(2)
+    expect(result.current.navigation.entries).toEqual([
+      "http://localhost:4321/",
+      "http://localhost:4321/projects",
+      "http://localhost:4321/projects/details",
+    ])
+  })
+
+  it("ignores a late fragment report after navigating to a URL without a fragment", () => {
+    const { result } = mountFrame()
+    act(() => result.current.reportRoute({ pathname: "/projects", search: "", hash: "#details" }))
+    act(() => result.current.navigate("http://localhost:4321/projects"))
+
+    act(() => result.current.reportRoute({ pathname: "/projects", search: "", hash: "#details" }))
+    expect(result.current.address).toBe("http://localhost:4321/projects")
+
+    act(() => result.current.reportRoute({ pathname: "/next", search: "", hash: "" }))
+    expect(result.current.address).toBe("http://localhost:4321/next")
+  })
+
+  it("keeps an empty fragment navigation in the current document", () => {
+    const { result } = mountFrame()
+    act(() => result.current.reportRoute({ pathname: "/projects", search: "", hash: "#details" }))
+    act(() => result.current.navigate("http://localhost:4321/projects#"))
+
+    act(() => result.current.reportRoute({ pathname: "/projects", search: "", hash: "" }))
+    act(() => result.current.reportRoute({ pathname: "/projects", search: "", hash: "#details" }))
+    expect(result.current.address).toBe("http://localhost:4321/projects#details")
+  })
+
+  it("accepts fragment-only routes when Controls parameters are in the address", () => {
+    const { result } = mountFrame()
+    act(() =>
+      result.current.reportRoute({ pathname: "/projects", search: "?view=app", hash: "#details" }),
+    )
+    act(() =>
+      result.current.replaceAddress(
+        "http://localhost:4321/projects?view=app&rc=1&rc.page.title=%22Changed%22#details",
+      ),
+    )
+    const destination =
+      "http://localhost:4321/projects?view=app&rc=1&rc.page.title=%22Changed%22#form"
+    act(() => result.current.navigate(destination))
+
+    act(() =>
+      result.current.reportRoute({ pathname: "/projects", search: "?view=app", hash: "#details" }),
+    )
+    expect(result.current.address).toBe(destination)
+
+    act(() =>
+      result.current.reportRoute({ pathname: "/projects", search: "?view=app", hash: "#form" }),
+    )
+    act(() => result.current.reportRoute({ pathname: "/next", search: "", hash: "" }))
+    const next = new URL(result.current.address)
+    expect(next.pathname).toBe("/next")
+    expect(next.searchParams.get("rc.page.title")).toBe('"Changed"')
+  })
+
+  it.each([
+    ["a different fragment", "?tag=first%20one&tag=second", "#details"],
+    ["reordered query values", "?tag=second&tag=first%20one", "#form"],
+    ["the requested destination", "?view=other", "#form"],
+  ])("accepts %s before the iframe loads", (_, search, hash) => {
+    const { result } = mountFrame()
+    const outgoing = "http://localhost:4321/projects?tag=first%20one&tag=second#form"
+    const requested = "http://localhost:4321/projects?view=other#form"
+    const reported = `http://localhost:4321/projects${search}${hash}`
+    act(() =>
+      result.current.reportRoute({
+        pathname: "/projects",
+        search: "?tag=first%20one&tag=second&rc=1&rc.page.title=old",
+        hash: "#form",
+      }),
+    )
+    act(() => result.current.navigate(requested))
+
+    act(() =>
+      result.current.reportRoute({
+        pathname: "/projects",
+        search: "?rc=0&tag=first+one&rc.page.title=new&tag=second",
+        hash: "#form",
+      }),
+    )
+    expect(result.current.address).toBe(requested)
+
+    act(() => result.current.reportRoute({ pathname: "/projects", search, hash }))
+    expect(result.current.address).toBe(reported)
+    expect(result.current.navigation.entries).toEqual([
+      "http://localhost:4321/",
+      outgoing,
+      requested,
+      ...(reported === requested ? [] : [reported]),
+    ])
+    act(() => result.current.reportRoute({ pathname: "/next", search: "", hash: "" }))
+    expect(result.current.address).toBe("http://localhost:4321/next")
+  })
+
+  it("keeps ignoring the outgoing route after accepting a destination before the iframe loads", () => {
+    const { result } = mountFrame()
+    const outgoing = { pathname: "/projects", search: "?tag=old", hash: "#form" }
+    const destination = "http://localhost:4321/projects?view=other#form"
+    act(() => result.current.reportRoute(outgoing))
+    act(() => result.current.navigate(destination))
+
+    act(() =>
+      result.current.reportRoute({ pathname: "/projects", search: "?view=other", hash: "#form" }),
+    )
+    expect(result.current.address).toBe(destination)
+    expect(result.current.navigation.entries).toEqual([
+      "http://localhost:4321/",
+      "http://localhost:4321/projects?tag=old#form",
+      destination,
+    ])
+
+    act(() => result.current.reportRoute(outgoing))
+    expect(result.current.address).toBe(destination)
+    expect(result.current.navigation.entries).toHaveLength(3)
+
+    act(() => result.current.reportRoute({ pathname: "/next", search: "", hash: "" }))
+    expect(result.current.address).toBe("http://localhost:4321/next")
   })
 
   it("replaces the frame and cancels a pending click when the current address is reloaded", () => {

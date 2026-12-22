@@ -908,14 +908,17 @@ describe("administrator authorization persistence", () => {
     ).rejects.toMatchObject({ reason: "used" })
   })
 
-  it("rechecks authorization expiry after waiting for administrator locks", async () => {
+  it("rechecks session expiry after waiting for administrator locks", async () => {
     const databaseUrl = process.env.DATABASE_URL
     if (!databaseUrl) throw new Error("DATABASE_URL is required.")
-    const fixture = await createAuthorizationFixture("DESIGNATE_ADMINISTRATORS", true, 150)
     const locker = new pg.Client({ connectionString: databaseUrl })
+    const inspector = new pg.Client({ connectionString: databaseUrl })
     await locker.connect()
     try {
+      await inspector.connect()
+      const fixture = await createAuthorizationFixture("DESIGNATE_ADMINISTRATORS", true, 2_500)
       await locker.query("BEGIN")
+      const { rows } = await locker.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")
       await locker.query(`SELECT id FROM memberships WHERE id = $1 FOR UPDATE`, [
         fixture.actor.membershipId,
       ])
@@ -924,11 +927,19 @@ describe("administrator authorization persistence", () => {
         id: fixture.authorizationId,
         operation: fixture.operation,
         targetMembershipIds: [fixture.target.membershipId],
-      })
-      await new Promise((resolve) => setTimeout(resolve, 250))
+      }).then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      )
+      await waitForBlockedQuery(inspector, rows[0]!.pid, "memberships")
+      await locker.query(
+        `SELECT pg_sleep(GREATEST(0, extract(epoch FROM (expires_at - clock_timestamp()))))
+         FROM hub_sessions WHERE id = $1`,
+        [fixture.hubSessionId],
+      )
       await locker.query("COMMIT")
 
-      await expect(continuation).rejects.toMatchObject({ reason: "expired" })
+      await expect(continuation).resolves.toMatchObject({ error: { reason: "expired" } })
       await expect(
         prisma.sensitiveAuthorization.findUniqueOrThrow({
           select: { continuedAt: true },
@@ -937,9 +948,10 @@ describe("administrator authorization persistence", () => {
       ).resolves.toEqual({ continuedAt: null })
     } finally {
       await locker.query("ROLLBACK").catch(() => undefined)
+      await inspector.end()
       await locker.end()
     }
-  })
+  }, 8_000)
 
   it.each(["session", "authorization"] as const)(
     "rechecks %s expiry after waiting to end a peer session",
