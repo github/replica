@@ -7,6 +7,7 @@ export async function recordRepositoryAudit(
     actorMembershipId: string
     action:
       | "prototype.registered"
+      | "prototype.deleted"
       | "share_link.created"
       | "share_link.revoked"
       | "share_link.password_changed"

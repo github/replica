@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { describe, expect, it, onTestFinished, vi } from "vitest"
 
 import { stageFlowEvidence } from "../../../script/stage-flow-evidence"
+import { deferred } from "../../ws/deferred"
 import { recordFlow } from "./index"
 
 function cursorImage(shape: string) {
@@ -14,6 +15,9 @@ function cursorImage(shape: string) {
 }
 
 const convert = vi.hoisted(() => vi.fn<(source: string, destination: string) => Promise<number>>())
+const evaluate = vi.hoisted(() =>
+  vi.fn<(run: () => unknown) => Promise<unknown>>(() => Promise.resolve()),
+)
 const dropBounds = { x: 600, y: 460, width: 100, height: 40 }
 const interactionEvents = vi.hoisted(
   () =>
@@ -80,7 +84,7 @@ vi.mock("playwright", () => ({
               return Promise.resolve({
                 setDefaultTimeout() {},
                 isClosed: () => false,
-                evaluate: () => Promise.resolve(),
+                evaluate,
                 screenshot: async ({ path }: { path: string }) => {
                   record("screenshot", { path, overlays: [...activeOverlayIds] })
                   if (screenshotFailures.has(path)) throw new Error("Checkpoint screenshot failed.")
@@ -191,6 +195,7 @@ async function fixture() {
   interactionEvents.length = 0
   activeOverlayIds.clear()
   screenshotFailures.clear()
+  evaluate.mockReset()
   convert.mockImplementation(async (_source, destination) => {
     await writeFile(destination, "converted video")
     return 2
@@ -199,6 +204,47 @@ async function fixture() {
 }
 
 describe("recordFlow()", () => {
+  it("captures a checkpoint without waiting for an unfinished page animation", async () => {
+    const { evidence } = await fixture()
+    const animationAwaited = deferred<"waiting">()
+    const animationFinished = deferred<void>()
+    vi.stubGlobal("document", {
+      fonts: { ready: Promise.resolve() },
+      getAnimations: () => [
+        {
+          playState: "running",
+          effect: { getTiming: () => ({ iterations: 1 }) },
+          get finished() {
+            animationAwaited.resolve("waiting")
+            return animationFinished.promise
+          },
+        },
+      ],
+    })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    evaluate.mockImplementationOnce((run) => Promise.resolve().then(run))
+    const recording = recordFlow(
+      { id: "checkpoint", title: "Checkpoint" },
+      async ({ checkpoint }) => {
+        await checkpoint("confirmation", "Confirmation is visible")
+      },
+    )
+    try {
+      await expect(
+        Promise.race([recording.then(() => "recorded"), animationAwaited.promise]),
+        "The checkpoint must not wait for a page animation to finish",
+      ).resolves.toBe("recorded")
+    } finally {
+      animationFinished.resolve()
+      await recording
+    }
+    await expect(
+      readFile(join(evidence, "checkpoint/media/confirmation.png"), "utf8"),
+    ).resolves.toBe("image")
+  })
+
   it("shows the cursor and clicks even if pointer entry renames the button", async () => {
     const { evidence } = await fixture()
     await recordFlow(

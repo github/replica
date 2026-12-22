@@ -34,6 +34,14 @@ export interface PrototypesShowPageData extends PrototypeWorkspaceData {
   alert?: string | null
   detailsEditPath?: string
   editDetailsLabel?: string
+  deletePrototype?: {
+    label: string
+    heading: string
+    branchName: string
+    confirmLabel: string
+    pendingLabel: string
+    cancelLabel: string
+  }
   editDetailsHeading?: string
   nameLabel?: string
   startPage?: string | null
@@ -111,6 +119,9 @@ export interface PrototypeDetailsControls {
   savingDetails?: boolean
   detailsError?: string | null
   detailsSaved?: boolean
+  onDeletePrototype?: () => void
+  deletingPrototype?: boolean
+  deletePrototypeError?: string | null
 }
 
 export interface PrototypesShowPageProps extends PrototypeDetailsControls {

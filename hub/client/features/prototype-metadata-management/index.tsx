@@ -1,16 +1,102 @@
 import { useId, useRef, useState } from "react"
 import type { MouseEvent } from "react"
 
-import { Button, FormControl, Pagination, Spinner, Text, TextInput } from "@primer/react"
+import { TrashIcon } from "@primer/octicons-react"
+import {
+  Button,
+  FormControl,
+  IconButton,
+  Pagination,
+  Spinner,
+  Text,
+  TextInput,
+} from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubConfirmDialog } from "@components/hub-confirm-dialog"
+import { PrototypeDeletionDetails } from "@components/prototype-deletion-details"
 import { SettingsHeading } from "@components/settings-heading"
 import { useNativeRequired } from "@hooks/use-native-required"
 
 import type { PrototypeMetadataEntry, PrototypeMetadataManagementData } from "./types"
 
 import "./styles.css"
+
+/** Asks before deleting, because deletion also removes the prototype's branch. */
+function DeletePrototypeButton({
+  entry,
+  data,
+  disabled,
+  saving,
+  saveError,
+}: {
+  entry: PrototypeMetadataEntry
+  data: PrototypeMetadataManagementData
+  disabled: boolean
+  saving: boolean
+  saveError?: string | null
+}) {
+  const form = useRef<HTMLFormElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const confirmed = useRef(false)
+  const [confirming, setConfirming] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const questionId = useId()
+  const pending = submitted && saving
+  return (
+    <>
+      <form
+        ref={form}
+        action={entry.path}
+        method="post"
+        onSubmit={(event) => {
+          if (confirmed.current) {
+            confirmed.current = false
+            return
+          }
+          event.preventDefault()
+          setSubmitted(false)
+          setConfirming(true)
+        }}
+      >
+        <input type="hidden" name="_method" value="delete" />
+        <IconButton
+          ref={button}
+          type="submit"
+          icon={TrashIcon}
+          size="small"
+          variant="danger"
+          aria-label={`${data.deleteLabel}: ${entry.branchName}`}
+          description={data.deleteLabel}
+          disabled={disabled}
+        />
+      </form>
+      {confirming ? (
+        <HubConfirmDialog
+          title={`${data.deleteDialogHeading} ${entry.name}`}
+          descriptionId={questionId}
+          confirmLabel={pending ? data.deletePendingLabel : data.deleteConfirmLabel}
+          confirmBusy={pending}
+          closeDisabled={pending}
+          cancelLabel={data.cancelLabel}
+          returnFocusRef={button}
+          width="32rem"
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setSubmitted(true)
+            confirmed.current = true
+            form.current?.requestSubmit()
+          }}
+        >
+          <PrototypeDeletionDetails branchName={entry.branchName} questionId={questionId} />
+          {submitted && !pending && saveError ? (
+            <HubAlert title={saveError} variant="critical" layout="compact" />
+          ) : null}
+        </HubConfirmDialog>
+      ) : null}
+    </>
+  )
+}
 
 /** Opens one branch's details in a dialog without changing Build or gallery state. */
 export function PrototypeMetadataManagement({
@@ -132,16 +218,25 @@ export function PrototypeMetadataManagement({
                   {entry.name}
                   <small>{entry.branchName}</small>
                 </span>
-                <Button
-                  type="button"
-                  variant="default"
-                  size="small"
-                  disabled={saving || readOnly || entry.readOnly}
-                  aria-label={`${data.editLabel}: ${entry.branchName}`}
-                  onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, true, event)}
-                >
-                  {data.editLabel}
-                </Button>
+                <div className="prototype-metadata__actions">
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="small"
+                    disabled={saving || readOnly || entry.readOnly}
+                    aria-label={`${data.editLabel}: ${entry.branchName}`}
+                    onClick={(event: MouseEvent<HTMLButtonElement>) => open(entry, true, event)}
+                  >
+                    {data.editLabel}
+                  </Button>
+                  <DeletePrototypeButton
+                    entry={entry}
+                    data={data}
+                    disabled={saving || readOnly || Boolean(entry.readOnly)}
+                    saving={saving}
+                    saveError={saveError}
+                  />
+                </div>
               </li>
             ))}
           </ul>

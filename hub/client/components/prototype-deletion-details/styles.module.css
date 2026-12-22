@@ -1,0 +1,17 @@
+.details {
+  display: grid;
+  padding-block-start: var(--base-size-8);
+  gap: var(--base-size-12);
+  overflow-wrap: anywhere;
+}
+
+.details > p {
+  margin: 0;
+}
+
+.consequences {
+  display: grid;
+  margin: 0 0 var(--base-size-12);
+  padding-inline-start: var(--base-size-24);
+  gap: var(--base-size-4);
+}

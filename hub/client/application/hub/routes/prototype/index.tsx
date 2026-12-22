@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { data, useFetcher, useOutletContext } from "react-router"
+import { data, redirect, useFetcher, useOutletContext } from "react-router"
 import type { ShouldRevalidateFunctionArgs } from "react-router"
 
 import { changesOnlyReviewQuery } from "@application/hub/changes-only-review-query"
@@ -14,10 +14,13 @@ import { ApiContractError } from "@application/hub/requests/api-contract-error"
 import { ApiRequestError } from "@application/hub/requests/api-request-error"
 import { getAppliedLearnings } from "@application/hub/requests/get-applied-learnings"
 import { getPrototype } from "@application/hub/requests/get-prototype"
+import { productDeletionResponseSchema } from "@application/hub/product-contracts"
 import type { AppliedLearningResponse } from "@application/hub/learnings-contracts/types"
 import { updatePrototype } from "@application/hub/requests/update-prototype"
 import { PrototypeScreen } from "@application/hub/screens/prototype-screen"
 
+import { productActionError } from "../product-action-error"
+import { requestProductJson } from "../request-product-json"
 import type { Route } from "./+types/index"
 import type { WorkspaceRouteHandle } from "../workspace/types"
 
@@ -82,8 +85,32 @@ export async function clientAction({
   request,
   params,
 }: Pick<Route.ClientActionArgs, "request" | "params">): Promise<ActionResponse> {
+  if (request.method.toUpperCase() === "DELETE") {
+    const repositoryId = readRecordIdentifier(params.repositoryId, "repository")
+    let response
+    try {
+      response = await requestProductJson(
+        request,
+        `/api/repositories/${repositoryId}/prototype-management/${readRecordIdentifier(params.prototypeId, "prototype")}`,
+        productDeletionResponseSchema,
+        { method: "DELETE" },
+      )
+    } catch (error) {
+      return productActionError(error)
+    }
+    // The deleted prototype leaves the gallery, which confirms the deletion. A pending share link
+    // revocation needs a visible warning, which the listing page shows.
+    throw redirect(
+      response.revocationPending
+        ? `/repositories/${repositoryId}/prototypes/manage?revocation=pending`
+        : `/repositories/${repositoryId}`,
+    )
+  }
   if (request.method.toUpperCase() !== "POST") {
-    throw new Response("Method not allowed.", { status: 405, headers: { Allow: "POST" } })
+    throw new Response("Method not allowed.", {
+      status: 405,
+      headers: { Allow: "POST, DELETE" },
+    })
   }
   const form = await request.formData()
   const description = form.get("description")
@@ -138,6 +165,10 @@ export default function Prototype({ loaderData }: Pick<Route.ComponentProps, "lo
     key: `prototype-details:${loaderData.repository.id}/${loaderData.prototype.id}`,
   })
   const saving = fetcher.state !== "idle"
+  const deletion = useFetcher<PrototypeActionResult>({
+    key: `prototype-delete:${loaderData.repository.id}/${loaderData.prototype.id}`,
+  })
+  const deleting = deletion.state !== "idle"
   const appliedLearnings = useAppliedLearnings(loaderData)
   return (
     <PrototypeScreen
@@ -158,6 +189,11 @@ export default function Prototype({ loaderData }: Pick<Route.ComponentProps, "lo
       savingDetails={saving}
       detailsError={!saving && fetcher.data?.saved === false ? fetcher.data.error : null}
       detailsSaved={!saving && fetcher.data?.saved === true}
+      onDeletePrototype={() => void deletion.submit(null, { method: "delete" })}
+      deletingPrototype={deleting}
+      deletePrototypeError={
+        !deleting && deletion.data?.saved === false ? deletion.data.error : null
+      }
     />
   )
 }

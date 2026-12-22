@@ -6,6 +6,7 @@ import { PrototypeViewError } from "../../../../../../domains/prototypes/read-pr
 import { sameSitePreviewReaderSetting } from "../../../../../../integrations/express/hub-session-cookie-name/index.ts"
 import { readHubSessionCookie } from "../../../../../../integrations/express/read-hub-session-cookie/index.ts"
 import { GitHubProviderRequestError } from "../../../../../../integrations/github/errors.ts"
+import type { RepositoryPermission } from "../../../../../../integrations/github/read-repository-permission/types.ts"
 import type { CurrentSessionDependencies } from "../../../../auth/types.ts"
 import { readProductSession } from "../../../../product/read-product-session/index.ts"
 import { readProductWithCurrentAuthority } from "../../../../product/read-product-with-current-authority/index.ts"
@@ -23,10 +24,16 @@ function responseBody(
   showPrototypeInfo: boolean,
   branch: { canBranch?: true },
   sharing: { canManageShareLinks?: boolean },
+  canDelete = false,
 ) {
   return {
     ...detail,
-    prototype: { ...detail.prototype, canEdit: true, ...sharing },
+    prototype: {
+      ...detail.prototype,
+      canEdit: true,
+      ...sharing,
+      ...(canDelete ? { canDelete } : {}),
+    },
     showPrototypeInfo,
     ...branch,
   }
@@ -150,7 +157,12 @@ export function get(
 
       // The share-link check waits on GitHub, so it runs beside the reads. The response still waits
       // for it, and an error from it still wins, as when it ran first.
-      const [shared, read] = await Promise.allSettled([
+      let permission: Promise<RepositoryPermission | null> | undefined
+      const readPermission = product.getVerifiedRepositoryPermission?.bind(product)
+      const readPermissionOnce = readPermission
+        ? () => (permission ??= readPermission(initial, repositoryId.data))
+        : undefined
+      const [shared, read, deletable] = await Promise.allSettled([
         readHostedSharingCapability({
           cookie,
           initial,
@@ -159,11 +171,20 @@ export function get(
           hosted,
           repositoryId: repositoryId.data,
           prototypeId: prototypeId.data,
+          readPermission: readPermissionOnce,
         }),
         readPrototype(initial, cookie, repositoryId.data, prototypeId.data, query.data),
+        // Offering deletion is a hint; the delete request rechecks authority itself.
+        product
+          .canDeletePrototype?.(initial, repositoryId.data, prototypeId.data, readPermissionOnce)
+          .catch((error: unknown) => {
+            if (error instanceof GitHubProviderRequestError) return false
+            throw error
+          }) ?? false,
       ])
       if (shared.status === "rejected") throw shared.reason
       if (read.status === "rejected") throw read.reason
+      if (deletable.status === "rejected") throw deletable.reason
       const outcome = read.value
       if ("error" in outcome) {
         response.status(outcome.status).json({ error: outcome.error })
@@ -187,6 +208,7 @@ export function get(
         outcome.showPrototypeInfo,
         outcome.branch,
         shared.value,
+        deletable.value,
       )
       if (!outcome.recorded) {
         response.json(body)

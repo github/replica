@@ -9,6 +9,7 @@ import {
   PencilIcon,
   RepoForkedIcon,
   SunIcon,
+  TrashIcon,
   XIcon,
 } from "@primer/octicons-react"
 import { ActionList, ActionMenu, Avatar, IconButton } from "@primer/react"
@@ -34,6 +35,7 @@ export function PrototypeWorkspaceHeader({
   reviewControls,
   onControlsToolbarMount,
   onShowAgentReportedUse,
+  deletePrototype,
 }: PrototypeWorkspaceHeaderProps) {
   const { resolvedColorMode, setColorMode } = useHubTheme()
   const controls = useControlQuery()
@@ -269,7 +271,9 @@ export function PrototypeWorkspaceHeader({
       ) : null}
 
       {!data.browseReplica &&
-      (menuLinks.length > 0 || (data.agentReportedUseLabel && onShowAgentReportedUse)) ? (
+      (menuLinks.length > 0 ||
+        (data.agentReportedUseLabel && onShowAgentReportedUse) ||
+        deletePrototype) ? (
         <div className="review-shell__more-menu">
           <ActionMenu
             open={moreMenuOpen}
@@ -309,6 +313,14 @@ export function PrototypeWorkspaceHeader({
                       <LightBulbIcon size={16} />
                     </ActionList.LeadingVisual>
                     {data.agentReportedUseLabel}
+                  </ActionList.Item>
+                ) : null}
+                {deletePrototype ? (
+                  <ActionList.Item variant="danger" onSelect={deletePrototype.onClick}>
+                    <ActionList.LeadingVisual>
+                      <TrashIcon size={16} />
+                    </ActionList.LeadingVisual>
+                    {deletePrototype.label}
                   </ActionList.Item>
                 ) : null}
               </ActionList>

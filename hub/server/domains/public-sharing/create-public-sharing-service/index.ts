@@ -452,6 +452,13 @@ export async function createPublicSharingService(
         )
       )
     },
+    async publishRevocations(shareLinkIds) {
+      let pending = false
+      for (const shareLinkId of shareLinkIds) {
+        if ((await publishOrEnqueue(shareLinkId)) !== "written") pending = true
+      }
+      return pending ? "revoking" : "revoked"
+    },
     async revokeLink(input) {
       const initialSetting = await getSharingSetting(database, key)
       if (!allowedByDeployment || !initialSetting?.publicSharingEnabled) {

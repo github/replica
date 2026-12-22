@@ -437,6 +437,9 @@ function TestPage({
   inlinePreviewUrl,
   privatePreviewBuildId,
   privateReviewLink,
+  onDeletePrototype,
+  deletingPrototype,
+  deletePrototypeError,
 }: {
   alert?: string
   onOpenApp?: (url: string) => void
@@ -452,6 +455,9 @@ function TestPage({
   inlinePreviewUrl?: string
   privatePreviewBuildId?: string
   privateReviewLink?: string
+  onDeletePrototype?: () => void
+  deletingPrototype?: boolean
+  deletePrototypeError?: string
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedColorMode: previewTheme } = useHubTheme()
@@ -488,7 +494,18 @@ function TestPage({
         privatePreviewBuildId,
         privateReviewLink,
         alert,
+        deletePrototype: {
+          label: "Delete prototype",
+          heading: "Delete Welcome prototype",
+          branchName: "prototype/welcome",
+          confirmLabel: "Delete prototype and branch",
+          pendingLabel: "Deleting…",
+          cancelLabel: "Cancel",
+        },
       }}
+      onDeletePrototype={onDeletePrototype}
+      deletingPrototype={deletingPrototype}
+      deletePrototypeError={deletePrototypeError}
       iframeRef={iframeRef}
       previewTheme={previewTheme}
       review={review}
@@ -1672,6 +1689,64 @@ describe("PrototypesShowPage()", () => {
     ).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
     expect(screen.queryByRole("menuitem", { name: "Applied learnings" })).not.toBeInTheDocument()
+  })
+
+  it("deletes the prototype from More actions only after confirming its branch", () => {
+    const onDeletePrototype = vi.fn()
+    const { rerender } = render(
+      <HubThemeProvider>
+        <TestPage onDeletePrototype={onDeletePrototype} />
+      </HubThemeProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+    const deleteItem = screen.getByRole("menuitem", { name: "Delete prototype" })
+    fireEvent.click(deleteItem)
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Welcome prototype" })
+    expect(dialog).toHaveAccessibleDescription("Are you sure you want to delete prototype/welcome?")
+    expect(within(dialog).getByText("prototype/welcome", { selector: "strong" })).toBeVisible()
+    expect(within(dialog).getByRole("list")).toHaveTextContent(
+      /"prototype\/welcome" will be deleted from the repository/,
+    )
+    expect(onDeletePrototype).not.toHaveBeenCalled()
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete prototype and branch" }))
+    expect(onDeletePrototype).toHaveBeenCalledOnce()
+
+    rerender(
+      <HubThemeProvider>
+        <TestPage onDeletePrototype={onDeletePrototype} deletingPrototype />
+      </HubThemeProvider>,
+    )
+    expect(within(dialog).getByRole("button", { name: "Deleting…" })).toBeDisabled()
+    for (const cancel of within(dialog).getAllByRole("button", { name: "Cancel" })) {
+      expect(cancel).toBeDisabled()
+    }
+
+    rerender(
+      <HubThemeProvider>
+        <TestPage
+          onDeletePrototype={onDeletePrototype}
+          deletePrototypeError="GitHub refused to delete prototype/welcome: protected branch."
+        />
+      </HubThemeProvider>,
+    )
+    expect(
+      within(screen.getByRole("alertdialog", { name: "Delete Welcome prototype" })).getByText(
+        "GitHub refused to delete prototype/welcome: protected branch.",
+      ),
+    ).toBeVisible()
+  })
+
+  it("does not offer deletion without permission to delete", () => {
+    render(
+      <HubThemeProvider>
+        <TestPage />
+      </HubThemeProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+    expect(screen.queryByRole("menuitem", { name: "Delete prototype" })).not.toBeInTheDocument()
   })
 
   it("keeps the fixed controls outside the preview and shows every Build state", async () => {

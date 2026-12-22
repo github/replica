@@ -82,6 +82,7 @@ export const prototypeSchema = z.object({
   authorProvider: z.string().min(1).nullable().optional(),
   canEdit: z.boolean(),
   canManageShareLinks: z.boolean().optional(),
+  canDelete: z.boolean().optional(),
   latestBuild: z.object({ number: identifier, state: buildStateSchema }).nullable().optional(),
   builds: z.array(buildSchema),
 })

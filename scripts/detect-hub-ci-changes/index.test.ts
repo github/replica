@@ -204,7 +204,12 @@ describe("detectHubCiChanges()", () => {
       ],
       [
         "hub/client/application/hub/screens/prototype-screen/index.tsx",
-        ["hub-local-sign-in", "manage-review-notifications", "open-older-build"],
+        [
+          "hub-local-sign-in",
+          "manage-review-notifications",
+          "open-older-build",
+          "review-prototype-feedback",
+        ],
       ],
       [
         "hub/client/pages/prototypes-show-page/index.tsx",
@@ -213,6 +218,7 @@ describe("detectHubCiChanges()", () => {
           "hub-local-sign-in",
           "manage-review-notifications",
           "open-older-build",
+          "review-prototype-feedback",
         ],
       ],
       [

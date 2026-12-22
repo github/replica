@@ -18,6 +18,7 @@ export async function lockEditablePrototype(
       startPage: string | null
       branchName: string
       registeredAt: Date | null
+      branchPresenceRevision: number
       hosted: boolean
       local: boolean
     }>
@@ -28,6 +29,7 @@ export async function lockEditablePrototype(
       prototype."start_page" AS "startPage",
       prototype."branch_name" AS "branchName",
       prototype."registered_at" AS "registeredAt",
+      prototype."branch_presence_revision" AS "branchPresenceRevision",
       (repository."github_repository_id" IS NOT NULL AND repository."local_path" IS NULL) AS "hosted",
       (repository."local_path" IS NOT NULL) AS "local"
     FROM "prototypes" prototype

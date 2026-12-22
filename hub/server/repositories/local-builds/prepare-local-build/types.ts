@@ -7,10 +7,12 @@ export interface PrepareLocalBuildInput {
   authorName: string | null
   authorEmail: string | null
   authoredAt: Date
+  observedAt: Date
   localUserId: string
 }
 
 export type PreparedLocalBuild =
+  | { status: "stale" }
   | {
       status: "unchanged"
       buildId: string

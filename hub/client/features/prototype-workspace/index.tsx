@@ -21,6 +21,7 @@ export function PrototypeWorkspace({
   onShowInfo,
   onShowAgentReportedUse,
   editDetails,
+  deletePrototype,
   fork,
   preview = false,
   reviewControls,
@@ -30,6 +31,7 @@ export function PrototypeWorkspace({
   onShowInfo?: () => void
   onShowAgentReportedUse?: PrototypeWorkspaceHeaderProps["onShowAgentReportedUse"]
   editDetails?: PrototypeWorkspaceHeaderProps["editDetails"]
+  deletePrototype?: PrototypeWorkspaceHeaderProps["deletePrototype"]
   fork?: PrototypeWorkspaceHeaderProps["fork"]
   preview?: boolean
   reviewControls?: PrototypeWorkspaceHeaderProps["reviewControls"]
@@ -43,6 +45,7 @@ export function PrototypeWorkspace({
           onShowInfo={onShowInfo}
           onShowAgentReportedUse={onShowAgentReportedUse}
           editDetails={editDetails}
+          deletePrototype={deletePrototype}
           fork={fork}
           reviewControls={reviewControls}
           onControlsToolbarMount={onControlsToolbarMount}

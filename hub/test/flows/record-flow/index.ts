@@ -112,21 +112,11 @@ export async function recordFlow(
                 if (journey.screenshots.some((screenshot) => screenshot.file === file)) {
                   throw new Error(`Duplicate checkpoint: ${name}.`)
                 }
-                await recordedPage.evaluate(async () => {
-                  await document.fonts.ready
-                  const animations = document
-                    .getAnimations()
-                    .filter(
-                      (animation) =>
-                        animation.playState === "running" &&
-                        Number.isFinite(animation.effect?.getTiming().iterations),
-                    )
-                  await Promise.all(
-                    animations.map((animation) => animation.finished.catch(() => undefined)),
-                  )
-                })
                 async function capture() {
-                  await recordedPage.screenshot({ path: join(directory, file) })
+                  await recordedPage.screenshot({
+                    path: join(directory, file),
+                    animations: "disabled",
+                  })
                 }
 
                 if (options.includeOverlays === false) {

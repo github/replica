@@ -46,6 +46,23 @@ function expectedRecord(input: {
 }
 
 describe("presentSecurityAudit()", () => {
+  it("identifies the prototype and actor in a deletion audit", () => {
+    const prototypeId = "00000000-0000-4000-8000-000000000010"
+    expect(
+      presentSecurityAudit({
+        action: "prototype.deleted",
+        context: { actorMembershipId },
+        createdAt,
+        id: auditId,
+        outcome: "SUCCESS",
+        targetId: prototypeId,
+      }),
+    ).toMatchObject({
+      actor: { membershipId: actorMembershipId },
+      context: { targetId: prototypeId },
+    })
+  })
+
   it.each(["created", "partial", "uncertain"] as const)(
     "shows the actor for a branch-exclusion %s audit",
     (state) => {

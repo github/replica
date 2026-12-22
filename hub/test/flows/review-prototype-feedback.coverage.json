@@ -1,11 +1,19 @@
 {
   "id": "review-prototype-feedback",
   "paths": [
+    "hub/client/application/hub/routes/product-management/",
     "hub/client/application/hub/routes/prototype/",
+    "hub/client/application/hub/screens/prototype-screen/",
+    "hub/client/application/hub/view-models/product-management-data/",
+    "hub/client/application/hub/view-models/prototype-show-data/",
     "hub/client/application/prototype-preview-bridge/",
+    "hub/client/components/hub-confirm-dialog/",
+    "hub/client/components/prototype-deletion-details/",
+    "hub/client/features/prototype-metadata-management/",
     "hub/client/features/prototype-review-controls/",
     "hub/client/features/prototype-review-overlays/",
-    "hub/client/features/prototype-workspace-header/review-comment-control/",
+    "hub/client/features/prototype-workspace/",
+    "hub/client/features/prototype-workspace-header/",
     "hub/client/features/review-comment-composer/",
     "hub/client/features/review-comment-markers/",
     "hub/client/features/review-comments-sidebar/",
@@ -14,10 +22,20 @@
     "hub/client/features/review-thread-reply-form/",
     "hub/client/hooks/use-prototype-review/",
     "hub/client/hooks/use-review-comments/",
+    "hub/client/pages/prototype-management-page/",
+    "hub/client/pages/prototypes-show-page/",
+    "hub/client/pages/repositories-show-page/",
     "hub/client/utils/review-comment/",
+    "hub/server/domains/prototypes/delete-prototype/",
     "hub/server/domains/review-comments/",
+    "hub/server/integrations/git/delete-local-branch/",
+    "hub/server/repositories/prototypes/retire-prototype-branch/",
+    "hub/server/routes/api/product/create-product-route-dependencies/",
+    "hub/server/routes/api/repositories/prototype-management/delete/",
     "hub/server/routes/api/repositories/prototypes/review-comments/",
     "hub/server/routes/api/review-comments/",
-    "hub/test/local-smoke/seed-local-workspace/"
+    "hub/server/routes/index.ts",
+    "hub/test/local-smoke/seed-local-workspace/",
+    "hub/test/with-local-hub/"
   ]
 }

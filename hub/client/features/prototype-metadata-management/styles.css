@@ -77,3 +77,10 @@
     flex-direction: column;
   }
 }
+
+.prototype-metadata__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--base-size-8);
+}

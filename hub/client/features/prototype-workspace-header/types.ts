@@ -60,6 +60,10 @@ export interface PrototypeWorkspaceHeaderProps {
   }
   onControlsToolbarMount?: (toolbar: HTMLSpanElement | null) => void
   onShowAgentReportedUse?: () => void
+  deletePrototype?: {
+    label: string
+    onClick: () => void
+  }
   fork?: {
     label: string
     onClick: () => void

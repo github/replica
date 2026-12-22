@@ -81,6 +81,7 @@ function actorFor(record: SecurityAuditListRecord) {
       return parsed.success ? { membershipId: parsed.data.actorMembershipId } : null
     }
     case "prototype.registered":
+    case "prototype.deleted":
     case "share_link.created":
     case "canvas_pairing.create":
     case "canvas_pairing.approve":
@@ -158,6 +159,7 @@ function contextFor(record: SecurityAuditListRecord): Record<string, string | nu
     }
     case "membership.created":
     case "membership.restored":
+    case "prototype.deleted":
       return targetId ? { targetId } : {}
     case "membership.assignment.created":
     case "membership.assignment.restored": {

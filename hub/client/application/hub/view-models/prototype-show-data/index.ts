@@ -35,6 +35,18 @@ export function prototypeShowData(
     startPage: data.prototype.startPage ?? "/",
     editDetailsLabel: "Edit details",
     editDetailsHeading: "Edit prototype details",
+    ...(data.prototype.canDelete
+      ? {
+          deletePrototype: {
+            label: "Delete prototype",
+            heading: `Delete ${data.prototype.name}`,
+            branchName: data.prototype.branchName,
+            confirmLabel: "Delete prototype and branch",
+            pendingLabel: "Deleting…",
+            cancelLabel: "Cancel",
+          },
+        }
+      : {}),
     nameLabel: "Name",
     startPageLabel: "Start page (optional)",
     startPageHint: data.prototype.startPageImported

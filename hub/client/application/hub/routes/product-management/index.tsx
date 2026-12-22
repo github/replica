@@ -1,10 +1,13 @@
-import { data, useFetcher, useOutletContext } from "react-router"
+import { data, useFetcher, useOutletContext, useSearchParams } from "react-router"
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router"
 
 import { PrototypeManagementPage } from "@pages/prototype-management-page"
 import { prototypeEditSchema, recordIdentifierSchema } from "@application/hub/contracts"
 import type { WorkspaceResponse } from "@application/hub/contracts/types"
-import { productManagementResponseSchema } from "@application/hub/product-contracts"
+import {
+  productDeletionResponseSchema,
+  productManagementResponseSchema,
+} from "@application/hub/product-contracts"
 import type {
   ProductActionResult,
   ProductManagementResponse,
@@ -15,6 +18,7 @@ import { FormBoundary } from "@application/hub/form-boundary"
 import { productManagementData } from "@application/hub/view-models/product-management-data"
 
 import { productActionError } from "../product-action-error"
+import { revocationPendingWarning } from "./constants"
 import { requestProductJson } from "../request-product-json"
 import type { WorkspaceRouteHandle } from "../workspace/types"
 
@@ -46,6 +50,28 @@ export async function clientAction({
   const match = action?.match(
     new RegExp(`^/repositories/${repositoryId}/prototypes/([^/]+)/registration$`),
   )
+  if (
+    match &&
+    recordIdentifierSchema.safeParse(match[1]).success &&
+    form.get("_method") === "delete"
+  ) {
+    try {
+      const prototypeId = readRecordIdentifier(match[1], "prototype")
+      const response = await requestProductJson(
+        request,
+        `/api/repositories/${repositoryId}/prototype-management/${prototypeId}`,
+        productDeletionResponseSchema,
+        { method: "DELETE" },
+      )
+      return data<ProductActionResult>({
+        saved: true,
+        notice: response.notice,
+        ...(response.revocationPending ? { revocationPending: true } : {}),
+      })
+    } catch (error) {
+      return productActionError(error)
+    }
+  }
   if (
     !match ||
     !recordIdentifierSchema.safeParse(match[1]).success ||
@@ -105,11 +131,16 @@ export default function ProductManagement({
   const fetcher = useFetcher<ProductActionResult>()
   const busy = fetcher.state !== "idle"
   const result = busy ? undefined : fetcher.data
+  const [searchParams] = useSearchParams()
+  // The prototype page arrives here with this marker so the warning outlives its redirect.
+  const revocationPending = result
+    ? result.saved && result.revocationPending === true
+    : searchParams.get("revocation") === "pending"
   return (
     <FormBoundary
       busy={busy}
       error={result?.saved === false ? result.error : null}
-      notice={result?.saved ? result.notice : null}
+      notice={result?.saved && !revocationPending ? result.notice : null}
       onSubmit={(input) => {
         void fetcher.submit(input, { method: "post" })
       }}
@@ -120,6 +151,7 @@ export default function ProductManagement({
         saveError={result?.saved === false ? result.error : null}
         saved={result?.saved}
         readOnly={!loaderData.canManage}
+        warning={revocationPending ? revocationPendingWarning : null}
       />
     </FormBoundary>
   )

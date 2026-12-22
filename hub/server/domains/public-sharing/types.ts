@@ -122,6 +122,11 @@ export interface PublicSharingService {
     actorMembershipId?: string
     approval?: HostedSharingApproval
   }): Promise<ShareLinkSummary>
+  /**
+   * Publishes the revoked policies of export links that another operation already revoked, such as
+   * deleting their prototype. "revoking" means a worker finishes at least one of them.
+   */
+  publishRevocations(shareLinkIds: string[]): Promise<"revoked" | "revoking">
   revokeLink(input: {
     repositoryId: string
     prototypeId: string

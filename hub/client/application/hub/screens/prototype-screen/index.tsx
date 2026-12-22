@@ -30,6 +30,9 @@ export function PrototypeScreen({
   savingDetails,
   detailsError,
   detailsSaved,
+  onDeletePrototype,
+  deletingPrototype,
+  deletePrototypeError,
 }: {
   workspace: WorkspaceResponse
   data: PrototypeResponse
@@ -38,6 +41,9 @@ export function PrototypeScreen({
   savingDetails: boolean
   detailsError: string | null
   detailsSaved: boolean
+  onDeletePrototype?: () => void
+  deletingPrototype?: boolean
+  deletePrototypeError?: string | null
 }) {
   const location = useLocation()
   const [params, setParams] = useSearchParams()
@@ -311,6 +317,9 @@ export function PrototypeScreen({
         savingDetails={savingDetails}
         detailsError={detailsError}
         detailsSaved={detailsSaved}
+        onDeletePrototype={data.prototype.canDelete ? onDeletePrototype : undefined}
+        deletingPrototype={deletingPrototype}
+        deletePrototypeError={deletePrototypeError}
         authorizeHandoff={() => authorizeCopilotHandoff(data.repository.id)}
       />
     </MentionProvider>
