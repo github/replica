@@ -1,4 +1,5 @@
 import { SearchIcon } from "@primer/octicons-react"
+import { CounterLabel, VisuallyHidden } from "@primer/react"
 import { Blankslate } from "@primer/react/experimental"
 import { useState } from "react"
 
@@ -32,10 +33,13 @@ export function TemplateCatalog({
         searchQuery={query}
         searchShortcutEnabled={searchShortcutEnabled}
         onSearchChange={setQuery}
-        tools={
-          <span className="template-catalog__count" aria-live="polite">
-            {templates.length} {templates.length === 1 ? data.countUnitOne : data.countUnitOther}
-          </span>
+        headingAccessory={
+          <>
+            <CounterLabel aria-hidden="true">{templates.length}</CounterLabel>
+            <VisuallyHidden aria-live="polite">
+              {templates.length} {templates.length === 1 ? data.countUnitOne : data.countUnitOther}
+            </VisuallyHidden>
+          </>
         }
       />
 

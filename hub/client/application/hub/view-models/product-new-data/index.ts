@@ -76,6 +76,9 @@ export function productNewData(
       closeDetails: "Close details",
       saveDetails: "Done",
       submitLabel: submissionMode === "copy" ? "Copy prompt" : "Create prototype",
+      destinationLabel: "Open in",
+      sessionDestinationLabel: "Session",
+      projectDestinationLabel: "Project",
     },
   }
 }

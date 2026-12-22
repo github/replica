@@ -1,0 +1,27 @@
+{
+  "id": "register-prototype-listing",
+  "paths": [
+    "hub/client/application/hub/requests/get-repository/",
+    "hub/client/application/hub/requests/update-prototype/",
+    "hub/client/application/hub/routes/product-management/",
+    "hub/client/application/hub/routes/repository/",
+    "hub/client/application/hub/screens/repository-screen/",
+    "hub/client/application/hub/view-models/product-management-data/",
+    "hub/client/application/hub/view-models/repository-show-data/",
+    "hub/client/components/hub-confirm-dialog/",
+    "hub/client/components/prototype-canvas-dialog/",
+    "hub/client/components/prototype-card/",
+    "hub/client/features/prototype-index-header/",
+    "hub/client/features/prototype-metadata-management/",
+    "hub/client/pages/prototype-management-page/",
+    "hub/client/pages/repositories-show-page/",
+    "hub/server/domains/prototypes/edit-prototype-metadata/",
+    "hub/server/repositories/prototype-index/find-local-prototype-management/",
+    "hub/server/repositories/prototype-index/find-repository-index/",
+    "hub/server/repositories/prototypes/update-prototype-metadata/",
+    "hub/server/routes/api/product/create-product-route-dependencies/index.ts",
+    "hub/server/routes/api/repositories/prototype-management/",
+    "hub/server/routes/api/repositories/prototypes/show/patch/",
+    "hub/test/local-smoke/seed-local-workspace/"
+  ]
+}
