@@ -45,7 +45,7 @@ The API's `/api/ready` includes configured storage. `isReady()` has a two-second
 
 ### Private preview output
 
-The GitHub import worker can publish newly imported, compatible `proto/*` Builds to dedicated private preview storage. Publication is off by default and does not enable [the reader](build-previews.md#runtime-settings).
+The GitHub import worker can publish newly imported, compatible Builds on eligible prototype branches to dedicated private preview storage. Publication is off by default and does not enable [the reader](build-previews.md#runtime-settings).
 
 On the import worker, set `HUB_PRIVATE_PREVIEW_WRITE_ENABLED=true` and set `HUB_PRIVATE_PREVIEW_WRITE_REPOSITORY_ID` to one or more comma-separated numeric GitHub repository IDs. Set only the destination that matches the ordinary artifact provider:
 
@@ -67,7 +67,7 @@ npm run --silent private-preview:replay -- \
   --repository-id GITHUB_NUMERIC_REPOSITORY_ID --run-id OWNING_RUN_ID --build-id BUILD_UUID
 ```
 
-In a built image with runtime secrets already supplied, use `npm run --silent start:private-preview:replay --` with the same three IDs. In an Azure workload that loads runtime secrets from Key Vault, use `node dist/server/scripts/azure-entrypoint/index.js replay-private-preview` followed by those arguments. Do not pass credentials. Replay reads the saved package without contacting GitHub or rerunning the import. It writes one `ready` JSON result to stdout on success and sends diagnostics to stderr. Replaying a ready target makes no storage calls. To prepare an older Build with no publication state, add `--prepare-dist-digest` as described in [Make Builds playable](build-previews.md#make-builds-playable).
+In a built image with runtime secrets already supplied, use `npm run --silent start:private-preview:replay --` with the same three IDs. In an Azure workload that loads runtime secrets from Key Vault, use `node dist/server/scripts/azure-entrypoint/index.js replay-private-preview` followed by those arguments. Do not pass credentials. For an unfinished publication, replay checks the current branch exclusions through the GitHub App and reads the saved package without rerunning import. It writes one `ready` JSON result to stdout on success and sends diagnostics to stderr. Replaying a ready target makes no storage calls. To prepare an older Build with no publication state, add `--prepare-dist-digest` as described in [Make Builds playable](build-previews.md#make-builds-playable).
 
 A nonzero exit means replay could not confirm readiness. A publication warning identifies the Build, owning run, and stage (`read-target`, `verify-source`, `prepare`, `copy-files`, or `mark-ready`). Use its reason to decide what to do:
 

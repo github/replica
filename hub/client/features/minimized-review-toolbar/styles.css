@@ -1,24 +1,24 @@
 .minimized-review-toolbar {
   position: fixed;
   z-index: 45;
-  bottom: var(--hub-space-8);
+  bottom: var(--base-size-8);
   left: 50%;
   display: flex;
   width: max-content;
-  max-width: calc(100vw - var(--hub-space-16));
-  padding: var(--hub-space-4);
+  max-width: calc(100vw - var(--base-size-16));
+  padding: var(--base-size-4);
   align-items: center;
-  gap: var(--hub-space-8);
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
-  color: var(--hub-fg-default);
-  box-shadow: var(--hub-shadow-floating);
+  gap: var(--base-size-8);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+  box-shadow: var(--shadow-floating-medium);
   transform: translateX(-50%);
 }
 
 .minimized-review-toolbar .minimized-review-toolbar__drag {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -31,8 +31,8 @@
 
 .minimized-review-toolbar__separator {
   width: 1px;
-  height: var(--hub-space-16);
-  background: var(--hub-border-muted);
+  height: var(--base-size-16);
+  background: var(--borderColor-muted);
   flex: none;
 }
 
@@ -41,7 +41,7 @@
   position: fixed;
   top: var(--minimized-review-menu-top, 0px) !important;
   left: var(--minimized-review-menu-left, 0px) !important;
-  max-width: calc(100vw - var(--hub-space-16));
+  max-width: calc(100vw - var(--base-size-16));
   max-height: min(460px, var(--minimized-review-menu-height, 460px));
   margin-block-start: 0;
 }

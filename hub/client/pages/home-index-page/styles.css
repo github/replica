@@ -4,8 +4,8 @@
   min-height: 100svh;
   overflow: hidden;
   grid-template-columns: minmax(0, 1fr);
-  color: var(--hub-fg-default);
-  background: var(--hub-canvas-default);
+  color: var(--fgColor-default);
+  background: var(--bgColor-default);
 }
 
 .home__content {
@@ -37,51 +37,101 @@
   align-items: center;
 }
 
-.home__composition {
+.home__hero {
   width: 100%;
   min-width: 0;
 }
 
-.home .home__hero {
-  width: 100%;
-  padding: 0;
-}
-
-.home .home__hero > div {
-  padding: 0;
+.home__reveal {
+  animation: home-reveal 1000ms var(--home-reveal-delay, 0ms) cubic-bezier(0.16, 1, 0.3, 1)
+    backwards;
 }
 
 .home .home__eyebrow {
   display: flex;
-  margin-block: 0 1.5rem;
+  margin-block: 0 var(--base-size-24);
   align-items: center;
-  gap: 0.5rem;
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
-  font-weight: 500;
+  gap: var(--base-size-8);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-medium);
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+.home__eyebrow-typed {
+  animation: home-type calc(var(--home-eyebrow-steps) * 45ms) steps(var(--home-eyebrow-steps), end)
+    var(--home-eyebrow-delay, 0ms) backwards;
+}
+
+.home__eyebrow-typed::after {
+  display: inline-block;
+  width: 0.1em;
+  height: 1em;
+  margin-inline-start: 0.2em;
+  vertical-align: -0.1em;
+  background: currentColor;
+  animation: home-cursor 1s step-end infinite;
+  content: "";
 }
 
 .home .home__heading {
   max-width: 17ch;
   margin: 0;
+  font-family: var(--fontStack-sansSerifDisplay);
+  font-size: clamp(2.5rem, 7cqi, 3.5rem);
+  font-weight: var(--base-text-weight-semibold);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
 .home .home__description {
+  display: block;
   max-width: 32rem;
-  margin-block-start: 1.5rem;
-  color: var(--hub-fg-muted);
+  margin-block-start: var(--base-size-24);
+  color: var(--fgColor-muted);
   font-size: 1.125rem;
   line-height: 1.65;
   text-wrap: pretty;
 }
 
-.home .home__actions {
-  margin-block-start: 2rem;
+.home__actions {
+  display: flex;
+  margin-block-start: var(--base-size-32);
+  flex-wrap: wrap;
+  gap: var(--base-size-12);
 }
 
+@keyframes home-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(var(--base-size-16));
+  }
+}
+
+@keyframes home-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@keyframes home-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home__reveal,
+  .home__eyebrow-typed {
+    animation: none;
+  }
+
+  .home__eyebrow-typed::after {
+    display: none;
+  }
+}
 .home__alert {
   width: 100%;
   max-width: 36rem;
@@ -100,7 +150,7 @@
 
 .home .home__footer-note {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.75rem;
   line-height: 1.6;
 }

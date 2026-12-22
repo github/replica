@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: var(--base-size-8) var(--base-size-16);
 }
 
 .learning-library__page-title {
@@ -15,7 +15,7 @@
 .learning-library__page-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .learning-library__page-actions > .learning-library__form {
@@ -24,16 +24,16 @@
 
 .learning-library__page {
   display: grid;
-  gap: 2rem;
+  gap: var(--base-size-32);
   max-width: 60rem;
   margin-inline: auto;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
 }
 
 .learning-library,
 .learning-library__detail {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .learning-library h2,
@@ -49,44 +49,44 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .learning-library__filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.125rem;
+  gap: var(--base-size-2);
 }
 
 .learning-library__filter {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   min-height: 2rem;
-  padding: 0.375rem 0.75rem;
-  border-radius: var(--hub-radius-medium);
-  color: var(--hub-fg-muted);
+  padding: var(--base-size-6) var(--base-size-12);
+  border-radius: var(--borderRadius-medium);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   text-decoration: none;
   white-space: nowrap;
 }
 
 .learning-library__filter:hover {
-  background: var(--hub-canvas-subtle);
-  color: var(--hub-fg-default);
+  background: var(--bgColor-inset);
+  color: var(--fgColor-default);
 }
 
 /* Matches the selected item in the left sidebar, so "you are here" looks the same
    everywhere in Hub. */
 .learning-library__filter[aria-current="true"] {
-  background: var(--hub-border-muted);
-  color: var(--hub-fg-default);
-  font-weight: 600;
+  background: var(--borderColor-muted);
+  color: var(--fgColor-default);
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .learning-library__filter:focus-visible,
 .learning-library__learning-link:focus-visible {
-  outline: 2px solid var(--hub-focus);
+  outline: 2px solid var(--focus-outlineColor);
   outline-offset: 2px;
 }
 
@@ -96,8 +96,8 @@
 
 .learning-library__table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
 }
 
 .learning-library__table {
@@ -107,16 +107,16 @@
 
 .learning-library__table th,
 .learning-library__table td {
-  padding: 0.875rem 1rem;
-  border-bottom: 1px solid var(--hub-border-muted);
+  padding: 0.875rem var(--base-size-16);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
   text-align: start;
   vertical-align: top;
 }
 
 .learning-library__table th {
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
-  font-weight: 500;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-medium);
 }
 
 .learning-library__table tr:last-child td {
@@ -124,7 +124,7 @@
 }
 
 .learning-library__table td {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
 }
 
@@ -140,45 +140,45 @@
 }
 
 .learning-library__learning-cell p {
-  margin-top: 0.375rem;
+  margin-top: var(--base-size-6);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .learning-library__state-icon {
   flex: none;
-  margin-top: 0.125rem;
+  margin-top: var(--base-size-2);
 }
 
 .learning-library__state-icon--suggested {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learning-library__state-icon--active {
-  color: var(--hub-fg-success);
+  color: var(--fgColor-success);
 }
 
 .learning-library__state-icon--rejected {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .learning-library__learning-link {
-  color: var(--hub-fg-default);
-  font-weight: 600;
+  color: var(--fgColor-default);
+  font-weight: var(--base-text-weight-semibold);
   overflow-wrap: anywhere;
   text-decoration: none;
 }
 
 .learning-library__source {
   display: block;
-  margin-top: 0.125rem;
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
+  margin-top: var(--base-size-2);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
 }
 
 .learning-library__learning-link:hover,
 .learning-library__evidence-meta a:hover {
-  color: var(--hub-fg-link);
+  color: var(--fgColor-link);
   text-decoration: underline;
 }
 
@@ -191,16 +191,16 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--hub-border-default);
+  gap: var(--base-size-16);
+  padding-bottom: var(--base-size-24);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
 .learning-library__detail-header > div:first-child {
   display: grid;
   flex: 1 1 28rem;
   justify-items: start;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   min-width: 0;
 }
 
@@ -211,9 +211,9 @@
 .learning-library__share-toggle {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .learning-library__guidance {
@@ -230,24 +230,24 @@
 
 .learning-library__update-diff {
   display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-subtle);
+  gap: var(--base-size-12);
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-inset);
 }
 
 .learning-library__update-wording {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   margin: 0;
 }
 
 .learning-library__update-wording dt {
-  margin-bottom: 0.125rem;
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+  margin-bottom: var(--base-size-2);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .learning-library__update-wording dd {
@@ -257,36 +257,36 @@
 
 .learning-library__update-diff del,
 .learning-library__update-diff ins {
-  padding: 0 0.125rem;
-  border-radius: var(--hub-radius-small);
+  padding: 0 var(--base-size-2);
+  border-radius: var(--borderRadius-small);
   box-decoration-break: clone;
 }
 
 .learning-library__update-diff del {
-  color: color-mix(in srgb, var(--hub-fg-danger) 70%, var(--hub-fg-default));
-  background: color-mix(in srgb, var(--hub-fg-danger) 10%, transparent);
+  color: color-mix(in srgb, var(--fgColor-danger) 70%, var(--fgColor-default));
+  background: color-mix(in srgb, var(--fgColor-danger) 10%, transparent);
   text-decoration: line-through;
 }
 
 .learning-library__update-diff ins {
-  color: color-mix(in srgb, var(--hub-fg-success) 70%, var(--hub-fg-default));
-  background: color-mix(in srgb, var(--hub-fg-success) 10%, transparent);
+  color: color-mix(in srgb, var(--fgColor-success) 70%, var(--fgColor-default));
+  background: color-mix(in srgb, var(--fgColor-success) 10%, transparent);
   text-decoration: none;
 }
 
 .learning-library__update-why,
 .learning-library__earlier {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .learning-library__facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: var(--base-size-4) var(--base-size-16);
   margin: 0;
   padding: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
   list-style: none;
 }
@@ -295,12 +295,21 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .learning-library__form {
   display: grid;
-  gap: 1rem;
+  gap: var(--base-size-16);
+}
+
+.learning-library__dialog-content {
+  display: grid;
+  gap: var(--base-size-8);
+}
+
+.learning-library__dialog-content > p {
+  margin: 0;
 }
 
 /* Inline forms around a single button should not stretch into a grid. */
@@ -310,27 +319,27 @@
 
 .learning-library__reason {
   display: grid;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid color-mix(in srgb, var(--hub-fg-danger) 40%, transparent);
-  border-radius: var(--hub-radius-medium);
+  gap: var(--base-size-12);
+  padding: var(--base-size-16);
+  border: var(--borderWidth-thin) solid color-mix(in srgb, var(--fgColor-danger) 40%, transparent);
+  border-radius: var(--borderRadius-medium);
   /* Brand's danger-subtle is close to the heading red in dark mode, so this tints
      the canvas instead. */
-  background: color-mix(in srgb, var(--hub-fg-danger) 8%, var(--hub-canvas-default));
+  background: color-mix(in srgb, var(--fgColor-danger) 8%, var(--bgColor-default));
 }
 
 .learning-library__reason strong {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  color: var(--hub-fg-danger);
+  gap: var(--base-size-8);
+  color: var(--fgColor-danger);
 }
 
 .learning-library__section {
   display: grid;
-  gap: 0.75rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--hub-border-muted);
+  gap: var(--base-size-12);
+  padding-bottom: var(--base-size-20);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .learning-library__section:last-child {
@@ -339,56 +348,74 @@
 
 /* Section labels stay smaller than the guidance so the learning itself reads first. */
 .learning-library__detail .learning-library__section-heading {
-  color: var(--hub-fg-default);
-  font-family: var(--brand-body-fontFamily);
-  font-size: 0.75rem;
-  font-weight: var(--brand-text-weight-semibold);
+  color: var(--fgColor-default);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
   letter-spacing: 0;
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .learning-library__section-header {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--base-size-2);
 }
 
 .learning-library__section-header p {
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
 }
 
 .learning-library__evidence-list {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.learning-library__history-entry {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.learning-library__history-item[data-condensed] .learning-library__history-badge {
+  background-color: transparent;
 }
 
-.learning-library__history-reason {
-  color: var(--hub-fg-muted);
+.learning-library__history-item[data-condensed]:not(:first-child, :last-child)::before {
+  /* Cut the rail across Primer's condensed badge, from 12px to 28px. */
+  mask-image: linear-gradient(
+    to bottom,
+    black var(--base-size-12),
+    transparent var(--base-size-12) var(--base-size-28),
+    black var(--base-size-28)
+  );
+}
+
+.learning-library__history-item[data-condensed]:first-child::before {
+  /* The clipped first rail starts inside its badge. */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--base-size-12),
+    black var(--base-size-12)
+  );
+}
+
+.learning-library__history-entry {
+  display: grid;
+  gap: var(--base-size-4);
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
+  overflow-wrap: anywhere;
 }
 
 .learning-library__evidence-item {
   display: grid;
-  gap: 0.375rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-subtle);
+  gap: var(--base-size-6);
+  padding: var(--base-size-12) var(--base-size-16);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-inset);
   overflow-wrap: anywhere;
 }
 
 .learning-library__evidence-item p {
-  line-height: 1.5;
+  line-height: var(--text-body-lineHeight-medium);
   white-space: pre-wrap;
 }
 
@@ -396,28 +423,28 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  color: var(--hub-fg-muted);
+  gap: var(--base-size-6);
+  color: var(--fgColor-muted);
   font-size: 0.8125rem;
 }
 
 .learning-library__evidence-meta a {
-  color: var(--hub-fg-link);
+  color: var(--fgColor-link);
 }
 
 .learning-library__outcome-result {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  color: var(--hub-fg-default);
+  gap: var(--base-size-4);
+  color: var(--fgColor-default);
 }
 
 .learning-library__outcome-result--supports svg {
-  color: var(--hub-fg-success);
+  color: var(--fgColor-success);
 }
 
 .learning-library__outcome-result--concern svg {
-  color: var(--hub-attention);
+  color: var(--fgColor-attention);
 }
 
 @container (max-width: 40rem) {

@@ -40,7 +40,44 @@ When consolidating tests, map every removed case to retained evidence. Do not lo
 
 When overlapping requests or callbacks can update the same browser or client state, test response order as well as request order. A delayed denial or restore response must not clear or overwrite newer successful state.
 
-For a bug fix, reproduce the failure before the fix when feasible. For new behavior, establish an expected-result failure before implementation when the interface allows it. A missing dependency, syntax error, or test setup failure is not evidence that the test catches the regression. If the implementation already exists, explain the plausible incorrect behavior the test would reject; report red-phase evidence as unavailable unless it was actually observed.
+For new behavior, establish an expected-result failure before implementation when the interface allows it. If the implementation already exists, explain what incorrect behavior the test would reject. Report a failing run only if you observed it.
+
+### Regression tests for bug fixes
+
+Apply this rule to any change that corrects existing behavior, regardless of its label or project. This includes runtime, accessibility, tooling, workflow, and test-reliability fixes. An intentional behavior change is not a bug fix; an unintended change that breaks existing behavior is.
+
+Regression evidence is not needed for changes that do not correct existing behavior. Examples include spelling or link fixes, non-semantic copy edits, presentation-only changes that do not affect functionality or accessibility, and routine dependency updates that do not fix a Replica defect. A typo-only or clearly non-semantic copy or style edit needs no N/A note. When it is unclear whether a change corrects behavior, such as a change to an accessible name, machine-parsed output, agent instruction, or workflow, the author explains why the rule does not apply and a reviewer checks that reason. If a text or style change fixes a behavior or accessibility defect, or a dependency update fixes a defect in Replica, the rule applies.
+
+Add or update a focused automated test that checks the intended behavior. Run the same test and assertions against the code without and with the fix. A test-first change counts only when the test was run before applying the fix and failed because of the reported defect. An existing test counts only when it is run against the code without the fix and demonstrates that defect. If the fix is already written, use an isolated checkout of the pre-fix code and bring over the test and any test-only fixtures it needs.
+
+The test must fail before the fix because it observes the reported defect, then pass with the fix. A failure to install dependencies, compile, load an interface, or set up the test does not count. For intermittent defects, repeat the same test against both revisions enough to compare failure rates. Report the runs and failures for each revision and explain why the results support the fix; there is no fixed run count. Record the test command, the code revisions tested, and the relevant results for the reviewer. Keep sensitive evidence in a private location the reviewer can access.
+
+If a focused test or either run is not practical, request an exception in the PR review. Explain the specific blocker, what you tried, what other evidence supports the fix, and what remains unverified. A human reviewer must explicitly approve that exception in the review discussion; a general PR approval, passing CI, or an agent verdict alone does not approve it.
+
+#### Replay in pull request CI
+
+Add a record like this to a bug-fix PR description to request a replay. Use the full case name, including any suite names. Separate them with ` > ` for Vitest or spaces for Node.js. `assertion` is a distinctive, literal excerpt from the expected pre-fix assertion error, not a regular expression. Copy from the message alone or include the printed prefix (`AssertionError: ` or, in Node.js, `AssertionError [ERR_ASSERTION]: `) and the start of the message.
+
+```text
+<!-- regression-evidence:v1 -->
+{
+  "project": "scripts",
+  "file": "scripts/example/index.test.ts",
+  "test": "saved labels > keeps the draft label",
+  "assertion": "expected the saved label to remain Draft"
+}
+<!-- /regression-evidence -->
+```
+
+- Projects: `hub`, `canvas` (extension tests), `build`, `learning`, `coreai`, `minimal`, `scripts`, `infrastructure`, and `welcome`. Use one focused Node.js or Vitest case that can run on the workflow's Linux runner. Tests that need unavailable services or platform setup, such as a browser or Windows, report blocked.
+- The default pre-fix revision is the PR's merge base. Set `before` to the full SHA of a known affected ancestor of the PR head if the merge base is not the right revision. Add `fixtures` to list any additional tracked test-only files to copy from the PR head. They must be in the same project, under a `fixture`, `fixtures`, `__fixtures__`, or `testdata` directory.
+- For an intermittent issue, set `runs` to the number of attempts on **each** revision and add `rationale` explaining why that sample and the comparison can show the fix. CI reports the observed failures and runs for each revision. An incomplete sample is blocked; fewer failures with failures still occurring needs human review.
+
+The **Regression evidence** check passes only when the replay status is `observed`: the assertion failed before the fix and the case passed at the fixed head. A `blocked` result or a `comparison` that needs human review fails the check, so it can't be mistaken for proof without opening the summary. A test the replay can't run keeps the check red. Approving an [exception](#regression-tests-for-bug-fixes) does not change the check result; reviewers rely on the approved exception instead of the failed check. Without a record, CI skips the replay and the PR has no **Regression evidence** result.
+
+Open **Regression evidence** in the PR's checks for the exact revisions, command, observed results, and run link. A record is a request, not proof: reviewers verify that the observed assertion reflects the defect and that the run matches the current PR head and request. The check does not classify the change or approve an exception.
+
+To replay locally on macOS or Linux with Node.js 26, run `GITHUB_EVENT_PATH=/absolute/path/to/event.json npm run regression:replay --prefix scripts` from a checkout containing both revisions. The event file uses the GitHub pull request payload shape: `pull_request.body`, `pull_request.base.sha`, and `pull_request.head.sha`.
 
 ### Independent test writing
 
@@ -72,7 +109,7 @@ The path rules live in [the change detector](../scripts/detect-hub-ci-changes/in
 | --- | --- |
 | Both | `.github/workflows/hub-ci.yml`, `.github/extensions/replica-prototype/**`, `packages/learning/**`, `starters/shared/scripts/register-preview-server.mts`, `scripts/detect-hub-ci-changes/**`, `.gitattributes` |
 | Hub | `hub/**`, `eslint.config.mjs`, `actions/build/**`, `starters/**`, `scripts/create-prototype-repo.sh`, `scripts/starter-catalog.sh` |
-| Canvas | `.github/plugin/**`, `actions/build/package*.json`, `starters/shared/.agents/skills/prototype-controls/references/sets.md`, `starters/shared/.agents/skills/review-hub-feedback/**`, `hub/client/**`, `hub/script/**`, `hub/public/**`, `hub/.storybook/preview-fixtures/build-controls/**`, `hub/server/assets/hosted-preview-bridge.ts`, `hub/server/assets/hosted-review-bridge.ts`, `hub/package*.json`, `hub/vite-aliases.ts`, `hub/vite.prototype-canvas.config.mjs`, `hub/vitest.config.ts`, `hub/test/setup.ts`, `hub/tsconfig.json`, `hub/.npmrc`, `hub/.gitattributes`, `hub/.prettierrc.json` |
+| Canvas | `.github/plugin/**`, `actions/build/package*.json`, `starters/shared/.agents/skills/prototype-controls/references/sets.md`, `starters/shared/.agents/skills/review-hub-feedback/**`, `hub/client/**`, `hub/script/**`, `hub/public/**`, `hub/.storybook/preview-fixtures/build-controls/**`, `hub/server/assets/hosted-preview-bridge.ts`, `hub/server/assets/hosted-review-bridge.ts`, `hub/font-license-plugin.ts`, `hub/package*.json`, `hub/vite-aliases.ts`, `hub/vite.prototype-canvas.config.mjs`, `hub/vitest.config.ts`, `hub/test/setup.ts`, `hub/tsconfig.json`, `hub/.npmrc`, `hub/.gitattributes`, `hub/.prettierrc.json` |
 
 Hub lint and type checks read the plugin, and Canvas tests import Learning, so those paths intentionally trigger both job sets. Hub tests, the build, and Storybook also use the build action, starters, and the starter creator scripts. Canvas includes all shared client sources because its renderer, Controls, and preview bridges import across client features and utilities. The Canvas asset checks also compare generated Storybook and server bridge files. Keep these inputs aligned when builds or tests gain dependencies.
 

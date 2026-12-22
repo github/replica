@@ -1,8 +1,7 @@
-import { Button, Heading, Stack, Text } from "@primer/react-brand"
+import { Button, Heading, PageHeader, Stack, Text } from "@primer/react"
 import type { Ref } from "react"
 
 import { HubAlert } from "@components/hub-alert"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { GithubAppSetupHeader } from "@features/github-app-setup-header"
 import { GithubAppSetupPage } from "@features/github-app-setup-page"
 import { HubAdministrationWorkspace } from "@features/hub-administration-workspace"
@@ -47,7 +46,7 @@ export function FreshAuthorizationPage({
               value={data.continuation.id}
             />
           ) : null}
-          <Button type="submit" variant="subtle" block>
+          <Button type="submit" variant="invisible" block>
             {data.cancelLabel}
           </Button>
         </form>
@@ -57,11 +56,20 @@ export function FreshAuthorizationPage({
   return data.administrationWorkspace ? (
     <HubAdministrationWorkspace data={data.administrationWorkspace}>
       <section className="hub-administration-page">
-        <HubContentPageHeader headingAs="h1" title={data.heading} description={data.description} />
+        <PageHeader>
+          <PageHeader.TitleArea>
+            <PageHeader.Title as="h1">{data.heading}</PageHeader.Title>
+          </PageHeader.TitleArea>
+          <PageHeader.Description>
+            <Text as="p" size="medium" className="primer-text-muted">
+              {data.description}
+            </Text>
+          </PageHeader.Description>
+        </PageHeader>
         {error ? <HubAlert variant="critical" title={error} /> : null}
         {data.roleChange ? (
           <section aria-label="Confirmed administrator role change">
-            <Heading as="h2" size="6">
+            <Heading as="h2" variant="small">
               {data.roleChange.operationLabel}
             </Heading>
             <ul>

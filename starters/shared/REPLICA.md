@@ -90,7 +90,7 @@ If connection is declined or unavailable, leave the current learning setup intac
 
 Publishing needs a configured repository and a selected push workflow that creates Replica artifacts. Repository creation alone does not configure Hub or create a workflow. Follow the [environment setup guide](https://github.com/github/replica/blob/main/docs/prototype-environment.md) when hosted publishing is requested.
 
-Before starting on a new branch, [check the repository's publishing workflow](REPLICA-AGENTS.md#choose-a-prototype-branch) for its `push` filters. For example, `proto/about-sans-serif` matches `proto/**` and uses Hub's automatic registration prefix.
+Before starting on a new branch, [check the repository's publishing workflow and Hub branch exclusions](REPLICA-AGENTS.md#choose-a-prototype-branch). For example, `proto/about-sans-serif` matches a `proto/**` workflow filter, but Hub does not require a `proto/` prefix.
 
 Once you approve the commit and push, Copilot follows the [publishing instructions](REPLICA-AGENTS.md#publishing) to recheck the branch and preserve metadata. After Hub imports the pushed commit, Copilot returns that Build's exact URL and reports any incomplete landing-page checks.
 

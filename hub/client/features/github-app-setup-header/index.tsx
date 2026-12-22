@@ -1,5 +1,5 @@
 import { MarkGithubIcon } from "@primer/octicons-react"
-import { Heading, Text } from "@primer/react-brand"
+import { Heading, Text } from "@primer/react"
 
 import type { GithubAppSetupHeaderData } from "./types"
 
@@ -13,7 +13,7 @@ export function GithubAppSetupHeader({ data }: { data: GithubAppSetupHeaderData 
         <strong>{data.productName}</strong>
       </div>
 
-      <Heading as="h1" size="3" className="setup__heading">
+      <Heading as="h1" variant="small" className="setup__heading">
         {data.heading}
       </Heading>
 

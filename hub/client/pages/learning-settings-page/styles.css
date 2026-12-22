@@ -4,10 +4,10 @@
 
 .learning-settings__content {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
   max-width: 60rem;
   margin-inline: auto;
-  padding: var(--hub-space-24);
+  padding: var(--base-size-24);
 }
 
 .learning-settings h1,
@@ -19,28 +19,33 @@
 .learning-settings__header {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .learning-settings__section {
   display: grid;
-  gap: 0.75rem;
-  padding-block: 1.25rem;
-  border-top: 1px solid var(--hub-border-default);
+  gap: var(--base-size-12);
+  padding-block: var(--base-size-20);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
 .learning-settings__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: var(--base-size-8) var(--base-size-16);
 }
 
 .learning-settings__row > p:last-child {
   grid-column: 1 / -1;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .learning-settings__label {
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
+}
+
+.learning-settings__muted,
+.learning-settings__intro {
+  color: var(--fgColor-muted);
 }

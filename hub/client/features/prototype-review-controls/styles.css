@@ -1,0 +1,7 @@
+.review-shell__comment-actions .review-shell__comments-toggle {
+  --button-default-bgColor-active: var(--button-default-bgColor-rest);
+  --button-default-borderColor-active: var(--button-default-borderColor-rest);
+
+  padding-inline: var(--base-size-8);
+  gap: var(--base-size-4);
+}

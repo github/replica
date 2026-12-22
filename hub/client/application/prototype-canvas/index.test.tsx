@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import type * as AnnotationShortcut from "@utils/is-annotation-shortcut"
@@ -67,6 +68,7 @@ describe("App()", () => {
   })
 
   it("accepts Options messages only from the focused current preview during user activation", async () => {
+    const user = userEvent.setup()
     const nonce = "00000000-0000-4000-8000-000000000003"
     vi.spyOn(crypto, "randomUUID").mockReturnValue(nonce)
     sharingFixture()
@@ -80,7 +82,9 @@ describe("App()", () => {
         }}
       />,
     )
-    const toggle = screen.getByRole("button", { name: "Options" })
+    function toggle() {
+      return screen.getByRole("button", { name: "Options" })
+    }
     const element = screen.getByTitle("Demo prototype")
     if (!(element instanceof HTMLIFrameElement)) throw new Error("Expected the prototype iframe.")
     const frame = element
@@ -118,7 +122,7 @@ describe("App()", () => {
       activation.isActive = true
       act(() => frame.focus())
       receive()
-      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle()).toHaveAttribute("aria-expanded", "false")
       act(() => {
         window.dispatchEvent(
           new MessageEvent("message", {
@@ -130,24 +134,26 @@ describe("App()", () => {
       })
       activation.isActive = false
       receive()
-      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle()).toHaveAttribute("aria-expanded", "false")
       activation.isActive = true
-      act(() => toggle.focus())
+      act(() => toggle().focus())
       receive()
-      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle()).toHaveAttribute("aria-expanded", "false")
+      await user.keyboard("{Escape}")
       act(() => frame.focus())
       receive("http://localhost:4321")
-      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle()).toHaveAttribute("aria-expanded", "false")
       receive(origin, "stale")
-      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle()).toHaveAttribute("aria-expanded", "false")
       receive(origin, nonce, window)
-      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle()).toHaveAttribute("aria-expanded", "false")
 
+      expect(frame).toHaveFocus()
       receive()
-      expect(toggle).toHaveAttribute("aria-expanded", "true")
+      expect(toggle()).toHaveAttribute("aria-expanded", "true")
       act(() => frame.focus())
       receive()
-      expect(toggle).toHaveAttribute("aria-expanded", "false")
+      expect(toggle()).toHaveAttribute("aria-expanded", "false")
       view.unmount()
       expect(post).toHaveBeenCalledWith(
         expect.objectContaining({

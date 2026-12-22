@@ -253,8 +253,10 @@ describe("App()", () => {
     fireEvent.click(screen.getByRole("button", { name: "Forward" }))
     expect(frame).toHaveAttribute("src", "http://localhost:4321/settings?tab=account#profile")
     fireEvent.click(screen.getByRole("button", { name: "Dark appearance" }))
-    expect(frame).toHaveStyle({ colorScheme: "dark", backgroundColor: "var(--hub-canvas-default)" })
-    expect(view.container.querySelector(".canvas-base")).toHaveAttribute("data-color-mode", "dark")
+    expect(frame).toHaveStyle({ colorScheme: "dark" })
+    expect(
+      view.container.querySelector(".canvas-base")?.closest("[data-color-mode]"),
+    ).toHaveAttribute("data-color-mode", "dark")
     expect(view.container.querySelector(".canvas-shell")).not.toHaveAttribute("style")
     view.unmount()
   })

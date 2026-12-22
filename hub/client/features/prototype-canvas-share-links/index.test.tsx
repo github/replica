@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { ThemeProvider } from "@primer/react-brand"
 import { createRef } from "react"
 import { describe, expect, it, vi } from "vitest"
+
+import { CanvasThemeProvider as ThemeProvider } from "@components/canvas-theme-provider"
 
 import { shareCopy } from "@hooks/use-canvas-share-links/en"
 import type { SharingState } from "@hooks/use-canvas-share-links/types"
@@ -61,7 +62,7 @@ function fixture(display = state, extra: Partial<Parameters<typeof ShareLinksPag
     ...extra,
   }
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <ShareLinksPage {...props} />
     </ThemeProvider>,
   )
@@ -121,7 +122,7 @@ describe("ShareLinksPage()", () => {
     })
     expect(screen.getByRole("combobox", { name: shareCopy.expiry })).toHaveValue("never")
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           state={{
@@ -233,7 +234,7 @@ describe("ShareLinksPage()", () => {
   it("offers hover and keyboard-focus details only when presentation metadata is provided", async () => {
     const f = fixture()
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           buildDetails={{
@@ -256,8 +257,9 @@ describe("ShareLinksPage()", () => {
     await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(true))
     fireEvent.mouseLeave(build)
     await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(false))
-    fireEvent.focus(build)
-    expect(tooltip.matches(":popover-open")).toBe(true)
+    fireEvent.keyDown(document, { key: "Tab", code: "Tab" })
+    act(() => build.focus())
+    await waitFor(() => expect(tooltip.matches(":popover-open")).toBe(true))
     expect(tooltip).toHaveTextContent("Published:")
     expect(f.props.onOpen).not.toHaveBeenCalled()
     expect(f.props.onCreate).not.toHaveBeenCalled()
@@ -268,11 +270,8 @@ describe("ShareLinksPage()", () => {
     const internal = screen.getByRole("link", { name: shareCopy.internalOpen })
     const publicOpen = screen.getByRole("button", { name: "Open Review, Build #2" })
     for (const control of [internal, publicOpen]) {
-      expect(control).toHaveClass("hub-icon-button")
-      expect(control.querySelector(".octicon-link-external")).not.toBeNull()
       expect(control).toHaveAccessibleDescription(control.getAttribute("aria-label")!)
       expect(control.textContent).toBe("")
-      expect(control.previousElementSibling).toHaveClass("copyable-text-input")
     }
     expect(internal).toHaveAttribute("href", state.context!.prototype.build!.url)
     expect(internal).toHaveAttribute("target", "_blank")
@@ -280,7 +279,10 @@ describe("ShareLinksPage()", () => {
     fireEvent.click(publicOpen)
     expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(shareId)
     const remove = screen.queryByRole("button", { name: "Delete Review, Build #2" })
-    if (remove) expect(remove).toBeDisabled()
+    if (remove) {
+      expect(remove).toBeDisabled()
+      expect(remove).toHaveAccessibleDescription("Delete Review, Build #2")
+    }
   })
 
   it.each([
@@ -377,7 +379,7 @@ describe("ShareLinksPage()", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } })
     const query = "rc.page.title=%22Configured%22"
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           controlSettings={{ included: true, query, onChange: vi.fn() }}
@@ -403,7 +405,7 @@ describe("ShareLinksPage()", () => {
     fireEvent.click(screen.getByRole("button", { name: shareCopy.internalCopy }))
     await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(internalUrl.toString()))
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           state={{ ...state, links: [], created: link, stale: true }}
@@ -428,7 +430,7 @@ describe("ShareLinksPage()", () => {
     const note = /(?:export|reader).*settings|settings.*(?:export|reader)/i
     expect(screen.queryByText(note)).not.toBeInTheDocument()
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage {...f.props} controlSettings={controlSettings} />
       </ThemeProvider>,
     )
@@ -441,7 +443,7 @@ describe("ShareLinksPage()", () => {
     expect(f.props.onOpen).toHaveBeenCalledExactlyOnceWith(link.id)
 
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           state={{ ...display, links: [], created: link, stale: true, error: "Hub unavailable." }}
@@ -477,7 +479,7 @@ describe("ShareLinksPage()", () => {
     expect(onChange).toHaveBeenCalledWith(false)
 
     rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...props}
           previewPreference={{ fullScreenPreview: false, error: "Could not save.", onChange }}
@@ -493,7 +495,7 @@ describe("ShareLinksPage()", () => {
   it("does not expose a plain link as a successful configured share when encoding fails", () => {
     const f = fixture()
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           controlSettings={{
@@ -517,7 +519,7 @@ describe("ShareLinksPage()", () => {
     const f = fixture()
     const onChange = vi.fn()
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           controlSettings={{ included: true, pending: true, onChange }}
@@ -537,7 +539,7 @@ describe("ShareLinksPage()", () => {
     ).not.toBeInTheDocument()
     const onChange = vi.fn()
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           currentCommit={"b".repeat(40)}
@@ -557,14 +559,14 @@ describe("ShareLinksPage()", () => {
     expect(
       checkbox.compareDocumentPosition(internalHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(f.container.querySelector(".hub-content-page-header__description")).toBeNull()
+    expect(f.container.querySelector('[data-component="PageHeader.Description"]')).toBeNull()
     fireEvent.click(checkbox)
     expect(onChange).toHaveBeenCalledExactlyOnceWith(false)
     expect(f.props.onCreate).not.toHaveBeenCalled()
     expect(f.props.onOpen).not.toHaveBeenCalled()
 
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           currentCommit={state.context!.prototype.build!.commitSha}
@@ -593,7 +595,7 @@ describe("ShareLinksPage()", () => {
       const query = "rc.page.enabled=false"
       for (const included of [true, false]) {
         f.rerender(
-          <ThemeProvider>
+          <ThemeProvider colorMode="light">
             <ShareLinksPage {...f.props} controlSettings={{ included, query, onChange }} />
           </ThemeProvider>,
         )
@@ -619,7 +621,7 @@ describe("ShareLinksPage()", () => {
     const f = fixture()
     const settings = { included: true, onChange: vi.fn() }
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           currentCommit={state.context!.prototype.build!.commitSha}
@@ -630,7 +632,7 @@ describe("ShareLinksPage()", () => {
     )
     expect(screen.getByRole("alert")).toHaveTextContent(shareCopy.controlSettingsWarning)
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage {...f.props} controlSettings={settings} />
       </ThemeProvider>,
     )
@@ -673,14 +675,14 @@ describe("ShareLinksPage()", () => {
       },
     ]) {
       f.rerender(
-        <ThemeProvider>
+        <ThemeProvider colorMode="light">
           <ShareLinksPage {...f.props} state={display} />
         </ThemeProvider>,
       )
       expect(screen.queryByRole("textbox", { name: created.label })).not.toBeInTheDocument()
     }
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           state={{ ...state, created, links: [], stale: true, error: "Hub unavailable." }}
@@ -707,7 +709,6 @@ describe("ShareLinksPage()", () => {
     )
     expect(screen.getByRole("combobox", { name: "Expires after" })).toHaveValue("seven_days")
     expect(screen.getByRole("textbox", { name: "Label" })).toBeRequired()
-    expect(screen.getByText(/^Label/)).toHaveTextContent("Label *")
     expect(screen.queryByText("Required. Up to 100 UTF-8 bytes.")).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Load more links" })).not.toBeInTheDocument()
     expect(f.props.onCreate).not.toHaveBeenCalled()
@@ -719,7 +720,9 @@ describe("ShareLinksPage()", () => {
         .closest(".prototype-workspace__body"),
     ).not.toBeNull()
     expect(
-      screen.getByRole("button", { name: "Back to preview" }).closest(".hub-content-page-header"),
+      screen
+        .getByRole("button", { name: "Back to preview" })
+        .closest('[data-component="PH_Actions"]'),
     ).not.toBeNull()
     expect(
       screen.getByRole("textbox", { name: "Label" }).closest(".share-links__form"),
@@ -732,9 +735,7 @@ describe("ShareLinksPage()", () => {
     expect(screen.queryByText("Welcome")).not.toBeInTheDocument()
     expect(screen.queryByText("v1")).not.toBeInTheDocument()
     const close = screen.getByRole("button", { name: "Back to preview" })
-    expect(close).toHaveClass("hub-icon-button--invisible")
     expect(close).not.toHaveTextContent("Back to preview")
-    expect(close.querySelector(".octicon-x")).not.toBeNull()
     act(() => close.focus())
     expect(close).toHaveFocus()
     fireEvent.click(close)
@@ -783,9 +784,11 @@ describe("ShareLinksPage()", () => {
     const f = fixture()
     fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
     // Hub's own dialog follows Hub's theme, unlike the browser's confirm().
-    expect(screen.getByRole("dialog", { name: shareCopy.deletePrompt("Review") })).toBeVisible()
+    expect(
+      screen.getByRole("alertdialog", { name: shareCopy.deletePrompt("Review") }),
+    ).toBeVisible()
     fireEvent.click(screen.getAllByRole("button", { name: shareCopy.deleteCancel }).at(-1)!)
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(f.props.onDelete).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole("button", { name: "Delete Review, Build #2" }))
     fireEvent.click(screen.getByRole("button", { name: shareCopy.deleteConfirm }))
@@ -801,7 +804,7 @@ describe("ShareLinksPage()", () => {
     fixture()
     fireEvent.click(screen.getByRole("button", { name: "Copy Review, Build #2" }))
     await screen.findByRole("button", { name: "Link copied" })
-    expect(screen.getByText("Link copied")).toHaveAttribute("aria-live", "polite")
+    expect(screen.getByText("Link copied", { selector: '[aria-live="polite"]' })).toBeVisible()
     fireEvent.click(screen.getByRole("button", { name: "Link copied" }))
     expect(await screen.findByRole("alert")).toHaveTextContent(/Could not copy/)
     expect(screen.getByRole("textbox", { name: "Review, Build #2 URL" })).toHaveAttribute(
@@ -848,7 +851,7 @@ describe("ShareLinksPage()", () => {
     expect(screen.getByText(shareCopy.empty)).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Create share link" })).not.toBeInTheDocument()
     f.rerender(
-      <ThemeProvider>
+      <ThemeProvider colorMode="light">
         <ShareLinksPage
           {...f.props}
           state={{

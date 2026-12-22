@@ -90,7 +90,7 @@ export default function SettingsCopilot({ loaderData: data }: { loaderData: Copi
           })
       }}
     >
-      <CopilotConnectionPage data={{ ...page, alert: submission.error }} />
+      <CopilotConnectionPage data={{ ...page, alert: submission.error, settingsHeading: true }} />
     </div>
   )
 }

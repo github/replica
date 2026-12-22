@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { ThemeProvider } from "@primer/react/next"
 import { fireEvent, render, screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 
@@ -42,6 +42,10 @@ describe("LearningActivityGrid()", () => {
       screen.getByText(/1 learning run · Last run completed · Started by the daily schedule/),
     ).toBeVisible()
     expect(screen.getByText("Suggestions", { selector: "dt" }).parentElement).toHaveTextContent("2")
+
+    fireEvent.click(screen.getByRole("button", { name: "Comments analyzed" }))
+    const metric = screen.getByRole("button", { name: "Comments analyzed" })
+    expect(metric).toHaveAttribute("aria-pressed", "true")
 
     const latest = within(calendar).getByRole("button", { name: /^November 19, 2026,/ })
     fireEvent.keyDown(latest, { key: "ArrowUp" })

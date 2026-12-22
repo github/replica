@@ -16,6 +16,7 @@ import { createHubConnection } from "../create-hub-connection/index.mjs"
 import { InvalidHubOrigin } from "../invalid-hub-origin/index.mjs"
 import { openBrowser } from "../open-browser/index.mjs"
 import { readCanvasRepository } from "../read-canvas-repository/index.mjs"
+import { readErrorCode } from "../read-error-code/index.mjs"
 import { readPrototypeStartPage } from "../read-prototype-start-page/index.mjs"
 import { refreshPrototypeStatus } from "../refresh-prototype-status/index.mjs"
 import { renderCanvasHtml } from "../render-canvas-html/index.mjs"
@@ -129,15 +130,13 @@ const ASSET_PATHS = new Map<string, Asset>([
       fileUrl: new URL(`../assets/${name}`, import.meta.url),
     },
   ]),
-  ...["Hubot-Sans.woff2", "MonaSansMonoVF-wght.woff2", "MonaSansVF-wdth-wght-opsz.woff2"].map(
-    (name): [string, Asset] => [
-      `/assets/${name}`,
-      {
-        contentType: "font/woff2",
-        fileUrl: new URL(`../assets/${name}`, import.meta.url),
-      },
-    ],
-  ),
+  [
+    "/assets/MonaSansVF-opsz-wght.woff2",
+    {
+      contentType: "font/woff2",
+      fileUrl: new URL("../assets/MonaSansVF-opsz-wght.woff2", import.meta.url),
+    },
+  ],
 ])
 
 export async function startCanvasServer(
@@ -1260,7 +1259,14 @@ function sendHtml(response: ServerResponse, html: string, browserFrameOrigin?: s
 }
 
 async function sendAsset(response: ServerResponse, asset: Asset) {
-  const body = await readFile(asset.fileUrl)
+  let body: Buffer
+  try {
+    body = await readFile(asset.fileUrl)
+  } catch (error) {
+    // File system errors include the local asset path, so report only the outcome.
+    if (readErrorCode(error) === "ENOENT") throw httpError(404, "Canvas asset not found.")
+    throw httpError(500, "Canvas asset could not be read.")
+  }
   response.writeHead(200, {
     "Cache-Control": "no-cache",
     "Content-Type": asset.contentType,

@@ -1,7 +1,6 @@
 import { GlobeIcon } from "@primer/octicons-react"
+import { Blankslate } from "@primer/react/experimental"
 import { useSyncExternalStore } from "react"
-
-import { HubEmptyState } from "@components/hub-empty-state"
 
 import "./styles.css"
 
@@ -35,7 +34,15 @@ export function PreviewUnavailable({
   )
   return (
     <div className="review-shell__unavailable">
-      <HubEmptyState visual={<GlobeIcon size={24} />} heading={heading} description={description} />
+      <div className="review-shell__empty-state">
+        <Blankslate spacious role="status" aria-live="polite">
+          <Blankslate.Visual aria-hidden="true">
+            <GlobeIcon size={24} />
+          </Blankslate.Visual>
+          <Blankslate.Heading as="h2">{heading}</Blankslate.Heading>
+          <Blankslate.Description>{description}</Blankslate.Description>
+        </Blankslate>
+      </div>
       {openUrl ? (
         <a href={openUrl} target="_blank" rel="noopener noreferrer">
           Open preview in a new tab

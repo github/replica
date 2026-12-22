@@ -8,10 +8,10 @@
 
 .hub-action-warning {
   position: fixed;
-  inset: 1rem 1rem auto;
+  inset: var(--base-size-16) var(--base-size-16) auto;
   z-index: var(--hub-layer-action-warning);
   max-inline-size: 42rem;
   margin-inline: auto;
   outline: none;
-  box-shadow: var(--hub-shadow-floating);
+  box-shadow: var(--shadow-floating-medium);
 }

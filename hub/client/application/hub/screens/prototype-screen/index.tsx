@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useLocation, useRevalidator, useSearchParams } from "react-router"
+import { useBlocker, useLocation, useRevalidator, useSearchParams } from "react-router"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
 import { usePrototypeReview } from "@hooks/use-prototype-review"
@@ -108,6 +108,13 @@ export function PrototypeScreen({
   )
   const selectThread = useCallback(
     (id: number | null) => {
+      if (
+        id === null &&
+        !params.has("comment") &&
+        !params.has("notification") &&
+        !params.has("message")
+      )
+        return
       setParams((current) => {
         const next = new URLSearchParams(current)
         if (next.get("comment") !== String(id)) {
@@ -119,7 +126,7 @@ export function PrototypeScreen({
         return next
       })
     },
-    [setParams],
+    [params, setParams],
   )
   const review = usePrototypeReview({
     iframeRef,
@@ -154,6 +161,34 @@ export function PrototypeScreen({
       setParams(next)
     },
   })
+  const [commentDraftActive, setCommentDraftActive] = useState(false)
+  const commentComposerOpen = review.bridge.selectedAnchor !== null
+  const protectComment =
+    commentComposerOpen && (commentDraftActive || review.comments.mutation?.kind === "create")
+  const commentNavigation = useBlocker(({ currentLocation, nextLocation }) => {
+    if (!protectComment) return false
+    if (currentLocation.pathname !== nextLocation.pathname) return true
+
+    // Comment and filter query edits, including opening a saved comment, keep the same preview.
+    const current = new URLSearchParams(currentLocation.search)
+    const next = new URLSearchParams(nextLocation.search)
+    return ["build", "return_path", "return_path_kind"].some(
+      (key) => current.get(key) !== next.get(key),
+    )
+  })
+  useEffect(() => {
+    if (!protectComment) return
+
+    function protectUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+    }
+
+    window.addEventListener("beforeunload", protectUnload)
+    return () => window.removeEventListener("beforeunload", protectUnload)
+  }, [protectComment])
+  useEffect(() => {
+    if (!commentComposerOpen && commentNavigation.state === "blocked") commentNavigation.reset()
+  }, [commentComposerOpen, commentNavigation])
   const { notificationId, messageId, commentId } = query
   const thread = review.selectedThread
   const route = thread?.root.anchor.route ?? review.bridge.route
@@ -280,6 +315,12 @@ export function PrototypeScreen({
         // Branch prompts describe a page only after an isolated or inline preview is ready.
         monitorPreview={isolated || Boolean(inline)}
         review={review}
+        onCommentDraftChange={setCommentDraftActive}
+        pendingCommentNavigation={
+          commentNavigation.state === "blocked"
+            ? { onKeep: commentNavigation.reset, onDiscard: commentNavigation.proceed }
+            : undefined
+        }
         onNotificationMessageOpened={messageOpened}
         initialMinimized={pageData.minimizedPreview}
         onSaveDetails={data.prototype.canEdit ? onSaveDetails : undefined}

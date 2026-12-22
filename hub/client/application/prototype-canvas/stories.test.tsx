@@ -15,7 +15,7 @@ describe("PublicationDemo()", () => {
     )
     fireEvent.click(await screen.findByRole("button", { name: /^Comments, 3/ }, { timeout: 5_000 }))
     const sidebar = screen.getByRole("complementary", { name: "Comments" })
-    expect(sidebar).toHaveClass("hub-sidebar")
+    expect(sidebar).toBeVisible()
     expect(within(sidebar).getByRole("link", { name: "build 1" })).toHaveAttribute(
       "href",
       "https://hub.example.com/repositories/2001/prototypes/1?build=1",

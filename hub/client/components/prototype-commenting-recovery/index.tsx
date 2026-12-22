@@ -1,9 +1,8 @@
-import { Button } from "@primer/react-brand"
 import { useId } from "react"
 
-import { CanvasDialog } from "../prototype-canvas-dialog"
 import { copy } from "@utils/prototype-canvas/en"
-import "./styles.css"
+
+import { HubConfirmDialog } from "../hub-confirm-dialog"
 
 export function CommentingRecovery({
   error,
@@ -20,22 +19,20 @@ export function CommentingRecovery({
 }) {
   const descriptionId = useId()
   return (
-    <CanvasDialog
+    <HubConfirmDialog
       title={copy.commentingUnavailable}
       descriptionId={descriptionId}
       closeLabel={copy.closeCommentingDialog}
-      onClose={onDismiss}
+      cancelLabel={copy.commentingDismiss}
+      confirmLabel={requested ? copy.commentingFixRequested : copy.commentingFix}
+      confirmVariant="primary"
+      confirmDisabled={requested}
+      confirmBusy={busy}
+      onConfirm={onFix}
+      onCancel={onDismiss}
     >
       <p id={descriptionId}>{copy.commentingDescription}</p>
       {error ? <p role="alert">{error}</p> : null}
-      <div className="canvas-commenting-recovery__actions">
-        <Button variant="primary" disabled={busy || requested} onClick={onFix}>
-          {requested ? copy.commentingFixRequested : copy.commentingFix}
-        </Button>
-        <Button variant="subtle" onClick={onDismiss}>
-          {copy.commentingDismiss}
-        </Button>
-      </div>
-    </CanvasDialog>
+    </HubConfirmDialog>
   )
 }

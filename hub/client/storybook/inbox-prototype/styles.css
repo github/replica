@@ -1,19 +1,19 @@
 .inbox-prototype__notice {
-  padding: 0.625rem 1.5rem;
-  border-bottom: 1px solid var(--hub-border-muted);
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
+  padding: 0.625rem var(--base-size-24);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
 }
 
 .inbox-prototype__page {
   max-width: 64rem;
   margin-inline: auto;
-  padding: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(var(--base-size-16), 3vw, var(--base-size-40));
 }
 
 .inbox-prototype__gallery {
   display: grid;
-  padding: 1.5rem;
+  padding: var(--base-size-24);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 1.5rem;
+  gap: var(--base-size-24);
 }

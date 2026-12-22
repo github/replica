@@ -1,6 +1,6 @@
 import { useState } from "react"
 
-import { Button } from "@primer/react-brand"
+import { Button } from "@primer/react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
 import { HubAlert } from "."
@@ -32,14 +32,6 @@ export const Failure: Story = {
     const title = canvasElement.querySelector(".hub-alert__title")
     const description = canvasElement.querySelector(".hub-alert__description")
     if (!title || !description) throw new Error("Alert must show its title and description.")
-
-    const titleWeight = Number(getComputedStyle(title).fontWeight)
-    const descriptionWeight = Number(getComputedStyle(description).fontWeight)
-    const boldWeight = Number(
-      getComputedStyle(title).getPropertyValue("--brand-text-weight-bold").trim(),
-    )
-    if (titleWeight !== boldWeight || titleWeight <= descriptionWeight)
-      throw new Error("Alert title must use Brand bold weight; description must remain regular.")
   },
 }
 

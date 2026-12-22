@@ -1,5 +1,7 @@
 import { useState } from "react"
-import { Button, Checkbox, FormControl, Text, TextInput, Textarea } from "@primer/react-brand"
+import { Button, Checkbox, FormControl, Text, TextInput, Textarea } from "@primer/react"
+
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import { previewCustomBody } from "../preview"
 import type { AnalyticsDestination, AnalyticsPageData } from "../types"
@@ -29,6 +31,8 @@ export function CustomFields({
   disabled?: boolean
 }) {
   const config = destination?.customConfig
+  const requiredInputRef = useNativeRequired<HTMLInputElement>(true)
+  const requiredTextareaRef = useNativeRequired<HTMLTextAreaElement>(true)
   const [name, setName] = useState(destination?.name ?? "")
   const [endpoint, setEndpoint] = useState(config?.endpoint ?? "")
   const [headers, setHeaders] = useState(JSON.stringify(config?.headers ?? {}, null, 2))
@@ -93,21 +97,22 @@ export function CustomFields({
 
   return (
     <>
-      <FormControl id={`${prefix}-name`} required fullWidth>
+      <FormControl id={`${prefix}-name`} required>
         <FormControl.Label>{copy.customName}</FormControl.Label>
         <TextInput
+          ref={requiredInputRef}
           aria-label={copy.customName}
           name="destination[name]"
           value={name}
           onChange={(event) => setName(event.target.value)}
           maxLength={64}
-          required
           disabled={disabled}
         />
       </FormControl>
-      <FormControl id={`${prefix}-endpoint`} required fullWidth>
+      <FormControl id={`${prefix}-endpoint`} required>
         <FormControl.Label>{copy.customEndpoint}</FormControl.Label>
         <TextInput
+          ref={requiredInputRef}
           aria-label={copy.customEndpoint}
           type="url"
           name="destination[endpoint]"
@@ -118,17 +123,17 @@ export function CustomFields({
           }}
           placeholder={copy.customEndpointExample}
           maxLength={2048}
-          required
           disabled={disabled}
         />
       </FormControl>
       <Text as="p">{copy.customEndpointHelp}</Text>
-      <FormControl id={`${prefix}-headers`} required fullWidth>
+      <FormControl id={`${prefix}-headers`} required>
         <FormControl.Label>{copy.customHeaders}</FormControl.Label>
         <Textarea
+          ref={requiredTextareaRef}
           aria-label={copy.customHeaders}
           name="destination[headers]"
-          monospace
+          className="analytics-page__monospace"
           value={headers}
           onChange={(event) => {
             setHeaders(event.target.value)
@@ -136,7 +141,6 @@ export function CustomFields({
           }}
           maxLength={8192}
           rows={4}
-          required
           disabled={disabled}
         />
       </FormControl>
@@ -148,12 +152,13 @@ export function CustomFields({
           {copy.customHeaderRetention}
         </Text>
       ) : null}
-      <FormControl id={`${prefix}-template`} required fullWidth>
+      <FormControl id={`${prefix}-template`} required>
         <FormControl.Label>{copy.customTemplate}</FormControl.Label>
         <Textarea
+          ref={requiredTextareaRef}
           aria-label={copy.customTemplate}
           name="destination[template]"
-          monospace
+          className="analytics-page__monospace"
           value={template}
           onChange={(event) => {
             setTemplate(event.target.value)
@@ -162,7 +167,6 @@ export function CustomFields({
           placeholder={copy.customTemplateExample}
           maxLength={16384}
           rows={8}
-          required
           disabled={disabled}
         />
       </FormControl>
@@ -175,9 +179,10 @@ export function CustomFields({
         <legend>{copy.customSecrets}</legend>
         {secrets.map((secret, index) => (
           <div className="analytics-page__secret" key={secret.id}>
-            <FormControl id={`${prefix}-secret-${secret.id}-name`} required fullWidth>
+            <FormControl id={`${prefix}-secret-${secret.id}-name`} required>
               <FormControl.Label>{copy.customSecretName}</FormControl.Label>
               <TextInput
+                ref={requiredInputRef}
                 aria-label={copy.customSecretName}
                 name={`destination[secrets][${index}][name]`}
                 value={secret.name}
@@ -189,16 +194,19 @@ export function CustomFields({
                   )
                 }
                 maxLength={32}
-                required
               />
             </FormControl>
             <FormControl
               id={`${prefix}-secret-${secret.id}-value`}
               required={!config || !config.secret_names.includes(secret.name)}
-              fullWidth
             >
               <FormControl.Label>{copy.customSecretValue}</FormControl.Label>
               <TextInput
+                ref={
+                  !config || !config.secret_names.includes(secret.name)
+                    ? requiredInputRef
+                    : undefined
+                }
                 aria-label={copy.customSecretValue}
                 type="password"
                 autoComplete="new-password"
@@ -212,12 +220,11 @@ export function CustomFields({
                   )
                 }
                 maxLength={1024}
-                required={!config || !config.secret_names.includes(secret.name)}
               />
             </FormControl>
             <Button
               type="button"
-              variant="secondary"
+              variant="default"
               aria-label={`${copy.cancel} ${copy.customSecretName} ${secret.name}`}
               onClick={() => setSecrets((rows) => rows.filter((row) => row.id !== secret.id))}
             >
@@ -228,7 +235,7 @@ export function CustomFields({
         {secrets.length < 8 ? (
           <Button
             type="button"
-            variant="secondary"
+            variant="default"
             onClick={() =>
               setSecrets((rows) => [
                 ...rows,
@@ -241,7 +248,7 @@ export function CustomFields({
         ) : null}
       </fieldset>
       {config ? <Text as="p">{copy.rotation}</Text> : null}
-      <FormControl id={`${prefix}-success-pointer`} fullWidth>
+      <FormControl id={`${prefix}-success-pointer`}>
         <FormControl.Label>{copy.customSuccessPointer}</FormControl.Label>
         <TextInput
           aria-label={copy.customSuccessPointer}
@@ -256,9 +263,10 @@ export function CustomFields({
         />
       </FormControl>
       {pointer ? (
-        <FormControl id={`${prefix}-success-value`} required fullWidth>
+        <FormControl id={`${prefix}-success-value`} required>
           <FormControl.Label>{copy.customSuccessValue}</FormControl.Label>
           <TextInput
+            ref={requiredInputRef}
             aria-label={copy.customSuccessValue}
             name="destination[success_value]"
             value={successValue}
@@ -267,7 +275,6 @@ export function CustomFields({
               setKeepPending(false)
             }}
             maxLength={512}
-            required
             disabled={disabled}
           />
         </FormControl>

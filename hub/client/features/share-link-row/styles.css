@@ -1,41 +1,41 @@
 .share-link-item {
-  padding: var(--hub-space-16) 0;
+  padding: var(--base-size-16) 0;
 }
 
 .share-link-item + .share-link-item {
-  border-top: 1px solid var(--hub-border-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 .share-link-item__metadata {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .share-link-item__layout,
 .share-link-item__details {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .share-link-item__layout {
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .share-link-item__actions {
   display: flex;
   align-items: center;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
   flex-wrap: wrap;
 }
 
 .share-link-item__details h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--text-body-size-large);
   overflow-wrap: anywhere;
 }
 
 .share-link-item__actions {
-  gap: 0.5rem;
+  gap: var(--base-size-8);
 }
 
 .share-link-item__actions > :first-child {
@@ -43,27 +43,20 @@
   min-width: 0;
 }
 
-.share-link-item__actions .hub-icon-button {
-  width: var(--brand-control-medium-size);
-  min-width: var(--brand-control-medium-size);
-  height: var(--brand-control-medium-size);
-  min-height: var(--brand-control-medium-size);
-}
-
 .share-link-item--created {
-  outline: 1px solid var(--hub-accent);
+  outline: 1px solid var(--fgColor-accent);
   outline-offset: -1px;
 }
 
 .share-link-item__status,
 .share-link-item__hint {
   margin: 0;
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 /* Sits on its own line under the copy control and buttons, before any other full-width control. */
 .share-link-item__hint {
   flex-basis: 100%;
   order: 1;
-  font-size: var(--brand-text-size-100);
+  font-size: var(--text-body-size-medium);
 }

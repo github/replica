@@ -168,8 +168,11 @@ describe("Hub primary route names", () => {
     )
     const router = await renderHubFlow(api, `${path}?repositoryId=${first.id}`)
     fireEvent.click(screen.getByRole("button", { name: "Find learnings now" }))
-    const run = within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm and run" })
-    expect(new URL(run.closest("form")!.action).pathname).toBe(`${path}/runs`)
+    const run = within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Confirm and run",
+    })
+    if (!(run instanceof HTMLButtonElement)) throw new Error("Confirm and run must be a button.")
+    expect(new URL(run.form!.action).pathname).toBe(`${path}/runs`)
     await router.settle(() => fireEvent.click(run))
     await router.settle(async () =>
       fireEvent.click(await screen.findByRole("link", { name: suggestion.content })),
@@ -201,10 +204,7 @@ describe("Hub primary route names", () => {
 
       expect(router.state.location.pathname).toBe("/canvas/connections")
       expect(screen.getByRole("heading", { name: "Canvas connections" })).toBeVisible()
-      expect(screen.getByRole("link", { name: "Back to repositories" })).toHaveAttribute(
-        "href",
-        `/repositories/${second.id}`,
-      )
+      expect(screen.queryByRole("link", { name: "Back to repositories" })).not.toBeInTheDocument()
     },
   )
 

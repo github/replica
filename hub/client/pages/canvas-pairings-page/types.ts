@@ -30,8 +30,6 @@ export type CanvasPairingsPageData =
       createLabel?: string
       createPath?: string | null
       emptyLabel: string
-      backLabel: string
-      backPath: string
       revokeLabel: string
       notice: string | null
       grants: {

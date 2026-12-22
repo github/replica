@@ -13,6 +13,7 @@ type AvailableData = Extract<CopilotConnectionPageData, { accessDenied: false }>
 
 const shared = {
   ...hubAdministrationData,
+  settingsHeading: true,
   administrationWorkspace: {
     ...hubAdministrationData.administrationWorkspace,
     selectedSection: "copilot" as const,

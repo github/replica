@@ -1,7 +1,7 @@
 import { useState } from "react"
 import type { ComponentProps } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { expect, fn, waitFor } from "storybook/test"
+import { expect, fn, waitFor, within } from "storybook/test"
 
 import { authenticatedHeaderData } from "@/storybook/fixtures/authenticated-header"
 import { themedBuildScreenshots } from "@/storybook/fixtures/builds"
@@ -260,7 +260,7 @@ export const RealIndex: Story = {
 export const RealIndexList: Story = {
   ...RealIndex,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("radio", { name: "List view" }))
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }))
   },
 }
 
@@ -472,26 +472,27 @@ export const UserFilterSecondPage: Story = {
   decorators: [keepFormsLocal],
   render: (args, { id }) => <UserFilterStory key={id} {...args} />,
   play: async ({ canvas, userEvent }) => {
+    const page = within(document.body)
     await userEvent.click(canvas.getByRole("button", { name: "User: @mona" }))
-    await userEvent.click(canvas.getByRole("menuitemradio", { name: "All users" }))
+    await userEvent.click(page.getByRole("option", { name: "All users" }))
     await canvas.findByRole("heading", { name: /^Notification settings$/ })
     await userEvent.click(canvas.getByRole("button", { name: "User: All users" }))
-    await canvas.findByRole("menuitemradio", { name: /@atlas/ })
-    await userEvent.click(canvas.getByRole("button", { name: /^More$/ }))
-    await userEvent.click(await canvas.findByRole("menuitemradio", { name: /@mona/ }))
+    await page.findByRole("option", { name: /@atlas/ })
+    await userEvent.click(page.getByRole("button", { name: /^More$/ }))
+    await userEvent.click(await page.findByRole("option", { name: /@mona/ }))
     await canvas.findByRole("heading", { name: /^Onboarding layout 1$/ })
     await expect(canvas.queryByRole("heading", { name: /^Navigation$/ })).not.toBeInTheDocument()
     await expect(
       canvas.queryByRole("heading", { name: /^Notification settings$/ }),
     ).not.toBeInTheDocument()
-    await userEvent.click(canvas.getByRole("button", { name: /^Next$/ }))
+    await userEvent.click(canvas.getByRole("link", { name: "Next Page" }))
     await canvas.findByRole("heading", { name: /^Keyboard shortcuts$/ })
     await userEvent.click(canvas.getByRole("button", { name: "User: @mona" }))
-    await canvas.findByRole("menuitemradio", { name: /@atlas/ })
-    await userEvent.click(canvas.getByRole("button", { name: /^More$/ }))
-    await canvas.findByRole("menuitemradio", { name: /@mona/ })
+    await page.findByRole("option", { name: /@atlas/ })
+    await userEvent.click(page.getByRole("button", { name: /^More$/ }))
+    await page.findByRole("option", { name: /@mona/ })
     await waitFor(() =>
-      expect(canvas.queryByRole("menuitemradio", { name: /@atlas/ })).not.toBeInTheDocument(),
+      expect(page.queryByRole("option", { name: /@atlas/ })).not.toBeInTheDocument(),
     )
   },
 }
@@ -553,7 +554,7 @@ export const List: Story = {
     },
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("radio", { name: "List view" }))
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }))
   },
 }
 

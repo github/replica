@@ -1,5 +1,9 @@
 <p align="center">
-  <img src=".github/assets/replica-readme-banner.png" alt="Replica" width="1200">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/README_GitHub-Replica_Banner_Dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/README_GitHub-Replica_Banner_Light.svg">
+    <img src=".github/assets/README_GitHub-Replica_Banner_Light.svg" alt="GitHub Replica: Prototype, learn and train your design harness." width="1200">
+  </picture>
 </p>
 
 # Replica: An open-source prototyping tool
@@ -92,7 +96,7 @@ Contributions are welcome. Read [Contributing](CONTRIBUTING.md) and the [Code of
 
 ## License
 
-This project is licensed under the MIT open source license. See [LICENSE](LICENSE) for the full terms. Bundled fonts use the SIL Open Font License; see [NOTICE](NOTICE.md).
+This project is licensed under the MIT open source license. See [LICENSE](LICENSE) for the full terms. The bundled Mona Sans font uses the SIL Open Font License; see [NOTICE](NOTICE.md).
 
 ---
 

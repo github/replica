@@ -1,4 +1,4 @@
-import { ThemeProvider } from "@primer/react-brand"
+import { CanvasThemeProvider as ThemeProvider } from "@components/canvas-theme-provider"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { expect, it, vi } from "vitest"
 
@@ -10,7 +10,7 @@ import type { PrototypeState } from "@utils/prototype-canvas/types"
 it("renders no publication section when ready, even with local changes", () => {
   const example = publicationExamples.Published!
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={resolvePublication(example.state, example.hub)}
         busy={false}
@@ -30,7 +30,7 @@ it("shows concise unpublished copy and dispatches once with local changes", () =
   const onPublish = vi.fn()
   const example = publicationExamples["Unpublished branch"]!
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={resolvePublication(example.state, example.hub)}
         busy={false}
@@ -54,7 +54,7 @@ it("shows concise unpublished copy and dispatches once with local changes", () =
 it("removes the dirty-file notice without changing the existing push action", () => {
   const example = publicationExamples["Unpushed changes"]!
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={resolvePublication(example.state, example.hub)}
         busy={false}
@@ -75,7 +75,7 @@ it("uses the shared critical error banner instead of a status message", () => {
   const example = publicationExamples["Automatic publication failed"]!
   const publication = resolvePublication(example.state, example.hub)
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={publication}
         busy={false}
@@ -93,7 +93,6 @@ it("uses the shared critical error banner instead of a status message", () => {
   expect(view.container.querySelector(".hub-alert__description")).toHaveTextContent(
     publication.error!.description,
   )
-  expect(screen.getByRole("alert")).toHaveClass("hub-alert--critical", "hub-alert--compact")
   expect(screen.queryByRole("status")).not.toBeInTheDocument()
   expect(screen.queryByText(/safe push of committed files only/)).not.toBeInTheDocument()
   view.unmount()
@@ -110,7 +109,7 @@ it("shows push progress without asking for reconfirmation while a request is pen
     },
   } satisfies PrototypeState
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={resolvePublication(state, example.hub)}
         busy={false}
@@ -127,16 +126,15 @@ it("shows push progress without asking for reconfirmation while a request is pen
   const button = screen.getByRole("button", { name: "Waiting for Copilot" })
   expect(button).toBeDisabled()
   expect(button).toHaveAttribute("aria-busy", "true")
-  expect(button.querySelector("svg")).not.toBeNull()
   expect(screen.queryByText(/Uncommitted changes are not included/)).not.toBeInTheDocument()
   expect(screen.queryByText(/confirm.*push/)).not.toBeInTheDocument()
   view.unmount()
 })
 
-it("renders the workflow run with Brand InlineLink and safe external link attributes", () => {
+it("links to the workflow run with safe external link attributes", () => {
   const example = publicationExamples["Build queued"]!
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={resolvePublication(example.state, example.hub)}
         busy={false}
@@ -148,8 +146,6 @@ it("renders the workflow run with Brand InlineLink and safe external link attrib
   )
   const link = screen.getByRole("link", { name: "View workflow run" })
   expect(link.tagName).toBe("A")
-  expect(link.className).toContain("InlineLink")
-  expect(link).toHaveClass("canvas-branch-publication__workflow-link")
   expect(link).toHaveAttribute("href", "https://github.com/github/example/actions/runs/1")
   expect(link).toHaveAttribute("target", "_blank")
   expect(link).toHaveAttribute("rel", "noopener noreferrer")
@@ -162,7 +158,7 @@ it("offers Retry status for unknown remote state instead of publishing", () => {
   const onPublish = vi.fn()
   const example = publicationExamples["Remote check failed"]!
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={resolvePublication(example.state, example.hub)}
         busy={false}
@@ -182,7 +178,7 @@ it("shows automatic progress without manual publication controls", () => {
   const example = publicationExamples["Automatic publication"]!
   const publication = resolvePublication(example.state, example.hub)
   const view = render(
-    <ThemeProvider>
+    <ThemeProvider colorMode="light">
       <BranchPublication
         publication={publication}
         busy={false}

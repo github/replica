@@ -120,7 +120,9 @@ export default function SettingsSessions({
           })
       }}
     >
-      <SessionRevocationPage data={{ ...page, alert: submission.error ?? page.alert }} />
+      <SessionRevocationPage
+        data={{ ...page, alert: submission.error ?? page.alert, settingsHeading: true }}
+      />
     </div>
   )
 }

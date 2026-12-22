@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from "react"
 
 import { isAnnotationShortcut } from "@utils/is-annotation-shortcut"
+import { dialogRoleSelector } from "@utils/dialog-role-selector"
 
 import type { Props } from "./types"
 
@@ -12,7 +13,7 @@ export function useCanvasOptionsShortcut({
   onToggle,
 }: Props) {
   const toggle = useEffectEvent(() => {
-    if (!enabled || document.querySelector('[role="dialog"], dialog[open], [role="menu"]'))
+    if (!enabled || document.querySelector(`${dialogRoleSelector}, dialog[open], [role="menu"]`))
       return false
     onToggle()
     return true

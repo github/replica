@@ -1,10 +1,8 @@
 .hub-admin-confirmation-page__form {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
 }
 
 .hub-admin-confirmation-page__confirmation {
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+  align-items: flex-start;
 }

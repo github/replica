@@ -1,7 +1,7 @@
-import { Button } from "@primer/react-brand"
-import { useRef, useState } from "react"
+import { Button } from "@primer/react"
+import { useId, useRef, useState } from "react"
 
-import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { HubConfirmDialog } from "@components/hub-confirm-dialog"
 
 /** Run history cannot tell us whether this request will create a new consent grant. */
 export function RequestLearningRun({
@@ -13,39 +13,34 @@ export function RequestLearningRun({
 }) {
   const [confirming, setConfirming] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const formId = useId()
 
   return (
     <>
-      <Button ref={trigger} type="button" variant="secondary" onClick={() => setConfirming(true)}>
+      <Button ref={trigger} type="button" variant="default" onClick={() => setConfirming(true)}>
         Find learnings now
       </Button>
       {confirming ? (
-        <CanvasDialog
+        <HubConfirmDialog
           title="Find learnings now?"
           descriptionId="learning-run-consent"
           closeLabel="Close run confirmation"
+          cancelLabel="Cancel"
+          confirmLabel="Confirm and run"
+          confirmVariant="primary"
+          confirmForm={formId}
           returnFocusRef={trigger}
-          onClose={() => setConfirming(false)}
+          onCancel={() => setConfirming(false)}
         >
-          <p id="learning-run-consent">
-            By confirming, you allow Hub to import review comments from{" "}
-            <strong>{repositoryName}</strong> for this run and future runs. You can stop imports in
-            Learning settings. If imports are already off, this request won&apos;t turn them on.
-          </p>
-          <form
-            action={path}
-            className="learnings-page__run-actions"
-            method="post"
-            onSubmit={() => setConfirming(false)}
-          >
-            <Button type="button" variant="subtle" onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary">
-              Confirm and run
-            </Button>
+          <form id={formId} action={path} method="post" onSubmit={() => setConfirming(false)}>
+            <p id="learning-run-consent">
+              By confirming, you allow Hub to import review comments from{" "}
+              <strong>{repositoryName}</strong> for this run and future runs. You can stop imports
+              in Learning settings. If imports are already off, this request won&apos;t turn them
+              on.
+            </p>
           </form>
-        </CanvasDialog>
+        </HubConfirmDialog>
       ) : null}
     </>
   )

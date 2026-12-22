@@ -10,11 +10,14 @@ describe("HubConfirmDialog()", () => {
     render(<HubConfirmDialog {...story.args} />, {
       wrapper: ({ children }) => <HubThemeProvider colorMode="dark">{children}</HubThemeProvider>,
     })
-    const dialog = screen.getByRole("dialog", { name: story.args.title })
+    const dialog = screen.getByRole("alertdialog", { name: story.args.title })
 
-    expect(dialog.closest(".hub-theme")).not.toBeNull()
+    expect(dialog).toBeVisible()
     expect(document.documentElement).toHaveAttribute("data-color-mode", "dark")
-    expect(screen.getAllByRole("button", { name: "Cancel" }).at(-1)).toHaveFocus()
+    const cancel = screen.getAllByRole("button", { name: "Cancel" }).at(-1)!
+    const confirm = screen.getByRole("button", { name: "Delete link" })
+    expect(cancel).toHaveFocus()
+    expect(cancel.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Delete link" }))
     expect(story.args.onConfirm).toHaveBeenCalledOnce()
   })

@@ -6,14 +6,16 @@ import {
   FormControl,
   Heading,
   Label,
+  LinkButton,
   Select,
   Text,
   TextInput,
-} from "@primer/react-brand"
+} from "@primer/react"
 
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
 import { RepositoryWorkspace } from "@features/repository-workspace"
+import { useNativeRequired } from "@hooks/use-native-required"
 
 import { CustomFields } from "./custom-fields"
 import type { AnalyticsPageData, AnalyticsProvider } from "./types"
@@ -24,6 +26,8 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
   const [adding, setAdding] = useState(false)
   const [newProvider, setNewProvider] = useState<AnalyticsProvider>("segment")
   const addButton = useRef<HTMLButtonElement>(null)
+  // Saved destinations keep their credentials when these fields are left blank.
+  const requiredCredentialRef = useNativeRequired<HTMLInputElement>(true)
   const copy = data.copy
   const available: AnalyticsProvider[] = [
     ...(["segment", "mixpanel"] as const).filter(
@@ -36,7 +40,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
     <RepositoryWorkspace data={data}>
       <div className="analytics-page">
         <header className="repository-page-header analytics-page__header">
-          <Heading as="h1" size="6">
+          <Heading as="h1" variant="large">
             {copy.heading}
           </Heading>
         </header>
@@ -59,7 +63,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
           ) : null}
           {data.authorization ? (
             <section aria-label="Authorize destination change">
-              <Heading as="h2" size="5">
+              <Heading as="h2" variant="medium">
                 {data.authorization.authorizationUrl
                   ? "Verify with GitHub"
                   : "Finish destination change"}
@@ -69,12 +73,16 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   ? "Verify the GitHub account you used to sign into Hub. The destination has not changed."
                   : "Your GitHub account was verified. Continue to apply the original change."}
               </Text>
-              <form action={data.createPath} method="post" className="analytics-page__actions">
+              <form
+                action={data.createPath}
+                method="post"
+                className="analytics-page__actions analytics-page__authorization-actions"
+              >
                 <input type="hidden" name="authorizationId" value={data.authorization.id} />
                 {data.authorization.authorizationUrl ? (
-                  <Button as="a" href={data.authorization.authorizationUrl} variant="primary">
+                  <LinkButton href={data.authorization.authorizationUrl} variant="primary">
                     Verify with GitHub
-                  </Button>
+                  </LinkButton>
                 ) : (
                   <Button
                     type="submit"
@@ -89,7 +97,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   type="submit"
                   name="analyticsAuthorization"
                   value="cancel"
-                  variant="secondary"
+                  variant="default"
                 >
                   Cancel change
                 </Button>
@@ -97,14 +105,14 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
             </section>
           ) : null}
           <div className="analytics-page__section-header">
-            <Heading as="h2" size="5">
+            <Heading as="h2" variant="medium">
               {copy.destinations}
             </Heading>
             <Button
               ref={addButton}
               type="button"
               disabled={data.readOnly}
-              variant="secondary"
+              variant="default"
               leadingVisual={<PlusIcon size={16} aria-hidden="true" />}
               aria-expanded={adding}
               onClick={() => {
@@ -136,7 +144,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                       : copy.add
                 }
               >
-                <Heading as="h3" size="6">
+                <Heading as="h3" variant="large">
                   {destination?.provider === "custom"
                     ? `${copy.custom}: ${destination.name}`
                     : destination
@@ -228,20 +236,15 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                             { key: "project_id", label: copy.projectId },
                           ]
                       ).map(({ key, label }) => (
-                        <FormControl
-                          key={key}
-                          id={`${prefix}-${key}`}
-                          required={!destination}
-                          fullWidth
-                        >
+                        <FormControl key={key} id={`${prefix}-${key}`} required={!destination}>
                           <FormControl.Label>{label}</FormControl.Label>
                           <TextInput
+                            ref={destination ? undefined : requiredCredentialRef}
                             aria-label={label}
                             type="password"
                             autoComplete="new-password"
                             name={`destination[credentials][${key}]`}
                             maxLength={1024}
-                            required={!destination}
                             disabled={data.readOnly}
                           />
                         </FormControl>
@@ -297,18 +300,13 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                           name="operation"
                           value={destination.enabled ? "pause" : "resume"}
                         />
-                        <Button type="submit" variant="secondary" disabled={data.readOnly}>
+                        <Button type="submit" variant="default" disabled={data.readOnly}>
                           {destination.enabled ? copy.pause : copy.resume}
                         </Button>
                       </form>
                       <form action={destination.path} method="post">
                         <input type="hidden" name="_method" value="delete" />
-                        <Button
-                          type="submit"
-                          variant="primary"
-                          className="analytics-page__disconnect"
-                          disabled={data.readOnly}
-                        >
+                        <Button type="submit" variant="danger" disabled={data.readOnly}>
                           {copy.disconnect}
                         </Button>
                       </form>
@@ -316,7 +314,7 @@ export function AnalyticsPage({ data }: { data: AnalyticsPageData }) {
                   ) : (
                     <Button
                       type="button"
-                      variant="secondary"
+                      variant="default"
                       onClick={() => {
                         setAdding(false)
                         addButton.current?.focus()
