@@ -205,7 +205,7 @@ it("follows up, fixes, resolves, and deletes Pick & polish notes in the packaged
           let next: string | null = null
           let message = result
           if (note.body === body && note.anchor?.selector === "#publish") {
-            const capturedFollowUp = note.thread.messages.some(
+            const capturedFollowUp = note.thread?.messages.some(
               (entry) =>
                 entry.role === "author" &&
                 entry.body === followUp &&
