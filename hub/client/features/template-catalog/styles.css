@@ -13,12 +13,6 @@
   background: transparent;
 }
 
-.template-catalog__count {
-  flex: none;
-  color: var(--fgColor-muted);
-  font-size: 0.8125rem;
-}
-
 .template-catalog__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
