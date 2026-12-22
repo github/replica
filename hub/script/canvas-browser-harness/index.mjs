@@ -100,7 +100,7 @@ export async function launchChromium() {
 }
 
 export async function withCanvasServer(
-  { name, prototypeHtml, prototypeFiles, controls, route = "/", checkout },
+  { name, prototypeHtml, prototypeFiles, controls, route = "/", checkout, creationOnly = false },
   run,
 ) {
   const files = prototypeFiles ? normalizePrototypeFiles(prototypeFiles) : null
@@ -181,7 +181,8 @@ export async function withCanvasServer(
       const session = {
         send(message) {
           dispatched.push(message)
-          if (checkout) throw new Error("The local Hub canvas must not dispatch to Copilot.")
+          if (checkout && !creationOnly)
+            throw new Error("The local Hub canvas must not dispatch to Copilot.")
           return Promise.resolve(String(dispatched.length))
         },
       }
@@ -195,8 +196,20 @@ export async function withCanvasServer(
         ...(checkout && { openBrowser: async () => ({ ok: true }) }),
       })
       try {
-        await run({ canvas, context, session, dispatched, directory, workspace })
-        if (checkout) assert.deepEqual(dispatched, [], "The canvas dispatched to Copilot.")
+        await run({
+          canvas,
+          context,
+          session,
+          dispatched,
+          directory,
+          workspace,
+          showCreation: async () => {
+            assert.ok(creationOnly, "Only the creation recording may reset its preview.")
+            await canvas.setContext({ ...context, normalizedUrl: null, urlHost: null })
+          },
+        })
+        if (checkout && !creationOnly)
+          assert.deepEqual(dispatched, [], "The canvas dispatched to Copilot.")
       } finally {
         await canvas.close()
       }

@@ -1,0 +1,15 @@
+{
+  "id": "create-prototype-from-canvas",
+  "paths": [
+    ".github/extensions/replica-prototype/request-prototype-creation/",
+    ".github/extensions/replica-prototype/start-canvas-server/",
+    "hub/client/application/prototype-canvas/creation/",
+    "hub/client/components/prototype-brief-composer/",
+    "hub/client/features/canvas-prototype-creation/",
+    "hub/client/hooks/use-canvas-creation/",
+    "hub/script/canvas-browser-harness/",
+    "hub/server/routes/api/canvas/index.ts",
+    "hub/server/routes/api/canvas/templates/",
+    "hub/test/with-local-canvas-hub/"
+  ]
+}

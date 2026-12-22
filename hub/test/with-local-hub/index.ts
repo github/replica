@@ -73,6 +73,7 @@ export async function withLocalHub(
         ARTIFACT_STORAGE_PROVIDER: "filesystem",
         ARTIFACT_STORAGE_DIRECTORY: artifactDirectory,
         REPLICA_LEARNING_ROOT: join(root, "learning"),
+        REPLICA_LEARNING_CLI: join(hubRoot, "../packages/learning/bin/replica-learning.mjs"),
       },
       stdio: ["ignore", "pipe", "pipe"],
     })
