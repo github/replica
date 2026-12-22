@@ -2,12 +2,13 @@ import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { viteAliases } from "./vite-aliases.ts"
+import { fontLicensePlugin } from "./font-license-plugin.ts"
 
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
   publicDir: false,
   base: "/assets/",
-  plugins: [react()],
+  plugins: [react(), fontLicensePlugin()],
   resolve: { alias: viteAliases },
   build: {
     emptyOutDir: true,

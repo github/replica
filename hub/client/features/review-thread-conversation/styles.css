@@ -1,27 +1,20 @@
 .review-thread-conversation__header {
   display: flex;
   min-height: 3rem;
-  padding: 0.5rem 1rem;
+  padding: var(--base-size-8) var(--base-size-16);
   align-items: center;
-  gap: 0.5rem;
-  border-bottom: 1px solid var(--hub-border-default);
+  gap: var(--base-size-8);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-default);
   flex: none;
 }
 
 .review-thread-conversation__header h2 {
   margin: 0;
   flex: 1;
-  font-size: var(--brand-text-size-100);
-  font-weight: 600;
-}
-
-.review-thread-conversation__close {
-  border-color: transparent;
-  background: transparent;
 }
 
 .review-thread-conversation__banner {
-  margin: var(--hub-space-8);
+  margin: var(--base-size-8);
 }
 
 .review-thread-conversation__messages {
@@ -30,28 +23,14 @@
   overflow: auto;
 }
 
-.review-thread-conversation__messages [data-testid="ActionMenu"] {
-  position: static;
-}
-
-.review-thread-conversation__messages [data-testid="ActionMenu"] [role="menu"] {
-  max-height: min(460px, var(--review-thread-menu-room-bottom, calc(100dvh - 2rem)));
-}
-
-.review-thread-conversation__messages
-  [data-testid="ActionMenu"]
-  [role="menu"][class*="ActionMenu__menu--pos-outside-top"] {
-  max-height: min(460px, var(--review-thread-menu-room-top, calc(100dvh - 2rem)));
-}
-
 .review-thread-conversation__footer {
-  padding: 0 0.25rem 0.25rem;
+  padding: 0 var(--base-size-4) var(--base-size-4);
   flex: none;
 }
 
 .review-thread-conversation__footer--blocked {
   padding: 0;
-  border-top: 1px solid var(--hub-border-muted);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-muted);
 }
 
 @container (min-width: 48rem) {

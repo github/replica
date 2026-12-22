@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { expect, it, vi } from "vitest"
 
 import { BrowserBar } from "."
-import browserStyles from "./styles.css?inline"
 
 const address = "http://localhost:5173/#/cli/cli/tree/main"
 
@@ -40,19 +39,13 @@ it.each(["light", "dark"] as const)(
     const theme = screen
       .getByRole("navigation", { name: "Prototype navigation" })
       .closest("[data-color-mode]")
-    expect(theme).toHaveAttribute("data-color-mode", mode)
-    expect(browserStyles).toContain(
-      "--hub-canvas-default: var(--background-color-default, var(--brand-color-canvas-default));",
-    )
-    expect(browserStyles).toContain(
-      "--hub-fg-default: var(--text-color-default, var(--brand-color-text-default));",
-    )
-    expect(browserStyles).toContain('html[data-color-mode="dark"] .canvas-browser-bar')
-    expect(browserStyles).toContain('body[data-color-mode="light"] .canvas-browser-bar')
+    expect(theme).toHaveAttribute("data-color-mode", "auto")
+    expect(theme).toHaveAttribute("data-light-theme", "light")
+    expect(theme).toHaveAttribute("data-dark-theme", "dark")
   },
 )
 
-it("updates the browser bar when the system appearance changes", () => {
+it("keeps the system appearance as the fallback while preserving the selected prototype appearance", () => {
   let systemDark = false
   const listeners = new Set<() => void>()
   vi.stubGlobal(
@@ -71,7 +64,7 @@ it("updates the browser bar when the system appearance changes", () => {
     .closest("[data-color-mode]")
   const darkAppearance = screen.getByRole("button", { name: "Dark appearance" })
 
-  expect(theme).toHaveAttribute("data-color-mode", "light")
+  expect(theme).toHaveAttribute("data-color-mode", "auto")
   expect(darkAppearance).toHaveAttribute("aria-pressed", "true")
 
   act(() => {
@@ -79,7 +72,7 @@ it("updates the browser bar when the system appearance changes", () => {
     for (const listener of listeners) listener()
   })
 
-  expect(theme).toHaveAttribute("data-color-mode", "dark")
+  expect(theme).toHaveAttribute("data-color-mode", "auto")
   expect(darkAppearance).toHaveAttribute("aria-pressed", "true")
 
   act(() => {
@@ -87,7 +80,7 @@ it("updates the browser bar when the system appearance changes", () => {
     for (const listener of listeners) listener()
   })
 
-  expect(theme).toHaveAttribute("data-color-mode", "light")
+  expect(theme).toHaveAttribute("data-color-mode", "auto")
   expect(darkAppearance).toHaveAttribute("aria-pressed", "true")
 })
 

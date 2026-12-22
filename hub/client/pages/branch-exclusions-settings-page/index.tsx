@@ -1,20 +1,12 @@
 import { useId, useRef, useState } from "react"
 
 import { CheckIcon, LinkExternalIcon, PencilIcon, UndoIcon, XIcon } from "@primer/octicons-react"
-import {
-  Button,
-  FormControl,
-  Heading,
-  IconButton,
-  InlineLink,
-  Text,
-  TextInput,
-} from "@primer/react-brand"
+import { Button, FormControl, Heading, IconButton, Link, Text, TextInput } from "@primer/react"
 
 import { CopyableCodeBlock } from "@components/copyable-code-block"
 import { HubAlert } from "@components/hub-alert"
-import { HubContentPageHeader } from "@components/hub-content-page-header"
 import { CanvasDialog } from "@components/prototype-canvas-dialog"
+import { SettingsHeading } from "@components/settings-heading"
 import { branchExclusionsInput } from "@utils/branch-exclusions-input"
 import { branchPrefixError } from "@utils/branch-prefix-error"
 import { replaceBranchExclusionsConfig } from "@utils/replace-branch-exclusions-config"
@@ -149,11 +141,7 @@ export function BranchExclusionsSettingsPage({
 
   return (
     <section className="branch-exclusions-settings">
-      <HubContentPageHeader
-        headingAs="h1"
-        title="Branch exclusions"
-        description={data.repositoryName}
-      />
+      <SettingsHeading title="Branch exclusions" description={data.repositoryName} />
 
       <div className="branch-exclusions-settings__content">
         {permissionProblem ? (
@@ -173,7 +161,7 @@ export function BranchExclusionsSettingsPage({
               <Button
                 ref={helpButton}
                 type="button"
-                variant="secondary"
+                variant="default"
                 onClick={() => setHelp(true)}
               >
                 Review setup
@@ -193,23 +181,24 @@ export function BranchExclusionsSettingsPage({
           >
             <details className="branch-exclusions-settings__explanation">
               <summary>About workflow support</summary>
-              <Text as="p" size="200">
+              <Text as="p" size="medium">
                 {data.workflow.detail}
               </Text>
-              <Text as="p" size="200">
+              <Text as="p" size="medium">
                 Hub checks whether the selected workflow files exist, not whether they read excluded
                 prefixes. Build-workflow support is separate and is not enabled by changing these
                 settings.
               </Text>
-              <Text as="p" size="200">
-                <InlineLink
+              <Text as="p" size="medium">
+                <Link
+                  inline
                   href="https://github.com/github/replica/blob/main/hub/docs/branch-exclusions.md"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
                   Read the branch exclusion workflow guide
                   <LinkExternalIcon size={16} aria-hidden="true" />
-                </InlineLink>
+                </Link>
               </Text>
             </details>
           </HubAlert>
@@ -217,13 +206,13 @@ export function BranchExclusionsSettingsPage({
 
         <section aria-labelledby={`${id}-list`}>
           <div className="branch-exclusions-settings__list-heading">
-            <Heading as="h2" size="6" id={`${id}-list`}>
+            <Heading as="h2" variant="small" id={`${id}-list`}>
               Excluded branch prefixes
             </Heading>
             <Button
               ref={editButton}
               type="button"
-              variant="secondary"
+              variant="default"
               disabled={busy || proposal?.state === "created"}
               onClick={() => {
                 if (!proposal) {
@@ -255,7 +244,7 @@ export function BranchExclusionsSettingsPage({
               ))}
             </ul>
           ) : (
-            <Text as="p" variant="muted">
+            <Text as="p" className="primer-text-muted">
               No branch prefixes are excluded.
             </Text>
           )}
@@ -269,7 +258,6 @@ export function BranchExclusionsSettingsPage({
           title="Edit branch exclusions"
           closeLabel={proposal ? "Close branch exclusions" : "Cancel editing branch exclusions"}
           closeDisabled={busy}
-          closeVariant="invisible"
           descriptionId={`${id}-editor-description`}
           returnFocusRef={editButton}
           onClose={() => setEditing(false)}
@@ -293,16 +281,20 @@ export function BranchExclusionsSettingsPage({
               }
             }}
           >
-            <Text as="p" id={`${id}-editor-description`} size="200" variant="muted">
+            <Text
+              as="p"
+              id={`${id}-editor-description`}
+              size="medium"
+              className="primer-text-muted"
+            >
               Create a pull request to update branch exclusions in .github/replica.json.
             </Text>
-            <FormControl id={`${id}-add`} fullWidth>
-              <FormControl.Label>Add prefixes</FormControl.Label>
-              <div className="branch-exclusions-settings__add">
+            <div className="branch-exclusions-settings__add">
+              <FormControl id={`${id}-add`}>
+                <FormControl.Label>Add prefixes</FormControl.Label>
                 <TextInput
-                  id={`${id}-add`}
                   ref={addInput}
-                  fullWidth
+                  block
                   value={entry}
                   placeholder="fix, chore, docs"
                   disabled={locked}
@@ -329,11 +321,11 @@ export function BranchExclusionsSettingsPage({
                     setAddError(null)
                   }}
                 />
-                <Button type="button" variant="secondary" disabled={locked} onClick={addPrefixes}>
-                  Add
-                </Button>
-              </div>
-            </FormControl>
+              </FormControl>
+              <Button type="button" variant="default" disabled={locked} onClick={addPrefixes}>
+                Add
+              </Button>
+            </div>
             {addError ? (
               <Text
                 as="p"
@@ -367,7 +359,7 @@ export function BranchExclusionsSettingsPage({
                         {rowEdit?.key === row.key ? (
                           <TextInput
                             autoFocus
-                            fullWidth
+                            block
                             monospace
                             value={rowEdit.value}
                             disabled={locked}
@@ -482,7 +474,7 @@ export function BranchExclusionsSettingsPage({
                     {rowErrors.get(row.key) ? (
                       <Text
                         as="p"
-                        size="100"
+                        size="small"
                         id={`${id}-row-${row.key}`}
                         className="branch-exclusions-settings__validation"
                       >
@@ -494,7 +486,7 @@ export function BranchExclusionsSettingsPage({
               })}
             </ol>
             {!activeRows.length ? (
-              <Text as="p" variant="muted">
+              <Text as="p" className="primer-text-muted">
                 No branch prefixes will be excluded.
               </Text>
             ) : null}
@@ -504,7 +496,7 @@ export function BranchExclusionsSettingsPage({
               </Text>
             ) : null}
             {stale ? (
-              <Button type="button" variant="secondary" disabled={busy} onClick={onReload}>
+              <Button type="button" variant="default" disabled={busy} onClick={onReload}>
                 Reload and discard edits
               </Button>
             ) : null}
@@ -522,7 +514,7 @@ export function BranchExclusionsSettingsPage({
                         Open GitHub settings
                       </a>
                     ) : null}
-                    <Button type="button" variant="secondary" disabled={checking} onClick={onCheck}>
+                    <Button type="button" variant="default" disabled={checking} onClick={onCheck}>
                       {checking ? "Checking..." : "Check again"}
                     </Button>
                   </div>
@@ -530,7 +522,7 @@ export function BranchExclusionsSettingsPage({
               ) : null}
               <details>
                 <summary>Make this change manually</summary>
-                <Text as="p" size="200">
+                <Text as="p" size="medium">
                   Copy this configuration. On GitHub, replace .github/replica.json (or create it if
                   missing), review the diff, and choose a new branch and pull request. Copying does
                   not save the change.
@@ -552,7 +544,7 @@ export function BranchExclusionsSettingsPage({
             <div className="branch-exclusions-settings__actions branch-exclusions-settings__actions--footer">
               <Button
                 type="button"
-                variant="secondary"
+                variant="default"
                 disabled={busy}
                 onClick={() => setEditing(false)}
               >
@@ -574,14 +566,13 @@ export function BranchExclusionsSettingsPage({
         <CanvasDialog
           title="GitHub permissions"
           closeLabel="Close permission help"
-          closeVariant="invisible"
           onClose={() => setHelp(false)}
           returnFocusRef={helpButton}
           className="branch-exclusions-settings__dialog"
         >
           <div className="branch-exclusions-settings__help">
             <Text as="p">{data.permissions.detail}</Text>
-            <Text as="p" size="200" variant="muted">
+            <Text as="p" size="medium" className="primer-text-muted">
               Ask the GitHub App owner to enable Contents and Pull requests write access, then
               approve the update in the installation settings.
             </Text>
@@ -591,11 +582,11 @@ export function BranchExclusionsSettingsPage({
                   Open GitHub settings
                 </a>
               ) : null}
-              <Button type="button" variant="secondary" disabled={checking} onClick={onCheck}>
+              <Button type="button" variant="default" disabled={checking} onClick={onCheck}>
                 {checking ? "Checking..." : "Check again"}
               </Button>
             </div>
-            <Text as="p" size="200" variant="muted">
+            <Text as="p" size="medium" className="primer-text-muted">
               You can still edit the list and copy the proposed configuration from the editor to
               open a pull request manually.
             </Text>

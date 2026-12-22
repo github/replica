@@ -36,7 +36,10 @@ await withCanvasBrowser(
     })
     const cards = page.getByRole("button", { name: /^Open improvement:/ })
     const dialog = page.getByRole("dialog", { name: "Improvement", exact: true })
-    const deletion = page.getByRole("dialog", { name: "Delete this improvement?", exact: true })
+    const deletion = page.getByRole("alertdialog", {
+      name: "Delete this improvement?",
+      exact: true,
+    })
     function fix(count) {
       return page.getByRole("button", {
         name: `Fix all, ${count} pending ${count === 1 ? "request" : "requests"}`,
@@ -74,7 +77,9 @@ await withCanvasBrowser(
       ),
       page.goto(canvas.url),
     ])
-    const picker = page.getByRole("button", { name: "Pick & polish", exact: true })
+    const picker = page
+      .getByRole("group", { name: "Pick & polish", exact: true })
+      .getByRole("button", { name: /^(Pick & polish|Cancel selection)$/ })
     assert.equal(await picker.getAttribute("aria-pressed"), "false")
     assert.equal(await picker.getAttribute("aria-keyshortcuts"), "S")
     const emptyNotesToggle = page.getByRole("button", {
@@ -238,7 +243,7 @@ await withCanvasBrowser(
     assert.equal(dispatched.length, 2)
 
     setPhase("prepare isolated blocked notes for overlapping row menus")
-    // A fixture-only author extends beneath the menu; no profile or Hub request is made.
+    // Keep the blocked badge on the author's line while the name extends beneath the menu.
     const menuStore = createImprovementNotes(
       () => context,
       session,
@@ -250,7 +255,7 @@ await withCanvasBrowser(
           repository: context.target.repository,
           branch: context.target.branch,
           viewerId: 1,
-          viewerLogin: "renderer-menu-fixture-author",
+          viewerLogin: "menu-overlap-reviewer",
         }),
       }),
       { directory, readProfile: async () => ({ avatarUrl: null, error: null }) },
@@ -290,39 +295,40 @@ await withCanvasBrowser(
         await page.reload()
         await page.getByRole("button", { name: /^Open improvement notes \(/ }).click()
         await cards.nth(1).waitFor()
+        // The restored sync warning can shift every row after opening the sidebar.
+        await page.getByText(/^This local improvement has no captured source\./).waitFor({
+          state: "hidden",
+        })
+        await page.evaluate(() => document.fonts.ready)
         const rows = page.locator(".thread-sample__card")
         const firstActions = rows.first().getByRole("button", {
           name: /^Improvement actions:/,
         })
-        const geometry = await rows.first().evaluate((row) => {
+        const geometry = await firstActions.evaluate((button) => {
+          const row = button.closest(".thread-sample__card")
           const bounds = row.getBoundingClientRect()
           const listElement = row.closest(".thread-sample__list")
-          const list = listElement.getBoundingClientRect()
-          const filter = document
-            .querySelector('.thread-sample__filters button[aria-haspopup="true"]')
-            .getBoundingClientRect()
-          const avatar = row.querySelector(".hub-user-avatar").getBoundingClientRect()
-          const actions = row.querySelector('button[aria-haspopup="menu"]').getBoundingClientRect()
+          const actions = button.getBoundingClientRect()
           const body = row.querySelector(".review-comment-row__body").getBoundingClientRect()
-          const hover = getComputedStyle(row, "::before")
           return {
-            avatarOffset: avatar.left - filter.left,
-            hoverGutter: bounds.left + parseFloat(hover.insetInlineStart) - list.left,
-            actionInset: list.right - actions.right,
             actionWidth: actions.width,
-            textGap: actions.left - body.right,
+            actionHeight: actions.height,
+            actionWithinRow: actions.left >= bounds.left && actions.right <= bounds.right,
+            textOverlapsActions:
+              body.left < actions.right &&
+              body.right > actions.left &&
+              body.top < actions.bottom &&
+              body.bottom > actions.top,
             scrollOverflow: listElement.scrollWidth - listElement.clientWidth,
           }
         })
         console.log(JSON.stringify({ viewport: viewport.width, colorScheme, geometry }))
-        assert.ok(Math.abs(geometry.avatarOffset) < 0.5, "Avatar aligns with Active notes")
-        assert.ok(Math.abs(geometry.hoverGutter - 8) < 0.5, "Hover retains its 8px left gutter")
         assert.ok(
-          Math.abs(geometry.actionInset - 16) < 0.5,
-          "Actions retain the ordinary comment's 16px right inset",
+          geometry.actionWidth >= 24 && geometry.actionHeight >= 24,
+          "Actions retain a target of at least 24px in both dimensions",
         )
-        assert.ok(geometry.actionWidth >= 32, "Action hit target is not reduced")
-        assert.ok(geometry.textGap >= 4, "Wrapped row text stays clear of actions")
+        assert.ok(geometry.actionWithinRow, "Actions stay within their row")
+        assert.equal(geometry.textOverlapsActions, false, "Wrapped row text stays clear of actions")
         assert.equal(geometry.scrollOverflow, 0, "Rows do not overflow horizontally")
         await firstActions.click()
         await menu.getByRole("menuitem", { name: "Retry", exact: true }).waitFor()
@@ -335,27 +341,25 @@ await withCanvasBrowser(
           const probes = await rows.nth(1).evaluate((row) => {
             const overlay = document.querySelector('[role="menu"]')
             const bounds = overlay.getBoundingClientRect()
-            return [".review-comment-row__author", 'button[aria-haspopup="menu"]'].map(
-              (selector) => {
-                const sibling = row.querySelector(selector).getBoundingClientRect()
-                const left = Math.max(bounds.left, sibling.left)
-                const right = Math.min(bounds.right, sibling.right)
-                const top = Math.max(bounds.top, sibling.top)
-                const bottom = Math.min(bounds.bottom, sibling.bottom)
-                const x = (left + right) / 2
-                const y = (top + bottom) / 2
-                const stack = document.elementsFromPoint(x, y)
-                return {
-                  selector,
-                  overlaps: right > left && bottom > top,
-                  intersection: { left, right, top, bottom },
-                  menu: bounds.toJSON(),
-                  sibling: sibling.toJSON(),
-                  menuOnTop: overlay.contains(document.elementFromPoint(x, y)),
-                  siblingBelow: stack.some((element) => row.contains(element)),
-                }
-              },
-            )
+            return [".review-comment-row__author", "button[aria-haspopup]"].map((selector) => {
+              const sibling = row.querySelector(selector).getBoundingClientRect()
+              const left = Math.max(bounds.left, sibling.left)
+              const right = Math.min(bounds.right, sibling.right)
+              const top = Math.max(bounds.top, sibling.top)
+              const bottom = Math.min(bounds.bottom, sibling.bottom)
+              const x = (left + right) / 2
+              const y = (top + bottom) / 2
+              const stack = document.elementsFromPoint(x, y)
+              return {
+                selector,
+                overlaps: right > left && bottom > top,
+                intersection: { left, right, top, bottom },
+                menu: bounds.toJSON(),
+                sibling: sibling.toJSON(),
+                menuOnTop: overlay.contains(document.elementFromPoint(x, y)),
+                siblingBelow: stack.some((element) => row.contains(element)),
+              }
+            })
           })
           for (const probe of probes) {
             assert.ok(
@@ -367,14 +371,29 @@ await withCanvasBrowser(
           }
         }
 
+        await deleteItem.click({ trial: true })
         await assertMenuAboveSibling()
         const sibling = await rows.nth(1).boundingBox()
         const menuBounds = await menu.boundingBox()
         assert.ok(sibling && menuBounds)
         // Hover the uncovered row gutter, not the overlay, to activate its real hover layer.
         assert.ok(sibling.x + 2 < menuBounds.x)
-        await page.mouse.move(sibling.x + 2, sibling.y + sibling.height / 2)
-        assert.ok(await rows.nth(1).evaluate((row) => row.matches(":hover")))
+        await rows.nth(1).hover({ position: { x: 2, y: sibling.height / 2 } })
+        const hoveredRow = await rows.nth(1).evaluate((row) => {
+          const bounds = row.getBoundingClientRect()
+          return {
+            matches: row.matches(":hover"),
+            target: document
+              .elementFromPoint(bounds.left + 2, bounds.top + bounds.height / 2)
+              ?.outerHTML.slice(0, 200),
+            hovered: [...document.querySelectorAll(":hover")].map((element) => element.className),
+          }
+        })
+        assert.ok(
+          hoveredRow.matches,
+          `The uncovered row gutter should hover: ${JSON.stringify(hoveredRow)}`,
+        )
+        await deleteItem.click({ trial: true })
         await assertMenuAboveSibling()
         await deleteItem.click()
         await deletion.waitFor()

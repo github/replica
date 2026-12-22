@@ -1,12 +1,13 @@
-import { Button, Heading } from "@primer/react-brand"
-import { useId, useRef, useState } from "react"
+import { Button, FormControl, Heading, Textarea } from "@primer/react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import { HubAlert } from "@components/hub-alert"
+import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
 import { TemplatePicker } from "@components/template-picker"
+import type { CreationProps } from "@utils/prototype-creation/types"
 
 import { copy } from "./en"
-import type { CreationProps } from "@utils/prototype-creation/types"
 import "./styles.css"
 
 export function CanvasPrototypeCreation({
@@ -20,13 +21,17 @@ export function CanvasPrototypeCreation({
   onConnect,
 }: CreationProps) {
   const headingId = useId()
-  const detailsId = useId()
+  const detailsDescriptionId = useId()
   const sending = useRef(false)
   const detailsOpener = useRef<HTMLButtonElement>(null)
+  const briefField = useRef<HTMLTextAreaElement>(null)
+  const firstDetailsField = useRef<HTMLTextAreaElement>(null)
+  const submitter = useRef<HTMLElement | null>(null)
   const [brief, setBrief] = useState("")
   const [templateId, setTemplateId] = useState("default")
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [details, setDetails] = useState({ change: "", audience: "", outcome: "" })
+  // Only form submission applies the draft; closing the dialog discards it.
+  const [detailsDraft, setDetailsDraft] = useState<typeof details | null>(null)
   const data = catalog.kind === "ready" ? catalog.data : null
   // After a catalog refresh, a removed template falls back without losing the brief or details.
   const selectedTemplateId = data?.templates.some((template) => template.id === templateId)
@@ -34,10 +39,21 @@ export function CanvasPrototypeCreation({
     : ((data?.templates.find((template) => template.id === "default") ?? data?.templates[0])?.id ??
       templateId)
   const labels = data?.copy
+  const hasSavedDetails = Object.values(details).some((value) => value.trim())
+
+  // The disabled fieldset drops focus to the page while sending; return it to the form afterwards.
+  useEffect(() => {
+    if (busy || !submitter.current) return
+    const previous = submitter.current
+    submitter.current = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    if (previous.isConnected && !previous.matches(":disabled")) previous.focus()
+    else briefField.current?.focus()
+  }, [busy])
 
   return (
     <section className="canvas-prototype-creation" aria-labelledby={headingId}>
-      <Heading as="h1" size="5" weight="normal" id={headingId}>
+      <Heading as="h1" id={headingId} variant="small">
         {labels?.heading || copy.heading}
       </Heading>
 
@@ -45,7 +61,7 @@ export function CanvasPrototypeCreation({
       {catalog.kind === "disconnected" ? (
         <div>
           <p>{catalog.message || copy.disconnected}</p>
-          <Button type="button" size="small" variant="secondary" onClick={onConnect}>
+          <Button type="button" size="small" onClick={onConnect} variant="default">
             {copy.connect}
           </Button>
         </div>
@@ -56,7 +72,7 @@ export function CanvasPrototypeCreation({
           layout="compact"
           title={catalog.kind === "failed" ? catalog.message : copy.empty}
           action={
-            <Button type="button" size="small" variant="secondary" onClick={onRetry}>
+            <Button type="button" size="small" onClick={onRetry} variant="default">
               {copy.retry}
             </Button>
           }
@@ -68,6 +84,11 @@ export function CanvasPrototypeCreation({
             event.preventDefault()
             if (sending.current || busy || !brief.trim()) return
             sending.current = true
+            if (
+              document.activeElement instanceof HTMLElement &&
+              event.currentTarget.contains(document.activeElement)
+            )
+              submitter.current = document.activeElement
             void onSubmit({ brief, templateId: selectedTemplateId, details }).finally(() => {
               sending.current = false
             })
@@ -84,10 +105,11 @@ export function CanvasPrototypeCreation({
               labelledBy={headingId}
               placeholder={labels.descriptionPlaceholder}
               submitLabel={labels.submitLabel}
-              addDetails={detailsOpen ? labels.editDetails : labels.addDetails}
-              hasSavedDetails={Object.values(details).some((value) => value.trim())}
-              onAddDetails={() => setDetailsOpen(!detailsOpen)}
+              addDetails={hasSavedDetails ? labels.editDetails : labels.addDetails}
+              hasSavedDetails={hasSavedDetails}
+              onAddDetails={() => setDetailsDraft(details)}
               addDetailsButtonRef={detailsOpener}
+              inputRef={briefField}
               templatePicker={
                 <TemplatePicker
                   templates={data.templates}
@@ -101,44 +123,64 @@ export function CanvasPrototypeCreation({
                 />
               }
             />
-            {detailsOpen ? (
-              <section className="canvas-prototype-creation__details" aria-labelledby={detailsId}>
-                <Heading as="h2" size="subhead-medium" id={detailsId}>
-                  {labels.detailsHeading}
-                </Heading>
-                <p>{labels.detailsDescription}</p>
-                {(
-                  [
-                    ["change", labels.changeLabel, labels.changePlaceholder],
-                    ["audience", labels.audienceLabel, labels.audiencePlaceholder],
-                    ["outcome", labels.outcomeLabel, labels.outcomePlaceholder],
-                  ] as const
-                ).map(([field, label, placeholder]) => (
-                  <label key={field}>
-                    <span>{label}</span>
-                    <textarea
-                      rows={2}
-                      maxLength={4000}
-                      value={details[field]}
-                      placeholder={placeholder}
-                      onChange={(event) => {
-                        setDetails({ ...details, [field]: event.target.value })
-                        onChange()
+            {detailsDraft ? (
+              <CanvasDialog
+                title={labels.detailsHeading}
+                closeLabel={labels.closeDetails}
+                closeDisabled={busy}
+                closeOnBackdropClick={false}
+                onClose={() => setDetailsDraft(null)}
+                returnFocusRef={detailsOpener}
+                initialFocusRef={firstDetailsField}
+                descriptionId={detailsDescriptionId}
+              >
+                <div className="canvas-prototype-creation__details">
+                  <p id={detailsDescriptionId}>{labels.detailsDescription}</p>
+                  {(
+                    [
+                      ["change", labels.changeLabel, labels.changePlaceholder],
+                      ["audience", labels.audienceLabel, labels.audiencePlaceholder],
+                      ["outcome", labels.outcomeLabel, labels.outcomePlaceholder],
+                    ] as const
+                  ).map(([field, label, placeholder]) => (
+                    <FormControl key={field} disabled={busy}>
+                      <FormControl.Label>{label}</FormControl.Label>
+                      <Textarea
+                        ref={field === "change" ? firstDetailsField : undefined}
+                        block
+                        rows={2}
+                        maxLength={4000}
+                        value={detailsDraft[field]}
+                        placeholder={placeholder}
+                        onChange={(event) =>
+                          setDetailsDraft({ ...detailsDraft, [field]: event.target.value })
+                        }
+                      />
+                    </FormControl>
+                  ))}
+                  <div className="canvas-prototype-creation__details-actions">
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => {
+                        if (busy) return
+                        if (
+                          Object.entries(detailsDraft).some(
+                            ([field, value]) => details[field as keyof typeof details] !== value,
+                          )
+                        ) {
+                          setDetails(detailsDraft)
+                          onChange()
+                        }
+                        setDetailsDraft(null)
                       }}
-                    />
-                  </label>
-                ))}
-                <Button
-                  type="button"
-                  size="small"
-                  onClick={() => {
-                    setDetailsOpen(false)
-                    detailsOpener.current?.focus()
-                  }}
-                >
-                  {labels.closeDetails}
-                </Button>
-              </section>
+                    >
+                      {labels.saveDetails}
+                    </Button>
+                  </div>
+                </div>
+              </CanvasDialog>
             ) : null}
           </fieldset>
         </form>
@@ -149,7 +191,7 @@ export function CanvasPrototypeCreation({
           layout="compact"
           title={error}
           action={
-            <Button type="button" size="small" variant="secondary" onClick={onRetry}>
+            <Button type="button" size="small" onClick={onRetry} variant="default">
               {copy.retry}
             </Button>
           }

@@ -38,8 +38,8 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  border: 1px solid var(--hub-border-muted);
-  border-radius: 0.75rem;
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-large);
   /* Keep preview layers below menus and popovers. */
   position: relative;
   z-index: 0;
@@ -49,17 +49,16 @@
 .review-shell__address-bar {
   display: flex;
   min-width: 0;
-  padding: var(--hub-space-8) var(--hub-space-12);
+  padding: var(--base-size-8) var(--base-size-12);
   align-items: center;
   gap: 1px;
-  border-bottom: 1px solid var(--hub-border-muted);
-  border-radius: 0.75rem 0.75rem 0 0;
-  background: var(--hub-canvas-muted);
+  border-bottom: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-large) var(--borderRadius-large) 0 0;
+  background: var(--bgColor-muted);
 }
 
-.review-shell__address-bar .hub-icon-button {
-  --brand-button-subtle-borderColor-hover: transparent;
-  --brand-button-subtle-borderColor-active: transparent;
+.review-shell__address-bar [data-component="IconButton"] {
+  --button-invisible-borderColor-hover: transparent;
 
   border-color: transparent;
   background: transparent;
@@ -79,13 +78,13 @@
 }
 
 .review-shell__frame {
-  background: var(--hub-canvas-default);
+  background: var(--bgColor-default);
   display: block;
   width: 100%;
   height: 100%;
   min-height: 0;
   border: 0;
-  border-radius: 0 0 0.75rem 0.75rem;
+  border-radius: 0 0 var(--borderRadius-large) var(--borderRadius-large);
 }
 
 .review-shell__frame[hidden] {

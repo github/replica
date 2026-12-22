@@ -1,0 +1,30 @@
+{
+  "id": "canvas-comment-and-reply",
+  "paths": [
+    ".github/extensions/replica-prototype/",
+    "hub/client/application/prototype-canvas/",
+    "hub/client/application/prototype-preview-bridge/",
+    "hub/client/features/prototype-canvas-hub-panel/",
+    "hub/client/features/prototype-review-overlays/",
+    "hub/client/features/prototype-workspace-header/review-comment-control/",
+    "hub/client/features/review-comment-composer/",
+    "hub/client/features/review-comment-filter-controls/",
+    "hub/client/features/review-comment-reactions/",
+    "hub/client/features/review-comment-row/",
+    "hub/client/features/review-comments-sidebar/",
+    "hub/client/features/review-confirmation-panel/",
+    "hub/client/features/review-thread-conversation/",
+    "hub/client/features/review-thread-message/",
+    "hub/client/features/review-thread-reply-form/",
+    "hub/client/hooks/use-review-thread-conversation/",
+    "hub/client/utils/review-anchor/",
+    "hub/client/utils/review-comment/",
+    "hub/client/utils/review-thread-matches-filters/",
+    "hub/script/canvas-browser-harness/",
+    "hub/server/domains/review-comments/",
+    "hub/server/routes/api/canvas/index.ts",
+    "hub/server/routes/api/canvas/review-comments/",
+    "hub/test/with-local-canvas-hub/",
+    "hub/test/with-local-hub/"
+  ]
+}

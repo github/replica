@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest"
 import { HubSidebar } from "."
 
 describe("HubSidebar()", () => {
-  it("provides a named frame, header accessory and referenced ghost close button", () => {
+  it("provides a named frame, header accessory and referenced close button", () => {
     const onClose = vi.fn()
     const closeRef = createRef<HTMLButtonElement>()
     render(
@@ -21,12 +21,11 @@ describe("HubSidebar()", () => {
         <p>Custom content</p>
       </HubSidebar>,
     )
-    expect(screen.getByRole("complementary", { name: "Comments" })).toHaveClass("hub-sidebar")
+    expect(screen.getByRole("complementary", { name: "Comments" })).toBeVisible()
     expect(screen.getByRole("heading", { name: "Comments" })).toBeInTheDocument()
     expect(screen.getByText("3")).toBeInTheDocument()
     expect(screen.getByText("Custom content")).toBeInTheDocument()
     const close = screen.getByRole("button", { name: "Close comments" })
-    expect(close).toHaveClass("hub-icon-button--invisible")
     expect(close).toHaveAttribute("aria-keyshortcuts", "Shift+C")
     expect(closeRef.current).toBe(close)
     act(() => closeRef.current?.focus())
@@ -64,7 +63,25 @@ describe("HubSidebar()", () => {
     expect(sidebar).not.toHaveAttribute("inert")
   })
 
-  it("keeps a blocked close action disabled and described", () => {
+  it("shows the close label and shortcut in the close button tooltip", () => {
+    render(
+      <HubSidebar
+        title="Comments"
+        open
+        closeLabel="Close comments"
+        closeShortcut="Shift+C"
+        onClose={vi.fn()}
+      >
+        Content
+      </HubSidebar>,
+    )
+    const close = screen.getByRole("button", { name: "Close comments" })
+    expect(close).toHaveAccessibleDescription(/Close comments.*shift c/i)
+    const tooltip = document.getElementById(close.getAttribute("aria-describedby")!)!
+    expect(tooltip.closest('[data-component="Tooltip"]')).toHaveTextContent(/Close comments.*C/)
+  })
+
+  it("keeps a blocked close action disabled and labelled", () => {
     const onClose = vi.fn()
     render(
       <HubSidebar title="Hub" open closeLabel="Close Hub" closeDisabled onClose={onClose}>
@@ -73,7 +90,7 @@ describe("HubSidebar()", () => {
     )
     const close = screen.getByRole("button", { name: "Close Hub" })
     expect(close).toBeDisabled()
-    expect(close).toHaveAccessibleDescription("Close Hub")
+    expect(close).toHaveAccessibleName("Close Hub")
     fireEvent.click(close)
     expect(onClose).not.toHaveBeenCalled()
   })

@@ -12,7 +12,6 @@ export interface PrototypeManagementPageData extends RepositoryWorkspaceData {
   alert: string | null
   backLabel: string
   management: PrototypeMetadataManagementData
-  pageTitle: string
   sectionLoadId: string
   repositoryChoices: {
     repositories: RepositorySelectorRepository[]

@@ -8,7 +8,7 @@
   display: flex;
   min-height: 2.25rem;
   align-items: center;
-  gap: 1rem;
+  gap: var(--base-size-4);
   flex-wrap: wrap;
 }
 
@@ -16,42 +16,38 @@
   align-self: center;
 }
 
-.repository-detail__count {
-  color: var(--hub-fg-muted);
-}
-
 .repository-detail__body {
   display: flex;
   width: 100%;
-  padding: var(--base-size-24);
+  padding: var(--base-size-32);
   flex: 1;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
 }
 
 .repository-detail__prototypes {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 26.1875rem), 1fr));
-  column-gap: 1.25rem;
+  column-gap: var(--base-size-20);
   row-gap: 1.5325rem;
 }
 
 .repository-detail__recent-branches {
   display: grid;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .repository-detail__branch-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .repository-detail__empty {
   flex: 1;
 }
 
-.repository-detail__empty .hub-empty-state__description {
+.repository-detail__empty-description {
   max-width: 68ch;
 }
 
@@ -64,7 +60,7 @@
   white-space: nowrap;
 }
 
-.repository-detail__empty .hub-empty-state__visual {
+.repository-detail__empty-visual {
   width: var(--base-size-96);
   height: var(--base-size-96);
 }
@@ -78,10 +74,10 @@
 }
 
 .repository-detail__list th {
-  padding: 0.75rem 1rem;
-  color: var(--hub-fg-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+  padding: var(--base-size-12) var(--base-size-16);
+  color: var(--fgColor-muted);
+  font-size: var(--text-body-size-small);
+  font-weight: var(--base-text-weight-semibold);
   text-align: left;
   text-transform: uppercase;
 }
@@ -119,10 +115,6 @@
 }
 
 @container (max-width: 48rem) {
-  .repository-detail__body {
-    padding: var(--base-size-16);
-  }
-
   .repository-detail__toolbar {
     justify-content: flex-end;
   }

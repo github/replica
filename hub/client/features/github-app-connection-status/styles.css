@@ -4,42 +4,42 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--hub-space-8);
+  gap: var(--base-size-8);
 }
 
 .github-app-settings li {
   display: flex;
   justify-content: space-between;
-  gap: var(--hub-space-12);
-  padding: var(--hub-space-8) var(--hub-space-12);
-  border: 1px solid var(--hub-border-muted);
-  border-radius: var(--hub-radius-medium);
-  font-size: var(--hub-text-size-small);
+  gap: var(--base-size-12);
+  padding: var(--base-size-8) var(--base-size-12);
+  border: var(--borderWidth-thin) solid var(--borderColor-muted);
+  border-radius: var(--borderRadius-medium);
+  font-size: var(--text-body-size-small);
 }
 
 .github-app-settings code {
-  font-family: var(--brand-fontStack-monospace);
+  font-family: var(--fontStack-monospace);
 }
 
 .github-app-settings__state {
-  font-weight: 600;
+  font-weight: var(--base-text-weight-semibold);
 }
 
 .github-app-settings__state--present {
-  color: var(--hub-fg-success);
+  color: var(--fgColor-success);
 }
 
 .github-app-settings__state--missing {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .github-app-settings__state--invalid {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .github-app-checks li {
   display: flex;
-  gap: var(--hub-space-12);
+  gap: var(--base-size-12);
   align-items: flex-start;
 }
 
@@ -48,13 +48,13 @@
 }
 
 .github-app-checks__item--pass svg {
-  color: var(--hub-fg-success);
+  color: var(--fgColor-success);
 }
 
 .github-app-checks__item--fail svg {
-  color: var(--hub-fg-danger);
+  color: var(--fgColor-danger);
 }
 
 .github-app-checks__item--unknown svg {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }

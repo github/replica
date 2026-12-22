@@ -27,4 +27,6 @@ export const readinessCopy = {
   boundary:
     "Internal review requires repository access. Public share links let anyone view a published Build, not your local preview.",
   close: "Close sharing readiness",
+  cancel: "Cancel",
+  dismiss: "Close",
 }

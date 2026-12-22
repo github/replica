@@ -23,14 +23,14 @@ describe("PrototypeCanvasThreadSample()", () => {
     fireEvent.click(screen.getByRole("button", { name: `${copy.actions}: 1` }))
     fireEvent.click(screen.getByRole("menuitem", { name: copy.delete }))
     fireEvent.click(
-      within(screen.getByRole("dialog", { name: copy.deleteTitle })).getByRole("button", {
+      within(screen.getByRole("alertdialog", { name: copy.deleteTitle })).getByRole("button", {
         name: copy.delete,
       }),
     )
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: copy.conversation })).not.toBeInTheDocument(),
     )
-    expect(screen.queryByRole("dialog", { name: copy.deleteTitle })).not.toBeInTheDocument()
+    expect(screen.queryByRole("alertdialog", { name: copy.deleteTitle })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: copy.point(1) })).not.toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: `Open improvement: ${sampleThreads[1]!.body}` }),
@@ -196,7 +196,7 @@ describe("PrototypeCanvasThreadSample()", () => {
     }
     function choose(label: string) {
       fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${copy.filter}:`) }))
-      fireEvent.keyDown(screen.getByRole("menuitemradio", { name: label }), { key: "Enter" })
+      fireEvent.click(screen.getByRole("menuitemradio", { name: label }))
     }
     expect(cards()).toHaveLength(3)
     const fix = screen.getByRole("button", { name: copy.simulate(1) })

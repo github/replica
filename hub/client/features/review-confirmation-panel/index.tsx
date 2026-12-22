@@ -1,9 +1,6 @@
-import { Button } from "@primer/react-brand"
-
-import { HubVisuallyHidden } from "@components/hub-visually-hidden"
+import { Button, VisuallyHidden } from "@primer/react"
 
 import type { ReviewConfirmationPanelProps } from "./types"
-
 import "./styles.css"
 
 /** Presents a consistent confirmation before discarding review content. */
@@ -35,7 +32,7 @@ export function ReviewConfirmationPanel({
     <Button
       type="button"
       size="small"
-      variant={condensed ? "secondary" : "primary"}
+      variant={condensed ? "default" : "danger"}
       className={condensed ? undefined : "review-confirmation-panel__danger"}
       disabled={loading}
       aria-busy={loading}
@@ -44,21 +41,14 @@ export function ReviewConfirmationPanel({
       {confirmLabel}
     </Button>
   )
-
   return (
     <div
-      className={`review-confirmation-panel${
-        compact || condensed ? " review-confirmation-panel--compact" : ""
-      }${condensed ? " review-confirmation-panel--condensed" : ""}`}
+      className={`review-confirmation-panel${compact || condensed ? " review-confirmation-panel--compact" : ""}${condensed ? " review-confirmation-panel--condensed" : ""}`}
       role="alert"
     >
       <div className="review-confirmation-panel__copy">
         <strong>{heading}</strong>
-        {condensed ? (
-          <HubVisuallyHidden>{description}</HubVisuallyHidden>
-        ) : (
-          <span>{description}</span>
-        )}
+        {condensed ? <VisuallyHidden>{description}</VisuallyHidden> : <span>{description}</span>}
       </div>
 
       {errorLabel ? <span className="review-confirmation-panel__error">{errorLabel}</span> : null}
@@ -67,7 +57,7 @@ export function ReviewConfirmationPanel({
         {condensed ? confirmButton : cancelButton}
         {condensed ? cancelButton : confirmButton}
         {loading && loadingAnnouncement ? (
-          <HubVisuallyHidden role="status">{loadingAnnouncement}</HubVisuallyHidden>
+          <VisuallyHidden role="status">{loadingAnnouncement}</VisuallyHidden>
         ) : null}
       </div>
     </div>

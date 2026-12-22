@@ -11,6 +11,7 @@ import type { SharingSettingsPageData } from "./types"
 
 const data: SharingSettingsPageData = {
   ...hubAdministrationData,
+  settingsHeading: true,
   administrationWorkspace: {
     ...hubAdministrationData.administrationWorkspace,
     selectedSection: "sharing",

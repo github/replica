@@ -60,7 +60,7 @@ const definitions = {
 const sources = {
   [hostEntry]: `
     import { createRoot } from "react-dom/client"
-    import { ThemeProvider } from "@primer/react-brand"
+    import { CanvasThemeProvider } from "${root}client/components/canvas-theme-provider/index.tsx"
     import { createRef } from "react"
     import { BuildControls } from "${root}client/features/build-controls/index.tsx"
     const frame = createRef()
@@ -68,10 +68,10 @@ const sources = {
     const root = createRoot(document.getElementById("controls"))
     window.fixtureUnmount = () => root.unmount()
     root.render(
-      <ThemeProvider colorMode="auto"><BuildControls
+      <CanvasThemeProvider colorMode="auto"><BuildControls
         iframeRef={frame} identity={window.fixtureIdentity || "fixture"}
         origin="http://b123.preview.local" toolbar={document.getElementById("toolbar")} />
-      </ThemeProvider>)
+      </CanvasThemeProvider>)
   `,
   [appEntry]: `
     const fields = ${JSON.stringify(declaration.controls)}
@@ -296,17 +296,42 @@ function setup(
 }
 function button(parent, name) {
   const found = [...parent.document.querySelectorAll("button")].find(
-    (entry) => entry.textContent === name || entry.getAttribute("aria-label") === name,
+    (entry) =>
+      entry.textContent.trim() === name ||
+      entry.getAttribute("aria-label") === name ||
+      (name === "Reset all options" && entry.querySelector("svg.octicon-sync")),
   )
-  assert.ok(found, `Missing button ${name}`)
+  assert.ok(
+    found,
+    `Missing button ${name}. Found: ${[...parent.document.querySelectorAll("button")]
+      .map((entry) => entry.getAttribute("aria-label") || entry.textContent.trim())
+      .join(", ")}`,
+  )
   return found
 }
 function field(parent, label) {
   const found = [...parent.document.querySelectorAll("label")].find(
-    (entry) => entry.textContent === label,
+    (entry) =>
+      [...entry.childNodes]
+        .filter((node) => node.nodeType === parent.Node.TEXT_NODE)
+        .map((node) => node.textContent)
+        .join("")
+        .trim() === label,
   )
-  assert.ok(found, `Missing field ${label}`)
+  assert.ok(
+    found,
+    `Missing field ${label}. Found: ${[...parent.document.querySelectorAll("label")]
+      .map((entry) => entry.textContent.trim())
+      .join(" ")}`,
+  )
   return parent.document.getElementById(found.htmlFor)
+}
+async function choose(parent, label, value) {
+  const input = field(parent, label)
+  assert.equal(input.tagName, "SELECT")
+  input.value = value
+  input.dispatchEvent(new parent.Event("change", { bubbles: true }))
+  await settled(() => input.value === value)
 }
 async function open(parent) {
   await settled(() => parent.document.querySelector('[aria-label="Options"]'))
@@ -343,9 +368,9 @@ it("uses the real Build iframe handshake and renders all eleven controls without
   const frame = parent.document.querySelector("iframe")
   await change(parent, "Enabled")
   await change(parent, "Items", "4")
-  await change(parent, "Layout", "grid")
+  await choose(parent, "Layout", "grid")
   await change(parent, "3")
-  await change(parent, "B")
+  button(parent, "B").click()
   await change(parent, "Opacity", "0.5")
   await change(parent, "badges")
   await change(parent, "Title", "Build title")
@@ -526,7 +551,7 @@ it("opens copied settings in a fresh viewer and uses defaults for an unconfigure
   await open(first.parent)
   await settled(() => first.parent.document.querySelector('input[type="text"]'))
   await change(first.parent, "Title", "Copied title")
-  await change(first.parent, "Layout", "grid")
+  await choose(first.parent, "Layout", "grid")
   await settled(() => first.saved()?.scopes.starterFixture?.layout === "grid")
   const copied = setup(t, { settings: first.saved().scopes })
   await open(copied.parent)

@@ -113,7 +113,7 @@ describe("real Build history", () => {
     expect(await screen.findByText("Build 3 has no preview")).toBeVisible()
 
     fireEvent.click(screen.getByRole("button", { name: "More actions" }))
-    const historyLink = within(screen.getByRole("menuitem", { name: "History" })).getByRole("link")
+    const historyLink = screen.getByRole("menuitem", { name: "History" })
     const historyUrl = new URL(historyLink.getAttribute("href") ?? "", window.location.origin)
     expect(historyUrl.pathname).toBe(`${prototypePath}/builds`)
     expect(historyUrl.searchParams.get("build")).toBe("3")
@@ -179,10 +179,7 @@ describe("real Build history", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose build, v3" }))
     const picker = screen.getByRole("menu")
     const selectedBuild = within(picker).getByRole("menuitem", { name: /v3/ })
-    expect(within(selectedBuild).getByRole("link")).toHaveAttribute(
-      "href",
-      `${prototypePath}?build=3`,
-    )
+    expect(selectedBuild).toHaveAttribute("href", `${prototypePath}?build=3`)
     expect(within(picker).getByRole("menuitem", { name: /v1/ })).toBeVisible()
     expect(within(picker).queryByRole("menuitem", { name: /v2/ })).not.toBeInTheDocument()
     expect(within(picker).queryByRole("menuitem", { name: /v4/ })).not.toBeInTheDocument()

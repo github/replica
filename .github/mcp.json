@@ -5,6 +5,12 @@
       "command": "npx",
       "args": ["-y", "@playwright/mcp@0.0.82", "--isolated", "--no-webmcp"],
       "tools": ["*"]
+    },
+    "primer": {
+      "type": "local",
+      "command": "npx",
+      "args": ["-y", "@primer/mcp@1.1.2"],
+      "tools": ["*"]
     }
   }
 }

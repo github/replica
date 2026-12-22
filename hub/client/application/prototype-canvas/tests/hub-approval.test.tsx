@@ -251,7 +251,9 @@ describe("App()", () => {
     ).not.toBeInTheDocument()
     expect(within(sidebar).queryByText(/One approval/)).not.toBeInTheDocument()
     fireEvent.click(within(reopenedDialog).getByRole("button", { name: "Close connection dialog" }))
-    expect(within(sidebar).getByRole("button", { name: "Connect to the Hub" })).toHaveFocus()
+    await waitFor(() =>
+      expect(within(sidebar).getByRole("button", { name: "Connect to the Hub" })).toHaveFocus(),
+    )
     expect(screen.queryByRole("dialog", { name: "Connect to the Hub" })).not.toBeInTheDocument()
     fireEvent.click(within(sidebar).getByRole("button", { name: "Connect to the Hub" }))
     await waitFor(() => expect(connections).toBe(3))
@@ -353,7 +355,7 @@ describe("App()", () => {
     expect(within(reopened).getByRole("link", { name: "https://team.example.com" })).toBeVisible()
     fireEvent.click(within(reopened).getByRole("button", { name: "Edit Hub URL" }))
     const input = within(reopened).getByRole("textbox", { name: "Hub URL" })
-    expect(input).toHaveFocus()
+    await waitFor(() => expect(input).toHaveFocus())
     fireEvent.change(input, { target: { value: "https://new.example.com" } })
     fireEvent.click(within(reopened).getByRole("button", { name: "Connect to the Hub" }))
     const approval = await within(reopened).findByRole("link", { name: "Connect to the Hub" })

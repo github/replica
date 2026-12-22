@@ -110,8 +110,10 @@ describe("BuildsIndexPage()", () => {
       "/repositories/2001/prototypes/1?build=2",
     )
     expect(
-      screen.getByRole("heading", { name: "History", level: 2 }).closest("header"),
-    ).toHaveClass("hub-content-page-header")
+      screen
+        .getByRole("heading", { name: "History", level: 2 })
+        .closest('[data-component="TitleArea"]'),
+    ).not.toBeNull()
     expect(screen.getByRole("button", { name: "Choose build, v2" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Close" })).toHaveAttribute(
       "href",

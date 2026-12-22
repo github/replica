@@ -2,6 +2,7 @@ import { act } from "react"
 import { createPortal } from "react-dom"
 import { renderToString } from "react-dom/server"
 import { fireEvent, render, screen } from "@testing-library/react"
+import { Portal } from "@primer/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
@@ -72,6 +73,53 @@ describe("HubThemeProvider()", () => {
     })
     expect(document.documentElement).toHaveAttribute("data-color-mode", "dark")
     expect(portal).toHaveFocus()
+  })
+
+  it("keeps a reviewer's color mode after Hub reloads", () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue(
+      Object.assign(window.matchMedia("(prefers-color-scheme: dark)"), { matches: false }),
+    )
+    const first = render(
+      <HubThemeProvider>
+        <ThemeProbe />
+      </HubThemeProvider>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Use dark" }))
+    first.unmount()
+
+    render(
+      <HubThemeProvider>
+        <ThemeProbe />
+      </HubThemeProvider>,
+    )
+    expect(screen.getByText("dark")).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute("data-color-mode", "dark")
+  })
+
+  it("restores a saved color mode after hydrating a prerendered page", () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue(
+      Object.assign(window.matchMedia("(prefers-color-scheme: dark)"), { matches: false }),
+    )
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(<HubThemeProvider />)
+    document.body.append(container)
+    localStorage.setItem("replica:color-mode:v1", "dark")
+    const onRecoverableError = vi.fn()
+
+    render(<HubThemeProvider />, { container, hydrate: true, onRecoverableError })
+
+    expect(onRecoverableError).not.toHaveBeenCalled()
+    expect(document.documentElement).toHaveAttribute("data-color-mode", "dark")
+  })
+
+  it("lets an explicit color mode override a saved choice", () => {
+    localStorage.setItem("replica:color-mode:v1", "dark")
+    render(
+      <HubThemeProvider colorMode="light">
+        <ThemeProbe />
+      </HubThemeProvider>,
+    )
+    expect(screen.getByText("light")).toBeInTheDocument()
   })
 
   it("updates when the Storybook toolbar selects a color mode", () => {
@@ -152,4 +200,19 @@ describe("HubThemeProvider()", () => {
       expect(consoleError).not.toHaveBeenCalled()
     },
   )
+
+  it("renders Primer overlays inside the themed portal root above the page", () => {
+    render(
+      <HubThemeProvider colorMode="light">
+        <Portal>
+          <span>Overlay content</span>
+        </Portal>
+      </HubThemeProvider>,
+    )
+
+    const overlay = screen.getByText("Overlay content")
+    const portalRoot = document.querySelector(".hub-theme")?.firstElementChild
+    expect(portalRoot).toContainElement(overlay)
+    expect(getComputedStyle(portalRoot!).zIndex).toBe("var(--zIndex-overlay)")
+  })
 })

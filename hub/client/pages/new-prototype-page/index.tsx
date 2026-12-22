@@ -1,18 +1,21 @@
-import { XIcon } from "@primer/octicons-react"
-import { Button, Heading } from "@primer/react-brand"
-import { useEffect, useId, useRef, useState } from "react"
-import type { KeyboardEvent, SubmitEvent } from "react"
+import { ActionList, ActionMenu, Button, FormControl, Heading, Text, Textarea } from "@primer/react"
+import { useId, useRef, useState } from "react"
+import type { SubmitEvent } from "react"
 
 import { CopilotAppContinuationDialog } from "@components/copilot-app-continuation-dialog"
 import type { CopilotAppSubmission } from "@components/copilot-app-continuation/types"
 import { HubAlert } from "@components/hub-alert"
 import { HubToast } from "@components/hub-toast"
+import { CanvasDialog } from "@components/prototype-canvas-dialog"
 import { PrototypeBriefComposer } from "@components/prototype-brief-composer"
 import { TemplatePicker } from "@components/template-picker"
 import { RepositoryWorkspace } from "@features/repository-workspace"
 import { TemplateCatalog } from "@features/template-catalog"
 import { useCopilotHandoff } from "@hooks/use-copilot-handoff"
+import { copilotDestinationPreference } from "@utils/copilot-destination-preference"
+import { createProjectName } from "@utils/create-project-name"
 import { createPrototypeSubmission } from "@utils/create-prototype-submission"
+import type { CopilotDestination } from "@utils/create-prototype-submission"
 
 import type { NewPrototypePageData } from "./types"
 
@@ -34,17 +37,18 @@ export function NewPrototypePage({
   submissionDisabled?: boolean
 }) {
   const headingId = useId()
-  const detailsHeadingId = useId()
   const detailsDescriptionId = useId()
   const addDetailsButton = useRef<HTMLButtonElement>(null)
   const briefField = useRef<HTMLTextAreaElement>(null)
   const firstDetailsField = useRef<HTMLTextAreaElement>(null)
-  const dialog = useRef<HTMLDivElement>(null)
   const [brief, setBrief] = useState("")
   const [templateId, setTemplateId] = useState("default")
   const [details, setDetails] = useState<PrototypeDetails>(EMPTY_DETAILS)
   const [draftDetails, setDraftDetails] = useState<PrototypeDetails>(EMPTY_DETAILS)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [destination, setDestination] = useState<CopilotDestination>(() =>
+    copilotDestinationPreference.read(),
+  )
   const [submission, setSubmission] = useState<(CopilotAppSubmission & { id: number }) | null>(null)
   const [copyResult, setCopyResult] = useState<{
     prompt: string
@@ -55,6 +59,10 @@ export function NewPrototypePage({
   const [handoffUnavailable, setHandoffUnavailable] = useState(false)
   const copyOnly = data.submissionMode === "copy" || handoffUnavailable
   const { copy } = data
+  const destinationLabels: Record<CopilotDestination, string> = {
+    session: copy.sessionDestinationLabel,
+    project: copy.projectDestinationLabel,
+  }
   const hasSavedDetails = Object.values(details).some((value) => value.trim())
   const fields = (
     [
@@ -96,48 +104,16 @@ export function NewPrototypePage({
           instruction.replace("%{route}", () => templateRouteData),
         )
       : []
-  const instructions = copyOnly
-    ? (data.copyPromptInstructions ?? data.promptInstructions)
-    : data.promptInstructions
+  // Projects cannot start from a branch, so they use the copy path's new-branch instructions.
+  const instructions =
+    copyOnly || destination === "project" ? data.copyPromptInstructions : data.promptInstructions
   const prompt = [brief.trim(), ...fields, instructions.trim(), ...templateInstructions]
     .filter(Boolean)
     .join("\n\n")
   const copyStatus = copyResult?.prompt === prompt ? copyResult.status : null
 
-  useEffect(() => {
-    if (detailsOpen) firstDetailsField.current?.focus()
-  }, [detailsOpen])
-
   function closeDetails() {
     setDetailsOpen(false)
-    addDetailsButton.current?.focus()
-  }
-
-  function handleDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault()
-      closeDetails()
-      return
-    }
-
-    if (event.key !== "Tab") return
-
-    const controls = dialog.current?.querySelectorAll<HTMLElement>(
-      "button:not([disabled]), textarea:not([disabled]), input:not([disabled]), a[href]",
-    )
-    if (!controls?.length) return
-
-    const first = controls[0]
-    const last = controls[controls.length - 1]
-    if (!first || !last) return
-
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first.focus()
-    }
   }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -157,10 +133,20 @@ export function NewPrototypePage({
 
     await handoff.prepare(
       () => {
+        copilotDestinationPreference.save(destination)
         submissionId.current += 1
         setSubmission({
           id: submissionId.current,
-          ...createPrototypeSubmission({ repositoryName: data.repositoryName, prompt }),
+          ...createPrototypeSubmission(
+            destination === "project"
+              ? {
+                  destination,
+                  repositoryName: data.repositoryName,
+                  prompt,
+                  projectName: createProjectName(brief),
+                }
+              : { repositoryName: data.repositoryName, prompt },
+          ),
         })
       },
       () => setHandoffUnavailable(true),
@@ -175,18 +161,11 @@ export function NewPrototypePage({
             <HubAlert title={data.submissionDisabledReason} variant="warning" />
           ) : null}
 
-          <Heading
-            as="h1"
-            size="5"
-            weight="normal"
-            id={headingId}
-            className="new-prototype__heading"
-          >
+          <Heading as="h1" variant="medium" id={headingId} className="new-prototype__heading">
             {copy.heading}
           </Heading>
 
           <form
-            className="new-prototype__form"
             onSubmit={(event) => void submit(event)}
             inert={submissionDisabled}
             aria-busy={handoff.pending}
@@ -215,6 +194,31 @@ export function NewPrototypePage({
                 setDetailsOpen(true)
               }}
               submitLabel={copyOnly ? copy.copyPromptLabel : copy.submitLabel}
+              submitOptions={
+                copyOnly || submissionDisabled ? null : (
+                  <ActionMenu>
+                    <ActionMenu.Button
+                      aria-label={`${copy.destinationLabel}: ${destinationLabels[destination]}`}
+                    >
+                      {destinationLabels[destination]}
+                    </ActionMenu.Button>
+                    <ActionMenu.Overlay aria-label={copy.destinationLabel} align="end">
+                      <ActionList selectionVariant="single">
+                        {(["session", "project"] as const).map((option) => (
+                          <ActionList.Item
+                            key={option}
+                            role="menuitemradio"
+                            selected={destination === option}
+                            onSelect={() => setDestination(option)}
+                          >
+                            {destinationLabels[option]}
+                          </ActionList.Item>
+                        ))}
+                      </ActionList>
+                    </ActionMenu.Overlay>
+                  </ActionMenu>
+                )
+              }
             />
           </form>
 
@@ -259,73 +263,63 @@ export function NewPrototypePage({
       </div>
 
       {detailsOpen ? (
-        <div className="new-prototype__modal-backdrop">
-          <div
-            ref={dialog}
-            className="new-prototype__dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={detailsHeadingId}
-            aria-describedby={detailsDescriptionId}
-            onKeyDown={handleDialogKeyDown}
-          >
-            <div className="new-prototype__dialog-header">
-              <Heading as="h2" size="6" id={detailsHeadingId}>
-                {copy.detailsHeading}
-              </Heading>
+        <CanvasDialog
+          title={copy.detailsHeading}
+          closeLabel={copy.closeDetails}
+          closeOnBackdropClick={false}
+          onClose={closeDetails}
+          returnFocusRef={addDetailsButton}
+          initialFocusRef={firstDetailsField}
+          width="35rem"
+          className="new-prototype__dialog"
+        >
+          <Text as="p" id={detailsDescriptionId} className="new-prototype__dialog-description">
+            {copy.detailsDescription}
+          </Text>
 
-              <button
-                className="new-prototype__close"
-                type="button"
-                aria-label={copy.closeDetails}
-                onClick={closeDetails}
+          <div className="new-prototype__fields">
+            {(
+              [
+                ["change", copy.changeLabel, copy.changePlaceholder],
+                ["audience", copy.audienceLabel, copy.audiencePlaceholder],
+                ["outcome", copy.outcomeLabel, copy.outcomePlaceholder],
+              ] as const
+            ).map(([field, label, placeholder]) => (
+              <FormControl
+                key={field}
+                id={`new-prototype-${field}`}
+                className="new-prototype__field"
               >
-                <XIcon size={16} aria-hidden="true" />
-              </button>
-            </div>
-
-            <p id={detailsDescriptionId} className="new-prototype__dialog-description">
-              {copy.detailsDescription}
-            </p>
-
-            <div className="new-prototype__fields">
-              {(
-                [
-                  ["change", copy.changeLabel, copy.changePlaceholder],
-                  ["audience", copy.audienceLabel, copy.audiencePlaceholder],
-                  ["outcome", copy.outcomeLabel, copy.outcomePlaceholder],
-                ] as const
-              ).map(([field, label, placeholder]) => (
-                <label key={field} className="new-prototype__field">
-                  <span>{label}</span>
-                  <textarea
-                    ref={field === "change" ? firstDetailsField : undefined}
-                    placeholder={placeholder}
-                    rows={2}
-                    value={draftDetails[field]}
-                    onChange={(event) =>
-                      setDraftDetails({ ...draftDetails, [field]: event.target.value })
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-
-            <div className="new-prototype__dialog-actions">
-              <Button
-                type="button"
-                variant="primary"
-                size="small"
-                onClick={() => {
-                  setDetails(draftDetails)
-                  closeDetails()
-                }}
-              >
-                {copy.saveDetails}
-              </Button>
-            </div>
+                <FormControl.Label>{label}</FormControl.Label>
+                <Textarea
+                  ref={field === "change" ? firstDetailsField : undefined}
+                  placeholder={placeholder}
+                  rows={2}
+                  block
+                  resize="vertical"
+                  value={draftDetails[field]}
+                  onChange={(event) =>
+                    setDraftDetails({ ...draftDetails, [field]: event.target.value })
+                  }
+                />
+              </FormControl>
+            ))}
           </div>
-        </div>
+
+          <div className="new-prototype__dialog-actions">
+            <Button
+              type="button"
+              variant="primary"
+              size="small"
+              onClick={() => {
+                setDetails(draftDetails)
+                closeDetails()
+              }}
+            >
+              {copy.saveDetails}
+            </Button>
+          </div>
+        </CanvasDialog>
       ) : null}
     </RepositoryWorkspace>
   )

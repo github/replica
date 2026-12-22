@@ -1,11 +1,45 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { describe, it, vi } from "vitest"
 
+import { CanvasThemeProvider } from "@components/canvas-theme-provider"
 import { HubThemeProvider } from "@components/hub-theme-provider"
+import { ScreenshotImage } from "@components/screenshot-image"
 
 import { TemplatePicker } from "."
 
 describe("TemplatePicker()", () => {
+  it("uses dark images for System appearance when the OS is dark", () => {
+    const preference = window.matchMedia("(prefers-color-scheme: dark)")
+    vi.spyOn(window, "matchMedia").mockReturnValue(Object.assign(preference, { matches: true }))
+    render(
+      <CanvasThemeProvider colorMode="auto">
+        <ScreenshotImage alt="Saved preview" src="/light.png" darkSrc="/dark.png" />
+        <TemplatePicker
+          templates={[
+            {
+              id: "default",
+              name: "Default",
+              route: "/",
+              screenshotSrc: "/template-light.png",
+              darkScreenshotSrc: "/template-dark.png",
+            },
+          ]}
+          selectedId="default"
+          onChange={vi.fn()}
+          label="Template"
+          unavailableLabel="Preview unavailable"
+        />
+      </CanvasThemeProvider>,
+    )
+
+    expect(screen.getByRole("img", { name: "Saved preview" })).toHaveAttribute("src", "/dark.png")
+    fireEvent.click(screen.getByRole("button", { name: "Template: Default" }))
+    expect(screen.getByRole("option").querySelector("img")).toHaveAttribute(
+      "src",
+      "/template-dark.png",
+    )
+  })
+
   it("uses Hub's dark thumbnail and does not hide a working light image after a dark failure", () => {
     const picker = (
       <TemplatePicker
@@ -138,16 +172,14 @@ describe("TemplatePicker()", () => {
     )
     const trigger = screen.getByRole("button", { name: "Template: Default" })
     fireEvent.click(trigger)
-    fireEvent.pointerDown(document.body)
+    fireEvent.mouseDown(document.body)
     expect(trigger).toHaveFocus()
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
     fireEvent.click(trigger)
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Add details" }))
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Add details" }))
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
     fireEvent.click(trigger)
-    fireEvent.blur(screen.getByRole("option"), {
-      relatedTarget: screen.getByRole("button", { name: "Add details" }),
-    })
+    act(() => screen.getByRole("button", { name: "Add details" }).focus())
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
     expect(onChange).not.toHaveBeenCalled()
   })
@@ -167,7 +199,9 @@ describe("TemplatePicker()", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Template: Default" }))
     expect(screen.getAllByRole("img", { name: "Preview unavailable" })).toHaveLength(1)
-    const image = screen.getByRole("option", { name: "Settings /settings" }).querySelector("img")!
+    const image = screen
+      .getByRole("option", { name: /Settings\s*\/settings/ })
+      .querySelector("img")!
     expect(image).toHaveAttribute("src", "/settings.png")
     expect(image).toHaveAttribute("alt", "")
     fireEvent.error(image)

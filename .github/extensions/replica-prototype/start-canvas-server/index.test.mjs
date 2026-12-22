@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
-import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { createServer, request as httpRequest } from "node:http"
 import { Server } from "node:net"
 import path from "node:path"
+import { pathToFileURL } from "node:url"
 import { execFileSync } from "node:child_process"
 import { describe, it } from "node:test"
 
@@ -45,6 +46,29 @@ async function serveRendererModules(server) {
     }
   }
   assert.ok(visited.size > 1, "The renderer references generated JavaScript modules.")
+  return visited
+}
+
+async function serveStylesheets(server, html) {
+  const pathnames = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(
+    ([, href]) => href,
+  )
+  assert.deepEqual(pathnames, ["/assets/renderer.css", "/assets/renderer-overflow.css"])
+  const served = new Set(pathnames)
+  for (const pathname of pathnames) {
+    const response = await fetch(new URL(pathname, server.url))
+    assert.equal(response.status, 200, `The stylesheet ${pathname} is served.`)
+    assert.equal(response.headers.get("content-type"), "text/css; charset=utf-8")
+    for (const [, reference] of (await response.text()).matchAll(
+      /url\(\s*["']?(\/assets\/[^"')?#\s]+)/g,
+    )) {
+      if (served.has(reference)) continue
+      served.add(reference)
+      const asset = await fetch(new URL(reference, server.url))
+      assert.equal(asset.status, 200, `The stylesheet reference ${reference} is served.`)
+    }
+  }
+  return served
 }
 
 async function canvasConfig(canvas) {
@@ -67,6 +91,30 @@ describe("startCanvasServer()", () => {
         await canvas.close()
       }
     })
+  })
+
+  it("reports a missing packaged asset without local file details", async () => {
+    const extension = path.join(process.cwd(), "storage/replica-extension-tests", randomUUID())
+    await cp(new URL("../", import.meta.url), extension, { recursive: true })
+    await rm(path.join(extension, "assets/renderer-overflow.css"))
+    try {
+      const { startCanvasServer: startPackagedServer } = await import(
+        pathToFileURL(path.join(extension, "start-canvas-server/index.mjs")).href
+      )
+      await withContext(async (context) => {
+        const canvas = await startPackagedServer(context, { send() {} })
+        try {
+          assert.equal((await fetch(new URL("/assets/renderer.css", canvas.url))).status, 200)
+          const response = await fetch(new URL("/assets/renderer-overflow.css", canvas.url))
+          assert.equal(response.status, 404)
+          assert.deepEqual(await response.json(), { error: "Canvas asset not found." })
+        } finally {
+          await canvas.close()
+        }
+      })
+    } finally {
+      await rm(extension, { recursive: true, force: true })
+    }
   })
 
   it("rejects malformed HTTP action results without consuming the pending command", async () => {
@@ -2085,38 +2133,49 @@ exit 1
           "utf8",
         ),
       )
-      await serveRendererModules(server)
+      const rendererModules = await serveRendererModules(server)
       for (const name of [
         "configure-commenting.cjs",
         "canvas-bridge.js",
         "commenting/index.mjs",
         "renderer-controls-vendor.js",
+        "controls-validator.mjs",
+        "review-anchor-validation.mjs",
       ]) {
         assert.notEqual((await fetch(new URL(`/assets/${name}`, server.url))).status, 200)
       }
-      const stylesheetPaths = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(
-        ([, href]) => href,
+      const stylesheets = await serveStylesheets(server, html)
+      assert.deepEqual(
+        [...stylesheets].filter((pathname) => pathname.endsWith(".woff2")),
+        ["/assets/MonaSansVF-opsz-wght.woff2"],
+        "The renderer styles load only the Product Mona Sans font.",
       )
-      assert.deepEqual(stylesheetPaths, ["/assets/renderer.css", "/assets/renderer-overflow.css"])
-      const stylesheets = []
-      for (const pathname of stylesheetPaths) {
-        const stylesheet = await fetch(new URL(pathname, server.url))
-        assert.equal(stylesheet.status, 200)
-        assert.equal(stylesheet.headers.get("content-type"), "text/css; charset=utf-8")
-        stylesheets.push(await stylesheet.text())
-      }
-      assert.match(stylesheets.join(""), /\/assets\/MonaSansVF-wdth-wght-opsz\.woff2/)
+      const font = await fetch(new URL("/assets/MonaSansVF-opsz-wght.woff2", server.url))
+      assert.equal(font.headers.get("content-type"), "font/woff2")
+      assert.deepEqual(
+        Buffer.from(await font.arrayBuffer()),
+        await readFile(
+          new URL(
+            "../../../../hub/client/tokens/fonts/MonaSansVF-opsz-wght.woff2",
+            import.meta.url,
+          ),
+        ),
+      )
+      assert.deepEqual(
+        (await readdir(new URL("../assets/", import.meta.url))).sort(),
+        [
+          ...[...rendererModules, ...stylesheets].map((pathname) =>
+            pathname.replace(/^\/assets\//, ""),
+          ),
+          "avatar-placeholder.svg",
+          "canvas-bridge.js",
+          "controls-validator.mjs",
+          "MonaSans-LICENSE.txt",
+          "review-anchor-validation.mjs",
+        ].sort(),
+        "Every packaged asset is either served to the renderer or used by the extension.",
+      )
       assert.match(page.headers.get("content-security-policy"), /font-src 'self'/)
-      for (const name of [
-        "Hubot-Sans.woff2",
-        "MonaSansMonoVF-wght.woff2",
-        "MonaSansVF-wdth-wght-opsz.woff2",
-      ]) {
-        const font = await fetch(new URL(`/assets/${name}`, server.url))
-        assert.equal(font.status, 200)
-        assert.equal(font.headers.get("content-type"), "font/woff2")
-        assert.ok((await font.arrayBuffer()).byteLength > 0)
-      }
 
       const { token } = JSON.parse(html.match(/window\.__REPLICA_CANVAS__ = ([^;]+);/)[1])
       const headers = { "X-Replica-Canvas-Token": token }

@@ -26,7 +26,7 @@ export const catalog = {
     outcomeLabel: "What should someone be able to do?",
     outcomePlaceholder: "Describe what would make this prototype useful or worth discussing.",
     closeDetails: "Close details",
-    saveDetails: "Done",
+    saveDetails: "Save details",
     submitLabel: "Create prototype",
   },
 } satisfies Omit<CanvasTemplateCatalog, "templates">

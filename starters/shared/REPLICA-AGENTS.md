@@ -11,6 +11,14 @@ update a prototype, or explore new ideas and alternative designs. Favor focused,
 tangible iterations that help users evaluate the experience, reusing existing
 components and patterns rather than adding production infrastructure unless requested.
 
+### Give each screen its own URL
+
+Replica review comments belong to the page URL: its path, query and fragment. Screens that share a URL also share comment pins, so a comment left on one step appears on the next. Opening a comment returns to its page only through that URL.
+
+When a change shows a different screen, update the URL through the app's existing router. This applies to wizard or flow steps, full-page views and detail pages. Use a path or a query parameter, such as `?step=review`, and follow the app's routing guidance. Do not add a separate fragment when the app already routes with fragments, and do not change Replica's `rc` options parameters.
+
+Use judgement for tabs, panels and dialogs. Give one its own URL when reviewers would treat it as a separate screen. Leave transient UI such as menus, tooltips and confirmations without one. When you check a flow in the browser, confirm that each step change updates the URL, and that reloading a step's URL opens that step.
+
 ## Task scope
 
 Source-only explanations, documentation edits and automated tests do not need canvas discovery or a preview unless the user explicitly requests rendered evidence.
@@ -51,7 +59,7 @@ For a narrow edit:
 
 Before creating or renaming a prototype branch, identify the publishing workflow. For Hub, read `.github/replica.json` from the repository's actual default branch, not the prototype branch. An explicit `builds.workflows` list replaces the default selection. If the file, `builds`, or `builds.workflows` is absent, Hub selects `.github/workflows/replica.yml`. If the configuration is invalid or cannot be read, report why and do not assume the default. For other publishing systems, follow the repository's publishing guide.
 
-Check the `push` branch patterns, including exclusions, in a selected workflow at the branch's starting commit or existing head. Choose a descriptive non-default name that satisfies both the workspace naming rules and at least one selected workflow, such as `proto/about-sans-serif` when `proto/**` matches. Use `proto/` for automatic registration in Hub, but do not assume the workflow accepts that prefix.
+Check the `push` branch patterns in a selected workflow at the branch's starting commit or existing head. Check the `hub.excludedBranches` prefixes in `.github/replica.json` on the default branch. Choose a descriptive non-default name that matches at least one selected workflow, fits the workspace naming rules, and is not excluded. Hub does not require `proto/` for automatic registration.
 
 If the selection or branch match cannot be verified, report it as unknown. Do not assume the branch can publish. If the workspace already chose a branch, check it before editing when possible. Keep implementation on the verified branch, or continue only local work on the existing target if publication is not required.
 

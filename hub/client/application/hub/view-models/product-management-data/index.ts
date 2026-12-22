@@ -18,7 +18,6 @@ export function productManagementData(
       ? null
       : "You can view prototype details, but you do not have permission to change them.",
     backLabel: "Back to prototypes",
-    pageTitle: "Edit prototype listings",
     sectionLoadId: path,
     repositoryChoices: {
       repositories: common.repositories,
@@ -29,7 +28,6 @@ export function productManagementData(
       failed: false,
     },
     management: {
-      heading: "Edit prototype listings",
       unlistedHeading: "Available branches",
       unlistedDescription:
         "Add a branch to Hub to make your prototype available for others to explore.",
@@ -41,8 +39,7 @@ export function productManagementData(
       nameLabel: "Name",
       descriptionLabel: "Description (optional)",
       startPageLabel: "Start page (optional)",
-      startPageHint:
-        "Paste a preview URL or route, including any query or fragment. Leave blank to start at /.",
+      startPageHint: "Paste a preview URL or route, including any query or fragment.",
       startPageImportedHint: "From .prototype; editing here overrides it.",
       addLabel: "Add to Hub",
       editLabel: "Edit details",

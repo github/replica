@@ -9,6 +9,7 @@ import {
   maximumPrivatePreviewManifestBytes,
   privatePreviewManifestPath,
 } from "../../private-preview/types.ts"
+import { registerImportedPrototype } from "../../prototypes/register-imported-prototype/index.ts"
 import { storeGitHubBuildFiles } from "../store-github-build-files/index.ts"
 import type { GitHubBuildRun } from "../../../repositories/github-builds/types.ts"
 import type { GitHubBuildImportDependencies } from "../types.ts"
@@ -26,6 +27,7 @@ export async function importGitHubDistPackage(
     /** Rejects the package before storage unless its dist has this digest. */
     expectedDistDigest?: string
     privatePreviewAddress?: PrivatePreviewAddress
+    registerPrototype: boolean
   },
   bytes: Buffer,
 ) {
@@ -70,7 +72,10 @@ export async function importGitHubDistPackage(
         declaresPreviewMount(marker.read(), address.mount),
       ),
     },
-    recordSuccessfulBuildAnalytics,
+    async (transaction, activity) => {
+      if (target.registerPrototype) await registerImportedPrototype(transaction, buildId)
+      await recordSuccessfulBuildAnalytics(transaction, activity)
+    },
   )
   if (imported) logger.info({ buildId, runId: run.runId }, "GitHub Build imported")
   return { status: imported ? ("imported" as const) : ("unchanged" as const) }

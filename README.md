@@ -96,7 +96,7 @@ Contributions are welcome. Read [Contributing](CONTRIBUTING.md) and the [Code of
 
 ## License
 
-This project is licensed under the MIT open source license. See [LICENSE](LICENSE) for the full terms. Bundled fonts use the SIL Open Font License; see [NOTICE](NOTICE.md).
+This project is licensed under the MIT open source license. See [LICENSE](LICENSE) for the full terms. The bundled Mona Sans font uses the SIL Open Font License; see [NOTICE](NOTICE.md).
 
 ---
 

@@ -5,15 +5,15 @@
 .agent-connections__header {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--base-size-16);
 }
 
 .agent-connections {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--base-size-24);
   max-width: 64rem;
   margin-inline: auto;
-  padding: clamp(1rem, 3vw, 2rem);
+  padding: clamp(var(--base-size-16), 3vw, var(--base-size-32));
 }
 
 .agent-connections h1,
@@ -25,22 +25,23 @@
 .agent-connections__section,
 .agent-connections__approval {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
 }
 
+.agent-connections__intro,
 .agent-connections__section > p,
 .agent-connections__approval > p {
-  color: var(--hub-fg-muted);
+  color: var(--fgColor-muted);
 }
 
 .agent-connections__section {
-  padding-block: 1.25rem;
-  border-top: 1px solid var(--hub-border-default);
+  padding-block: var(--base-size-20);
+  border-top: var(--borderWidth-thin) solid var(--borderColor-default);
 }
 
 .agent-connections__list {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--base-size-12);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -48,43 +49,35 @@
 
 .agent-connections__item {
   display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
+  gap: var(--base-size-16);
 }
 
-.agent-connections__item > div {
+.agent-connections__details {
   display: grid;
-  gap: 0.25rem;
-}
-
-.agent-connections__item span {
-  color: var(--hub-fg-muted);
-  font-size: 0.875rem;
+  gap: var(--base-size-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .agent-connections__approval {
   max-width: 36rem;
   margin: 10vh auto;
-  padding: 1.5rem;
-  border: 1px solid var(--hub-border-default);
-  border-radius: var(--hub-radius-medium);
-  background: var(--hub-canvas-default);
+  padding: var(--base-size-24);
+  border: var(--borderWidth-thin) solid var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
 }
 
 .agent-connections__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.75rem;
-}
-
-.agent-connections__revoke-dialog {
-  display: grid;
-  gap: 1.25rem;
+  gap: var(--base-size-12);
 }
 
 @media (max-width: 40rem) {

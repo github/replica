@@ -7,15 +7,15 @@ import type { BuildState } from "./types"
 describe("BuildStateLabel()", () => {
   it.each<[BuildState, string, string | null]>([
     ["queued", "Queued", null],
-    ["running", "Running", ".hub-spinner"],
-    ["failed", "Failed", "svg"],
+    ["running", "Running", ".build-state-label__spinner"],
+    ["failed", "Failed", null],
     ["successful", "Ready to review", null],
     ["superseded", "Superseded", null],
   ])("shows the %s label with only its decorative state icon", (state, label, icon) => {
     const { container } = render(<BuildStateLabel state={state} label={label} />)
 
     expect(screen.getByText(label)).toBeVisible()
-    const visual = container.querySelector(".hub-spinner, svg")
+    const visual = container.querySelector(".build-state-label__spinner, svg")
     if (icon) {
       expect(visual).not.toBeNull()
       expect(visual).toBe(container.querySelector(icon))

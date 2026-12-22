@@ -1,10 +1,9 @@
 import { useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 
-import { XIcon } from "@primer/octicons-react"
-import { Heading, Text } from "@primer/react-brand"
-
-import { HubIconButton } from "@components/hub-icon-button"
+import { SearchIcon, XIcon } from "@primer/octicons-react"
+import { Heading, TextInput } from "@primer/react"
+import { KeybindingHint } from "@primer/react/experimental"
 
 import "./styles.css"
 
@@ -13,6 +12,7 @@ export function PrototypeIndexHeader({
   action,
   clearSearchLabel,
   heading,
+  headingAccessory,
   headingAs = "h1",
   onSearchChange,
   onSearchSubmit,
@@ -26,6 +26,7 @@ export function PrototypeIndexHeader({
   action?: ReactNode
   clearSearchLabel: string
   heading: string
+  headingAccessory?: ReactNode
   headingAs?: "h1" | "h2"
   onSearchChange: (query: string) => void
   onSearchSubmit?: () => void
@@ -55,9 +56,11 @@ export function PrototypeIndexHeader({
   return (
     <header className="repository-page-header prototype-index-header">
       <div className="prototype-index-header__title-bar">
-        <Heading as={headingAs} size="6" className="prototype-index-header__heading">
+        <Heading as={headingAs} variant="medium" className="prototype-index-header__heading">
           {heading}
         </Heading>
+
+        {headingAccessory}
 
         {action ? <div className="prototype-index-header__action">{action}</div> : null}
       </div>
@@ -65,49 +68,46 @@ export function PrototypeIndexHeader({
       <div className="prototype-index-header__tools">
         {tools}
 
-        <div className="prototype-index-header__search">
-          <input
-            ref={searchInputRef}
-            type="search"
-            aria-label={searchLabel}
-            aria-keyshortcuts="Meta+K Control+K"
-            autoComplete="off"
-            placeholder={searchLabel}
-            value={searchQuery}
-            onChange={(event) => onSearchChange(event.target.value)}
-            maxLength={searchMaxLength}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                onSearchSubmit?.()
-              }
-            }}
-          />
-          {searchQuery ? (
-            <HubIconButton
-              className="prototype-index-header__clear-search"
-              icon={XIcon}
-              variant="invisible"
-              size="small"
-              aria-label={clearSearchLabel}
-              onClick={() => {
-                onSearchChange("")
-                searchInputRef.current?.focus()
-              }}
-            />
-          ) : null}
-          <kbd aria-hidden="true">
-            <span className="prototype-index-header__shortcut-symbol">⌘</span>
-            <Text
-              as="span"
-              font="monospace"
-              weight="semibold"
-              className="prototype-index-header__shortcut-key"
-            >
-              K
-            </Text>
-          </kbd>
-        </div>
+        <TextInput
+          ref={searchInputRef}
+          className="prototype-index-header__search"
+          type="search"
+          aria-label={searchLabel}
+          aria-keyshortcuts="Meta+K Control+K"
+          autoComplete="off"
+          placeholder={searchLabel}
+          value={searchQuery}
+          onChange={(event) => onSearchChange(event.target.value)}
+          maxLength={searchMaxLength}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              onSearchSubmit?.()
+            }
+          }}
+          leadingVisual={SearchIcon}
+          trailingVisual={
+            searchQuery ? undefined : (
+              <KeybindingHint
+                keys="Mod+K"
+                format="condensed"
+                className="prototype-index-header__search-hint"
+              />
+            )
+          }
+          trailingAction={
+            searchQuery ? (
+              <TextInput.Action
+                icon={XIcon}
+                aria-label={clearSearchLabel}
+                onClick={() => {
+                  onSearchChange("")
+                  searchInputRef.current?.focus()
+                }}
+              />
+            ) : undefined
+          }
+        />
 
         {trailingTools ? (
           <div className="prototype-index-header__trailing-tools">{trailingTools}</div>

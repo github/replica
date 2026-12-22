@@ -1,14 +1,13 @@
-import { ThemeProvider } from "@primer/react-brand"
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { HubThemeProvider as ThemeProvider } from "@components/hub-theme-provider"
 import { createControls } from "@utils/prototype-controls/controls.mjs"
 import { scopeProjection } from "@utils/prototype-controls-protocol/scope-projection"
 import type { PanelState } from "@utils/prototype-controls-connection"
 import { ControlsPanel } from "."
 import type { ControlsPanelLayout } from "./types"
-import styles from "./styles.css?inline"
 
 const controller = createControls({
   version: 1,
@@ -207,8 +206,9 @@ describe("ControlsPanel()", () => {
     expect(connection.command).not.toHaveBeenCalled()
     expect(connection.retry).not.toHaveBeenCalled()
 
-    act(() => disclosure.focus())
-    expect(disclosure).toHaveFocus()
+    const currentDisclosure = screen.getByText("Technical details").closest("summary")!
+    act(() => currentDisclosure.focus())
+    expect(currentDisclosure).toHaveFocus()
     controller.bindingStatus("search", "")
     controller.bindingStatus("title", "")
     view.rerender(
@@ -244,9 +244,12 @@ describe("ControlsPanel()", () => {
   it("disables Reset at defaults and enables it for active, inactive or saved changes", () => {
     const defaults = { ...ready, hasResettableValues: false }
     const view = render(<Example state={defaults} />)
-    const reset = screen.getByRole("button", { name: "Reset all options" })
-    expect(reset).toBeDisabled()
-    fireEvent.click(reset)
+    // Primer adds a tooltip only to enabled icon buttons, so query the current button each time.
+    function reset() {
+      return screen.getByRole("button", { name: "Reset all options" })
+    }
+    expect(reset()).toBeDisabled()
+    fireEvent.click(reset())
     expect(connection.resetAll).not.toHaveBeenCalled()
     const scope = ready.scopes[0]!
     view.rerender(
@@ -262,12 +265,12 @@ describe("ControlsPanel()", () => {
         }}
       />,
     )
-    expect(reset).toBeEnabled()
+    expect(reset()).toBeEnabled()
     view.rerender(<Example state={ready} />)
-    expect(reset).toBeEnabled()
+    expect(reset()).toBeEnabled()
     fireEvent.click(screen.getByRole("button", { name: "Collapse options" }))
     view.rerender(<Example state={defaults} />)
-    expect(reset).toBeDisabled()
+    expect(reset()).toBeDisabled()
   })
 
   it.each([
@@ -347,7 +350,7 @@ describe("ControlsPanel()", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Diagnose with Copilot" }))
-    expect(await screen.findByText("Chat unavailable.")).toHaveAttribute("role", "alert")
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Chat unavailable."))
     expect(screen.queryByRole("button", { name: "Requested in chat" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Diagnose with Copilot" }))
     await screen.findByRole("button", { name: "Requested in chat" })
@@ -440,26 +443,6 @@ describe("ControlsPanel()", () => {
     },
   )
 
-  it("spaces the full-width title and trailing chevron apart with 8px insets despite later Brand styles", () => {
-    render(<Example />)
-    const title = screen.getByRole("button", { name: "Collapse options" })
-    expect(title).toHaveAttribute("type", "button")
-    expect(title.className).toContain("Button--block")
-    expect(title).toHaveTextContent("Options")
-    expect(within(title).getByTestId("Button-trailing-visual")).toContainElement(
-      title.querySelector(".octicon-chevron-up"),
-    )
-    const headerRule = [...styles.matchAll(/([^{}]+)\{([^{}]+)\}/g)].find(
-      ([, selector]) => selector?.trim() === ".canvas-controls-header .canvas-controls-title",
-    )
-    if (!headerRule?.[1]) throw new Error("The panel title needs a scoped alignment rule.")
-    expect(headerRule[2]).toContain("flex: 1;")
-    expect(headerRule[2]).toContain("min-width: 0;")
-    expect(headerRule[2]).toContain("justify-content: space-between;")
-    expect(headerRule[2]).toContain("padding-inline: var(--hub-space-8);")
-    expect(title.matches(headerRule[1].trim())).toBe(true)
-  })
-
   it("keeps the same disclosure, body association, focus and fields through panel folding", () => {
     render(<Example />)
     const title = screen.getByRole("button", { name: "Collapse options" })
@@ -474,7 +457,6 @@ describe("ControlsPanel()", () => {
     expect(title).toHaveFocus()
     expect(body).not.toBeVisible()
     expect(field).toHaveValue("Preview")
-    expect(title.querySelector(".octicon-chevron-down")).toHaveAttribute("aria-hidden", "true")
     fireEvent.click(title)
     expect(title).toHaveAccessibleName("Collapse options")
     expect(title).toHaveAttribute("aria-expanded", "true")
@@ -495,7 +477,6 @@ describe("ControlsPanel()", () => {
     )
     fireEvent.mouseOver(handle)
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument()
-    expect(screen.getByText(/Drag to move/)).toHaveClass("hub-visually-hidden")
   })
 
   it("names failed scopes without disabling valid fields or Reset", () => {
@@ -507,16 +488,28 @@ describe("ControlsPanel()", () => {
         }}
       />,
     )
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      'Options scope "brokenPage" did not connect.',
-    )
-    expect(screen.getByRole("textbox", { name: "Title" })).toBeEnabled()
+    const alert = screen.getByRole("alert")
+    const field = screen.getByRole("textbox", { name: "Title" })
+    expect(alert).toHaveAttribute("data-variant", "critical")
+    expect(alert).toHaveTextContent('Options scope "brokenPage" did not connect.')
+    expect(alert.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(field).toBeEnabled()
     expect(screen.getByRole("button", { name: "Reset all options" })).toBeEnabled()
     fireEvent.click(screen.getByRole("button", { name: "Reset all options" }))
     expect(connection.resetAll).toHaveBeenCalledOnce()
     expect(screen.getByRole("alert")).toHaveTextContent("Invalid declaration.")
     view.rerender(<Example state={ready} />)
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("shows a warning when saved options no longer match the prototype", () => {
+    const notice = "Some saved options no longer match this declaration and were discarded."
+    render(<Example state={{ ...ready, notice }} />)
+
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveAttribute("data-variant", "warning")
+    expect(alert).toHaveTextContent(notice)
+    expect(screen.getByRole("textbox", { name: "Title" })).toBeEnabled()
   })
 
   it("offers reconnect and disables Reset and fields when the connection command budget is exhausted", () => {
@@ -650,7 +643,7 @@ describe("ControlsPanel()", () => {
     })
     const panel = screen.getByRole("complementary", { name: "Options" })
     expect(panel).toHaveStyle({ left: "160px" })
-    expect(panel.style.width).toBe("min(640px, calc(100% - var(--hub-space-16) * 2))")
+    expect(panel.style.width).toBe("min(640px, calc(100% - var(--base-size-16) * 2))")
     viewport = { width: 360, height: 500 }
     act(() => {
       for (const resize of resizeCallbacks) resize()
