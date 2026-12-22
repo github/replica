@@ -1,7 +1,12 @@
+import { execFileSync } from "node:child_process"
+import { appendFile, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+
 import { expect, it } from "vitest"
 
 import { createImprovementNotes } from "../../../.github/extensions/replica-prototype/improvement-notes/index.mjs"
 import { withCanvasServer } from "../../script/canvas-browser-harness/index.mjs"
+import { simulateUnpublishedCanvas } from "../flow-fixtures/simulate-canvas-remote"
 import { recordFlow } from "./record-flow"
 
 const name = "Release checklist"
@@ -13,13 +18,13 @@ const migrationNote = "Call out who reviews migration notes."
 const result = "Recording-only result. Copilot did not change this prototype."
 const blocked = "Recording-only result. The request needs another pass."
 
-it("follows up, fixes, resolves, and deletes Pick & polish notes in the packaged canvas", async () => {
+it("resolves Pick & polish notes and requests publication of a local change", async () => {
   let notes: ReturnType<typeof createImprovementNotes> | undefined
   let dispatched: readonly { prompt: string }[] = []
 
   await recordFlow(
     { id: "canvas-pick-and-polish", title: "Review and fix prototype notes with Pick & polish" },
-    async ({ page, url, step, pause, click, hover, checkpoint }) => {
+    async ({ page, url, artifactDirectory, step, pause, click, hover, checkpoint }) => {
       if (!notes) throw new Error("The canvas notes store is unavailable.")
       const store = notes
       await Promise.all([
@@ -236,6 +241,48 @@ it("follows up, fixes, resolves, and deletes Pick & polish notes in the packaged
       await page.getByText("No improvements in this view.", { exact: true }).waitFor()
       expect((await store.load()).notes).toEqual([])
       await checkpoint("deleted", "After Delete all, the Resolved view is empty")
+
+      const path = "release-checklist.md"
+      function git(...args: string[]) {
+        return execFileSync("git", args, { cwd: artifactDirectory, encoding: "utf8" }).trim()
+      }
+      const head = git("rev-parse", "HEAD")
+      expect(git("remote")).toBe("")
+      await appendFile(
+        join(artifactDirectory, ".git/info/exclude"),
+        "\n/notes/\n/replica-prototype/\n",
+      )
+      await writeFile(
+        join(artifactDirectory, path),
+        "# Release checklist\n\nReview release notes.\n",
+      )
+
+      await step("Open Publish with the local change")
+      await simulateUnpublishedCanvas(page, url)
+      await page.reload()
+      await click(page.getByRole("button", { name: "Publish", exact: true }))
+      const changes = page.getByRole("alertdialog", { name: "Publish uncommitted changes?" })
+      await changes.locator("code").filter({ hasText: path }).waitFor()
+      await pause()
+
+      await step("Request commit and publish (recording only)", "top")
+      const previousRequests = dispatched.length
+      const request = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/publish" &&
+          response.request().method() === "POST",
+      )
+      await click(changes.getByRole("button", { name: "Commit changes & publish", exact: true }))
+      expect((await request).status()).toBe(202)
+      await changes.waitFor({ state: "hidden" })
+      expect(dispatched).toHaveLength(previousRequests + 1)
+      expect(dispatched[previousRequests]?.prompt).toContain('"mode":"commit-changes"')
+      expect(git("rev-parse", "HEAD")).toBe(head)
+      expect(git("status", "--short", "--", path)).toBe(`?? ${path}`)
+      await checkpoint(
+        "publish-requested",
+        "The recorder captured one request; nothing was published",
+      )
     },
     (record) =>
       withCanvasServer(

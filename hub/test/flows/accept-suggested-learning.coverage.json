@@ -1,0 +1,15 @@
+{
+  "id": "accept-suggested-learning",
+  "paths": [
+    "hub/client/application/hub/routes/settings-learnings/",
+    "hub/client/application/hub/view-models/learnings-library/",
+    "hub/client/features/learnings-library/",
+    "hub/client/pages/learnings-page/",
+    "hub/server/domains/learning/",
+    "hub/server/routes/api/learnings/",
+    "hub/test/flow-fixtures/seed-learning.d.mts",
+    "hub/test/flow-fixtures/seed-learning.mjs",
+    "hub/test/with-local-hub/",
+    "packages/learning/src/"
+  ]
+}

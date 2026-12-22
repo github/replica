@@ -8,6 +8,7 @@ export function withCanvasServer(
     prototypeHtml: string
     controls?: Record<string, unknown>
     route?: string
+    creationOnly?: boolean
     checkout?: {
       workspace: string
       repository: string
@@ -22,5 +23,6 @@ export function withCanvasServer(
     dispatched: readonly { prompt: string }[]
     directory: string
     workspace: string
+    showCreation: () => Promise<void>
   }) => Promise<void>,
 ): Promise<void>
