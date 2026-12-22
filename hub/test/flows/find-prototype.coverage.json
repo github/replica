@@ -2,6 +2,7 @@
   "id": "find-prototype",
   "paths": [
     "hub/client/application/hub/prototype-author-preference/",
+    "hub/client/application/hub/read-route-query/",
     "hub/client/application/hub/requests/get-authors/",
     "hub/client/application/hub/requests/get-repository/",
     "hub/client/application/hub/routes/repository/",

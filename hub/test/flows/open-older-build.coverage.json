@@ -3,6 +3,7 @@
   "paths": [
     "hub/client/application/hub/requests/get-build-history/",
     "hub/client/application/hub/requests/get-prototype/",
+    "hub/client/application/hub/read-prototype-query/",
     "hub/client/application/hub/routes/build-history/",
     "hub/client/application/hub/routes/prototype/",
     "hub/client/application/hub/screens/build-history-screen/",

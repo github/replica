@@ -1,6 +1,7 @@
 {
   "id": "manage-review-notifications",
   "paths": [
+    "hub/client/application/hub/read-review-query/",
     "hub/client/application/hub/requests/acknowledge-inbox-activity/",
     "hub/client/application/hub/requests/get-prototype/",
     "hub/client/application/hub/requests/get-workspace/",

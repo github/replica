@@ -168,6 +168,9 @@ describe("detectHubCiChanges()", () => {
       ],
       ["hub/client/application/hub-application/index.tsx", "hub-local-sign-in"],
       ["hub/client/pages/home-index-page/index.tsx", "hub-local-sign-in"],
+      ["hub/client/application/hub/read-prototype-query/index.ts", "open-older-build"],
+      ["hub/client/application/hub/read-review-query/index.ts", "manage-review-notifications"],
+      ["hub/client/application/hub/read-route-query/index.ts", "find-prototype"],
       [
         "hub/client/application/hub/requests/get-workspace/index.ts",
         ["dismiss-welcome", "manage-review-notifications"],
