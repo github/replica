@@ -11,9 +11,10 @@ import { recordFlow } from "./record-flow"
 const feedback = "Make the greeting larger."
 const response = "Done in the next Build."
 const branchName = "prototype/welcome"
+const otherBranchName = "prototype/no-build"
 const execute = promisify(execFile)
 
-it("reviews a prototype, then deletes its branch without losing the review", async () => {
+it("reviews a prototype, deletes it from its page, then deletes another from the listings", async () => {
   let repositoryPath: string
   async function git(...args: string[]) {
     const { stdout } = await execute("git", ["-C", repositoryPath, ...args])
@@ -21,7 +22,7 @@ it("reviews a prototype, then deletes its branch without losing the review", asy
   }
 
   await recordFlow(
-    { id: "review-prototype-feedback", title: "Review and delete a prototype" },
+    { id: "review-prototype-feedback", title: "Review and delete prototypes" },
     async ({ page, url, step, pause, click, checkpoint }) => {
       await page.goto(url)
       await click(page.getByRole("button", { name: "Sign in as local developer", exact: true }))
@@ -84,7 +85,7 @@ it("reviews a prototype, then deletes its branch without losing the review", asy
       await gallery.waitFor()
       expect(await welcome.count()).toBe(0)
       expect(await git("branch", "--sort=refname", "--format=%(refname:short)")).toBe(
-        "main\nprototype/no-build",
+        `main\n${otherBranchName}`,
       )
 
       const prototype = await prisma.prototype.findFirstOrThrow({
@@ -97,6 +98,42 @@ it("reviews a prototype, then deletes its branch without losing the review", asy
       expect(prototype.branchDeletedAt).not.toBeNull()
       expect(prototype._count).toEqual({ builds: 1, reviewThreads: 1 })
       await checkpoint("deleted", "Welcome is no longer listed. Its Build and review stay in Hub")
+
+      await step("Open Edit prototype listings")
+      await pause()
+      await click(page.getByRole("link", { name: "Edit prototype listings", exact: true }))
+      const registered = page.getByRole("region", { name: "Prototypes in Hub", exact: true })
+      const deleteListing = registered.getByRole("button", {
+        name: `Delete prototype: ${otherBranchName}`,
+        exact: true,
+      })
+      await deleteListing.waitFor()
+      await checkpoint("listings", "No Build is still listed in Hub")
+
+      await step("Choose Delete prototype for No Build")
+      await pause()
+      await click(deleteListing)
+      const listingConfirmation = page.getByRole("alertdialog", {
+        name: "Delete No Build",
+        exact: true,
+      })
+      await listingConfirmation.getByText(otherBranchName, { exact: true }).waitFor()
+      await checkpoint(
+        "confirm-listing-deletion",
+        "The dialog names the exact branch before deleting it",
+      )
+
+      await step("Delete the branch from the listings")
+      await pause()
+      await click(
+        listingConfirmation.getByRole("button", {
+          name: "Delete prototype and branch",
+          exact: true,
+        }),
+      )
+      await deleteListing.waitFor({ state: "detached" })
+      expect(await git("branch", "--format=%(refname:short)")).toBe("main")
+      await checkpoint("listing-deleted", "No Build is no longer listed in Hub")
     },
     (run) =>
       withLocalHub(async (hub) => {
@@ -118,7 +155,7 @@ it("reviews a prototype, then deletes its branch without losing the review", asy
           "--message=Initial",
         )
         await git("branch", branchName)
-        await git("branch", "prototype/no-build", branchName)
+        await git("branch", otherBranchName, branchName)
         await run(hub)
       }),
   )
