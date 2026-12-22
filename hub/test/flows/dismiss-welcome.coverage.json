@@ -1,0 +1,17 @@
+{
+  "id": "dismiss-welcome",
+  "paths": [
+    "hub/client/application/hub/requests/get-workspace/",
+    "hub/client/application/hub/routes.ts",
+    "hub/client/application/hub/routes/settings-welcome/",
+    "hub/client/application/hub/routes/workspace/",
+    "hub/client/application/hub/view-models/welcome-data/",
+    "hub/client/application/hub/view-models/workspace-navigation/",
+    "hub/client/features/workspace-nav/",
+    "hub/client/pages/welcome-page/",
+    "hub/server/repositories/users/welcome-preference/",
+    "hub/server/routes/api/workspace/get/",
+    "hub/server/routes/api/workspace/welcome/",
+    "hub/test/local-smoke/seed-local-workspace/"
+  ]
+}
