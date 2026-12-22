@@ -9,6 +9,7 @@ import { promptForRecovery } from "../../installer/prompt-for-recovery/index.ts"
 import { describeCommand } from "../../installer/command/describe/index.ts"
 import type { PostSetupAction, RunCommand, WizardUI } from "../../installer/types.ts"
 import { terraformModule } from "../../terraform/index.ts"
+import { verifyTerraformWorkingDirectory } from "../../terraform/working-directory/index.ts"
 import { snapshotFromState } from "../../terraform/state-snapshot/index.ts"
 import { existingRoleAssignment } from "../install/existing-role-assignment/index.ts"
 import { acquireLease } from "../install/lease/index.ts"
@@ -74,6 +75,8 @@ export async function postSetupAzure(
       throw new Error("Finish or review the saved setup draft before post-setup; it was preserved.")
   }
   await checkConfig()
+  if (action !== "restart")
+    await verifyTerraformWorkingDirectory(resolve(import.meta.dirname, ".."))
   let cleanupSignal: AbortSignal | undefined
   const execute: RunCommand = (executable, args, options) => {
     const activeSignal = cleanupSignal ?? signal

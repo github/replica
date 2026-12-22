@@ -4,6 +4,7 @@ import { join, resolve } from "node:path"
 import { parseConfig } from "../../installer/config/index.ts"
 import type { DeploymentConfig, InstallerUI, RunCommand } from "../../installer/types.ts"
 import { terraformModule } from "../../terraform/index.ts"
+import { verifyTerraformWorkingDirectory } from "../../terraform/working-directory/index.ts"
 import { prepareBackend } from "./backend/index.ts"
 import { existingRoleAssignment } from "./existing-role-assignment/index.ts"
 import { publishImage } from "./image/index.ts"
@@ -42,7 +43,8 @@ import { operatorIdentity } from "./operator/index.ts"
 import { startDeploymentRecord } from "./deployment-record/index.ts"
 import { registerProviders } from "./provider-registration/index.ts"
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
+const shellQuote = (value: string) =>
+  `'${value.replaceAll("'", process.platform === "win32" ? "''" : `'\\''`)}'`
 
 // Malformed command output can appear in a SyntaxError's message, so it is never repeated.
 const reason = (error: unknown) =>
@@ -80,6 +82,12 @@ export async function installAzure(
       }
     : run
   const config = parseConfig(input)
+  if (process.platform === "win32")
+    await Promise.all(
+      ["", "foundation", "provision", "private-preview", "public-share"].map((module) =>
+        verifyTerraformWorkingDirectory(resolve(import.meta.dirname, "..", module)),
+      ),
+    )
   await verifyAzureTarget(config, execute)
   const workspace = await openInstallationWorkspace(config, directory)
   try {
