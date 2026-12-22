@@ -110,6 +110,29 @@ CI cannot add videos inline. When an agent opens or updates a PR with selected j
 
 Treat this as optional. If evidence for the current head is missing or failed, the upload is refused, or the host cannot attach media, skip it. Do not re-record only to add inline media, retry repeatedly, or delay the PR. The PR Artifact remains the record. When the head changes, publish the newer recording or leave older inline media labelled with its recorded SHA.
 
+### Describe each journey
+
+When an agent opens or updates a PR with selected journeys, it describes every journey for reviewers, even when inline media is skipped. Write these notes from the PR's diff and intent, then check them against the reviewed recording:
+
+- **Why:** what the journey covers. This stays the same across PRs.
+- **What changed in this PR:** what a person using Hub or the canvas sees differently in this journey, in plain words. Do not list file names. Tie each claim to the recorded checkpoint where it is visible. When the PR changes something the recording doesn't show, say so as "Not shown in this recording". When nothing changes for the user in this journey, for example because a shared file selected it or the PR only adds the recording, say "No visible change in this journey". Describe only what this PR changes; do not present existing behavior or a known issue as a fix.
+- **Watch for** (optional): where to look in the video.
+
+For each checkpoint that shows a change, add a before and after pair: record the same journey on the commit the PR branched from and show both screenshots side by side. Confirm both screenshots show the same step with comparable data. Skip the pair when the journey or checkpoint is new in this PR, and say why. A pair lets reviewers see the change themselves instead of trusting the description.
+
+To record the base, use a separate clean checkout of the merge base, install dependencies as in [Record](#2-record), and record each journey that shows a change. Fetch the PR base branch first so the merge base is available:
+
+```sh
+BASE_SHA="$(git merge-base "origin/$PR_BASE_BRANCH" "$HEAD_SHA")"
+git worktree add --detach "$BASE_CHECKOUT" "$BASE_SHA"
+cd "$BASE_CHECKOUT/hub"
+npm run test:flows -- test/flows/JOURNEY.flow.ts
+```
+
+The base recording uses the base commit's own flow. If the PR changed the flow, check that the paired checkpoints still show the same step. Remove the base checkout after publishing.
+
+The GitHub CLI route below builds the notes and pairs from a notes file. On other routes, write the same notes in the PR description next to the media or the **Journey evidence** link, and use the same pairing rules.
+
 ### GitHub-hosted Copilot cloud agent
 
 If your host offers an attachment upload tool and inline media is requested, use it for each reviewed PNG and MP4. Put the returned GitHub asset URLs in the PR description you are preparing: use image Markdown with the checkpoint label as alt text, and put each MP4 URL alone in its own paragraph. Use the host's PR publishing tools where supported. Uploading an asset does not put it on the PR; confirm the target PR actually contains every asset URL. If the host can upload but cannot edit the target PR, hand the prepared Markdown and asset URLs to the session or contributor that owns publication. Do not create a second PR to deliver the media. Direct cloud-agent posting to an existing PR is not verified.
@@ -118,13 +141,32 @@ If your host offers an attachment upload tool and inline media is requested, use
 
 If all selected journeys passed in the **Journey evidence** check for the current PR head, download and extract its media artifact. Inspect the extracted media before an on-demand publication. Use the extracted directory containing `run.json` as `RUN`; you do not need to record the journeys again. Otherwise, use a successful on-demand run.
 
-Once the PR is open, prepare the run from `hub/`:
+Write a notes file that [describes each journey](#describe-each-journey) in the run. Name each change's checkpoint by its ID, the name passed to `checkpoint`:
 
-```sh
-npm run flows:prepare-upload -- https://github.com/OWNER/REPOSITORY/pull/NUMBER "$RUN"
+```json
+{
+  "manage-review-notifications": {
+    "why": "Covers reading and managing review notifications from the Inbox.",
+    "changes": [
+      {
+        "checkpoint": "caught-up",
+        "text": "Marking the last notification as read clears the sidebar unread dot right away."
+      }
+    ],
+    "notShown": ["The dot also clears when another browser tab marks the notification read."],
+    "watch": "The sidebar dot as the last notification is marked read."
+  }
+}
 ```
 
-Preparation does not upload. It checks access and the evidence, then writes `comment.md` and `upload.json`. With a GitHub CLI version supporting `--attach`, post from the run directory so the body's relative image paths match the attachments:
+Use `"changes": []` when the journey shows no visible change. Once the PR is open, prepare the run from `hub/`. Add `--before` with each base recording's run directory when a change has a before and after pair:
+
+```sh
+npm run flows:prepare-upload -- https://github.com/OWNER/REPOSITORY/pull/NUMBER "$RUN" \
+  --notes "$NOTES" --before "$BASE_RUN"
+```
+
+Preparation does not upload. It checks access and the evidence, then writes `comment.md` and `upload.json`. It rejects notes that miss a recorded journey or name a checkpoint the journey didn't record. With `--before`, it requires a clean recording of the exact PR head. It reads the PR's current base and head from GitHub, computes their merge base with `git merge-base`, and rejects any base recording of a different commit. Fetch both commits first. It copies the paired base screenshots into the run's `_base` directory and states in the comment when a change has no before screenshot. With a GitHub CLI version supporting `--attach`, post from the run directory so the body's relative image paths match the attachments:
 
 ```sh
 cd "$RUN"
@@ -137,6 +179,6 @@ Attach every file listed in `upload.json`. Videos are appended as standalone URL
 
 ### Download fallback
 
-If an on-demand inline attachment cannot be completed, link the matching PR head's **Journey evidence** run and say why the inline media is missing. Automatic CI uses PR Artifacts and does not create inline comments; its token cannot upload inline comment attachments. Before finishing, confirm the screenshots render and videos play where access permits; report any missing media or unverified playback.
+If an on-demand inline attachment cannot be completed, link the matching PR head's **Journey evidence** run, add the [journey notes](#describe-each-journey) beside it, and say why the inline media is missing. Automatic CI uses PR Artifacts and does not create inline comments; its token cannot upload inline comment attachments. Before finishing, confirm the screenshots render and videos play where access permits; report any missing media or unverified playback.
 
 For on-demand publication, use only reviewed synthetic MP4/PNG media. Automatic CI publishes validated media from successful journeys; PR reviewers should inspect it. Never attach traces, logs, copied prompt contents, browser storage, or private issue text. Traces can contain temporary session data even when the visible content is synthetic. Public-repository attachments are publicly accessible.
