@@ -53,6 +53,10 @@
   margin-block-start: var(--base-size-8);
 }
 
+.review-thread-message__body--private {
+  color: var(--fgColor-muted);
+}
+
 .review-thread-message__error {
   color: var(--fgColor-danger);
 }

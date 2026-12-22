@@ -135,7 +135,7 @@ The worker claims a queued run only once under the learning execution lock. Revi
 
 Each run labels at most 400 comments with at most ten Copilot requests and consolidates at most ten suggestions over the previous 90 days. It records partial label counts and AI-credit usage even when a later request fails. Missing review pages fail a review run but do not block a run limited to delivered notes. A changed snapshot, ended or missing consent, refused credential, or unreadable package result becomes a visible failed run.
 
-Soft deletion queues an idempotent package redaction job after the review transaction commits. The recovery sweep also finds deleted review comments, and every later import uses `--redact-deleted`, so a transient queue failure cannot make a deleted body permanently eligible.
+Soft deletion queues an idempotent package redaction job after the review transaction commits. Deleting a thread also redacts its replies. Undo does not reverse redaction: a restored message, and the replies of a restored thread, stay out of learning snapshots and score reactions. The recovery sweep also finds deleted review comments, and every later import uses `--redact-deleted`, so a transient queue failure cannot make a deleted body permanently eligible.
 
 ## Agent connections
 

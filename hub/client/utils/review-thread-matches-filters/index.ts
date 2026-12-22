@@ -9,11 +9,12 @@ export function reviewThreadMatchesFilters(
 ) {
   const { root } = thread
   const { filters } = context
+  const liveReplies = thread.replies.filter((reply) => reply.deletedAt === null)
   if (!filters.showResolved && root.resolvedAt !== null) return false
   if (!filters.showRead && !thread.unread) return false
   if (
     filters.onlyMine &&
-    ![root, ...thread.replies].some(
+    ![root, ...liveReplies].some(
       (comment) => comment.author.login.toLowerCase() === context.viewerLogin.toLowerCase(),
     )
   ) {
@@ -61,7 +62,7 @@ export function reviewThreadMatchesFilters(
     root.author.login,
     root.author.name ?? "",
     root.buildNumber?.toString() ?? "",
-    ...thread.replies.flatMap((reply) => [
+    ...liveReplies.flatMap((reply) => [
       reply.body ?? "",
       reply.author.login,
       reply.author.name ?? "",

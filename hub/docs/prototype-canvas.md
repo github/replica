@@ -58,6 +58,7 @@ The extension reads and saves review conversations with its connection token, un
 | --- | --- |
 | `GET`, `POST prototypes/:prototypeId/review_comments` | Lists every thread on the prototype, or starts one on a successful Build |
 | `PATCH`, `DELETE prototypes/:prototypeId/review_comments/:commentId` | Edits or soft-deletes the viewer's own message |
+| `POST prototypes/:prototypeId/review_comments/:commentId/restore` | Restores the viewer's own deleted message within 24 hours, as described in [Undo](review-collaboration.md#undo) |
 | `POST prototypes/:prototypeId/review_comments/:threadId/replies` | Replies to an open thread |
 | `POST`, `DELETE …/review_comments/:threadId/resolution` and `…/read` | Resolves or reopens a thread, and marks it read or unread |
 | `POST …/review_comments/:commentId/reactions`, `DELETE …/reactions/:content?activity_version=N` | Adds or removes the viewer's reaction; removal also accepts the version in a `review_comment_reaction` body |

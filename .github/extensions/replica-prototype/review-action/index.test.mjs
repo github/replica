@@ -137,6 +137,27 @@ it("rejects corrupt snapshot messages before returning a retained conversation",
   })
 })
 
+it("keeps an author-only deleted thread and its live replies out of the agent snapshot", async () => {
+  await withStore(async (store) => {
+    const hub = client([
+      reply(8, 7, "Private thread reply"),
+      { ...root, deletedAt: time, undoExpiresAt: "2026-10-02T10:00:00Z" },
+      { ...root, id: 9, deletedAt: time, body: null },
+    ])
+    const page = await reviewAction(hub, "list_comments", {}, store)
+    assert.deepEqual(
+      page.threads.map(({ id }) => id),
+      [9],
+      "Agent review must not list the author's private deleted thread",
+    )
+    const saved = await store.read(`snapshot-${page.snapshotId}.json`)
+    assert.deepEqual(
+      saved.comments.map(({ id }) => id),
+      [9],
+    )
+  })
+})
+
 const firstPrototype = { id: 3, name: "Welcome", branch: "prototype/welcome" }
 const secondPrototype = { id: 4, name: null, branch: "prototype/other" }
 
@@ -508,13 +529,12 @@ describe("improvement note snapshot retrieval", () => {
     })
   })
 
-  it("continues version two review snapshots without the new filter after storage reload", async () => {
+  it("continues current review snapshots without the optional note filter after storage reload", async () => {
     await withStore(async (store, workspace) => {
       const hub = client(Array.from({ length: 12 }, (_, index) => ({ ...root, id: index + 1 })))
       const page = await reviewAction(hub, "list_comments", {}, store)
       const file = `snapshot-${page.snapshotId}.json`
       const saved = await store.read(file)
-      assert.equal(saved.scanVersion, 2)
       delete saved.filters.improvementNotes
       await store.write(file, saved)
       const reloaded = createCommentStore(workspace)
@@ -1789,7 +1809,7 @@ describe("reviewAction()", () => {
           reply(100 + item.id * 20 + i, item.id, "x".repeat(10000)),
         ),
       )
-      replies[0] = { ...replies[0], body: null, deletedAt: time }
+      replies[0] = { ...replies[0], body: "Deleted reply text", deletedAt: time }
       const hub = client([...replies, ...roots])
       let result = await reviewAction(hub, "list_comments", {}, store)
       assert.equal(result.scanComplete, true)
@@ -1798,6 +1818,7 @@ describe("reviewAction()", () => {
         assert.equal(result.threads.length, 1)
         assert.ok(Buffer.byteLength(JSON.stringify(result)) <= 64 * 1024)
         assert.equal(JSON.stringify(result).includes("secret"), false)
+        assert.equal(JSON.stringify(result).includes("Deleted reply text"), false)
         let thread = result.threads[0]
         assert.equal(thread.threadComplete, false)
         messages.push(thread, ...thread.replies)

@@ -66,7 +66,8 @@ export function ReviewCommentMarkers({
         if (!resolution || (resolution.status !== "resolved" && resolution.status !== "moved")) {
           return null
         }
-        const hasReplies = thread.replies.length > 0
+        const replyCount = thread.replies.filter((reply) => reply.deletedAt === null).length
+        const hasReplies = replyCount > 0
         const label = (
           thread.unread
             ? hasReplies
@@ -77,7 +78,7 @@ export function ReviewCommentMarkers({
               : copy.markerLabel
         )
           .replace("%{author}", `@${root.author.login}`)
-          .replace("%{count}", (thread.replies.length + 1).toString())
+          .replace("%{count}", (replyCount + 1).toString())
         const areaGeometry =
           root.anchor.kind === "area" ? getAreaAnchorGeometry(root.anchor, resolution.rect) : null
         const hiddenParticipants = thread.participants.slice(3)

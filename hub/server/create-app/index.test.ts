@@ -461,6 +461,7 @@ describe("createApp()", () => {
         createReply: vi.fn(),
         editComment: vi.fn(),
         deleteComment: vi.fn(),
+        restoreComment: vi.fn(),
         setResolution: vi.fn(),
         setReaction: vi.fn(),
         markThreadRead: vi.fn(),

@@ -281,7 +281,12 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
           onEdit={async (commentId, body) =>
             Boolean(await review.comments.editComment(commentId, body))
           }
-          onDelete={async (commentId) => Boolean(await review.comments.deleteComment(commentId))}
+          onDelete={review.deleteComment}
+          onRestore={
+            data.reviewReadOnly
+              ? undefined
+              : async (commentId) => Boolean(await review.comments.restoreComment(commentId))
+          }
           onResolve={async () =>
             Boolean(await review.comments.resolveThread(selectedThread.root.id))
           }
@@ -530,6 +535,9 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                   onShowPinsChange={review.setShowPins}
                   onRetry={review.comments.refreshComments}
                   onSelect={review.selectThread}
+                  deletedThreads={review.deletedThreads}
+                  restoreDisabled={review.comments.mutation !== null}
+                  onRestoreThread={data.reviewReadOnly ? undefined : review.restoreThread}
                 />
               </div>
             ) : null}

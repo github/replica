@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { octocatRootComment, repliedReviewThread } from "@/storybook/fixtures/review/comments"
+import {
+  octocatRootComment,
+  otherDeletedReviewReply,
+  ownDeletedReviewReply,
+  repliedReviewThread,
+} from "@/storybook/fixtures/review/comments"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 
 import { ReviewThreadMessage } from "."
@@ -18,7 +23,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "The comment actions use Primer Brand ActionMenu at small size. Open the ellipsis for Edit and Delete.",
+          "The comment actions use Primer Brand ActionMenu at small size. Open the ellipsis for Edit and Delete. The author of a deleted comment gets Undo in place of the menu for 24 hours.",
       },
     },
   },
@@ -107,8 +112,30 @@ export const EditConfirmation: Story = {
   },
 }
 
-export const DeleteConfirmation: Story = {
+export const LocalDraftDeleteConfirmation: Story = {
   args: {
+    comment: { ...octocatRootComment, buildNumber: null, buildPath: null },
     confirmingDelete: true,
+  },
+}
+
+export const DeletedReplyWithUndo: Story = {
+  args: {
+    comment: ownDeletedReviewReply,
+    onUndo: noop,
+  },
+}
+
+export const DeletedReplyForReaders: Story = {
+  args: {
+    comment: otherDeletedReviewReply,
+  },
+}
+
+export const UndoFailed: Story = {
+  args: {
+    comment: ownDeletedReviewReply,
+    undoFailed: true,
+    onUndo: noop,
   },
 }

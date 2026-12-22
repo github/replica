@@ -1,7 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { defaultReviewFilters, repliedReviewThread } from "@/storybook/fixtures/review/comments"
+import {
+  defaultReviewFilters,
+  ownDeletedReviewThread,
+  ownDeletedReviewThreadRoot,
+  repliedReviewThread,
+} from "@/storybook/fixtures/review/comments"
 import { reviewCommentsCopy } from "@utils/review-comment/en"
 
 import { ReviewCommentsSidebar } from "."
@@ -30,6 +35,55 @@ const props: ReviewCommentsSidebarProps = {
 }
 
 describe("ReviewCommentsSidebar()", () => {
+  it("lists the viewer's deleted threads with an Undo that reports failure", async () => {
+    const onRestoreThread = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    render(
+      <ReviewCommentsSidebar
+        {...props}
+        deletedThreads={[ownDeletedReviewThread]}
+        onRestoreThread={onRestoreThread}
+      />,
+    )
+
+    const row = screen.getByRole("article", { name: reviewCommentsCopy.deletedThreadLabel })
+    expect(row).toHaveTextContent(reviewCommentsCopy.onlyVisibleToYouLabel)
+    expect(row).toHaveTextContent(ownDeletedReviewThreadRoot.body!)
+    const undo = screen.getByRole("button", { name: reviewCommentsCopy.undoLabel })
+    fireEvent.click(undo)
+    expect(await screen.findByRole("alert")).toHaveTextContent(reviewCommentsCopy.undoErrorLabel)
+    fireEvent.click(undo)
+    await waitFor(() => expect(onRestoreThread).toHaveBeenCalledTimes(2))
+    expect(onRestoreThread).toHaveBeenCalledWith(ownDeletedReviewThreadRoot)
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
+  })
+
+  it("expands a deleted thread to review its replies", () => {
+    render(
+      <ReviewCommentsSidebar
+        {...props}
+        deletedThreads={[ownDeletedReviewThread]}
+        onRestoreThread={vi.fn()}
+      />,
+    )
+
+    const toggle = screen.getByRole("button", {
+      name: new RegExp(ownDeletedReviewThreadRoot.body!.slice(0, 20)),
+    })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(screen.queryByText(ownDeletedReviewThread.replies[0]!.body!)).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText(ownDeletedReviewThread.replies[0]!.body!)).toBeInTheDocument()
+    expect(screen.getByText(reviewCommentsCopy.deletedReplyLabel)).toBeInTheDocument()
+  })
+
+  it("leaves deleted threads out when restoring is unavailable", () => {
+    render(<ReviewCommentsSidebar {...props} deletedThreads={[ownDeletedReviewThread]} />)
+    expect(
+      screen.queryByRole("button", { name: reviewCommentsCopy.undoLabel }),
+    ).not.toBeInTheDocument()
+  })
+
   it("shows a load failure as a critical banner with a working Retry", () => {
     const onRetry = vi.fn()
     render(<ReviewCommentsSidebar {...props} loadFailed onRetry={onRetry} />)

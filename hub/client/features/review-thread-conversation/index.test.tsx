@@ -64,7 +64,15 @@ const COPY: ReviewCommentsCopy = {
   resolvedByLabel: "Resolved by %{author}. Reopen this thread to reply.",
   editedLabel: "Edited",
   localOnlyLabel: "Only on this device",
+  deletedLabel: "Deleted",
   deletedCommentLabel: "Comment deleted",
+  deletedReplyLabel: "Reply deleted",
+  deletedThreadLabel: "Thread deleted",
+  onlyVisibleToYouLabel: "Only visible to you",
+  undoLabel: "Undo",
+  undoActionLabel: "Undo deleting comment by %{author}",
+  undoingLabel: "Restoring comment",
+  undoErrorLabel: "The comment could not be restored.",
   addReactionLabel: "Add reaction",
   reactionCountOneLabel: "%{reaction}, 1 reaction",
   reactionCountOtherLabel: "%{reaction}, %{count} reactions",
@@ -85,6 +93,7 @@ const COPY: ReviewCommentsCopy = {
   commentActionsLabel: "Actions for comment by %{author}",
   editLabel: "Edit",
   deleteLabel: "Delete",
+  deleteThreadLabel: "Delete thread",
   editCommentLabel: "Edit comment",
   saveEditLabel: "Save",
   savingEditLabel: "Saving comment",
@@ -92,6 +101,7 @@ const COPY: ReviewCommentsCopy = {
   editErrorLabel: "The comment could not be updated.",
   deleteHeading: "Delete this comment?",
   deletePromptLabel: "Deleted comment text cannot be recovered.",
+  deleteSavedPromptLabel: "Deleting this comment cannot be undone.",
   confirmDeleteLabel: "Delete",
   deletingLabel: "Deleting comment",
   deleteErrorLabel: "The comment could not be deleted.",
@@ -149,6 +159,7 @@ const THREAD: ReviewThread = {
     updatedAt: "2026-09-14T12:00:00Z",
     editedAt: null,
     deletedAt: null,
+    undoExpiresAt: null,
     resolvedAt: null,
     resolvedBy: null,
     activityVersion: 1,
@@ -174,6 +185,7 @@ function renderConversation(
     onReply: vi.fn(() => Promise.resolve(true)),
     onEdit: vi.fn(() => Promise.resolve(true)),
     onDelete: vi.fn(() => Promise.resolve(true)),
+    onRestore: vi.fn(() => Promise.resolve(true)),
     onResolve: vi.fn(() => Promise.resolve(true)),
     onReopen: vi.fn(() => Promise.resolve(true)),
     onAddReaction: vi.fn(() => Promise.resolve(true)),
@@ -676,15 +688,8 @@ describe("ReviewThreadConversation()", () => {
     )
 
     fireEvent.click(screen.getByRole("button", { name: "Actions for comment by @octocat" }))
-    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-    expect(screen.getByText("Deleted comment text cannot be recovered.")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Delete/ }))
     await waitFor(() => expect(callbacks.onDelete).toHaveBeenCalledWith(1))
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Deleted comment text cannot be recovered."),
-      ).not.toBeInTheDocument(),
-    )
 
     fireEvent.click(screen.getByRole("button", { name: "Resolve" }))
     await waitFor(() => expect(callbacks.onResolve).toHaveBeenCalledOnce())

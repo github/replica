@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../../../generated/prisma/client.ts"
+import { readableReviewThread } from "../review-thread-visibility/index.ts"
 
 /**
  * The review threads that say something about one prototype's Build: threads left on it,
@@ -30,6 +31,7 @@ export async function listLearningScoreReviewThreads(
   const threads = await database.reviewThread.findMany({
     where: {
       prototypeId: input.prototypeId,
+      AND: [readableReviewThread()],
       OR: [
         { buildId: { in: [build.id, ...(previous ? [previous.id] : [])] } },
         {
@@ -53,6 +55,7 @@ export async function listLearningScoreReviewThreads(
           publicId: true,
           rootId: true,
           deletedAt: true,
+          learningRedactionActor: true,
           reactions: { select: { content: true } },
         },
       },
@@ -66,7 +69,7 @@ export async function listLearningScoreReviewThreads(
       if (!root) return []
       const reactions: Record<string, Record<string, number>> = {}
       for (const comment of thread.comments) {
-        if (comment.deletedAt) continue
+        if (comment.deletedAt || comment.learningRedactionActor) continue
         for (const { content } of comment.reactions) {
           const counts = (reactions[String(comment.publicId)] ??= {})
           counts[content] = (counts[content] ?? 0) + 1

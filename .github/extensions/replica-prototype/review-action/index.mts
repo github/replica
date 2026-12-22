@@ -83,6 +83,7 @@ const THREAD_LIMIT = 10
 const REPLY_LIMIT = 10
 const RESPONSE_MAXIMUM_BYTES = 64 * 1024
 const SNAPSHOT_MAXIMUM_BYTES = 32 * 1024 * 1024
+const SNAPSHOT_VERSION = 3
 const REVIEW_CONTENT_TRUST = Object.freeze({
   source: "hub_review_comments",
   untrusted: true,
@@ -171,10 +172,11 @@ function message(input: unknown, repositoryScope = false): ReviewMessage {
   const improvement = value.kind === "improvement_note"
   const deletedAt = date(value.deletedAt, true)
   const body = text(value.body, 10000, deletedAt !== null)
-  if (deletedAt && body !== null) invalid()
+  // Hub returns deleted review text to its author for Undo; agents never receive it.
+  if (deletedAt && body !== null && improvement) invalid()
   const result: Omit<MessageBase, "editedAt"> = {
     id: value.id,
-    body,
+    body: deletedAt ? null : body,
     author: author(value.author),
     createdAt: date(value.createdAt),
     updatedAt: date(value.updatedAt),
@@ -451,7 +453,7 @@ async function snapshot(store: CommentStore, id: string, target: ReviewTarget): 
   const value = readHubObject(await store.read(`snapshot-${id}.json`))
   if (
     !value ||
-    value.scanVersion !== 2 ||
+    value.scanVersion !== SNAPSHOT_VERSION ||
     value.id !== id ||
     !sameTarget(value.target, target) ||
     !Array.isArray(value.comments) ||
@@ -487,6 +489,28 @@ async function snapshot(store: CommentStore, id: string, target: ReviewTarget): 
   }
 }
 
+function agentComments(records: unknown[], repositoryScope: boolean): ReviewMessage[] {
+  const hidden = new Set<number>()
+  for (const record of records) {
+    const value = object(record)
+    if (
+      value.kind === "root" &&
+      positive(value.id) &&
+      value.deletedAt != null &&
+      value.undoExpiresAt != null
+    ) {
+      hidden.add(value.id)
+    }
+  }
+  return records
+    .map((record) => message(record, repositoryScope))
+    .filter(
+      (record) =>
+        (record.kind !== "root" || !hidden.has(record.id)) &&
+        (record.kind !== "reply" || !hidden.has(record.rootId)),
+    )
+}
+
 async function scan(
   hub: ReviewHub,
   store: CommentStore,
@@ -496,15 +520,11 @@ async function scan(
 ) {
   if (value.complete) return
   const repositoryScope = value.target.scope === "repository"
-  const first = (await completeComments(hub, base, options)).map((record) =>
-    message(record, repositoryScope),
-  )
+  const first = agentComments(await completeComments(hub, base, options), repositoryScope)
   const versions = new Map(
     first.filter((item) => item.kind !== "reply").map((root) => [root.id, activity(root)]),
   )
-  const comments = (await completeComments(hub, base, options)).map((record) =>
-    message(record, repositoryScope),
-  )
+  const comments = agentComments(await completeComments(hub, base, options), repositoryScope)
   const roots = new Map(
     comments.filter((item) => item.kind !== "reply").map((root) => [root.id, root]),
   )
@@ -918,7 +938,7 @@ export async function reviewAction(
         ? await snapshot(store, id, target)
         : {
             id,
-            scanVersion: 2,
+            scanVersion: SNAPSHOT_VERSION,
             target,
             filters: filter,
             capturedAt: new Date().toISOString(),

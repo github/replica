@@ -25,10 +25,11 @@ export function ReviewCommentRow({
   const buildLabel = copy.buildLabel.replace("%{number}", root.buildNumber?.toString() ?? "")
   const showBuildLink =
     root.buildNumber !== null && root.buildPath !== null && root.buildNumber !== currentBuildNumber
+  const replyCount = thread.replies.filter((reply) => reply.deletedAt === null).length
   const replyCountLabel =
-    thread.replies.length === 1
+    replyCount === 1
       ? copy.replyCountOneLabel
-      : copy.replyCountOtherLabel.replace("%{count}", thread.replies.length.toString())
+      : copy.replyCountOtherLabel.replace("%{count}", replyCount.toString())
   let statusLabel: string | null = copy.missingAnchorLabel
   if (root.resolvedAt) {
     statusLabel = copy.resolvedLabel
@@ -110,9 +111,9 @@ export function ReviewCommentRow({
             </button>
           </div>
 
-          {statusLabel || thread.replies.length > 0 ? (
+          {statusLabel || replyCount > 0 ? (
             <div className="review-comment-row__context">
-              {thread.replies.length > 0 ? (
+              {replyCount > 0 ? (
                 <span className="review-comment-row__replies">{replyCountLabel}</span>
               ) : null}
 

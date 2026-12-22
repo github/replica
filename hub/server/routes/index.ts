@@ -38,6 +38,7 @@ import { get as handleReviewCommentsGet } from "./api/repositories/prototypes/re
 import { post as handleReviewCommentsPost } from "./api/repositories/prototypes/review-comments/post/index.ts"
 import { patch as handleReviewCommentPatch } from "./api/repositories/prototypes/review-comments/comment/patch/index.ts"
 import { delete_ as handleReviewCommentDelete } from "./api/repositories/prototypes/review-comments/comment/delete/index.ts"
+import { post as handleReviewCommentRestorePost } from "./api/repositories/prototypes/review-comments/comment/restore/post/index.ts"
 import { post as handleReviewCommentReplyPost } from "./api/repositories/prototypes/review-comments/replies/post/index.ts"
 import { post as handleReviewThreadResolutionPost } from "./api/repositories/prototypes/review-comments/resolution/post/index.ts"
 import { delete_ as handleReviewThreadResolutionDelete } from "./api/repositories/prototypes/review-comments/resolution/delete/index.ts"
@@ -369,6 +370,11 @@ export function routes(app: Express, dependencies: RouteDependencies = {}): void
           `${reviewCommentsPath}/:commentId`,
           requireOrigin(authentication.signOut.applicationOrigin),
           handleReviewCommentDelete(authentication.currentSession, review),
+        )
+        app.post(
+          `${reviewCommentsPath}/:commentId/restore`,
+          requireOrigin(authentication.signOut.applicationOrigin),
+          handleReviewCommentRestorePost(authentication.currentSession, review),
         )
         app.post(
           `${reviewCommentsPath}/:threadId/replies`,

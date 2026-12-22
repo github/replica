@@ -16,18 +16,37 @@
 }
 
 .review-thread-reply-form__composer {
-  position: relative;
   display: flex;
-  align-items: flex-end;
-  gap: var(--base-size-8);
+  flex-direction: column;
+  border: var(--borderWidth-thin) solid var(--control-borderColor-rest);
+  border-radius: var(--borderRadius-medium);
+  background: var(--bgColor-default);
+}
+
+.review-thread-reply-form__composer:focus-within {
+  border-color: var(--borderColor-accent-emphasis);
+  box-shadow: inset 0 0 0 1px var(--borderColor-accent-emphasis);
+}
+
+.review-thread-reply-form__composer:has(textarea:disabled) {
+  background: var(--control-bgColor-disabled);
+}
+
+.review-thread-reply-form__composer .review-thread-reply-form__input {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
 }
 
 .review-thread-reply-form__composer textarea {
-  max-height: min(7.5rem, 20dvh);
+  max-height: min(20rem, 40dvh);
 }
 
-.review-thread-reply-form__submit {
-  flex-shrink: 0;
+.review-thread-reply-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 var(--base-size-8) var(--base-size-8);
 }
 
 .review-thread-reply-form__error {

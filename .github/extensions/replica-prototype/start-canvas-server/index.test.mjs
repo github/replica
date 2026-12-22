@@ -1813,6 +1813,12 @@ exit 1
       assert.ok(calls.at(-1).path.endsWith("/review_comments/9/reactions/%2B1?activity_version=7"))
       assert.equal(calls.at(-1).method, "DELETE")
       assert.equal(calls.at(-1).body, "")
+      assert.equal((await send("/api/hub/comments/9/restore", "POST")).status, 200)
+      assert.ok(calls.at(-1).path.endsWith("/review_comments/9/restore"))
+      assert.equal(calls.at(-1).method, "POST")
+      const beforeRestoreDelete = calls.length
+      assert.equal((await send("/api/hub/comments/9/restore", "DELETE")).status, 405)
+      assert.equal(calls.length, beforeRestoreDelete)
       assert.equal(
         (
           await send("/api/hub/metadata", "PATCH", {

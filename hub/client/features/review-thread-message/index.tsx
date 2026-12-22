@@ -1,5 +1,19 @@
-import { DotFillIcon, KebabHorizontalIcon, PencilIcon, TrashIcon } from "@primer/octicons-react"
-import { ActionMenu, Avatar, Button, ActionList, IconButton, VisuallyHidden } from "@primer/react"
+import {
+  DotFillIcon,
+  KebabHorizontalIcon,
+  PencilIcon,
+  TrashIcon,
+  UndoIcon,
+} from "@primer/octicons-react"
+import {
+  ActionMenu,
+  Avatar,
+  Button,
+  ActionList,
+  IconButton,
+  Label,
+  VisuallyHidden,
+} from "@primer/react"
 import { useEffect, useId, useRef, useState } from "react"
 
 import { MentionInput } from "@components/mention-input"
@@ -9,6 +23,7 @@ import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
 import { ReviewCommentReactions } from "@features/review-comment-reactions"
 import { ReviewRelativeTime } from "@features/review-relative-time"
 import { useReviewError } from "@hooks/use-review-error"
+import { useUndoAvailable } from "@hooks/use-deadline-clock"
 import { getUserAvatarProps } from "@utils/user-avatar-props"
 
 import type { ReviewThreadMessageProps } from "./types"
@@ -46,9 +61,16 @@ export function ReviewThreadMessage({
   onBurstReaction,
   onMarkUnread,
   markUnreadDisabled = false,
+  threadHasReplies = false,
+  undoing = false,
+  undoFailed = false,
+  undoFailureDetail,
+  onUndo,
 }: ReviewThreadMessageProps) {
   const editFormRef = useRef<HTMLFormElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const undoButtonRef = useRef<HTMLButtonElement>(null)
+  const pendingFocus = useRef<"undo" | "menu" | null>(null)
   const wasMenuOpen = useRef(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
@@ -57,11 +79,30 @@ export function ReviewThreadMessage({
   const deleteError = [copy.deleteErrorLabel, deleteFailureDetail].filter(Boolean).join(" ")
   const showEditError = useReviewError(editFailed && editError)
   const showDeleteError = useReviewError(deleteFailed && deleteError)
+  const undoError = [copy.undoErrorLabel, undoFailureDetail].filter(Boolean).join(" ")
+  const showUndoError = useReviewError(undoFailed && undoError)
+  const undoAvailable = useUndoAvailable(comment.deletedAt ? comment.undoExpiresAt : null)
+  const canUndo = undoAvailable && !!onUndo
+  const localOnly = comment.kind === "root" && comment.buildNumber === null
+  const requiresDeleteConfirmation = localOnly || comment.undoExpiresAt === undefined || !onUndo
   const author = comment.author.name || `@${comment.author.login}`
   const actionLabel = copy.commentActionsLabel.replace("%{author}", `@${comment.author.login}`)
   const menuDisabled = actionsDisabled && (!onMarkUnread || markUnreadDisabled)
-  const canEdit = Boolean(comment.body && comment.viewerCanEdit)
-  const canDelete = Boolean(comment.body && comment.viewerCanDelete)
+  const deleted = comment.deletedAt !== null
+  // Hub returns deleted text only to its author while Undo lasts.
+  const privateDeletedBody = deleted && undoAvailable && Boolean(comment.body)
+  const showBody = deleted ? privateDeletedBody : Boolean(comment.body)
+  const canEdit = Boolean(!deleted && comment.body && comment.viewerCanEdit)
+  const canDelete = Boolean(!deleted && comment.body && comment.viewerCanDelete)
+  useEffect(() => {
+    if (pendingFocus.current === "undo" && canUndo) {
+      pendingFocus.current = null
+      undoButtonRef.current?.focus({ preventScroll: true })
+    } else if (pendingFocus.current === "menu" && !comment.deletedAt) {
+      pendingFocus.current = null
+      menuTriggerRef.current?.focus({ preventScroll: true })
+    }
+  }, [canUndo, comment.deletedAt])
   useEffect(() => {
     if (!menuOpen && confirmingEditDiscard) {
       editFormRef.current
@@ -89,14 +130,35 @@ export function ReviewThreadMessage({
         metadata={
           <>
             <ReviewRelativeTime value={comment.createdAt} />
-            {comment.editedAt ? <span>{copy.editedLabel}</span> : null}
+            {comment.editedAt && !deleted ? <span>{copy.editedLabel}</span> : null}
+            {privateDeletedBody ? <span>{copy.deletedLabel}</span> : null}
+            {privateDeletedBody ? (
+              <Label variant="secondary">{copy.onlyVisibleToYouLabel}</Label>
+            ) : null}
             {comment.kind === "root" && comment.buildNumber === null ? (
               <span>{copy.localOnlyLabel}</span>
             ) : null}
           </>
         }
       >
-        {onMarkUnread || canEdit || canDelete ? (
+        {canUndo ? (
+          <Button
+            ref={undoButtonRef}
+            className="review-thread-message__undo"
+            size="small"
+            variant="invisible"
+            leadingVisual={UndoIcon}
+            aria-label={copy.undoActionLabel.replace("%{author}", `@${comment.author.login}`)}
+            disabled={mutation !== null}
+            aria-busy={undoing}
+            onClick={() => {
+              pendingFocus.current = "menu"
+              onUndo?.()
+            }}
+          >
+            {copy.undoLabel}
+          </Button>
+        ) : onMarkUnread || canEdit || canDelete ? (
           <ActionMenu open={menuOpen} onOpenChange={setMenuOpen}>
             <ActionMenu.Anchor>
               <IconButton
@@ -137,11 +199,20 @@ export function ReviewThreadMessage({
                 {canDelete ? (
                   <ActionList.Item
                     disabled={actionsDisabled || mutation !== null}
-                    onSelect={onRequestDelete}
+                    onSelect={() => {
+                      if (requiresDeleteConfirmation) {
+                        onRequestDelete()
+                        return
+                      }
+                      pendingFocus.current = "undo"
+                      onDelete()
+                    }}
                     variant="danger"
                   >
                     <ActionList.LeadingVisual>{<TrashIcon size={16} />}</ActionList.LeadingVisual>
-                    {copy.deleteLabel}
+                    {comment.kind === "root" && threadHasReplies
+                      ? copy.deleteThreadLabel
+                      : copy.deleteLabel}
                   </ActionList.Item>
                 ) : null}
               </ActionList>
@@ -214,17 +285,25 @@ export function ReviewThreadMessage({
         <>
           <p
             className={
-              comment.body
-                ? "review-thread-message__body"
-                : "review-thread-message__body review-thread-message__body--deleted"
+              privateDeletedBody
+                ? "review-thread-message__body review-thread-message__body--private"
+                : showBody
+                  ? "review-thread-message__body"
+                  : "review-thread-message__body review-thread-message__body--deleted"
             }
           >
-            {comment.body ? <MentionText comment={comment} /> : copy.deletedCommentLabel}
+            {showBody ? (
+              <MentionText comment={comment} />
+            ) : comment.kind === "reply" ? (
+              copy.deletedReplyLabel
+            ) : (
+              copy.deletedCommentLabel
+            )}
           </p>
           {confirmingDelete ? (
             <ReviewConfirmationPanel
               heading={copy.deleteHeading}
-              description={copy.deletePromptLabel}
+              description={localOnly ? copy.deletePromptLabel : copy.deleteSavedPromptLabel}
               errorLabel={showDeleteError ? deleteError : undefined}
               cancelLabel={copy.cancelEditLabel}
               confirmLabel={copy.confirmDeleteLabel}
@@ -238,9 +317,28 @@ export function ReviewThreadMessage({
         </>
       )}
 
+      {!confirmingDelete && showDeleteError ? (
+        <span role="alert" className="review-thread-message__error">
+          {deleteError}
+        </span>
+      ) : null}
+
+      {showUndoError ? (
+        <span role="alert" className="review-thread-message__error">
+          {undoError}
+        </span>
+      ) : null}
+
+      {deleting && !confirmingDelete ? (
+        <VisuallyHidden role="status">{copy.deletingLabel}</VisuallyHidden>
+      ) : null}
+
+      {undoing ? <VisuallyHidden role="status">{copy.undoingLabel}</VisuallyHidden> : null}
+
       {onAddReaction &&
       onRemoveReaction &&
       comment.body &&
+      !deleted &&
       !(comment.kind === "root" && comment.buildNumber === null) ? (
         <ReviewCommentReactions
           comment={comment}

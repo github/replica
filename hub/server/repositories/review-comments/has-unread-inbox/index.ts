@@ -28,6 +28,13 @@ export async function hasUnreadInbox(
       WHERE n.recipient_key = ANY(${keys})
         AND n.read_at IS NULL
         AND c.deleted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM review_comments hidden_root
+          WHERE hidden_root.thread_id = t.id
+            AND hidden_root.root_id IS NULL
+            AND hidden_root.deleted_at IS NOT NULL
+            AND hidden_root.undo_expires_at IS NOT NULL
+        )
         AND r.id = ANY(${repositoryIds}::uuid[])
         AND r.removed_at IS NULL
         AND (r.local_path IS NOT NULL) = ${local}

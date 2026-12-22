@@ -32,6 +32,7 @@ import { canvasCommentDraftCopy, reviewCommentsCopy } from "@utils/review-commen
 import { dialogRoleSelector } from "@utils/dialog-role-selector"
 import { getSelectedAnchorPoint } from "@utils/get-selected-anchor-point"
 import { groupReviewCommentsIntoThreads } from "@utils/group-review-comments-into-threads"
+import { useRestorableReviewThreads } from "@hooks/use-restorable-review-threads"
 import { REVIEW_ANCHOR_SCHEMA } from "@utils/review-anchor/schemas"
 import type { AnchorResolution, ReviewAnchor, ReviewRoute } from "@utils/review-anchor/types"
 import {
@@ -307,6 +308,7 @@ export function PrototypeCanvasHubPanel({
     [commentState, commentIdentity],
   )
   const threads = useMemo(() => groupReviewCommentsIntoThreads(comments), [comments])
+  const deletedThreads = useRestorableReviewThreads(comments)
   const participants = useMemo(() => {
     const byLogin = new Map(
       threads.flatMap((thread) =>
@@ -1182,6 +1184,15 @@ export function PrototypeCanvasHubPanel({
       }
     }
   }
+  function restoreComment(id: number) {
+    return change(
+      `${id}/restore`,
+      "POST",
+      undefined,
+      { kind: "restore", commentId: id },
+      { action: "restore", commentId: id },
+    )
+  }
   async function createComment(body: string) {
     if (deniedCommentScopeRef.current === identity) {
       setCreateError(copy.commentAccessDenied)
@@ -1940,6 +1951,9 @@ export function PrototypeCanvasHubPanel({
           onShowPinsChange={setShowPins}
           onRetry={() => void loadComments()}
           onSelect={openThread}
+          deletedThreads={deletedThreads}
+          restoreDisabled={mutation !== null}
+          onRestoreThread={(root) => restoreComment(root.id)}
         />
       ) : null}
       <CanvasReviewOverlays
@@ -2003,14 +2017,20 @@ export function PrototypeCanvasHubPanel({
                     { kind: "edit", commentId: id },
                     { action: "edit", commentId: id },
                   ),
-                onDelete: (id) =>
-                  change(
+                onDelete: async (id) => {
+                  const deleted = await change(
                     `${id}`,
                     "DELETE",
                     undefined,
                     { kind: "delete", commentId: id },
                     { action: "delete", commentId: id },
-                  ),
+                  )
+                  // Deleting the first comment hides the thread, so its conversation closes.
+                  if (deleted && id === active.root.id && active.root.buildNumber !== null)
+                    setSelected(null)
+                  return deleted
+                },
+                onRestore: (id) => restoreComment(id),
                 onResolve: () =>
                   change(
                     `${active.root.id}/resolution`,

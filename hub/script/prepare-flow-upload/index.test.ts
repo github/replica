@@ -16,10 +16,18 @@ import { describe, expect, it, onTestFinished, vi } from "vitest"
 import { prepareFlowUpload } from "./index"
 
 const limit = vi.hoisted(() => vi.fn())
+const mergeBase = vi.hoisted(() => ({ commit: "d".repeat(40) }))
 const readPullRequest = vi.hoisted(() =>
-  vi.fn(() =>
+  vi.fn((command: string) =>
     Promise.resolve({
-      stdout: JSON.stringify({ state: "OPEN", headRefOid: "a".repeat(40) }),
+      stdout:
+        command === "git"
+          ? `${mergeBase.commit}\n`
+          : JSON.stringify({
+              state: "OPEN",
+              headRefOid: "a".repeat(40),
+              baseRefOid: "f".repeat(40),
+            }),
       stderr: "",
     }),
   ),
@@ -313,5 +321,172 @@ describe("prepareFlowUpload()", () => {
         expectedHead: headSha,
       }),
     ).rejects.toThrow()
+  })
+
+  describe("with journey notes", () => {
+    const pr = "https://github.com/team/app/pull/12"
+    const baseSha = "d".repeat(40)
+    const notes = {
+      create: {
+        why: "Covers creating a prototype from a template.",
+        changes: [{ checkpoint: "outcome", text: "The copied prompt names the template." }],
+        notShown: ["The template gallery loads faster."],
+        watch: "The prompt text after copying.",
+      },
+    }
+
+    async function baseRun(commit = baseSha) {
+      const root = await realpath(await mkdtemp(join(import.meta.dirname, ".flow-upload-base-")))
+      onTestFinished(() => rm(root, { recursive: true, force: true }))
+      const revision = { commit, dirty: false, fingerprint: "e".repeat(64) }
+      await writeFile(
+        join(root, "run.json"),
+        JSON.stringify({
+          version: 1,
+          startedAt: "2026-01-01",
+          finishedAt: "2026-01-01",
+          before: revision,
+          after: revision,
+          status: "passed",
+          stable: true,
+        }),
+      )
+      await mkdir(join(root, "create/media"), { recursive: true })
+      await writeFile(
+        join(root, "create/journey.json"),
+        JSON.stringify({
+          id: "create",
+          title: "Create from a template",
+          status: "passed",
+          viewport: { width: 1280, height: 720 },
+          theme: "light",
+          screenshots: [{ file: "media/outcome.png", label: "Copied prompt" }],
+        }),
+      )
+      await writeFile(join(root, "create/media/outcome.png"), pngSignature)
+      return root
+    }
+
+    it("explains each change at its named checkpoint", async () => {
+      const { root } = await fixture()
+      const prepared = await prepareFlowUpload(pr, root, {
+        notes: { create: { ...notes.create, changes: [...notes.create.changes] } },
+      })
+      const body = await readFile(prepared.bodyFile, "utf8")
+      expect(body).toContain("**Why:** Covers creating a prototype from a template.")
+      expect(body).toContain("- At “Copied prompt”: The copied prompt names the template.")
+      expect(body).toContain("- Not shown in this recording: The template gallery loads faster.")
+      expect(body).toContain("**Watch for:** The prompt text after copying.")
+      expect(body).toContain("No base recording was prepared")
+      expect(body.match(/\(\.\/create\/media\/outcome\.png\)/g)).toHaveLength(1)
+    })
+
+    it("states when a journey has no visible change", async () => {
+      const { root } = await fixture()
+      const prepared = await prepareFlowUpload(pr, root, {
+        notes: { create: { why: "Covers templates.", changes: [] } },
+      })
+      expect(await readFile(prepared.bodyFile, "utf8")).toContain(
+        "- No visible change in this journey.",
+      )
+    })
+
+    it.each([
+      ["an undescribed journey", {}, "exactly the recorded journeys"],
+      [
+        "a claim without a recorded checkpoint",
+        { create: { ...notes.create, changes: [{ checkpoint: "missing", text: "Changed." }] } },
+        "no checkpoint missing",
+      ],
+    ])("rejects %s", async (_description, journeyNotes, message) => {
+      const { root } = await fixture()
+      await expect(prepareFlowUpload(pr, root, { notes: journeyNotes })).rejects.toThrow(message)
+    })
+
+    it("pairs the changed checkpoint with the base recording without repeating it", async () => {
+      const root = await prepareStrictFixture()
+      const base = await baseRun()
+      const prepared = await prepareFlowUpload(pr, root, {
+        notes,
+        before: { directories: [base] },
+      })
+      const copy = join(root, "_base/create/media/outcome.png")
+      expect(prepared.attachments).toEqual([
+        copy,
+        join(root, "create/media/outcome.png"),
+        join(root, "create/media/flow.mp4"),
+      ])
+      expect(await readFile(copy)).toEqual(pngSignature)
+      const body = await readFile(prepared.bodyFile, "utf8")
+      expect(body).toContain(
+        "| ![Before: Copied prompt](./_base/create/media/outcome.png) | ![After: Copied prompt](./create/media/outcome.png) |",
+      )
+      expect(body).toContain("| Before (`ddddddd`) | After (`aaaaaaa`) |")
+      expect(body.match(/\(\.\/create\/media\/outcome\.png\)/g)).toHaveLength(1)
+    })
+
+    it("accepts a base recording that was itself prepared before", async () => {
+      const root = await prepareStrictFixture()
+      const base = await baseRun()
+      await mkdir(join(base, "_base/create/media"), { recursive: true })
+      await writeFile(join(base, "_base/create/media/outcome.png"), pngSignature)
+      const prepared = await prepareFlowUpload(pr, root, { notes, before: { directories: [base] } })
+      expect(prepared.attachments).toContain(join(root, "_base/create/media/outcome.png"))
+    })
+
+    it("keeps the previous comparison when a later preparation fails", async () => {
+      const root = await prepareStrictFixture()
+      const base = await baseRun()
+      await prepareFlowUpload(pr, root, { notes, before: { directories: [base] } })
+      const comment = await readFile(join(root, "comment.md"), "utf8")
+      const misspelled = {
+        create: { ...notes.create, changes: [{ checkpoint: "outcom", text: "Changed." }] },
+      }
+      await expect(
+        prepareFlowUpload(pr, root, { notes: misspelled, before: { directories: [base] } }),
+      ).rejects.toThrow("no checkpoint outcom")
+      expect(await readFile(join(root, "comment.md"), "utf8")).toBe(comment)
+      expect(await readFile(join(root, "_base/create/media/outcome.png"))).toEqual(pngSignature)
+    })
+
+    it("keeps a checkpoint label containing a pipe inside its table cells", async () => {
+      const root = await prepareStrictFixture()
+      const journeyFile = join(root, "create/journey.json")
+      const journey = JSON.parse(await readFile(journeyFile, "utf8")) as {
+        screenshots: { label: string }[]
+      }
+      journey.screenshots[0]!.label = "Light | Dark"
+      await writeFile(journeyFile, JSON.stringify(journey))
+      const base = await baseRun()
+      const prepared = await prepareFlowUpload(pr, root, { notes, before: { directories: [base] } })
+      expect(await readFile(prepared.bodyFile, "utf8")).toContain(
+        "| ![Before: Light \\| Dark](./_base/create/media/outcome.png) | ![After: Light \\| Dark](./create/media/outcome.png) |",
+      )
+    })
+
+    it("rejects a clean base recording of a commit other than the PR's merge base", async () => {
+      const root = await prepareStrictFixture()
+      const base = await baseRun()
+      mergeBase.commit = "c".repeat(40)
+      onTestFinished(() => {
+        mergeBase.commit = baseSha
+      })
+      await expect(
+        prepareFlowUpload(pr, root, { notes, before: { directories: [base] } }),
+      ).rejects.toThrow(`clean, successful runs of commit ${"c".repeat(40)}`)
+      expect(readPullRequest).toHaveBeenCalledWith(
+        "git",
+        ["merge-base", "f".repeat(40), headSha],
+        expect.anything(),
+      )
+    })
+
+    it("rejects a comparison against a dirty head recording", async () => {
+      const { root } = await fixture()
+      const base = await baseRun()
+      await expect(
+        prepareFlowUpload(pr, root, { notes, before: { directories: [base] } }),
+      ).rejects.toThrow("clean recording of the exact PR head")
+    })
   })
 })

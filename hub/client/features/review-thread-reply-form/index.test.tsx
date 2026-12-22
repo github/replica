@@ -107,6 +107,13 @@ describe("ReviewThreadReplyForm()", () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
+  it("lets the reply field grow with its content without a manual resize handle", () => {
+    render(<ReviewThreadReplyForm {...defaultProps} />)
+    const input = screen.getByRole("textbox")
+    expect(input).toHaveAttribute("data-auto-size", "true")
+    expect(input).toHaveAttribute("data-resize", "none")
+  })
+
   it("submits on Enter and keeps Shift+Enter for a newline", () => {
     const onSubmit = vi.fn()
     render(<ReviewThreadReplyForm {...defaultProps} onSubmit={onSubmit} />)

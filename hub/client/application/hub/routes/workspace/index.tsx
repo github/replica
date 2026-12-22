@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import {
   Outlet,
@@ -25,6 +25,7 @@ import { hubWorkspace } from "@application/hub/view-models/hub-workspace"
 import { WorkspaceCompletionContext } from "@application/hub/workspace-completion-context"
 import { HubWorkspace } from "@features/hub-workspace"
 import { SessionLoadingPage } from "@pages/session-loading-page"
+import { onInboxReadChanged } from "@utils/notification/read-updates"
 
 import type { Route } from "./+types/index"
 import type { WorkspaceRouteHandle } from "./types"
@@ -142,11 +143,19 @@ type WorkspaceFrameProps = {
 }
 
 function SignedInWorkspace({ data, handle }: WorkspaceFrameProps) {
-  const { inboxHasUnread } = data.workspace
+  const { inboxHasUnread, viewer } = data.workspace
+  const { revalidate } = useRevalidator()
   const [lastUnread, setLastUnread] = useState(inboxHasUnread)
   if (inboxHasUnread !== undefined && inboxHasUnread !== lastUnread) {
     setLastUnread(inboxHasUnread)
   }
+  useEffect(
+    () =>
+      onInboxReadChanged((update) => {
+        if (update.viewerId === viewer.id) void revalidate()
+      }),
+    [viewer.id, revalidate],
+  )
 
   return (
     <WorkspaceSession

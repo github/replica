@@ -1,0 +1,113 @@
+.review-deleted-thread-row {
+  display: flex;
+  padding: var(--base-size-8) var(--base-size-12);
+  flex-direction: column;
+  gap: var(--base-size-4);
+  border: var(--borderWidth-thin) dashed var(--borderColor-default);
+  border-radius: var(--borderRadius-medium);
+  color: var(--fgColor-muted);
+}
+
+.review-deleted-thread-row__header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--base-size-8);
+}
+
+.review-deleted-thread-row__icon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.review-deleted-thread-row__title {
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
+  font-weight: var(--base-text-weight-semibold);
+  color: var(--fgColor-default);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-deleted-thread-row__visibility {
+  align-self: flex-start;
+}
+
+.review-deleted-thread-row__undo {
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+.review-deleted-thread-row__toggle {
+  display: flex;
+  width: 100%;
+  padding: var(--base-size-4);
+  margin: calc(-1 * var(--base-size-4));
+  flex-direction: column;
+  gap: var(--base-size-4);
+  border: 0;
+  border-radius: var(--borderRadius-small);
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+
+.review-deleted-thread-row__toggle:hover {
+  background: var(--bgColor-muted);
+}
+
+.review-deleted-thread-row__toggle:focus-visible {
+  outline: 2px solid var(--focus-outlineColor);
+  outline-offset: -2px;
+}
+
+.review-deleted-thread-row__body {
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.review-deleted-thread-row__body--clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.review-deleted-thread-row__meta {
+  font-size: var(--text-body-size-small);
+  line-height: var(--text-body-lineHeight-small);
+}
+
+.review-deleted-thread-row__replies {
+  display: flex;
+  padding: var(--base-size-8) 0 0;
+  margin: 0;
+  flex-direction: column;
+  gap: var(--base-size-8);
+  border-block-start: var(--borderWidth-thin) solid var(--borderColor-muted);
+  list-style: none;
+}
+
+.review-deleted-thread-row__reply-body {
+  margin: var(--base-size-4) 0 0;
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.review-deleted-thread-row__reply-body--deleted {
+  font-style: italic;
+}
+
+.review-deleted-thread-row__error {
+  font-size: var(--text-body-size-small);
+  color: var(--fgColor-danger);
+}

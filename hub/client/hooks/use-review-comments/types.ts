@@ -10,6 +10,7 @@ export type ReviewCommentMutation =
   | { kind: "reply"; commentId: number }
   | { kind: "edit"; commentId: number }
   | { kind: "delete"; commentId: number }
+  | { kind: "restore"; commentId: number }
   | { kind: "resolve"; commentId: number }
   | { kind: "reopen"; commentId: number }
   | { kind: "mark-unread"; commentId: number }
@@ -31,6 +32,7 @@ export interface ReviewCommentsState {
   createReply: (rootId: number, body: string) => Promise<ReviewComment | null>
   editComment: (commentId: number, body: string) => Promise<ReviewComment | null>
   deleteComment: (commentId: number) => Promise<ReviewComment | null>
+  restoreComment: (commentId: number) => Promise<ReviewComment | null>
   resolveThread: (rootId: number) => Promise<ReviewComment | null>
   reopenThread: (rootId: number) => Promise<ReviewComment | null>
   addReaction: (commentId: number, content: ReviewReactionContent) => Promise<ReviewComment | null>

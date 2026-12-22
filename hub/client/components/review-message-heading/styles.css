@@ -11,12 +11,14 @@
   align-items: baseline;
   flex-wrap: wrap;
   column-gap: var(--base-size-8);
-  line-height: 1.25rem;
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-thread-message__byline time,
 .review-thread-message__byline > span:not(.review-thread-message__identity) {
   font-size: var(--text-body-size-small);
+  line-height: var(--text-body-lineHeight-small);
   color: var(--fgColor-muted);
 }
 

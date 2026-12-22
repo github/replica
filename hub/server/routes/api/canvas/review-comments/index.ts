@@ -261,10 +261,11 @@ export function canvasReviewRoutes(input: {
         ],
         { isolationLevel: "RepeatableRead" },
       )
-      const serialized = threads.map((stored) => ({
-        prototype: prototypeReference(stored.prototype),
-        thread: serializeReviewCollaboration(stored, scope.viewer.userId),
-      }))
+      const now = new Date()
+      const serialized = threads.flatMap((stored) => {
+        const thread = serializeReviewCollaboration(stored, scope.viewer.userId, now)
+        return thread ? [{ prototype: prototypeReference(stored.prototype), thread }] : []
+      })
       const avatars = await avatarsFor(scope, [
         ...threadAuthors(serialized.map(({ thread }) => thread)),
         ...notes.map(({ authorId }) => authorId),
@@ -482,6 +483,21 @@ export function canvasReviewRoutes(input: {
     }),
   )
 
+  router.post(
+    `${prototypePath}/:commentId/restore`,
+    mutationLimit,
+    prototypeScoped(async (request, response, { mutation, avatars }) => {
+      const commentId = recordParameter.safeParse(request.params.commentId)
+      if (!commentId.success) return invalid(response)
+      const thread = await reviews.restoreComment({ ...mutation, commentId: commentId.data })
+      changed(
+        response,
+        flatten(thread, mutation.actor.userId, await avatars([thread])),
+        commentId.data,
+      )
+    }),
+  )
+
   function changed(response: Response, comments: CanvasComment[], id: number) {
     const comment = comments.find((value) => value.id === id)
     if (!comment) throw new Error("The changed review comment is missing from its thread.")
@@ -597,8 +613,8 @@ export function canvasReviewRoutes(input: {
           ),
         { isolationLevel: "RepeatableRead" },
       )
-      if (!stored) return fail(response, 404, "Review thread not found.")
-      const thread = serializeReviewCollaboration(stored, scope.viewer.userId)
+      const thread = stored && serializeReviewCollaboration(stored, scope.viewer.userId)
+      if (!thread) return fail(response, 404, "Review thread not found.")
       const presented = presentCanvasReviewThread(
         thread,
         scope.viewer.userId,

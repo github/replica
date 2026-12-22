@@ -106,6 +106,7 @@ function rootComment(id: number, body: string): ReviewRootComment {
     updatedAt: "2026-11-16T20:00:00.000Z",
     editedAt: null,
     deletedAt: null,
+    undoExpiresAt: null,
     resolvedAt: null,
     resolvedBy: null,
     activityVersion: 1,
@@ -258,6 +259,7 @@ describe("real local review flow", () => {
             updatedAt: "2026-11-16T20:02:00.000Z",
             editedAt: null,
             deletedAt: null,
+            undoExpiresAt: null,
             author,
             viewerCanEdit: true,
             viewerCanDelete: true,
@@ -290,12 +292,23 @@ describe("real local review flow", () => {
         if (!current) return Response.json({ error: "Not found." }, { status: 404 })
         const deleted = {
           ...current,
-          body: null,
-          editedAt: null,
           deletedAt: "2026-11-16T20:04:00.000Z",
+          undoExpiresAt: "2099-11-17T20:04:00.000Z",
         }
         comments = comments.map((comment) => (comment.id === id ? deleted : comment))
         return Response.json(mutationResponse(deleted))
+      }),
+      http.post(`${window.location.origin}${reviewPath}/:commentId/restore`, ({ params }) => {
+        const id = Number(params.commentId)
+        const current = comments.find((comment) => comment.id === id)
+        if (!current) return Response.json({ error: "Not found." }, { status: 404 })
+        const restored = {
+          ...current,
+          deletedAt: null,
+          undoExpiresAt: null,
+        }
+        comments = comments.map((comment) => (comment.id === id ? restored : comment))
+        return Response.json(mutationResponse(restored))
       }),
       http.post(`${window.location.origin}${reviewPath}/:rootId/resolution`, ({ params }) => {
         const id = Number(params.rootId)
@@ -419,10 +432,25 @@ describe("real local review flow", () => {
       }),
     )
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }))
-    fireEvent.click(within(editedMessage).getByRole("button", { name: "Delete" }))
-    await waitFor(() =>
-      expect(within(conversation).queryByText("Edited reply")).not.toBeInTheDocument(),
+    expect(await within(conversation).findByText("Only visible to you")).toBeInTheDocument()
+    expect(
+      within(conversation).getByText("Edited reply", {
+        selector: ".review-thread-message__body--private",
+      }),
+    ).toBeInTheDocument()
+    fireEvent.click(
+      within(conversation).getByRole("button", {
+        name: `Undo deleting comment by @${author.login}`,
+      }),
     )
+    await waitFor(() =>
+      expect(within(conversation).queryByText("Only visible to you")).not.toBeInTheDocument(),
+    )
+    expect(
+      within(conversation).getByText("Edited reply", {
+        selector: ".review-thread-message__body",
+      }),
+    ).toBeInTheDocument()
 
     fireEvent.click(within(conversation).getByRole("button", { name: "Resolve" }))
     expect(await within(conversation).findByRole("button", { name: "Reopen" })).toBeEnabled()
