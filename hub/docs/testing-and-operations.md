@@ -108,13 +108,14 @@ The test seeds a small SQL fixture and saved preview bytes, not a Git history. U
 Use recorded flows to show a Hub or canvas journey and its outcome. Each journey covers one user task across a few pages.
 
 - **Hub navigation:** sign in locally, find a prototype, hide Welcome, and switch themes.
+- **Repository settings:** edit branch exclusions up to the pull request step.
 - **Prototype work:** register a listing, write a prototype brief with details, and open an older Build.
 - **Review and sharing:** review a prototype, manage review comments, work through review notifications, and share a prototype with its options and delete its link.
-- **Canvas:** approve and revoke a connection in Hub, change, keep and reset canvas Controls, and fix a Pick & polish note.
+- **Canvas:** approve a connection in Hub, find it from Settings and the older Canvas settings address, revoke it, change, keep and reset canvas Controls, and fix a Pick & polish note.
 
 Each permanently registered `.flow.ts` has a `.coverage.json` sidecar listing the exact files and directories that affect it. Hub CI reads those sidecars from the PR head, records matching journeys, and reports relevant changed paths that match no journey. Add a sidecar when adding a permanent flow.
 
-By default a flow runs the built client and API against a fresh PostgreSQL database and synthetic preview files. It does not use a developer database, an existing browser session, or mocked product responses. The Inbox journey seeds one notification of each kind from synthetic collaborators because local sign-in uses one fixed identity.
+By default a flow runs the built client and API against a fresh PostgreSQL database and synthetic preview files. It does not use a developer database, an existing browser session, or mocked product responses. The Inbox journey seeds one notification of each kind from synthetic collaborators because local sign-in uses one fixed identity. The branch exclusions journey is the exception to unmocked responses: local Hub cannot reach GitHub, so the recorder presents the local repository as GitHub-connected and answers the settings read with synthetic configuration. It blocks the proposal request and stops before **Create pull request**, so it never creates a branch or pull request.
 
 Canvas-only flows start the packaged canvas server against a synthetic prototype page. A stand-in session captures prompts sent to Copilot, so recordings cannot show Copilot acting on them. The Pick & polish journey reports a labelled, recording-only result through the extension's results interface; Copilot does not change the prototype. Local Hub does not cover hosted sign-in. Existing jsdom route tests remain the fast contract checks. Build-action screenshots still capture prototype Builds, not Hub journeys.
 
