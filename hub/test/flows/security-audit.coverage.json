@@ -1,7 +1,9 @@
 {
   "id": "security-audit",
   "paths": [
+    "hub/client/application/hub/hub-navigation/",
     "hub/client/application/hub/routes/settings-audit/",
+    "hub/client/application/hub/view-models/security-audit-page-data/",
     "hub/client/pages/security-audit-page/",
     "hub/server/domains/authentication/",
     "hub/server/repositories/security-audits/",
