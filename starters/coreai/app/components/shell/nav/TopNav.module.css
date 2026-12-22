@@ -62,7 +62,8 @@
 .brandLink:focus-visible {
   color: var(--colorNeutralForeground1);
   text-decoration: none;
-  outline: var(--strokeWidthThick) solid var(--colorStrokeFocus1);
+  border-radius: var(--borderRadiusMedium);
+  outline: var(--strokeWidthThick) solid var(--colorStrokeFocus2);
   outline-offset: var(--spacingXXS);
 }
 
@@ -140,6 +141,12 @@
 
 .navLink:hover {
   color: var(--colorNeutralForeground1);
+}
+
+.navLink:focus-visible {
+  border-radius: var(--borderRadiusMedium);
+  outline: var(--strokeWidthThick) solid var(--colorStrokeFocus2);
+  outline-offset: var(--spacingXXS);
 }
 
 .navLink:global(.active) {
