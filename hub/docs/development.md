@@ -102,7 +102,7 @@ Configured authentication also registers the administrator-only [`/settings/copi
 
 No authentication-provider database seed is required. API startup validates each configured provider adapter and persists only its provider key, revision number, and public-configuration digest.
 
-To populate a local index, sign in as the local developer once, then run:
+To populate a local index, sign in as the local developer once. To seed sample previews with filesystem storage on macOS, prefix the command with `HUB_LOCAL_MODE=true`.
 
 ```sh
 NODE_ENV=development npm run db:seed:index
