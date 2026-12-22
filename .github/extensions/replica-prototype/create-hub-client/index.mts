@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto"
+import { realpath } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 
-import { readCanvasRepository } from "../read-canvas-repository/index.mjs"
+import { localRepositoryName, readCanvasRepository } from "../read-canvas-repository/index.mjs"
 import { runCommand } from "../run-command/index.mjs"
 import { createPrivateStore } from "../private-store/index.mjs"
 import { normalizeHubOrigin } from "../normalize-hub-origin/index.mjs"
@@ -98,31 +99,40 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
   const directory = options.directory || path.join(os.homedir(), ".config", "replica", "canvas")
   const store = createPrivateStore(directory)
 
+  function localRepository() {
+    return origin.hostname === "localhost" ||
+      origin.hostname === "127.0.0.1" ||
+      origin.hostname.endsWith(".localhost")
+      ? localRepositoryName(context)
+      : null
+  }
+
   async function checkout() {
     const [repository, branch, commit] = await Promise.all([
       readCanvasRepository(context),
       runCommand("git", ["branch", "--show-current"], context.repositoryPath),
       runCommand("git", ["rev-parse", "HEAD"], context.repositoryPath),
     ])
-    const localRepository =
-      repository.local &&
-      (origin.hostname === "localhost" ||
-        origin.hostname === "127.0.0.1" ||
-        origin.hostname.endsWith(".localhost"))
     return {
-      repository: localRepository ? repository.repository : repository.githubRepository,
+      repository: localRepository() ?? repository.githubRepository,
       branch: branch.ok ? branch.stdout.trim() : null,
       commitSha: commit.ok ? commit.stdout.trim() : null,
     }
   }
 
-  function credentialFile(repository: string) {
-    const key = createHash("sha256").update(`${origin.origin}\n${repository}`).digest("hex")
+  async function credentialFile(repository: string) {
+    // Same-named local prototype folders share a Hub name, so each folder's real path keeps
+    // their connections apart.
+    const folder =
+      repository === localRepository() ? `\n${await realpath(context.repositoryPath)}` : ""
+    const key = createHash("sha256")
+      .update(`${origin.origin}\n${repository}${folder}`)
+      .digest("hex")
     return `${key}.json`
   }
 
   async function readCredential(repository: string): Promise<Credential | null> {
-    let credential = await store.read(credentialFile(repository))
+    let credential = await store.read(await credentialFile(repository))
     if (!credential) {
       const identity = await readCanvasRepository(context)
       if (
@@ -130,7 +140,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
         identity.legacyRepository &&
         identity.legacyRepository !== repository
       )
-        credential = await store.read(credentialFile(identity.legacyRepository))
+        credential = await store.read(await credentialFile(identity.legacyRepository))
     }
     if (!credential) return null
     const value = readHubObject(credential)
@@ -180,7 +190,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
         throw new Error("Hub returned an invalid refresh credential.")
       refreshToken = value.refreshToken
     }
-    await store.write(credentialFile(repository), {
+    await store.write(await credentialFile(repository), {
       origin: origin.origin,
       repository,
       token: value.accessToken,
@@ -318,7 +328,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
     rejectedToken?: string,
     scope?: ConnectionScope,
   ): Promise<Credential | null> {
-    return store.lock(credentialFile(repository), async () => {
+    return store.lock(await credentialFile(repository), async () => {
       const credential = await readCredential(repository)
       checkConnection(credential, scope)
       if (!credential || credential.invalid) return null
@@ -347,7 +357,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
         const error: HubError & { retryDelaySeconds?: unknown } = readHubError(caught)
         const delaySeconds =
           typeof error.retryDelaySeconds === "number" ? error.retryDelaySeconds : 0
-        await store.write(credentialFile(repository), {
+        await store.write(await credentialFile(repository), {
           ...credential,
           invalid: error.statusCode === 401,
           retryStatus:
@@ -382,12 +392,12 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
     }
   }
 
-  function pendingFile(repository: string) {
-    return `${credentialFile(repository)}.pairing`
+  async function pendingFile(repository: string) {
+    return `${await credentialFile(repository)}.pairing`
   }
 
   async function readPending(repository: string): Promise<Pending | null> {
-    const stored = await store.read(pendingFile(repository))
+    const stored = await store.read(await pendingFile(repository))
     if (!stored) return null
     const pending = readHubObject(stored)
     if (
@@ -419,14 +429,14 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
   }
 
   async function removeCredentials(repository: string) {
-    await store.remove(credentialFile(repository))
+    await store.remove(await credentialFile(repository))
     const identity = await readCanvasRepository(context)
     if (
       identity.githubRepository === repository &&
       identity.legacyRepository &&
       identity.legacyRepository !== repository
     )
-      await store.remove(credentialFile(identity.legacyRepository))
+      await store.remove(await credentialFile(identity.legacyRepository))
   }
 
   function publicPairing(pending: Pick<Pending, "verificationUrl" | "userCode">) {
@@ -651,7 +661,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
       if (!repository) {
         throw new Error("Open a repository with a GitHub origin before connecting to Hub.")
       }
-      return store.lock(credentialFile(repository), async () => {
+      return store.lock(await credentialFile(repository), async () => {
         const pending = await readPending(repository)
         if (pending && Date.parse(pending.expiresAt) > Date.now()) return publicPairing(pending)
         const credential = await readCredential(repository)
@@ -701,7 +711,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
           verificationUrl: verificationUrl.href,
           expiresAt: result.expiresAt || new Date(Date.now() + 10 * 60_000).toISOString(),
         }
-        await store.write(pendingFile(repository), next)
+        await store.write(await pendingFile(repository), next)
         return publicPairing(next)
       })
     },
@@ -709,7 +719,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
       const target = await checkout()
       const repository = target.repository
       if (!repository) throw new Error("The current repository is unavailable.")
-      return store.lock(credentialFile(repository), async () => {
+      return store.lock(await credentialFile(repository), async () => {
         const credential = await readCredential(repository)
         if (credential && !credential.invalid && Date.parse(credential.expiresAt) > Date.now())
           return { status: "approved" }
@@ -719,7 +729,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
           throw new Error("Hub approval verification is paused. Try again shortly.")
         if (pending.nextPollAt !== undefined && pending.nextPollAt > Date.now())
           return { status: "pending" }
-        await store.write(pendingFile(pending.repository), {
+        await store.write(await pendingFile(pending.repository), {
           ...pending,
           nextPollAt: Date.now() + 3_000,
         })
@@ -740,7 +750,7 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
                 pending.refreshToken,
                 pending.userCode,
               )
-              await store.remove(pendingFile(pending.repository))
+              await store.remove(await pendingFile(pending.repository))
               return { status: "approved" }
             } catch (caught) {
               const error = readHubError(caught)
@@ -756,10 +766,10 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
             }
             await saveCredential(pending.repository, result, pending.refreshToken, pending.userCode)
           }
-          if (result.status !== "pending") await store.remove(pendingFile(pending.repository))
+          if (result.status !== "pending") await store.remove(await pendingFile(pending.repository))
           return { status: result.status }
         } catch (error) {
-          await store.write(pendingFile(pending.repository), {
+          await store.write(await pendingFile(pending.repository), {
             ...pending,
             retryAfter: Date.now() + 30_000,
           })
@@ -776,14 +786,14 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
       const target = await checkout()
       const repository = target.repository
       if (!repository) return
-      return store.lock(credentialFile(repository), async () => {
+      return store.lock(await credentialFile(repository), async () => {
         try {
           const pending = await readPending(repository)
           // A newer approval owns the pending record and any connection saved from it.
           if (pending && userCode && pending.userCode !== userCode) return
-          if (pending) await store.remove(pendingFile(repository))
+          if (pending) await store.remove(await pendingFile(repository))
         } catch {
-          await store.remove(pendingFile(repository))
+          await store.remove(await pendingFile(repository))
         }
         // A poll can save the connection and then fail to remove its pending record.
         const credential = await readCredential(repository).catch(() => null)
@@ -811,9 +821,9 @@ export function createHubClient(context: HubContext, options: HubClientOptions =
       const target = await checkout()
       const repository = target.repository
       if (!repository) return
-      return store.lock(credentialFile(repository), async () => {
+      return store.lock(await credentialFile(repository), async () => {
         const credential = await readCredential(repository)
-        await store.remove(pendingFile(repository))
+        await store.remove(await pendingFile(repository))
         if (!credential) {
           await removeCredentials(repository)
           return
