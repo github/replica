@@ -425,6 +425,45 @@ describe("prepareFlowUpload()", () => {
       expect(body.match(/\(\.\/create\/media\/outcome\.png\)/g)).toHaveLength(1)
     })
 
+    it("accepts a base recording that was itself prepared before", async () => {
+      const root = await prepareStrictFixture()
+      const base = await baseRun()
+      await mkdir(join(base, "_base/create/media"), { recursive: true })
+      await writeFile(join(base, "_base/create/media/outcome.png"), pngSignature)
+      const prepared = await prepareFlowUpload(pr, root, { notes, before: { directories: [base] } })
+      expect(prepared.attachments).toContain(join(root, "_base/create/media/outcome.png"))
+    })
+
+    it("keeps the previous comparison when a later preparation fails", async () => {
+      const root = await prepareStrictFixture()
+      const base = await baseRun()
+      await prepareFlowUpload(pr, root, { notes, before: { directories: [base] } })
+      const comment = await readFile(join(root, "comment.md"), "utf8")
+      const misspelled = {
+        create: { ...notes.create, changes: [{ checkpoint: "outcom", text: "Changed." }] },
+      }
+      await expect(
+        prepareFlowUpload(pr, root, { notes: misspelled, before: { directories: [base] } }),
+      ).rejects.toThrow("no checkpoint outcom")
+      expect(await readFile(join(root, "comment.md"), "utf8")).toBe(comment)
+      expect(await readFile(join(root, "_base/create/media/outcome.png"))).toEqual(pngSignature)
+    })
+
+    it("keeps a checkpoint label containing a pipe inside its table cells", async () => {
+      const root = await prepareStrictFixture()
+      const journeyFile = join(root, "create/journey.json")
+      const journey = JSON.parse(await readFile(journeyFile, "utf8")) as {
+        screenshots: { label: string }[]
+      }
+      journey.screenshots[0]!.label = "Light | Dark"
+      await writeFile(journeyFile, JSON.stringify(journey))
+      const base = await baseRun()
+      const prepared = await prepareFlowUpload(pr, root, { notes, before: { directories: [base] } })
+      expect(await readFile(prepared.bodyFile, "utf8")).toContain(
+        "| ![Before: Light \\| Dark](./_base/create/media/outcome.png) | ![After: Light \\| Dark](./create/media/outcome.png) |",
+      )
+    })
+
     it("rejects a clean base recording of a commit other than the PR's merge base", async () => {
       const root = await prepareStrictFixture()
       const base = await baseRun()

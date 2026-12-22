@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { constants } from "node:fs"
+import { constants, type Dirent } from "node:fs"
 import {
   copyFile,
   lstat,
@@ -21,6 +21,8 @@ import { z } from "zod"
 
 import { flowJourneySchema, flowRunSchema } from "../../test/flows/schemas.ts"
 import { readVideoUploadLimit } from "../read-video-upload-limit/index.ts"
+import { baseDirectory, flowNotesSchema, pngSignature, sha } from "./constants.ts"
+import type { FlowNotes } from "./types.ts"
 
 // Rename replaces an output symlink itself instead of opening its target.
 async function writeOutput(path: string, contents: string) {
@@ -57,26 +59,6 @@ async function writeOutput(path: string, contents: string) {
     throw error
   }
 }
-
-const sha = z.string().regex(/^[0-9a-f]{40,64}$/)
-
-/** Agent-written notes for each recorded journey; see processes/record-hub-flow-evidence.md. */
-export const flowNotesSchema = z.record(
-  z.string(),
-  z.strictObject({
-    why: z.string().trim().min(1),
-    changes: z.array(
-      z.strictObject({ checkpoint: z.string().min(1), text: z.string().trim().min(1) }),
-    ),
-    notShown: z.array(z.string().trim().min(1)).optional(),
-    watch: z.string().trim().min(1).optional(),
-  }),
-)
-
-type FlowNotes = z.infer<typeof flowNotesSchema>
-
-const baseDirectory = "_base"
-const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 
 async function checkMedia(
   root: string,
@@ -124,6 +106,11 @@ function isExactCleanRun(run: z.infer<typeof flowRunSchema>, commit: string) {
   )
 }
 
+// Skips comparison images a previous preparation copied into the run.
+function isJourneyDirectory(entry: Dirent) {
+  return entry.isDirectory() && entry.name !== baseDirectory && !entry.name.startsWith(".")
+}
+
 /** Indexes base-commit journeys by ID so head checkpoints can be paired with them. */
 async function readBaseJourneys(directories: string[], commit: string) {
   const journeys = new Map<string, { root: string; screenshots: Map<string, string> }>()
@@ -134,7 +121,7 @@ async function readBaseJourneys(directories: string[], commit: string) {
       throw new Error(`Base recordings must be clean, successful runs of commit ${commit}.`)
     }
     for (const entry of await readdir(root, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue
+      if (!isJourneyDirectory(entry)) continue
       const journey = flowJourneySchema.parse(
         JSON.parse(await readFile(join(root, entry.name, "journey.json"), "utf8")),
       )
@@ -242,9 +229,7 @@ export async function prepareFlowUpload(
     options.before && baseCommit
       ? await readBaseJourneys(options.before.directories, baseCommit)
       : undefined
-  const entries = (await readdir(root, { withFileTypes: true })).filter(
-    (entry) => entry.isDirectory() && entry.name !== baseDirectory,
-  )
+  const entries = (await readdir(root, { withFileTypes: true })).filter(isJourneyDirectory)
   if (!entries.length) throw new Error("The run has no recorded journeys.")
   if (options.notes) {
     const recorded = entries.map((entry) => entry.name).sort()
@@ -253,7 +238,6 @@ export async function prepareFlowUpload(
       throw new Error(`Notes must describe exactly the recorded journeys: ${recorded.join(", ")}.`)
     }
   }
-  if (baseJourneys) await rm(join(root, baseDirectory), { recursive: true, force: true })
   const attachments: string[] = []
   const header = [
     "## Recorded Hub flows",
@@ -271,140 +255,156 @@ export async function prepareFlowUpload(
   const body = [...header]
   const journeys: { id: string; bodyFile: string; attachments: string[] }[] = []
   function markdown(text: string) {
-    return text.replace(/[\r\n]/g, " ").replace(/[\\`*_[\]<>]/g, "\\$&")
+    return text.replace(/[\r\n]/g, " ").replace(/[\\`*_[\]<>|]/g, "\\$&")
   }
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    const journeyRoot = join(root, entry.name)
-    const journey = flowJourneySchema.parse(
-      JSON.parse(await readFile(join(journeyRoot, "journey.json"), "utf8")),
-    )
-    if (
-      entry.name !== journey.id ||
-      journey.status !== "passed" ||
-      !journey.video ||
-      !journey.duration ||
-      !journey.screenshots.length
-    ) {
-      throw new Error(`Journey ${entry.name} is incomplete or failed.`)
-    }
-    const journeyAttachments: string[] = []
-    const heading = [
-      "",
-      `### ${markdown(journey.title)}`,
-      "",
-      `${journey.viewport.width} × ${journey.viewport.height}, ${journey.theme} theme.`,
-    ]
-    body.push(...heading)
-    const journeyBody = [...header, ...heading]
-    const files = [
-      ...journey.screenshots.map((screenshot) => ({ ...screenshot, extension: "png" })),
-      { file: journey.video, label: "", extension: "mp4" },
-    ]
-    const notes = options.notes?.[journey.id]
-    const paired = new Set<string>()
-    if (notes) {
-      const labels = new Map(
-        journey.screenshots.map((screenshot) => [
-          basename(screenshot.file, ".png"),
-          screenshot.label,
-        ]),
+  // Stage base images so a failed run keeps the previous comment and its images intact.
+  const staging = join(root, `.${baseDirectory}.${randomUUID()}.tmp`)
+  try {
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const journeyRoot = join(root, entry.name)
+      const journey = flowJourneySchema.parse(
+        JSON.parse(await readFile(join(journeyRoot, "journey.json"), "utf8")),
       )
-      const section = [
+      if (
+        entry.name !== journey.id ||
+        journey.status !== "passed" ||
+        !journey.video ||
+        !journey.duration ||
+        !journey.screenshots.length
+      ) {
+        throw new Error(`Journey ${entry.name} is incomplete or failed.`)
+      }
+      const journeyAttachments: string[] = []
+      const heading = [
         "",
-        `**Why:** ${markdown(notes.why)}`,
+        `### ${markdown(journey.title)}`,
         "",
-        "**What changed in this PR:**",
-        "",
+        `${journey.viewport.width} × ${journey.viewport.height}, ${journey.theme} theme.`,
       ]
-      if (!notes.changes.length) section.push("- No visible change in this journey.")
-      for (const change of notes.changes) {
-        const label = labels.get(change.checkpoint)
-        if (label === undefined) {
-          throw new Error(
-            `Journey ${journey.id} has no checkpoint ${change.checkpoint}; name a recorded checkpoint or list the change under notShown.`,
-          )
+      body.push(...heading)
+      const journeyBody = [...header, ...heading]
+      const files = [
+        ...journey.screenshots.map((screenshot) => ({ ...screenshot, extension: "png" })),
+        { file: journey.video, label: "", extension: "mp4" },
+      ]
+      const notes = options.notes?.[journey.id]
+      const paired = new Set<string>()
+      if (notes) {
+        const labels = new Map(
+          journey.screenshots.map((screenshot) => [
+            basename(screenshot.file, ".png"),
+            screenshot.label,
+          ]),
+        )
+        const section = [
+          "",
+          `**Why:** ${markdown(notes.why)}`,
+          "",
+          "**What changed in this PR:**",
+          "",
+        ]
+        if (!notes.changes.length) section.push("- No visible change in this journey.")
+        for (const change of notes.changes) {
+          const label = labels.get(change.checkpoint)
+          if (label === undefined) {
+            throw new Error(
+              `Journey ${journey.id} has no checkpoint ${change.checkpoint}; name a recorded checkpoint or list the change under notShown.`,
+            )
+          }
+          section.push(`- At “${markdown(label)}”: ${markdown(change.text)}`)
         }
-        section.push(`- At “${markdown(label)}”: ${markdown(change.text)}`)
-      }
-      for (const text of notes.notShown ?? []) {
-        section.push(`- Not shown in this recording: ${markdown(text)}`)
-      }
-      if (notes.watch) section.push("", `**Watch for:** ${markdown(notes.watch)}`)
-      for (const checkpoint of new Set(notes.changes.map((change) => change.checkpoint))) {
-        const label = markdown(labels.get(checkpoint)!)
-        const after = `./${entry.name}/media/${checkpoint}.png`
-        const base = baseJourneys?.get(journey.id)
-        const baseFile = base?.screenshots.get(checkpoint)
-        section.push("", `#### At “${label}”`, "")
-        if (!base || !baseFile) {
-          section.push(
-            !baseJourneys
-              ? "No base recording was prepared, so there is no before screenshot."
-              : !base
-                ? "The base recording does not include this journey, so there is no before screenshot."
-                : "The base recording has no matching checkpoint, so there is no before screenshot.",
-            "",
-            `![After: ${label}](${after})`,
-          )
-        } else {
-          const source = join(base.root, baseFile)
-          await checkMedia(
-            base.root,
-            source,
-            "png",
-            10_000_000,
-            "Screenshots use a 10 MB limit.",
-            true,
-          )
-          const copy = join(root, baseDirectory, entry.name, baseFile)
-          await mkdir(dirname(copy), { recursive: true })
-          await copyFile(source, copy, constants.COPYFILE_EXCL)
-          attachments.push(copy)
-          journeyAttachments.push(copy)
-          section.push(
-            `| Before (\`${baseCommit!.slice(0, 7)}\`) | After (\`${head.slice(0, 7)}\`) |`,
-            "| --- | --- |",
-            `| ![Before: ${label}](./${baseDirectory}/${entry.name}/${baseFile}) | ![After: ${label}](${after}) |`,
-          )
+        for (const text of notes.notShown ?? []) {
+          section.push(`- Not shown in this recording: ${markdown(text)}`)
         }
-        paired.add(`media/${checkpoint}.png`)
+        if (notes.watch) section.push("", `**Watch for:** ${markdown(notes.watch)}`)
+        for (const checkpoint of new Set(notes.changes.map((change) => change.checkpoint))) {
+          const label = markdown(labels.get(checkpoint)!)
+          const after = `./${entry.name}/media/${checkpoint}.png`
+          const base = baseJourneys?.get(journey.id)
+          const baseFile = base?.screenshots.get(checkpoint)
+          section.push("", `#### At “${label}”`, "")
+          if (!base || !baseFile) {
+            section.push(
+              !baseJourneys
+                ? "No base recording was prepared, so there is no before screenshot."
+                : !base
+                  ? "The base recording does not include this journey, so there is no before screenshot."
+                  : "The base recording has no matching checkpoint, so there is no before screenshot.",
+              "",
+              `![After: ${label}](${after})`,
+            )
+          } else {
+            const source = join(base.root, baseFile)
+            await checkMedia(
+              base.root,
+              source,
+              "png",
+              10_000_000,
+              "Screenshots use a 10 MB limit.",
+              true,
+            )
+            const copy = join(root, baseDirectory, entry.name, baseFile)
+            const staged = join(staging, entry.name, baseFile)
+            await mkdir(dirname(staged), { recursive: true })
+            await copyFile(source, staged, constants.COPYFILE_EXCL)
+            attachments.push(copy)
+            journeyAttachments.push(copy)
+            section.push(
+              `| Before (\`${baseCommit!.slice(0, 7)}\`) | After (\`${head.slice(0, 7)}\`) |`,
+              "| --- | --- |",
+              `| ![Before: ${label}](./${baseDirectory}/${entry.name}/${baseFile}) | ![After: ${label}](${after}) |`,
+            )
+          }
+          paired.add(`media/${checkpoint}.png`)
+        }
+        body.push(...section)
+        journeyBody.push(...section)
       }
-      body.push(...section)
-      journeyBody.push(...section)
+      for (const file of files) {
+        if (!new RegExp(`^media/[a-z0-9-]+\\.${file.extension}$`).test(file.file)) {
+          throw new Error(`Invalid evidence path in journey ${entry.name}.`)
+        }
+        const filename = join(journeyRoot, file.file)
+        await checkMedia(
+          root,
+          filename,
+          file.extension,
+          file.extension === "mp4" ? limit.bytes : 10_000_000,
+          limit.reason,
+          options.expectedHead !== undefined || options.before !== undefined,
+        )
+        if (attachments.includes(filename)) throw new Error("Evidence files must not be repeated.")
+        attachments.push(filename)
+        journeyAttachments.push(filename)
+        if (file.extension === "png" && !paired.has(file.file)) {
+          const image = `![${markdown(file.label)}](./${entry.name}/${file.file})`
+          body.push("", image)
+          journeyBody.push("", image)
+        }
+      }
+      if (options.expectedHead !== undefined) {
+        if (journeyAttachments.length > 50) {
+          throw new Error("GitHub accepts at most 50 attachments per PR Artifact.")
+        }
+        const journeyBodyFile = join(root, `comment-${journey.id}.md`)
+        await writeOutput(journeyBodyFile, journeyBody.join("\n") + "\n")
+        journeys.push({
+          id: journey.id,
+          bodyFile: journeyBodyFile,
+          attachments: journeyAttachments,
+        })
+      }
     }
-    for (const file of files) {
-      if (!new RegExp(`^media/[a-z0-9-]+\\.${file.extension}$`).test(file.file)) {
-        throw new Error(`Invalid evidence path in journey ${entry.name}.`)
-      }
-      const filename = join(journeyRoot, file.file)
-      await checkMedia(
-        root,
-        filename,
-        file.extension,
-        file.extension === "mp4" ? limit.bytes : 10_000_000,
-        limit.reason,
-        options.expectedHead !== undefined || options.before !== undefined,
-      )
-      if (attachments.includes(filename)) throw new Error("Evidence files must not be repeated.")
-      attachments.push(filename)
-      journeyAttachments.push(filename)
-      if (file.extension === "png" && !paired.has(file.file)) {
-        const image = `![${markdown(file.label)}](./${entry.name}/${file.file})`
-        body.push("", image)
-        journeyBody.push("", image)
-      }
+    if (options.expectedHead === undefined && attachments.length > 50) {
+      throw new Error("GitHub accepts at most 50 attachments per comment.")
     }
-    if (options.expectedHead !== undefined) {
-      if (journeyAttachments.length > 50) {
-        throw new Error("GitHub accepts at most 50 attachments per PR Artifact.")
-      }
-      const journeyBodyFile = join(root, `comment-${journey.id}.md`)
-      await writeOutput(journeyBodyFile, journeyBody.join("\n") + "\n")
-      journeys.push({ id: journey.id, bodyFile: journeyBodyFile, attachments: journeyAttachments })
+    if (baseJourneys) {
+      await rm(join(root, baseDirectory), { recursive: true, force: true })
+      await mkdir(staging, { recursive: true })
+      await rename(staging, join(root, baseDirectory))
     }
-  }
-  if (options.expectedHead === undefined && attachments.length > 50) {
-    throw new Error("GitHub accepts at most 50 attachments per comment.")
+  } finally {
+    await rm(staging, { recursive: true, force: true })
   }
   const bodyFile = join(root, "comment.md")
   await writeOutput(bodyFile, body.join("\n") + "\n")
