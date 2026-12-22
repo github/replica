@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useBlocker, useLocation, useRevalidator, useSearchParams } from "react-router"
+import { useBlocker, useLocation, useSearchParams } from "react-router"
 
 import { useHubTheme } from "@hooks/use-hub-theme"
 import { usePrototypeReview } from "@hooks/use-prototype-review"
@@ -237,7 +237,6 @@ export function PrototypeScreen({
       (message.kind === "root" ? message.id : message.rootId) === commentId,
   )
   const viewerId = workspace.viewer.id
-  const { revalidate } = useRevalidator()
   const acknowledgement = useRef<{ notificationId: number; controller: AbortController } | null>(
     null,
   )
@@ -263,25 +262,10 @@ export function PrototypeScreen({
         commentId: messageId,
       },
       controller.signal,
-    ).then(
-      // Selecting comments no longer reloads Hub, so refresh the Inbox dot in the background.
-      (marked) => {
-        if (marked && !controller.signal.aborted) void revalidate()
-      },
-      () => {
-        if (!controller.signal.aborted) setFailedNotification(notificationId)
-      },
-    )
-  }, [
-    notificationId,
-    commentId,
-    messageId,
-    targetExists,
-    opened,
-    data.prototype.id,
-    viewerId,
-    revalidate,
-  ])
+    ).catch(() => {
+      if (!controller.signal.aborted) setFailedNotification(notificationId)
+    })
+  }, [notificationId, commentId, messageId, targetExists, opened, data.prototype.id, viewerId])
   // Closing the conversation drops `notification` from the URL; a started read still finishes.
   useEffect(
     () => () => {
