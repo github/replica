@@ -14,6 +14,8 @@ For 24 hours after deleting a message, its author can restore it. Only the autho
 
 Undo restores only the conversation. Notices withdrawn by the deletion do not return, and restored text stays out of learning. Messages deleted before Undo existed have no deadline and cannot be restored.
 
+Deleting from an older Hub that does not support Undo still requires confirmation. The private deleted-thread row is for the author, not for agent review tools or snapshots.
+
 Resolution is thread state, not message state. Each real resolve or reopen transition appends an immutable event with a monotonically increasing thread sequence, stable actor UUID, presentation snapshot, and occurrence time. Repeating an already-applied transition is idempotent and adds no event. A resolved thread must be reopened before it accepts another reply.
 
 ## Repository authorization

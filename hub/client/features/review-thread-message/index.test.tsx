@@ -38,6 +38,7 @@ const props = {
   onRequestDelete,
   onCancelDelete: vi.fn(),
   onDelete,
+  onUndo: vi.fn(),
   onAddReaction: vi.fn(() => Promise.resolve(true)),
   onRemoveReaction: vi.fn(() => Promise.resolve(true)),
   onBurstReaction: vi.fn(),
@@ -106,6 +107,18 @@ describe("ReviewThreadMessage()", () => {
     expect(onDelete).not.toHaveBeenCalled()
   })
 
+  it("keeps confirmation for a saved comment from a Hub without Undo", () => {
+    const comment = { ...octocatRootComment, undoExpiresAt: undefined }
+    const { rerender } = render(<ReviewThreadMessage {...props} comment={comment} />)
+    fireEvent.click(screen.getByRole("button", { name: "Actions for comment by @octocat" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: reviewCommentsCopy.deleteLabel }))
+    expect(onRequestDelete).toHaveBeenCalledOnce()
+    rerender(<ReviewThreadMessage {...props} comment={comment} confirmingDelete />)
+    expect(screen.getByRole("alert")).toHaveTextContent(reviewCommentsCopy.deleteSavedPromptLabel)
+    expect(screen.getByRole("alert")).not.toHaveTextContent(reviewCommentsCopy.deletePromptLabel)
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
   it("shows the author their deleted reply privately and replaces its menu with Undo", () => {
     const onUndo = vi.fn()
     render(<ReviewThreadMessage {...props} comment={ownDeletedReviewReply} onUndo={onUndo} />)
@@ -125,7 +138,7 @@ describe("ReviewThreadMessage()", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument()
   })
 
-  it("removes Undo once it expires", () => {
+  it("removes Undo and hides private reply text once it expires", () => {
     vi.useFakeTimers({ now: new Date("2026-09-15T16:29:59Z") })
     try {
       render(
@@ -139,6 +152,28 @@ describe("ReviewThreadMessage()", () => {
       act(() => {
         vi.advanceTimersByTime(1_000)
       })
+      expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument()
+      expect(screen.queryByText(ownDeletedReviewReply.body!)).not.toBeInTheDocument()
+      expect(screen.queryByText(reviewCommentsCopy.onlyVisibleToYouLabel)).not.toBeInTheDocument()
+      expect(screen.getByText(reviewCommentsCopy.deletedReplyLabel)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("rechecks the Undo deadline if the local clock moves back", async () => {
+    vi.useFakeTimers({ now: new Date("2026-09-15T16:29:59Z") })
+    try {
+      render(
+        <ReviewThreadMessage
+          {...props}
+          comment={{ ...ownDeletedReviewReply, undoExpiresAt: "2026-09-15T16:30:00Z" }}
+        />,
+      )
+      vi.setSystemTime(new Date("2026-09-15T16:29:58.500Z"))
+      await act(async () => vi.advanceTimersByTimeAsync(1_000))
+      expect(screen.getByRole("button", { name: /Undo/ })).toBeVisible()
+      await act(async () => vi.advanceTimersByTimeAsync(500))
       expect(screen.queryByRole("button", { name: /Undo/ })).not.toBeInTheDocument()
     } finally {
       vi.useRealTimers()

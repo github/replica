@@ -127,6 +127,27 @@ describe("reviewThreadMatchesFilters()", () => {
     }
   })
 
+  it("does not match private deleted text or count a deleted reply as participation", () => {
+    const { THREAD, DEFAULT_CONTEXT } = fixture()
+    const deleted = {
+      ...THREAD,
+      replies: THREAD.replies.map((reply) => ({
+        ...reply,
+        deletedAt: "2026-09-14T14:00:00Z",
+        undoExpiresAt: "2026-09-15T14:00:00Z",
+      })),
+    }
+    for (const filters of [{ search: "latest" }, { search: "mona" }, { onlyMine: true }]) {
+      expect(
+        reviewThreadMatchesFilters(deleted, {
+          ...DEFAULT_CONTEXT,
+          viewerLogin: "mona",
+          filters: { ...DEFAULT_CONTEXT.filters, ...filters },
+        }),
+      ).toBe(false)
+    }
+  })
+
   it("hides resolved threads until the reviewer includes them", () => {
     const { THREAD, DEFAULT_CONTEXT } = fixture()
     const resolved = {

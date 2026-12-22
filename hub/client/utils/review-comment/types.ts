@@ -100,6 +100,7 @@ export interface ReviewCommentsCopy {
   editErrorLabel: string
   deleteHeading: string
   deletePromptLabel: string
+  deleteSavedPromptLabel: string
   confirmDeleteLabel: string
   deletingLabel: string
   deleteErrorLabel: string

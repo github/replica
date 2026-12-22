@@ -180,14 +180,21 @@ it("comments and replies on a published Build from the packaged canvas", async (
       await step("Delete the second comment")
       await click(actions)
       await click(page.getByRole("menuitem", { name: "Delete", exact: true }))
-      await conversation.getByText("Delete this comment?", { exact: true }).waitFor()
-      await click(conversation.getByRole("button", { name: "Delete", exact: true }))
-      await matching.waitFor({ state: "hidden" })
+      await conversation.waitFor({ state: "hidden" })
       await thread.getByText(feedback, { exact: true }).waitFor()
       await thread.getByText("1 reply", { exact: true }).waitFor()
-      await expect.poll(() => thread.count()).toBe(1)
       await comments.waitFor()
-      await checkpoint("deleted", "Only the original thread and its reply remain")
+      const deleted = sidebar.getByRole("article", { name: "Thread deleted", exact: true })
+      await deleted.getByText("Only visible to you", { exact: true }).waitFor()
+      await deleted.getByRole("button", { name: "Undo", exact: true }).waitFor()
+      await checkpoint("deleted", "The author can still see and undo the deleted thread")
+
+      await step("Restore the second comment")
+      await click(deleted.getByRole("button", { name: "Undo", exact: true }))
+      await deleted.waitFor({ state: "detached" })
+      await matching.getByRole("button").filter({ hasText: editedComment }).waitFor()
+      await twoComments.waitFor()
+      await checkpoint("restored", "Undo restores the second thread")
     },
     (record) =>
       withLocalCanvasHub({ name, prototypeHtml }, async (fixture) => {

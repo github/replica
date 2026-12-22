@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { describe, expect, it } from "vitest"
 
 import { prisma } from "../../../integrations/prisma"
@@ -102,5 +103,65 @@ describe("listLearningScoreReviewThreads()", () => {
         { id: answeredWhileScoredWasNewest.root.publicId },
       ],
     })
+  })
+
+  it("does not count the newest hidden thread toward the scoring limit", async () => {
+    const repository = await prisma.repository.create({
+      data: { defaultBranch: "main", nameWithOwner: "octo/reviewed" },
+    })
+    const prototype = await prisma.prototype.create({
+      data: { repositoryId: repository.id, branchName: "checkout" },
+    })
+    const commitSha = "a".repeat(40)
+    const build = await prisma.build.create({
+      data: { prototypeId: prototype.id, number: 1, state: "successful", commitSha },
+    })
+    const reviewer = await prisma.user.create({ data: {} })
+    const limit = 100
+    const threads = Array.from({ length: limit + 1 }, (_, index) => ({
+      id: randomUUID(),
+      createdAt: new Date(Date.UTC(2026, 11, 5, 0, index)),
+    }))
+    const hiddenThreadId = threads[limit]!.id
+    await prisma.reviewThread.createMany({
+      data: threads.map(({ id, createdAt }) => ({
+        id,
+        createdAt,
+        repositoryId: repository.id,
+        prototypeId: prototype.id,
+        buildId: build.id,
+        anchor: { kind: "area", route: { pathname: "/" } },
+      })),
+    })
+    const roots = await prisma.reviewComment.createManyAndReturn({
+      data: threads.map(({ id: threadId, createdAt }) => ({
+        threadId,
+        createdAt,
+        authorId: reviewer.id,
+        authorLogin: "reviewer",
+        body: "Label the field.",
+        ...(threadId === hiddenThreadId
+          ? {
+              deletedAt: new Date("2026-12-05T02:00:00Z"),
+              undoExpiresAt: new Date("2026-12-06T02:00:00Z"),
+              learningRedactionActor: "human:reviewer",
+            }
+          : {}),
+      })),
+      select: { threadId: true, publicId: true },
+    })
+
+    const result = await listLearningScoreReviewThreads(prisma, {
+      prototypeId: prototype.id,
+      commitSha,
+    })
+
+    expect(result?.threads).toHaveLength(limit)
+    expect(result?.threads.at(-1)?.id).toBe(
+      roots.find(({ threadId }) => threadId === threads[0]!.id)!.publicId,
+    )
+    expect(result?.threads.map(({ id }) => id)).not.toContain(
+      roots.find(({ threadId }) => threadId === hiddenThreadId)!.publicId,
+    )
   })
 })

@@ -94,6 +94,7 @@ export const reviewCommentsCopy: ReviewCommentsCopy = {
   editErrorLabel: "The comment could not be updated.",
   deleteHeading: "Delete this comment?",
   deletePromptLabel: "This comment is only on this device. Deleting it cannot be undone.",
+  deleteSavedPromptLabel: "Deleting this comment cannot be undone.",
   confirmDeleteLabel: "Delete",
   deletingLabel: "Deleting comment",
   deleteErrorLabel: "The comment could not be deleted.",

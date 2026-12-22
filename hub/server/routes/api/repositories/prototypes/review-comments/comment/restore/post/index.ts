@@ -18,6 +18,6 @@ export function post(
     const comments = presentReviewThreadComments(thread, input.actor.userId)
     const changed = comments.find((comment) => comment.id === commentId)
     if (!changed) throw new Error("The restored review comment is missing from its thread.")
-    return { comments: changed.kind === "root" ? [changed] : [changed, comments[0]] }
+    return { comments: changed.kind === "root" ? comments : [changed, comments[0]] }
   })
 }

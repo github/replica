@@ -104,12 +104,16 @@ export function ReviewDeletedThreadRow({
               />
               <p
                 className={
-                  reply.body
+                  !reply.deletedAt && reply.body
                     ? "review-deleted-thread-row__reply-body"
                     : "review-deleted-thread-row__reply-body review-deleted-thread-row__reply-body--deleted"
                 }
               >
-                {reply.body ? <MentionText comment={reply} /> : copy.deletedReplyLabel}
+                {!reply.deletedAt && reply.body ? (
+                  <MentionText comment={reply} />
+                ) : (
+                  copy.deletedReplyLabel
+                )}
               </p>
             </li>
           ))}

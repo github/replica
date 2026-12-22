@@ -319,6 +319,7 @@ const PROTOTYPES_SHOW_PAGE_DATA: PrototypesShowPageData = {
       editErrorLabel: "The comment could not be updated.",
       deleteHeading: "Delete this comment?",
       deletePromptLabel: "Deleted comment text cannot be recovered.",
+      deleteSavedPromptLabel: "Deleting this comment cannot be undone.",
       confirmDeleteLabel: "Delete",
       deletingLabel: "Deleting comment",
       deleteErrorLabel: "The comment could not be deleted.",

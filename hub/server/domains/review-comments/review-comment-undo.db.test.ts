@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { prisma } from "../../integrations/prisma"
 import { listDeletedReviewComments } from "../../repositories/review-comments/list-deleted-review-comments"
 import { listRepositoryReviewThreads } from "../../repositories/review-comments/list-repository-review-threads"
+import { markReviewCommentLearningRedacted } from "../../repositories/review-comments/mark-review-comment-learning-redacted"
 import { purgeExpiredReviewComments } from "../../repositories/review-comments/purge-expired-review-comments"
 
 import { captureRepositoryReviewSnapshot } from "./capture-repository-review-snapshot"
@@ -130,6 +131,39 @@ describe("review comment Undo", () => {
     await expect(
       service.listPrototypeThreads(repository.id, prototype.id, reader.userId),
     ).resolves.toHaveLength(1)
+  })
+
+  it("keeps a deleted thread's anchor text out of learning snapshots even after Undo", async () => {
+    const { repository, author, service, scope, thread } = await setup()
+
+    await service.deleteComment({ ...scope, commentId: thread.root.id, actor: author })
+    const whileDeleted = await captureRepositoryReviewSnapshot(prisma, repository.id)
+
+    await expect(
+      markReviewCommentLearningRedacted(prisma, {
+        repositoryId: repository.id,
+        commentId: thread.root.id,
+        redactedAt: new Date(),
+      }),
+    ).resolves.toEqual({ count: 1 })
+    const restored = await service.restoreComment({
+      ...scope,
+      commentId: thread.root.id,
+      actor: author,
+    })
+    expect(restored.anchor).toMatchObject({
+      accessibleName: anchor.accessibleName,
+      selectedText: anchor.selectedText,
+    })
+    const afterUndo = await captureRepositoryReviewSnapshot(prisma, repository.id)
+
+    const redacted = {
+      id: thread.id,
+      anchor: { accessibleName: "", selectedText: "" },
+      root: { body: null },
+      replies: [{ body: null }],
+    }
+    expect([whileDeleted.threads[0], afterUndo.threads[0]]).toMatchObject([redacted, redacted])
   })
 
   it("keeps a deleted reply as a placeholder that only its author can restore", async () => {

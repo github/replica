@@ -494,6 +494,18 @@ describe("review comments API", () => {
         body: "Edited by the author",
         editedAt: new Date(edited.comments[0]!.editedAt!),
       })
+
+      const missingDelete = await fetch(`${baseUrl}${target.path}/${root.id + 1}`, {
+        method: "DELETE",
+        headers: sessionHeaders,
+      })
+      const hiddenDelete = await fetch(`${baseUrl}${commentPath}`, {
+        method: "DELETE",
+        headers: sessionHeaders,
+      })
+      expect(missingDelete.status).toBe(404)
+      expect(hiddenDelete.status).toBe(missingDelete.status)
+      expect(await hiddenDelete.json()).toEqual(await missingDelete.json())
     })
   })
 

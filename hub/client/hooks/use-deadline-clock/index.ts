@@ -15,7 +15,7 @@ export function useDeadlineClock(deadlines: readonly number[]) {
       Math.min(Math.max(next - Date.now(), 0), MAXIMUM_TIMEOUT_MS),
     )
     return () => window.clearTimeout(timer)
-  }, [next])
+  }, [next, now])
   return now
 }
 

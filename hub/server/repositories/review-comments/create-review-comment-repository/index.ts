@@ -352,8 +352,9 @@ export function createReviewCommentRepository(database: Database) {
           const comment = await findMessage(transaction, input, repository)
           if (!comment) return failure("comment_not_found")
           const root = comment.root ?? comment
+          const hidden = hiddenThreadFailure(root, input.actor, "comment_not_found")
+          if (hidden === "comment_not_found") return failure(hidden)
           if (comment.root) {
-            const hidden = hiddenThreadFailure(comment.root, input.actor, "comment_not_found")
             if (hidden) return failure(hidden)
           }
           if (comment.authorId !== input.actor.userId) return failure("comment_forbidden")
@@ -379,12 +380,7 @@ export function createReviewCommentRepository(database: Database) {
                 where: { rootId: comment.id, learningRedactionActor: null },
                 data: { learningRedactionActor, learningRedactedAt: null },
               })
-              const replies = await transaction.reviewComment.findMany({
-                where: { rootId: comment.id, learningRedactedAt: null },
-                select: { publicId: true },
-                orderBy: { publicId: "asc" },
-              })
-              redact.push(...replies.map(({ publicId }) => publicId))
+              // The recovery sweep enqueues marked replies without blocking the delete response.
             }
             await input.record(transaction, {
               kind: "deleted",

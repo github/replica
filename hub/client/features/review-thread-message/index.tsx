@@ -81,15 +81,17 @@ export function ReviewThreadMessage({
   const showDeleteError = useReviewError(deleteFailed && deleteError)
   const undoError = [copy.undoErrorLabel, undoFailureDetail].filter(Boolean).join(" ")
   const showUndoError = useReviewError(undoFailed && undoError)
-  const canUndo = useUndoAvailable(comment.deletedAt ? comment.undoExpiresAt : null) && !!onUndo
-  // Local drafts are not saved in Hub, so deleting one still asks first and cannot be undone.
+  const undoAvailable = useUndoAvailable(comment.deletedAt ? comment.undoExpiresAt : null)
+  const canUndo = undoAvailable && !!onUndo
   const localOnly = comment.kind === "root" && comment.buildNumber === null
+  const requiresDeleteConfirmation = localOnly || comment.undoExpiresAt === undefined || !onUndo
   const author = comment.author.name || `@${comment.author.login}`
   const actionLabel = copy.commentActionsLabel.replace("%{author}", `@${comment.author.login}`)
   const menuDisabled = actionsDisabled && (!onMarkUnread || markUnreadDisabled)
   const deleted = comment.deletedAt !== null
   // Hub returns deleted text only to its author while Undo lasts.
-  const privateDeletedBody = deleted && Boolean(comment.body)
+  const privateDeletedBody = deleted && undoAvailable && Boolean(comment.body)
+  const showBody = deleted ? privateDeletedBody : Boolean(comment.body)
   const canEdit = Boolean(!deleted && comment.body && comment.viewerCanEdit)
   const canDelete = Boolean(!deleted && comment.body && comment.viewerCanDelete)
   useEffect(() => {
@@ -198,7 +200,7 @@ export function ReviewThreadMessage({
                   <ActionList.Item
                     disabled={actionsDisabled || mutation !== null}
                     onSelect={() => {
-                      if (localOnly) {
+                      if (requiresDeleteConfirmation) {
                         onRequestDelete()
                         return
                       }
@@ -285,12 +287,12 @@ export function ReviewThreadMessage({
             className={
               privateDeletedBody
                 ? "review-thread-message__body review-thread-message__body--private"
-                : comment.body
+                : showBody
                   ? "review-thread-message__body"
                   : "review-thread-message__body review-thread-message__body--deleted"
             }
           >
-            {comment.body ? (
+            {showBody ? (
               <MentionText comment={comment} />
             ) : comment.kind === "reply" ? (
               copy.deletedReplyLabel
@@ -301,7 +303,7 @@ export function ReviewThreadMessage({
           {confirmingDelete ? (
             <ReviewConfirmationPanel
               heading={copy.deleteHeading}
-              description={copy.deletePromptLabel}
+              description={localOnly ? copy.deletePromptLabel : copy.deleteSavedPromptLabel}
               errorLabel={showDeleteError ? deleteError : undefined}
               cancelLabel={copy.cancelEditLabel}
               confirmLabel={copy.confirmDeleteLabel}

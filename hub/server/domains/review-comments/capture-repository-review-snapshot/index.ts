@@ -5,7 +5,7 @@ import { lockGitHubRepositoryAccessState } from "../../../repositories/github-re
 import { captureRepositoryReviewSnapshotRecords } from "../../../repositories/review-comments/capture-repository-review-snapshot/index.ts"
 import { ReviewCommentError } from "../errors.ts"
 import type { StoredReviewThread } from "../../../repositories/review-comments/types.ts"
-import { isHiddenReviewThread } from "../project-review-thread/index.ts"
+import { isHiddenReviewThread, removeAnchorText } from "../project-review-thread/index.ts"
 import { serializeReviewThread } from "../serialize-review-thread/index.ts"
 import type { RepositoryReviewSnapshot, ReviewMessage } from "../types.ts"
 
@@ -26,7 +26,13 @@ function serializeForLearning(stored: StoredReviewThread) {
     const deletedAt = message.deletedAt ?? hiddenAt ?? forgotten.get(message.storageId) ?? null
     return { ...message, body: deletedAt ? null : message.body, deletedAt, undoExpiresAt: null }
   }
-  return { ...thread, root: present(thread.root), replies: thread.replies.map(present) }
+  const root = present(thread.root)
+  return {
+    ...thread,
+    anchor: root.deletedAt ? removeAnchorText(thread.anchor) : thread.anchor,
+    root,
+    replies: thread.replies.map(present),
+  }
 }
 
 export async function captureRepositoryReviewSnapshot(

@@ -5,7 +5,7 @@ export function isHiddenReviewThread(thread: Pick<ReviewThread, "root">) {
   return Boolean(thread.root.deletedAt && thread.root.undoExpiresAt)
 }
 
-function removeAnchorText(anchor: ReviewAnchor): ReviewAnchor {
+export function removeAnchorText(anchor: ReviewAnchor): ReviewAnchor {
   return anchor.kind === "element"
     ? { ...anchor, accessibleName: "", selectedText: "" }
     : { ...anchor, elements: [] }
