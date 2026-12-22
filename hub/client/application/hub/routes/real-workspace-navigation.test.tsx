@@ -489,9 +489,9 @@ describe("real workspace navigation", () => {
       expect(refreshedInbox).toBe(true)
       expect(within(inbox).queryByLabelText(/^\d+ unread\b/)).not.toBeInTheDocument()
     })
-    expect(await screen.findByRole("link", { name: "Inbox" })).toBeVisible()
+    await waitFor(() => expect(unreadDot(), "sidebar unread dot after reading all").toBeNull())
+    expect(screen.getByRole("link", { name: "Inbox" })).toBeVisible()
     expect(screen.queryByRole("link", dot)).not.toBeInTheDocument()
-    expect(unreadDot()).not.toBeInTheDocument()
 
     fireEvent.click(within(inbox).getByRole("button", markUnread))
     const retry = await within(inbox).findByRole("button", { name: "Retry" })
