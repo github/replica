@@ -414,7 +414,7 @@ describe("real workspace navigation", () => {
     expect(screen.getByRole("link", dot)).toBeVisible()
   }, 15_000)
 
-  it("refreshes the full Inbox when a preview read finishes after navigation", async () => {
+  it("updates the sidebar unread indicator after saved changes from the preview and Inbox", async () => {
     const repository = {
       id: "11111111-1111-4111-8111-111111111111",
       nameWithOwner: "team/alpha",
@@ -422,43 +422,51 @@ describe("real workspace navigation", () => {
       capabilities: { reviewPrototypes: true, manageSharing: false },
     }
     const mention = unreadMention(repository, "33333333-3333-4333-8333-333333333333")
-    const readUpdate = { read: true, version: mention.version + 1 }
+    let activity = mention
     const save = deferResponse()
     const patch = vi.fn()
-    let saved = false
     let refreshedInbox = false
+    let rejectUnread = true
     await renderApplication(`/repositories/${repository.id}`, [
       ...workspaceApi([repository], {
         reviewInboxAvailable: true,
         respondToWorkspace(request, workspace) {
           return Response.json(
             new URL(request.url).searchParams.get("view") === "navigation"
-              ? { ...workspace, inboxHasUnread: true }
+              ? { ...workspace, inboxHasUnread: !activity.read }
               : workspace,
           )
         },
       }),
       galleryApi(repository),
       http.get("/api/notifications/inbox", ({ request }) => {
-        if (saved && new URL(request.url).searchParams.get("limit") === "50") {
+        if (activity.read && new URL(request.url).searchParams.get("limit") === "50") {
           refreshedInbox = true
         }
         return Response.json({
-          notifications: [saved ? { ...mention, ...readUpdate } : mention],
+          notifications: [activity],
           nextBefore: null,
-          unreadCount: saved ? 0 : 1,
+          unreadCount: activity.read ? 0 : 1,
         })
       }),
       http.patch(mention.updatePath, async ({ request }) => {
-        patch(await request.json())
-        await save.pending
-        saved = true
-        return Response.json(readUpdate)
+        const body = (await request.json()) as { notification: { read: boolean } }
+        patch(body)
+        const { read } = body.notification
+        if (read) await save.pending
+        else if (rejectUnread) return new Response(null, { status: 503 })
+        activity = { ...activity, read, version: activity.version + 1 }
+        return Response.json({ read, version: activity.version })
       }),
     ])
 
     const dot = { name: "Inbox, unread notifications" }
     const markRead = { name: `Mark as read: ${mention.actor.login}` }
+    const markUnread = { name: `Mark as unread: ${mention.actor.login}` }
+    function unreadDot() {
+      return document.querySelector(".repository-navigation__unread")
+    }
+    expect(unreadDot()).toBeVisible()
     fireEvent.mouseEnter(screen.getByRole("link", dot))
     const preview = await screen.findByRole("region", { name: "Inbox" })
     fireEvent.click(await within(preview).findByRole("button", markRead))
@@ -476,14 +484,25 @@ describe("real workspace navigation", () => {
     expect(within(inbox).getByText(/^1 unread\b/)).toBeInTheDocument()
 
     save.release()
-    expect(
-      await within(inbox).findByRole("button", { name: `Mark as unread: ${mention.actor.login}` }),
-    ).toBeVisible()
+    expect(await within(inbox).findByRole("button", markUnread)).toBeVisible()
     await waitFor(() => {
       expect(refreshedInbox).toBe(true)
       expect(within(inbox).queryByLabelText(/^\d+ unread\b/)).not.toBeInTheDocument()
     })
-    expect(screen.getByRole("link", dot)).toBeVisible()
+    expect(await screen.findByRole("link", { name: "Inbox" })).toBeVisible()
+    expect(screen.queryByRole("link", dot)).not.toBeInTheDocument()
+    expect(unreadDot()).not.toBeInTheDocument()
+
+    fireEvent.click(within(inbox).getByRole("button", markUnread))
+    const retry = await within(inbox).findByRole("button", { name: "Retry" })
+    expect(screen.getByRole("link", { name: "Inbox" })).toBeVisible()
+    expect(unreadDot()).not.toBeInTheDocument()
+
+    rejectUnread = false
+    fireEvent.click(retry)
+    fireEvent.click(await within(inbox).findByRole("button", markUnread))
+    expect(await screen.findByRole("link", dot)).toBeVisible()
+    expect(unreadDot()).toBeVisible()
   })
 
   it("loads older Inbox activity and restarts paging when Unread is selected", async () => {

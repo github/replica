@@ -12,7 +12,7 @@ export async function acknowledgeInboxActivity(
     commentId: number
   },
   signal: AbortSignal,
-): Promise<boolean> {
+): Promise<void> {
   const url = new URL(`/api/notifications/${input.notificationId}`, window.location.origin)
   const notice = await requestJson(url, NOTIFICATION_SCHEMA, { signal })
   if (
@@ -32,7 +32,5 @@ export async function acknowledgeInboxActivity(
     })
     if (!signal.aborted)
       notifyInboxRead({ viewerId: input.viewerId, id: notice.id, saved, startedAt })
-    return true
   }
-  return false
 }
