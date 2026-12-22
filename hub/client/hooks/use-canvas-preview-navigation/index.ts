@@ -3,6 +3,7 @@ import { createRef, useCallback, useEffect, useRef, useState, type RefObject } f
 import { useCanvasAppearance } from "@hooks/use-canvas-appearance"
 import { copy } from "@utils/prototype-canvas/en"
 import type { HubStatus } from "@utils/prototype-canvas/types"
+import { readPreviewApplicationQuery } from "@utils/read-preview-application-query"
 import { resolvePreviewRouteAddress } from "@utils/resolve-preview-route-address"
 import type { PendingPreviewClick, PreviewNavigation, PreviewRoute } from "./types"
 
@@ -11,6 +12,26 @@ type Props = {
   previewUrl?: string
   shellRef: RefObject<HTMLElement | null>
   cancelClick: PendingPreviewClick
+}
+
+type OutgoingRoute = { route: PreviewRoute; awaitingLoad: boolean }
+
+function sameApplicationRoute(first: PreviewRoute, second: PreviewRoute) {
+  return (
+    first.pathname === second.pathname &&
+    first.hash === second.hash &&
+    new URLSearchParams(readPreviewApplicationQuery(first.search)).toString() ===
+      new URLSearchParams(readPreviewApplicationQuery(second.search)).toString()
+  )
+}
+
+function sameDocumentFragmentNavigation(current: PreviewRoute, destination: URL) {
+  return (
+    current.pathname === destination.pathname &&
+    new URLSearchParams(readPreviewApplicationQuery(current.search)).toString() ===
+      new URLSearchParams(readPreviewApplicationQuery(destination.search)).toString() &&
+    destination.href.includes("#")
+  )
 }
 
 /** Keeps iframe identity and browser history stable across unrelated canvas updates. */
@@ -27,6 +48,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
   })
   const { appearance, setAppearance } = useCanvasAppearance()
   const [liveRoute, setLiveRoute] = useState<PreviewRoute | null>(null)
+  const outgoingRoute = useRef<OutgoingRoute | null>(null)
   const initialized = useRef<string | null>(null)
   const currentNavigation =
     navigation.input === prototypeUrl
@@ -68,6 +90,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
   )
 
   function reloadAddress(destination: string) {
+    outgoingRoute.current = null
     cancelPendingClick()
     setLiveRoute(null)
     setPreview({ input: prototypeUrl, url: destination })
@@ -79,6 +102,22 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
 
   function reload() {
     reloadAddress(address)
+  }
+
+  function loadAddress(url: string) {
+    const currentSource = preview.input === prototypeUrl ? preview.url : prototypeUrl
+    const previousOutgoingRoute = outgoingRoute.current
+    outgoingRoute.current = null
+    if (frameRef.current && url !== currentSource) {
+      const current = liveRoute ?? previousOutgoingRoute?.route ?? new URL(currentSource)
+      const destination = new URL(url)
+      if (!sameApplicationRoute(current, destination))
+        outgoingRoute.current = {
+          route: current,
+          awaitingLoad: !sameDocumentFragmentNavigation(current, destination),
+        }
+    }
+    setPreview({ input: prototypeUrl, url })
   }
 
   function navigate(url: string) {
@@ -95,7 +134,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
         index: history.index + 1,
       }
     })
-    setPreview({ input: prototypeUrl, url })
+    loadAddress(url)
   }
 
   function travel(index: number) {
@@ -103,11 +142,15 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     if (!url) return
 
     setNavigation({ ...currentNavigation, index })
-    setPreview({ input: prototypeUrl, url })
+    loadAddress(url)
   }
 
   const reportRoute = useCallback(
     (route: PreviewRoute, replace = false) => {
+      // A repeat may come from the page being left. A changed route can arrive without a load.
+      const outgoing = outgoingRoute.current
+      if (outgoing && sameApplicationRoute(outgoing.route, route)) return
+      if (!outgoing?.awaitingLoad) outgoingRoute.current = null
       setLiveRoute(route)
       setNavigation((current) => {
         const history =
@@ -139,6 +182,7 @@ export function usePreviewNavigation({ prototypeUrl, previewUrl, shellRef, cance
     if (!frame) return
 
     function onLoad() {
+      outgoingRoute.current = null
       cancelPendingClick()
       setLiveRoute(null)
     }

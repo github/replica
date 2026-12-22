@@ -13,6 +13,7 @@
     "hub/client/components/prototype-controls-panel/",
     "hub/client/components/prototype-controls-fields/",
     "hub/client/components/prototype-controls-toggle/",
+    "hub/client/hooks/use-canvas-preview-navigation/",
     "hub/script/canvas-browser-harness/"
   ]
 }

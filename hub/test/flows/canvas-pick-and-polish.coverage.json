@@ -9,6 +9,7 @@
     "hub/client/features/prototype-canvas-improvement-notes/",
     "hub/client/features/prototype-canvas-improvement-threads/",
     "hub/client/features/review-thread-reply-form/",
+    "hub/client/hooks/use-canvas-preview-navigation/",
     "hub/client/hooks/use-canvas-publication/",
     "hub/client/hooks/use-canvas-publish-preference/",
     "hub/client/utils/count-pending-improvements/",

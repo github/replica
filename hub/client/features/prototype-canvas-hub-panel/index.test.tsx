@@ -908,6 +908,87 @@ it("retains every preview pin for collections larger than 200 threads", async ()
   view.unmount()
 })
 
+function publishedPanelStatus(): HubStatus {
+  return {
+    ...publicationHub,
+    state: "connected",
+    repository: "github/prototype",
+    prototype: {
+      ...importedPrototype,
+      repositoryId: 2001,
+      description: "A welcome flow.",
+      startPage: "/welcome?step=1#intro",
+      build: {
+        ...importedPrototype.build!,
+        url: "https://hub.example.com/repositories/2001/prototypes/1?build=1",
+      },
+    },
+  }
+}
+
+it("shows and edits published prototype details in the Hub panel", async () => {
+  const fetch = vi.fn(() =>
+    Promise.resolve(Response.json({ comments: [], hasMore: false, nextCursor: null })),
+  )
+  vi.stubGlobal("fetch", fetch)
+  await act(() =>
+    Promise.resolve(renderPrototypeCanvasHubPanel({ status: publishedPanelStatus() })),
+  )
+  const hub = screen.getByRole("complementary", { name: "Hub" })
+  const hubPanel = within(hub)
+  const prototypeHeading = hubPanel.getByRole("heading", { name: "Welcome" })
+  const hubHeading = hubPanel.getByRole("heading", { name: "Hub" })
+  const latestBuildHeading = hubPanel.getByRole("heading", { name: "Latest Build" })
+  expect(prototypeHeading.compareDocumentPosition(hubHeading)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  )
+  expect(latestBuildHeading.compareDocumentPosition(hubHeading)).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  )
+  expect(hubHeading.closest(".canvas-hub-section")).toBeInTheDocument()
+  expect(hubPanel.getByRole("link", { name: "Open prototype/welcome on GitHub" })).toHaveAttribute(
+    "href",
+    "https://github.com/github/prototype/tree/prototype%2Fwelcome",
+  )
+  expect(hubPanel.getByRole("link", { name: "https://hub.example.com" })).toHaveAttribute(
+    "href",
+    "https://hub.example.com/repositories/2001/prototypes/1",
+  )
+  expect(hubPanel.queryByText("Hub:")).not.toBeInTheDocument()
+  fireEvent.click(hubPanel.getByRole("button", { name: "Edit details" }))
+  expect(hubPanel.queryByRole("heading", { name: "Welcome" })).not.toBeInTheDocument()
+  expect(hub.querySelector(".canvas-hub-publication__description")).not.toBeInTheDocument()
+  const nameInput = hubPanel.getByRole("textbox", { name: "Name" })
+  const descriptionInput = hubPanel.getByRole("textbox", { name: "Description" })
+  const startPageInput = hubPanel.getByRole("textbox", { name: copy.startPage })
+  expect(nameInput).toHaveValue("Welcome")
+  expect(nameInput).toBeRequired()
+  expect(descriptionInput).toHaveValue("A welcome flow.")
+  expect(startPageInput).toHaveValue("/welcome?step=1#intro")
+  expect(startPageInput).toHaveAccessibleDescription(copy.startPageHint)
+  fireEvent.change(nameInput, { target: { value: "Updated welcome" } })
+  fireEvent.change(descriptionInput, { target: { value: "An updated welcome flow." } })
+  fireEvent.change(startPageInput, { target: { value: "" } })
+  await act(() =>
+    Promise.resolve(fireEvent.click(hubPanel.getByRole("button", { name: "Save metadata" }))),
+  )
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/hub/metadata",
+    expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({
+        name: "Updated welcome",
+        description: "An updated welcome flow.",
+        startPage: "",
+      }),
+    }),
+  )
+  const editDetails = hubPanel.getByRole("button", { name: "Edit details" })
+  expect(editDetails).toBeVisible()
+  fireEvent.click(editDetails)
+  fireEvent.click(hubPanel.getByRole("button", { name: "Cancel" }))
+})
+
 it("creates Hub conversations and supports existing-thread actions", async () => {
   const paths: { path: string; method: string }[] = []
   const recoveryDetail = "Hub is temporarily unavailable. Retry saving your comment."
@@ -987,93 +1068,12 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
     {
       config: { name: "Welcome", prototypeUrl: "http://localhost:4321/", token: "local" },
       frameRef,
-      status: {
-        state: "connected",
-        repository: "github/prototype",
-        branch: "prototype/welcome",
-        commitSha: "a".repeat(40),
-        reviewRevision: publicationHub.reviewRevision,
-        hubOrigin: "https://hub.example.com",
-        prototype: {
-          id: 1,
-          repositoryId: 2001,
-          branch: "prototype/welcome",
-          name: "Welcome",
-          description: "A welcome flow.",
-          startPage: "/welcome?step=1#intro",
-          viewerLogin: "octocat",
-          registered: true,
-          canEdit: true,
-          canRegister: true,
-          published: true,
-          buildState: "successful",
-          versionCount: 1,
-          build: {
-            url: "https://hub.example.com/repositories/2001/prototypes/1?build=1",
-            number: 1,
-            commitSha: "a".repeat(40),
-            publishedAt: "2026-09-14T12:00:00Z",
-            author: { login: "octocat", name: null, avatarUrl: null },
-          },
-        },
-      },
+      status: publishedPanelStatus(),
       onClose,
     },
     <iframe ref={frameRef} title="Prototype preview" src="about:blank" />,
   )
   const commentsToggle = await screen.findByRole("button", { name: /^Comments, 1/ })
-  const hubPanel = screen.getByRole("complementary", { name: "Hub" })
-  const prototypeHeading = within(hubPanel).getByRole("heading", { name: "Welcome" })
-  const hubHeading = within(hubPanel).getByRole("heading", { name: "Hub" })
-  const latestBuildHeading = within(hubPanel).getByRole("heading", { name: "Latest Build" })
-  expect(prototypeHeading.compareDocumentPosition(hubHeading)).toBe(
-    Node.DOCUMENT_POSITION_FOLLOWING,
-  )
-  expect(latestBuildHeading.compareDocumentPosition(hubHeading)).toBe(
-    Node.DOCUMENT_POSITION_FOLLOWING,
-  )
-  expect(hubHeading.closest(".canvas-hub-section")).toBeInTheDocument()
-  expect(
-    within(hubPanel).getByRole("link", { name: "Open prototype/welcome on GitHub" }),
-  ).toHaveAttribute("href", "https://github.com/github/prototype/tree/prototype%2Fwelcome")
-  expect(within(hubPanel).getByRole("link", { name: "https://hub.example.com" })).toHaveAttribute(
-    "href",
-    "https://hub.example.com/repositories/2001/prototypes/1",
-  )
-  expect(within(hubPanel).queryByText("Hub:")).not.toBeInTheDocument()
-  fireEvent.click(within(hubPanel).getByRole("button", { name: "Edit details" }))
-  expect(within(hubPanel).queryByRole("heading", { name: "Welcome" })).not.toBeInTheDocument()
-  expect(hubPanel.querySelector(".canvas-hub-publication__description")).not.toBeInTheDocument()
-  const nameInput = within(hubPanel).getByRole("textbox", { name: "Name" })
-  const descriptionInput = within(hubPanel).getByRole("textbox", { name: "Description" })
-  const startPageInput = within(hubPanel).getByRole("textbox", { name: copy.startPage })
-  expect(nameInput).toHaveValue("Welcome")
-  expect(nameInput).toBeRequired()
-  expect(descriptionInput).toHaveValue("A welcome flow.")
-  expect(startPageInput).toHaveValue("/welcome?step=1#intro")
-  expect(startPageInput).toHaveAccessibleDescription(copy.startPageHint)
-  fireEvent.change(nameInput, { target: { value: "Updated welcome" } })
-  fireEvent.change(descriptionInput, { target: { value: "An updated welcome flow." } })
-  fireEvent.change(startPageInput, { target: { value: "" } })
-  fireEvent.click(within(hubPanel).getByRole("button", { name: "Save metadata" }))
-  await waitFor(() =>
-    expect(fetch).toHaveBeenCalledWith(
-      "/api/hub/metadata",
-      expect.objectContaining({
-        method: "PATCH",
-        body: JSON.stringify({
-          name: "Updated welcome",
-          description: "An updated welcome flow.",
-          startPage: "",
-        }),
-      }),
-    ),
-  )
-  await waitFor(() =>
-    expect(within(hubPanel).getByRole("button", { name: "Edit details" })).toBeVisible(),
-  )
-  fireEvent.click(within(hubPanel).getByRole("button", { name: "Edit details" }))
-  fireEvent.click(within(hubPanel).getByRole("button", { name: "Cancel" }))
   expect(document.getElementById("canvas-review-controls")).toContainElement(commentsToggle)
   expect(screen.getByRole("group", { name: reviewCommentsCopy.heading })).toContainElement(
     commentsToggle,
@@ -1092,13 +1092,11 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
     clientHeight: { value: 600 },
   })
   const postMessage = vi.spyOn(frameRef.current!.contentWindow!, "postMessage")
-  await waitFor(() => {
-    fireEvent.load(frameRef.current!)
-    expect(postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "replica:canvas:resolve", nonce }),
-      "http://localhost:4321",
-    )
-  })
+  fireEvent.load(frameRef.current!)
+  expect(postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "replica:canvas:resolve", nonce }),
+    "http://localhost:4321",
+  )
   act(() => {
     window.dispatchEvent(
       new MessageEvent("message", {
@@ -1114,30 +1112,22 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
       }),
     )
   })
-  await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Unread thread started by @octocat" }),
-    ).toBeInTheDocument(),
-  )
-  let marker = screen.getByRole("button", { name: "Unread thread started by @octocat" })
+  const markerName = "Unread thread started by @octocat"
+  let marker = screen.getByRole("button", { name: markerName })
   expect(marker.querySelector("img")).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.filterLabel }))
   const showPins = screen.getByRole("button", { name: reviewCommentsCopy.showPinsLabel })
   fireEvent.click(showPins)
-  expect(
-    screen.queryByRole("button", { name: "Unread thread started by @octocat" }),
-  ).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: markerName })).not.toBeInTheDocument()
   fireEvent.click(showPins)
   const search = screen.getByRole("searchbox", { name: reviewCommentsCopy.searchLabel })
   fireEvent.change(search, { target: { value: "no matching comment" } })
-  expect(screen.getByRole("button", { name: /^Comments, 0/ })).toBeInTheDocument()
+  expect(commentsToggle).toHaveAccessibleName(/^Comments, 0/)
   expect(screen.getByText(reviewCommentsCopy.noMatchesLabel)).toBeInTheDocument()
-  expect(
-    screen.queryByRole("button", { name: "Unread thread started by @octocat" }),
-  ).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: markerName })).not.toBeInTheDocument()
   fireEvent.change(search, { target: { value: "" } })
-  expect(screen.getByRole("button", { name: /^Comments, 1/ })).toBeInTheDocument()
-  marker = screen.getByRole("button", { name: "Unread thread started by @octocat" })
+  expect(commentsToggle).toHaveAccessibleName(/^Comments, 1/)
+  marker = screen.getByRole("button", { name: markerName })
   marker.focus()
   fireEvent.click(marker)
   expect(screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading })).toBeInTheDocument()
@@ -1145,9 +1135,7 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
   fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.backToCommentsLabel }))
   expect(marker).toHaveFocus()
   fireEvent.load(frameRef.current!)
-  expect(
-    screen.queryByRole("button", { name: "Unread thread started by @octocat" }),
-  ).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: markerName })).not.toBeInTheDocument()
   const unresolvedRow = screen.getByRole("button", {
     name: /Please align this control with the content above it/,
   })
@@ -1172,15 +1160,11 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
       }),
     )
   })
-  expect(
-    screen.getByRole("button", { name: "Unread thread started by @octocat" }),
-  ).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: markerName })).toBeInTheDocument()
   expect(conversationBackButton).toHaveFocus()
   fireEvent.click(conversationBackButton)
   await waitFor(() => expect(unresolvedRow).toHaveFocus())
-  expect(
-    screen.getByRole("button", { name: "Unread thread started by @octocat" }),
-  ).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: markerName })).toBeInTheDocument()
   const hiddenHubPanel = document.querySelector(".canvas-hub-panel")
   expect(hiddenHubPanel).toHaveTextContent("Welcome")
   expect(hiddenHubPanel).toHaveTextContent("Published")
@@ -1223,19 +1207,28 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
   fireEvent.change(await screen.findByRole("textbox", { name: reviewCommentsCopy.composerLabel }), {
     target: { value: "Please update this heading." },
   })
-  fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.submitLabel }))
+  await act(() =>
+    Promise.resolve(
+      fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.submitLabel })),
+    ),
+  )
   const composer = screen.getByRole("dialog", { name: reviewCommentsCopy.composerHeading })
-  expect(await within(composer).findByRole("alert")).toHaveTextContent(recoveryDetail)
-  expect(within(composer).getByRole("alert")).toBeVisible()
+  const alert = within(composer).getByRole("alert")
+  expect(alert).toHaveTextContent(recoveryDetail)
+  expect(alert).toBeVisible()
   expect(
     within(composer).getByRole("textbox", { name: reviewCommentsCopy.composerLabel }),
   ).toHaveValue("Please update this heading.")
   saveUnavailable = false
-  fireEvent.click(within(composer).getByRole("button", { name: reviewCommentsCopy.submitLabel }))
-  await waitFor(() => expect(paths).toContainEqual({ path: "/api/hub/comments", method: "POST" }))
-  expect(
-    await screen.findByRole("dialog", { name: reviewCommentsCopy.threadHeading }),
-  ).toBeInTheDocument()
+  await act(() =>
+    Promise.resolve(
+      fireEvent.click(
+        within(composer).getByRole("button", { name: reviewCommentsCopy.submitLabel }),
+      ),
+    ),
+  )
+  expect(paths).toContainEqual({ path: "/api/hub/comments", method: "POST" })
+  expect(screen.getByRole("dialog", { name: reviewCommentsCopy.threadHeading })).toBeInTheDocument()
   fireEvent.click(screen.getByRole("button", { name: reviewCommentsCopy.backToCommentsLabel }))
   const row = screen.getByRole("button", {
     name: /Please align this control with the content above it/,
@@ -1261,8 +1254,9 @@ it("creates Hub conversations and supports existing-thread actions", async () =>
       method: "POST",
     }),
   )
-  expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled()
-  fireEvent.click(screen.getByRole("button", { name: "Reply" }))
+  const pendingReply = screen.getByRole("button", { name: "Reply" })
+  expect(pendingReply).toBeDisabled()
+  fireEvent.click(pendingReply)
   expect(paths.filter(({ path }) => path === "/api/hub/comments/1/replies")).toHaveLength(1)
   await act(async () => {
     finishReply(
