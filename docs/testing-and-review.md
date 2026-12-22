@@ -69,7 +69,7 @@ Add a record like this to a bug-fix PR description to request a replay. Use the 
 <!-- /regression-evidence -->
 ```
 
-- Projects: `hub`, `canvas` (extension tests), `build`, `learning`, `coreai`, `minimal`, `scripts`, `infrastructure`, and `welcome`. Use one focused Node.js or Vitest case that can run on the workflow's Linux runner. Tests that need unavailable services or platform setup, such as a browser or Windows, report blocked.
+- Projects: `hub`, `canvas` (extension tests), `build`, `learning`, `review`, `coreai`, `minimal`, `scripts`, `infrastructure`, and `welcome`. Use one focused Node.js or Vitest case that can run on the workflow's Linux runner. Tests that need unavailable services or platform setup, such as a browser or Windows, report blocked.
 - The default pre-fix revision is the PR's merge base. Set `before` to the full SHA of a known affected ancestor of the PR head if the merge base is not the right revision. Add `fixtures` to list any additional tracked test-only files to copy from the PR head. They must be in the same project, under a `fixture`, `fixtures`, `__fixtures__`, or `testdata` directory.
 - For an intermittent issue, set `runs` to the number of attempts on **each** revision and add `rationale` explaining why that sample and the comparison can show the fix. CI reports the observed failures and runs for each revision. An incomplete sample is blocked; fewer failures with failures still occurring needs human review.
 

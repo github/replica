@@ -40,6 +40,7 @@ const projects = {
   },
   build: { directory: "actions/build", dependencies: ["actions/build"] },
   learning: { directory: "packages/learning", dependencies: ["packages/learning"] },
+  review: { directory: "packages/review", dependencies: ["packages/review"], vitest: true },
   coreai: { directory: "starters/coreai", dependencies: ["starters/coreai"], vitest: true },
   minimal: { directory: "starters/minimal", dependencies: ["starters/minimal"], vitest: true },
   scripts: { directory: "scripts", dependencies: ["scripts"], vitest: true },
