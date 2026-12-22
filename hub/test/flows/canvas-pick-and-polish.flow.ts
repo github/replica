@@ -15,6 +15,9 @@ const draftNote = "Explain where saved drafts can be found."
 const migrationNote = "Call out who reviews migration notes."
 const result = "Recording-only stand-in applied this prototype change."
 const blocked = "Recording-only stand-in blocked this request on its first attempt."
+const publishHelp = "Publishing makes this release public."
+const actions = '<div class="actions">'
+const actionsWithPublishHelp = `<p>${publishHelp}</p>\n      ${actions}`
 const prototypeHtml = `<!doctype html>
 <html lang="en">
   <head>
@@ -78,8 +81,12 @@ const prototypeHtml = `<!doctype html>
     </main>
   </body>
 </html>`
-const expectedPrototypeHtml = prototypeHtml
-  .replace('<button id="publish">', '<button id="publish" class="primary">')
+const prototypeWithPublishFix = prototypeHtml.replace(
+  '<button id="publish">',
+  '<button id="publish" class="primary">',
+)
+const expectedPrototypeHtml = prototypeWithPublishFix
+  .replace(actions, actionsWithPublishHelp)
   .replace(
     '<button id="save">Save draft</button>',
     '<button id="save" aria-describedby="draft-help">Save draft</button>\n        <small id="draft-help">Saved drafts stay in this workspace.</small>',
@@ -198,11 +205,23 @@ it("follows up, fixes, resolves, and deletes Pick & polish notes in the packaged
           let next: string | null = null
           let message = result
           if (note.body === body && note.anchor?.selector === "#publish") {
-            next = replaceFixtureText(
-              updated,
-              '<button id="publish">Publish release</button>',
-              '<button id="publish" class="primary">Publish release</button>',
+            const capturedFollowUp = note.thread.messages.some(
+              (entry) =>
+                entry.role === "author" &&
+                entry.body === followUp &&
+                note.requestIds.includes(entry.id),
             )
+            if (note.requestIds.length === 1 && capturedFollowUp) {
+              next = replaceFixtureText(updated, actions, actionsWithPublishHelp)
+              message =
+                "Recording-only stand-in clarified that publishing makes the release public."
+            } else if (note.requestIds.length === 1 && note.requestIds.includes(note.localId)) {
+              next = replaceFixtureText(
+                updated,
+                '<button id="publish">Publish release</button>',
+                '<button id="publish" class="primary">Publish release</button>',
+              )
+            }
           } else if (note.body === draftNote && note.anchor?.selector === "#save") {
             next = replaceFixtureText(
               updated,
@@ -328,9 +347,14 @@ it("follows up, fixes, resolves, and deletes Pick & polish notes in the packaged
       await reportResults([body, draftNote], draftNote)
       await card(draftNote).getByText("Blocked", { exact: true }).waitFor()
       expect(await readFile(join(workspace, "index.html"), "utf8")).toBe(
-        prototypeHtml.replace('<button id="publish">', '<button id="publish" class="primary">'),
+        prototypeWithPublishFix.replace(actions, actionsWithPublishHelp),
       )
-      await checkpoint("blocked", "The active list shows a blocked note alongside the other notes")
+      await refreshPrototype()
+      await preview.getByText(publishHelp, { exact: true }).waitFor()
+      await checkpoint(
+        "blocked",
+        "The publish follow-up is visible while the draft note is blocked",
+      )
 
       await step("Filter to Ready to review")
       await pause()
