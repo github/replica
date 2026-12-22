@@ -497,7 +497,7 @@ describe("review comments", () => {
     })
   })
 
-  it("hides soft-deleted text while retaining the source body and edit history", async () => {
+  it("hides soft-deleted text from snapshots while retaining the source body and edit history", async () => {
     const repository = await createRepository()
     const { prototype, build } = await createReviewablePrototype(
       repository.id,
@@ -543,7 +543,7 @@ describe("review comments", () => {
     expect(deletedReply).toMatchObject({
       id: reply.id,
       rootId: thread.root.id,
-      body: null,
+      body: "Edited source text.",
       editedAt,
     })
     expect(deletedReply?.deletedAt).toBeInstanceOf(Date)

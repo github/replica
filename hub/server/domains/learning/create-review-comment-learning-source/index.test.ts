@@ -56,6 +56,7 @@ function snapshot(): RepositoryReviewSnapshot {
           updatedAt: capturedAt,
           editedAt: null,
           deletedAt: null,
+          undoExpiresAt: null,
         },
         replies: [],
         resolutionHistory: [],

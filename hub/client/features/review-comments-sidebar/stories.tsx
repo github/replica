@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { resolvedAnchor } from "@/storybook/fixtures/review/anchors"
 import {
   defaultReviewFilters,
+  ownDeletedReviewThread,
   repliedReviewThread,
   singleReviewThread,
 } from "@/storybook/fixtures/review/comments"
@@ -109,5 +110,15 @@ export const Loading: Story = {
 export const Failure: Story = {
   args: {
     loadFailed: true,
+  },
+}
+
+export const DeletedThreadUndo: Story = {
+  args: {
+    threads: [repliedReviewThread],
+    totalCount: 1,
+    hasThreads: true,
+    deletedThreads: [ownDeletedReviewThread],
+    onRestoreThread: () => Promise.resolve(true),
   },
 }

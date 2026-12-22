@@ -1,6 +1,5 @@
 import { ArrowUpRightIcon } from "@primer/octicons-react"
 import { IconButton, VisuallyHidden } from "@primer/react"
-import { useLayoutEffect, useRef } from "react"
 
 import { MentionInput } from "@components/mention-input"
 import { ReviewConfirmationPanel } from "@features/review-confirmation-panel"
@@ -28,7 +27,6 @@ export function ReviewThreadReplyForm({
   onSubmit,
   onDraftChange,
 }: ReviewThreadReplyFormProps) {
-  const inputRef = useRef<HTMLTextAreaElement>(null)
   const showLengthError = useReviewError(replyBodyTooLong && copy.bodyTooLongLabel)
   const replyError = [copy.replyErrorLabel, replyFailureDetail].filter(Boolean).join(" ")
   const showReplyError = useReviewError(replyFailed && replyError)
@@ -43,13 +41,6 @@ export function ReviewThreadReplyForm({
   const submitTooltip = isMacPlatform()
     ? copy.replySubmitTooltipMacLabel
     : copy.replySubmitTooltipOtherLabel
-  useLayoutEffect(() => {
-    if (!inputRef.current) return
-    inputRef.current.style.height = "auto"
-    inputRef.current.style.height = replyDraft
-      ? `${Math.min(inputRef.current.scrollHeight, 120)}px`
-      : "2.5rem"
-  }, [replyDraft])
   if (confirmingDiscard) {
     return (
       <ReviewConfirmationPanel
@@ -76,11 +67,13 @@ export function ReviewThreadReplyForm({
     >
       <div className="review-thread-reply-form__composer">
         <MentionInput
-          ref={inputRef}
           aria-label={copy.replyLabel}
           placeholder={copy.replyPlaceholder}
           value={replyDraft}
           rows={1}
+          autoSize
+          resize="none"
+          className="review-thread-reply-form__input"
           disabled={replyDisabled}
           onValueChange={onDraftChange}
           onKeyDown={(event) => {
@@ -92,18 +85,20 @@ export function ReviewThreadReplyForm({
           }}
         />
 
-        <IconButton
-          type="submit"
-          className="review-thread-reply-form__submit"
-          disabled={!canSubmit}
-          aria-label={copy.replySubmitLabel}
-          description={submitTooltip}
-          title={!canSubmit ? submitTooltip : undefined}
-          aria-busy={replying}
-          icon={ArrowUpRightIcon}
-          variant="primary"
-          size="small"
-        />
+        <div className="review-thread-reply-form__actions">
+          <IconButton
+            type="submit"
+            className="review-thread-reply-form__submit"
+            disabled={!canSubmit}
+            aria-label={copy.replySubmitLabel}
+            description={submitTooltip}
+            title={!canSubmit ? submitTooltip : undefined}
+            aria-busy={replying}
+            icon={ArrowUpRightIcon}
+            variant="primary"
+            size="small"
+          />
+        </div>
       </div>
 
       {showLengthError ? (

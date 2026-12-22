@@ -18,6 +18,7 @@ export interface UseReviewThreadConversationOptions {
   onReply: (body: string) => Promise<boolean>
   onEdit: (commentId: number, body: string) => Promise<boolean>
   onDelete: (commentId: number) => Promise<boolean>
+  onRestore?: (commentId: number) => Promise<boolean>
   onResolve: () => Promise<boolean>
   onReopen: () => Promise<boolean>
 }
@@ -30,7 +31,8 @@ export interface ReviewThreadConversationState {
   editFailed: boolean
   confirmingEditDiscard: boolean
   confirmingDeleteId: number | null
-  deleteFailed: boolean
+  deleteFailedId: number | null
+  restoreFailedId: number | null
   resolutionFailed: boolean
   confirmingDiscard: boolean
   draftActive: boolean
@@ -55,5 +57,6 @@ export interface ReviewThreadConversationActions {
   requestDelete: (commentId: number) => void
   cancelDelete: () => void
   deleteComment: (commentId: number) => Promise<void>
+  restoreComment: (commentId: number) => Promise<void>
   changeResolution: () => Promise<void>
 }

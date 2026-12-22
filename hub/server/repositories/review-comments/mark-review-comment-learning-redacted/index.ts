@@ -7,7 +7,7 @@ export function markReviewCommentLearningRedacted(
   return database.reviewComment.updateMany({
     where: {
       publicId: input.commentId,
-      deletedAt: { not: null },
+      OR: [{ deletedAt: { not: null } }, { learningRedactionActor: { not: null } }],
       learningRedactedAt: null,
       thread: { repositoryId: input.repositoryId },
     },

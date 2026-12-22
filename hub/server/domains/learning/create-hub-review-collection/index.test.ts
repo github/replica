@@ -52,6 +52,7 @@ function snapshot(): RepositoryReviewSnapshot {
           updatedAt: createdAt,
           editedAt: null,
           deletedAt: null,
+          undoExpiresAt: null,
         },
         replies: [
           {
@@ -64,6 +65,7 @@ function snapshot(): RepositoryReviewSnapshot {
             updatedAt: createdAt,
             editedAt: null,
             deletedAt: new Date("2026-11-13T10:03:00Z"),
+            undoExpiresAt: null,
           },
         ],
         resolutionHistory: [

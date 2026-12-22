@@ -22,6 +22,8 @@ export async function applyReviewActivity(
     changedMentionLogins: [],
     notifications: [],
   }
+  // Undo restores the conversation, not notices that deletion already withdrew.
+  if (activity.kind === "restored") return
   if (activity.kind === "deleted") {
     await saveReviewActivity(transaction, { ...changes, deleteMessage: true })
     return

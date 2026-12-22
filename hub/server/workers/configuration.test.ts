@@ -21,11 +21,12 @@ it("loads setup schedules and scheduled processors without validating the previe
   )
 })
 
-it("runs public share export recovery every minute and file deletion every 15 minutes", () => {
+it("runs public share export recovery every minute and file and review comment cleanup every 15 minutes", () => {
   const scheduled = getJobProcessors("scheduled").map(({ name }) => name)
   for (const [id, every] of [
     ["public-share-export-recovery", 60_000],
     ["public-share-export-deletion", 15 * 60_000],
+    ["review-comment-purge", 15 * 60_000],
   ] as const) {
     const schedule = jobSchedules.find((entry) => entry.id === id)
     expect(schedule?.repeat).toEqual({ every })

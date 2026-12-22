@@ -6,7 +6,7 @@ const feedback = "Make the greeting larger."
 const edited = "Make the greeting larger and bold."
 const reply = "Should it match the heading?"
 
-it("reacts to, edits, deletes, finds and reopens review comments", async () => {
+it("reacts to, edits, deletes, restores, finds and reopens review comments", async () => {
   await recordFlow(
     { id: "review-comment-actions", title: "Manage review comments" },
     async ({ page, url, step, pause, click, checkpoint }) => {
@@ -64,10 +64,20 @@ it("reacts to, edits, deletes, finds and reopens review comments", async () => {
       await expect.poll(() => commentActions.last().isEnabled()).toBe(true)
       await click(commentActions.last())
       await click(page.getByRole("menuitem", { name: "Delete", exact: true }))
-      await thread.getByText("Delete this comment?", { exact: true }).waitFor()
-      await click(thread.getByRole("button", { name: "Delete", exact: true }))
-      await thread.getByText(reply, { exact: true }).waitFor({ state: "detached" })
-      await checkpoint("reply-deleted", "The reply is deleted and the comment remains")
+      const undo = thread.getByRole("button", { name: "Undo deleting comment by @local-developer" })
+      const privateLabel = thread.getByText("Only visible to you", { exact: true })
+      await undo.waitFor()
+      await privateLabel.waitFor()
+      await thread.getByText(reply, { exact: true }).waitFor()
+      await checkpoint("reply-deleted", "The deleted reply and Undo are visible to the author")
+
+      await step("Undo deleting the reply")
+      await pause()
+      await click(undo)
+      await privateLabel.waitFor({ state: "detached" })
+      await expect.poll(() => commentActions.count()).toBe(2)
+      await thread.getByText(reply, { exact: true }).waitFor()
+      await checkpoint("reply-restored", "The author restores the reply")
 
       await step("Resolve the thread")
       await pause()

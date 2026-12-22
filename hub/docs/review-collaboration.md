@@ -2,7 +2,19 @@
 
 Hub stores repository review conversations independently of the learning store. A thread belongs to one non-removed repository and one reviewable prototype branch. Its immutable anchor records the page and selected element or area from the successful Build where the conversation began.
 
-Threads and messages have separate UUID storage identities. Each message also has a positive integer public ID; the root public ID remains the conversation ID used by the retained review client and future learning imports. Each message stores the stable Hub user UUID and a login and name snapshot. Replies stay flat under the root message. Authors may edit or soft-delete only their own messages. Soft deletion retains the source body and records the deletion time, while product reads and learning snapshots return `null` instead of the deleted text. A later learning redaction removes copied versions from the separate learning store.
+Threads and messages have separate UUID storage identities. Each message also has a positive integer public ID; the root public ID remains the conversation ID used by the retained review client and future learning imports. Each message stores the stable Hub user UUID and a login and name snapshot. Replies stay flat under the root message. Authors may edit or soft-delete only their own messages. Soft deletion records the deletion time and keeps the source body for 24 hours. Product reads return the deleted text only to its author while they can restore it; other readers and learning snapshots get `null`. A later learning redaction removes copied versions from the separate learning store.
+
+### Undo
+
+For 24 hours after deleting a message, its author can restore it. Only the author sees the Undo deadline (`undoExpiresAt`); other readers get `null`.
+
+- **Reply.** A deleted reply stays in the conversation. Other readers see a placeholder with its author and no text. Its author still sees the text, marked **Only visible to you**, until Undo ends. Restoring it brings back its text, mentions, and reactions.
+- **Thread.** Deleting the first message hides the whole thread, including its replies, from every reader except its author. The author gets one row, marked **Only visible to you**, with Undo and the first message's text. Selecting the text expands the thread read-only with its replies. Replies deleted earlier stay text-free. The row has no resolution or anchor text. Other readers get `404` for the thread and its messages, and inbox notices for the thread disappear. The author gets `422` for any other change until they restore it. Restoring brings back the thread and the replies that were live when it was deleted; replies deleted earlier stay deleted. A reply inside a deleted thread cannot be restored separately.
+- **After 24 hours.** A deleted thread disappears for its author too, and Undo returns `422`. A [scheduled job](background-jobs.md) then erases the deleted text, a deleted thread's reply text and anchor page text, and the deleted messages' mentions and reactions. Erasure leaves the records, so reply placeholders still show their author.
+
+Undo restores only the conversation. Notices withdrawn by the deletion do not return, and restored text stays out of learning. Messages deleted before Undo existed have no deadline and cannot be restored.
+
+Deleting from an older Hub that does not support Undo still requires confirmation. The private deleted-thread row is for the author, not for agent review tools or snapshots.
 
 Resolution is thread state, not message state. Each real resolve or reopen transition appends an immutable event with a monotonically increasing thread sequence, stable actor UUID, presentation snapshot, and occurrence time. Repeating an already-applied transition is idempotent and adds no event. A resolved thread must be reopened before it accepts another reply.
 
@@ -25,6 +37,7 @@ The product review surface uses these authenticated JSON routes:
 | `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/replies`      | Adds `{ review_comment: { body } }` to an open thread                                           |
 | `PATCH /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId`            | Edits the author's message with `{ review_comment: { body } }`                                  |
 | `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId`           | Soft-deletes the author's message                                                               |
+| `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:commentId/restore`     | Restores the author's deleted message within 24 hours; see [Undo](#undo)                        |
 | `POST /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution`   | Resolves a thread                                                                               |
 | `DELETE /api/repositories/:repositoryId/prototypes/:prototypeId/review-comments/:threadId/resolution` | Reopens a thread                                                                                |
 | `POST …/review-comments/:commentId/reactions`                                                         | Adds a reaction using `{ review_comment_reaction: { content, activity_version } }`              |
@@ -55,7 +68,7 @@ Members can type `@` to choose a collaborator while composing, replying, or edit
 
 ## Inbox and live review
 
-New roots notify the recorded prototype owner. Replies notify the owner and participants. Participants include all authors and people still mentioned in a live message. Reactions notify only the message author; genuine resolution changes notify other participants. A direct mention takes precedence over a conversation notice, and members never receive notices for their own actions. Removing a reaction or mention withdraws its corresponding notice; deleting the source message removes notices attached to it. Earlier review activity is not backfilled.
+New roots notify the recorded prototype owner. Replies notify the owner and participants. Participants include all authors and people still mentioned in a live message. Reactions notify only the message author; genuine resolution changes notify other participants. A direct mention takes precedence over a conversation notice, and members never receive notices for their own actions. Removing a reaction or mention withdraws its corresponding notice; deleting the source message removes notices attached to it, and deleting a thread removes every notice in it. Earlier review activity is not backfilled.
 
 Inbox lists only the viewer's accessible activity and returns a total unread count independent of pagination. It rechecks repository access before listing, opening, or changing notice state. Inbox changes use a separate version check. Opening an activity loads the current successful Build and focuses the exact message. Hub acknowledges the notice only after that message opens. Missing messages or repositories are not acknowledged. These are in-app notices only; there is no external delivery. The [Canvas review endpoints](prototype-canvas.md#review-comments) use the same review service, so their changes notify people the same way.
 

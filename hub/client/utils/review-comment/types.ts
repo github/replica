@@ -72,7 +72,15 @@ export interface ReviewCommentsCopy {
   resolvedByLabel: string
   editedLabel: string
   localOnlyLabel: string
+  deletedLabel: string
   deletedCommentLabel: string
+  deletedReplyLabel: string
+  deletedThreadLabel: string
+  onlyVisibleToYouLabel: string
+  undoLabel: string
+  undoActionLabel: string
+  undoingLabel: string
+  undoErrorLabel: string
   addReactionLabel: string
   reactionCountOneLabel: string
   reactionCountOtherLabel: string
@@ -84,6 +92,7 @@ export interface ReviewCommentsCopy {
   commentActionsLabel: string
   editLabel: string
   deleteLabel: string
+  deleteThreadLabel: string
   editCommentLabel: string
   saveEditLabel: string
   savingEditLabel: string
@@ -91,6 +100,7 @@ export interface ReviewCommentsCopy {
   editErrorLabel: string
   deleteHeading: string
   deletePromptLabel: string
+  deleteSavedPromptLabel: string
   confirmDeleteLabel: string
   deletingLabel: string
   deleteErrorLabel: string

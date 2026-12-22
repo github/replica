@@ -21,6 +21,8 @@ model ReviewComment {
   body        String
   editedAt    DateTime? @map("edited_at") @db.Timestamptz(3)
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+  // Set only by deletions its author can undo; older deletions stay permanent.
+  undoExpiresAt DateTime? @map("undo_expires_at") @db.Timestamptz(3)
   learningRedactionActor String?   @map("learning_redaction_actor") @db.VarChar(300)
   learningRedactedAt     DateTime? @map("learning_redacted_at") @db.Timestamptz(3)
 
@@ -32,5 +34,6 @@ model ReviewComment {
   @@index([threadId, createdAt, id])
   @@index([rootId])
   @@index([authorId])
+  @@index([undoExpiresAt])
   @@map("review_comments")
 }

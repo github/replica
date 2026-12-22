@@ -101,6 +101,10 @@ export function useReviewComments(
     return saveComment(`${path}/${commentId}`, "DELETE", { kind: "delete", commentId })
   }
 
+  function restoreComment(commentId: number) {
+    return saveComment(`${path}/${commentId}/restore`, "POST", { kind: "restore", commentId })
+  }
+
   function resolveThread(rootId: number) {
     return saveComment(`${path}/${rootId}/resolution`, "POST", {
       kind: "resolve",
@@ -171,6 +175,7 @@ export function useReviewComments(
     createReply,
     editComment,
     deleteComment,
+    restoreComment,
     resolveThread,
     reopenThread,
     addReaction,

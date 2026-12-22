@@ -21,6 +21,7 @@ function message(value: ReviewMessage, viewerId: string, avatars: Avatars) {
     updatedAt: value.updatedAt.toISOString(),
     editedAt: value.editedAt?.toISOString() ?? null,
     deletedAt: value.deletedAt?.toISOString() ?? null,
+    undoExpiresAt: value.undoExpiresAt?.toISOString() ?? null,
     author: author(value.author, avatars),
     viewerCanEdit: own,
     viewerCanDelete: own,

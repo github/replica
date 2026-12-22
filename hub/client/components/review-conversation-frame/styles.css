@@ -10,6 +10,8 @@
   z-index: 40;
   inset: 0;
   box-shadow: var(--shadow-floating-large);
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-thread-conversation__layout {

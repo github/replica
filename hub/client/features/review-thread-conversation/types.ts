@@ -9,7 +9,7 @@ import type {
 
 /** Conversation actions whose failures can include a detail from Hub. */
 export type ReviewConversationAction =
-  "reply" | "edit" | "delete" | "resolution" | "reaction" | "read" | "mark-unread"
+  "reply" | "edit" | "delete" | "restore" | "resolution" | "reaction" | "read" | "mark-unread"
 
 export interface ReviewThreadConversationProps {
   thread: ReviewThread
@@ -27,6 +27,8 @@ export interface ReviewThreadConversationProps {
   onReply: (body: string) => Promise<boolean>
   onEdit: (commentId: number, body: string) => Promise<boolean>
   onDelete: (commentId: number) => Promise<boolean>
+  /** Restores the viewer's own deleted reply while its Undo lasts. */
+  onRestore?: (commentId: number) => Promise<boolean>
   onResolve: () => Promise<boolean>
   onReopen: () => Promise<boolean>
   onAddReaction?: (commentId: number, content: ReviewReactionContent) => Promise<boolean>

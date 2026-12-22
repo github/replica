@@ -467,15 +467,25 @@ describe("review comments API", () => {
           body: string | null
           editedAt: string | null
           deletedAt: string | null
+          undoExpiresAt: string | null
         }[]
       }
       expect(deleted.comments).toHaveLength(1)
       expect(deleted.comments[0]).toMatchObject({
         id: root.id,
-        body: null,
+        body: "Edited by the author",
         editedAt: edited.comments[0]?.editedAt,
       })
-      expect(deleted.comments[0]?.deletedAt).not.toBeNull()
+      expect(deleted.comments[0]?.deletedAt).toEqual(expect.any(String))
+      expect(deleted.comments[0]?.undoExpiresAt).toEqual(expect.any(String))
+
+      restore.mockResolvedValue(otherMember)
+      const hiddenResponse = await fetch(`${baseUrl}${target.path}`, {
+        headers: sessionHeaders,
+      })
+      expect(hiddenResponse.status).toBe(200)
+      expect(await hiddenResponse.json()).toMatchObject({ comments: [] })
+
       const stored = await prisma.reviewComment.findUniqueOrThrow({
         where: { publicId: root.id },
         select: { body: true, editedAt: true },
@@ -484,6 +494,18 @@ describe("review comments API", () => {
         body: "Edited by the author",
         editedAt: new Date(edited.comments[0]!.editedAt!),
       })
+
+      const missingDelete = await fetch(`${baseUrl}${target.path}/${root.id + 1}`, {
+        method: "DELETE",
+        headers: sessionHeaders,
+      })
+      const hiddenDelete = await fetch(`${baseUrl}${commentPath}`, {
+        method: "DELETE",
+        headers: sessionHeaders,
+      })
+      expect(missingDelete.status).toBe(404)
+      expect(hiddenDelete.status).toBe(missingDelete.status)
+      expect(await hiddenDelete.json()).toEqual(await missingDelete.json())
     })
   })
 

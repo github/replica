@@ -111,6 +111,7 @@
   cursor: pointer;
   white-space: nowrap;
   font-size: var(--text-body-size-small);
+  line-height: var(--text-body-lineHeight-small);
 }
 
 .review-comment-row__unread {

@@ -338,7 +338,7 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
             { priority: automaticLearningRunPriority },
           ),
       })
-      let redactionCursor: { deletedAt: Date; id: string } | undefined
+      let redactionCursor: { id: string } | undefined
       do {
         const comments = await listDeletedReviewComments(prisma, {
           ...(redactionCursor ? { after: redactionCursor } : {}),
@@ -356,10 +356,7 @@ export function createLearningJobProcessors(environment: NodeJS.ProcessEnv, logg
           )
         }
         const last = comments.at(-1)
-        redactionCursor =
-          comments.length === 100 && last?.deletedAt
-            ? { deletedAt: last.deletedAt, id: last.id }
-            : undefined
+        redactionCursor = comments.length === 100 && last ? { id: last.id } : undefined
       } while (redactionCursor)
       for (const screenshots of await listAgentScreenshotGrants(prisma)) {
         if (screenshots.active) continue

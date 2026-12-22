@@ -978,7 +978,7 @@ async function routeRequest(
       return
     }
     const commentRoute =
-      /^\/api\/hub\/comments\/(\d+)(?:\/(replies|resolution|read|reactions)(?:\/(%2B1|\+1|-1|laugh|hooray|confused|heart|rocket|eyes))?)?$/i.exec(
+      /^\/api\/hub\/comments\/(\d+)(?:\/(replies|resolution|read|reactions|restore)(?:\/(%2B1|\+1|-1|laugh|hooray|confused|heart|rocket|eyes))?)?$/i.exec(
         requestUrl.pathname,
       )
     if (commentRoute) {
@@ -986,7 +986,7 @@ async function routeRequest(
       const method = request.method || ""
       const valid = !operation
         ? ["PATCH", "DELETE"].includes(method)
-        : operation === "replies"
+        : operation === "replies" || operation === "restore"
           ? method === "POST" && !content
           : operation === "resolution" || operation === "read"
             ? ["POST", "DELETE"].includes(method) && !content

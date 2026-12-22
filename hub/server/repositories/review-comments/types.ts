@@ -25,6 +25,7 @@ export type ReviewPersistenceFailure =
   | "thread_closed"
   | "thread_deleted"
   | "thread_not_found"
+  | "undo_expired"
   | "build_not_found"
   | "prototype_not_found"
 

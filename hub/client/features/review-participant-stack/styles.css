@@ -51,7 +51,7 @@
 .review-participant-stack__avatar--overflow {
   background: var(--bgColor-muted);
   color: var(--fgColor-default);
-  font-size: 0.625rem;
+  font-size: var(--text-body-size-small);
   font-weight: var(--base-text-weight-semibold);
 }
 

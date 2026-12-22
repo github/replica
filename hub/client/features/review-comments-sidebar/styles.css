@@ -7,6 +7,8 @@
   border-radius: var(--borderRadius-large);
   overflow-x: hidden;
   overflow-y: auto;
+  font-size: var(--text-body-size-medium);
+  line-height: var(--text-body-lineHeight-medium);
 }
 
 .review-comments-sidebar__header {

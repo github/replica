@@ -36,6 +36,8 @@ const COMMON_COMMENT_FIELDS = {
   updatedAt: DATE_TIME_SCHEMA,
   editedAt: NULLABLE_DATE_TIME_SCHEMA,
   deletedAt: NULLABLE_DATE_TIME_SCHEMA,
+  /** Present only on the viewer's own deleted comment while they can restore it. */
+  undoExpiresAt: NULLABLE_DATE_TIME_SCHEMA.optional(),
   author: AUTHOR_SCHEMA,
   viewerCanEdit: z.boolean(),
   viewerCanDelete: z.boolean(),

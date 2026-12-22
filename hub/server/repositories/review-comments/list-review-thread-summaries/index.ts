@@ -1,5 +1,6 @@
 import type { Prisma } from "../../../generated/prisma/client.ts"
 import { eligibleReviewPrototype } from "../collaboration-queries/index.ts"
+import { readableReviewThread } from "../review-thread-visibility/index.ts"
 
 /**
  * Lists a page of live root comments on a repository's reviewable prototypes, newest first, using
@@ -26,6 +27,7 @@ export function listReviewThreadSummaries(
         repositoryId: repository.id,
         repository: { removedAt: null },
         prototype: eligibleReviewPrototype(repository),
+        AND: [readableReviewThread()],
         ...(input.resolution === "all"
           ? {}
           : { resolvedAt: input.resolution === "resolved" ? { not: null } : null }),

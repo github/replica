@@ -58,6 +58,8 @@ interface CanvasCommentBase {
   updatedAt: IsoTimestamp
   editedAt: IsoTimestamp | null
   deletedAt: IsoTimestamp | null
+  /** Set only for the viewer's own deleted comment while they can still restore it. */
+  undoExpiresAt: IsoTimestamp | null
   author: CanvasAuthor
   viewerCanEdit: boolean
   viewerCanDelete: boolean
