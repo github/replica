@@ -98,7 +98,7 @@
     "pg": "8.23.1",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
-    "prisma": "7.10.1",
+    "prisma": "8.0.0-rc.46",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-router": "8.5.3",
