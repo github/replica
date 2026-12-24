@@ -19,7 +19,7 @@
   "devDependencies": {
     "@primer/primitives": "11.10.1",
     "@primer/stylelint-config": "13.6.1",
-    "prettier": "3.10.1",
+    "prettier": "3.10.3",
     "stylelint": "18.2.0"
   }
 }
