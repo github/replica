@@ -183,6 +183,8 @@ For stacked PRs, use GitHub's built-in stacked PR feature. Setting each PR's bas
 
 Maintainers may ask for revisions before merging. Contributions are reviewed for correctness, fit with the project's direction, and ongoing maintenance needs. Not every proposal or pull request will be accepted.
 
+When a first-time or returning outside contributor opens a pull request, including from a fork, the [labeling workflow](.github/workflows/community-pr-label.yml) adds `community-pr` for maintainer triage. It skips bots and anyone with triage, write, maintain, or admin access to this repository.
+
 ## Licensing
 
 By submitting a contribution, you agree that it will be licensed under the project's [MIT License](LICENSE).
