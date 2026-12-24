@@ -638,6 +638,40 @@ describe("PrototypesShowPage()", () => {
     expect(frame).toHaveFocus()
   })
 
+  it.each([
+    { entry: "header", label: "Branch from here" },
+    { entry: "compact", label: "What changes would you like to make?" },
+  ])("keeps the $entry brief usable while the pointer crosses the preview", ({ label }) => {
+    render(
+      <HubThemeProvider>
+        <TestPage />
+      </HubThemeProvider>,
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: label }))
+    const brief = screen.getByRole("textbox", { name: "What changes would you like to make?" })
+    const frame = screen.getByTitle("prototype/welcome, build 2 preview")
+    expect(brief).toHaveFocus()
+
+    fireEvent.pointerEnter(frame, { pointerType: "mouse" })
+
+    expect(brief).toHaveFocus()
+    expect(brief).toBeVisible()
+    fireEvent.change(brief, { target: { value: "Simplify the first screen" } })
+    const source = screen.getByRole("button", { name: "Branch from: Welcome prototype" })
+    act(() => source.focus())
+    fireEvent.pointerLeave(frame, { pointerType: "mouse" })
+    fireEvent.pointerEnter(frame, { pointerType: "mouse" })
+
+    expect(source).toHaveFocus()
+    expect(brief).toBeVisible()
+    fireEvent.click(source)
+    expect(brief).toHaveFocus()
+    expect(brief).toHaveValue("Simplify the first screen")
+    expect(screen.getByRole("button", { name: "Start from this prototype" })).toBeEnabled()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  })
+
   it("lets the owner edit details without leaving the selected build", () => {
     window.history.replaceState({}, "", "/repositories/2001/prototypes/1?build=2")
     render(

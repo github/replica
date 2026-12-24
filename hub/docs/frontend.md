@@ -201,6 +201,8 @@ A Project link (`ghapp://project/new`) passes only the repository, the prompt, a
 
 Hub never creates a branch or Build in these flows. Pushing or publishing requires the user's separate repository write permission; listing management and other repository mutations retain their own access checks.
 
+On prototype and template pages, **Branch from here** opens and focuses the change input. Moving the pointer across the preview does not take focus from the composer. Escape or moving keyboard focus outside the composer collapses it without clearing the draft.
+
 **Hide welcome** removes the sidebar link for the signed-in user and leaves `/welcome` available in every session. Express returns the preference as `welcomeHidden` in `GET /api/workspace`; `PATCH /api/workspace/welcome` hides the link for the current user without accepting a user ID. The **Create prototype** card opens the selected repository's Create page when template browsing is available, including in local mode. Welcome embeds the Replica [introduction video](https://www.youtube.com/watch?v=J2Z28CwIfsA) through YouTube's privacy-enhanced host. To use a different video file, set `VITE_WELCOME_VIDEO_URL` and optionally `VITE_WELCOME_VIDEO_POSTER_URL` when building the client.
 
 ## Work on a page in isolation

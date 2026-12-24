@@ -22,6 +22,7 @@ export function PrototypePreview({
   frameTitle,
   previewTheme,
   modalOpen = false,
+  focusOnPointerEnter = true,
   onLoad,
   ready,
   fallback,
@@ -97,7 +98,7 @@ export function PrototypePreview({
           style={{ colorScheme: previewTheme }}
           onLoad={onLoad}
           onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") {
+            if (focusOnPointerEnter && event.pointerType === "mouse") {
               event.currentTarget.focus({ preventScroll: true })
             }
           }}

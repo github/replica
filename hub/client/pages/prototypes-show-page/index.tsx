@@ -440,6 +440,7 @@ export function PrototypesShowPage(props: PrototypesShowPageProps | PrototypePre
                   frameTitle={data.selectedBuild.frameTitle}
                   previewTheme={previewTheme}
                   modalOpen={modalOpen}
+                  focusOnPointerEnter={!composerExpanded}
                   controlsIdentity={data.controlsIdentity}
                   controlsToolbar={workspaceControlsToolbar}
                   minimizedControlsToolbar={controlsToolbar}

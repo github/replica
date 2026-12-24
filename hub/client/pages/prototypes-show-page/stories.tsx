@@ -644,7 +644,11 @@ export const DetailsSaveRetry: Story = {
 }
 
 export const ExpandedBranchInput: Story = {
-  args: { initialComposerExpanded: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: data.branchFromHereLabel }))
+    await userEvent.hover(canvas.getByTitle(data.selectedBuild!.frameTitle))
+    await expect(canvas.getByRole("textbox", { name: data.branchPlaceholder })).toHaveFocus()
+  },
 }
 
 export const BranchHandoff: Story = {
