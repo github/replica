@@ -16,7 +16,6 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 ## Working rules
 
 - Follow existing patterns and implement one complete user flow at a time.
-- Update the canonical guide when its behavior or rules change.
 - For Hub or canvas UI changes, story maintenance, and their PRs, follow the [Storybook coverage, cleanup, and screenshot requirements](hub/docs/storybook.md#ui-changes-and-pull-request-evidence).
 - When preparing a PR that affects a registered Hub or canvas journey, follow the [flow evidence process](processes/record-hub-flow-evidence.md) to select, record, review, and attach evidence inline, and to describe what each journey shows changing. Use the same process for on-demand recordings.
 - Use conventional commit style for commits and PR titles, such as `fix(hub): retain prototype history`.
