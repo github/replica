@@ -66,8 +66,7 @@ Use captured SVGs only through `<img>` or CSS backgrounds. Never paste captured
 SVG or HTML markup into components or use `dangerouslySetInnerHTML`.
 
 Keep every asset of 25 MiB or less at its original size: never shrink,
-recompress or skip one for size. List files over 1 MB in the handoff. Replica
-Build rejects any served file over 25 MiB. Before committing, ask once, listing
+recompress or skip one for size. List files over 1 MB in the handoff. Before committing, ask once, listing
 every asset over 25 MiB, whether to serve a copy under 25 MiB (the default, and
 the answer when nobody replies) or the original. Keep each replaced original
 under `reference/originals/` and record both hashes in `assets.json`.

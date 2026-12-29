@@ -44,8 +44,7 @@ implementations may import those underlying CoreAI components.
 1. Invoke the `coreai-ds-fluentui-react` skill and retrieve the relevant published documentation
    before selecting, changing, or reviewing a component or its props. Follow its discovery,
    version-check, and retrieval-failure workflow. Do not infer APIs from stock Fluent behavior.
-2. Verify the selected API against the installed package when documented versions differ.
-   Report missing guidance or unsupported APIs rather than silently substituting prior knowledge.
+2. Report missing guidance or unsupported APIs rather than silently substituting prior knowledge.
 3. Check `app/components/common/index.ts` for an existing CoreAI-Sandbox-owned export only when the
    requested behavior is product-specific or integrates an app concern such as React Router.
 4. When a local export exists, read its source under `app/components/common/**` before using it.
