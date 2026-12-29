@@ -15,7 +15,6 @@ Keep shared rules in root guides and project-specific rules in the affected proj
 
 ## Working rules
 
-- Lead with the outcome and use concise, plain language.
 - Agree on the user, outcome, access, lifecycle, and non-goals before discussing implementation.
 - Separate accepted requirements from proposed implementation choices.
 - Follow existing patterns and implement one complete user flow at a time.
