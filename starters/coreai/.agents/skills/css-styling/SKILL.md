@@ -239,9 +239,3 @@ For pixel values 32px and above, you may use hardcoded values if necessary, but 
   color: #333; /* WRONG - use Text component instead */
 }
 ```
-
-## Summary checklist
-
-Before submitting CSS edits, verify:
-
-- [ ] Classes combined with `clsx` when multiple are needed
