@@ -244,5 +244,4 @@ For pixel values 32px and above, you may use hardcoded values if necessary, but 
 
 Before submitting CSS edits, verify:
 
-- [ ] Component CSS file is named `*.module.css`; any app-level stylesheet edit stays within the foundational-style exception
 - [ ] Classes combined with `clsx` when multiple are needed
